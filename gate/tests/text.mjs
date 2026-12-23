@@ -69,10 +69,6 @@ export function plainAgent(name, extra = [], tools = READ_ONLY) {
   return agent([`name: ${name}`, 'description: A test agent.', ...(tools === null ? [] : [tools]), ...extra]);
 }
 
-export function contractText(extraKeys = 'tools, model, effort') {
-  return `# Contract: test\n\nVersion: 0.6.0\nTarget: claude\nExtra keys: ${extraKeys}\n`;
-}
-
 /** The FAIL rule names in seam A's output. */
 export function failRules(stdout) {
   return stdout

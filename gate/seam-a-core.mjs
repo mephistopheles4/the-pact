@@ -10,8 +10,8 @@
 //
 //   node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>
 //
-// The stage root holds pact/, familiars/ and AGENTS.md as the commit has
-// them. Seam A checks install mechanics only (#262, the pact is vetted like a
+// The stage root holds the files isStaged names (gate/install-core.mjs), as the
+// commit has them, and the install's renders under rendered/. Seam A checks install mechanics only (#262, the pact is vetted like a
 // skill): it decides what each file is and where it goes, reads each agent's
 // frontmatter so the file still parses with a name that matches its stem, runs
 // the text scanner on every installed text file, holds
@@ -629,7 +629,7 @@ function walk(root, top, report) {
 /**
  * What each staged file is. Returns { agents, installs } where each agent is
  * { file, stem, dest } and each install is { file, dest }. Matching
- * is exact and case-sensitive: `x.CONTRACT.md` is an agent, not a contract.
+ * is exact and case-sensitive.
  */
 function classify(root, report) {
   /** @type {StagedFile[]} */
@@ -666,7 +666,7 @@ function classify(root, report) {
       else report.fail('command-file-name', rel, null, 'a rendered command that is not a pact command; the gate lists them');
     } else report.fail('unclassified', rel, null, 'a rendered file of no known kind');
   }
-  const files = [...walk(root, 'pact', report), ...walk(root, 'familiars', report)];
+  const files = walk(root, 'pact', report);
   // The builder kit (#203 S6): builder/ whole, and the kit's files elsewhere, each installed under .pact/builder/ with /scriptorium.
   for (const rel of [...walk(root, 'builder', report), ...BUILDER_KIT.filter(rel => !/^(builder|pact)\//.test(rel)).flatMap(rel => walk(root, rel, report))]) {
     if (!safePath(rel)) report.fail('path', rel, null, "a path with characters outside letters, digits, '.', '_' and '-'");
@@ -679,77 +679,71 @@ function classify(root, report) {
       continue;
     }
     const seg = rel.split('/');
-    if (seg[0] === 'pact') {
-      if (inKit(rel)) kit.push({ file: rel, dest: `.pact/builder/${rel}` });
-      if (rel === 'pact/rules.md') {
-        installs.push({ file: rel, part: 'rules', dest: 'rules' });
-      } else if (rel === 'pact/rules.source.md') {
-        // The unrendered rules, copied by the install for the builder kit only.
-      } else if (rel === REVIEW_FILE) {
-        installs.push({ file: rel, dest: REVIEW_DEST, review: true });
-      } else if (rel === REVIEW_DIAGRAMS_FILE) {
-        installs.push({ file: rel, dest: REVIEW_DIAGRAMS_DEST });
-      } else if (rel === POSTING_FILE) {
-        installs.push({ file: rel, dest: POSTING_DEST });
-      } else if (rel === TREE_CHECK_FILE) {
-        installs.push({ file: rel, dest: TREE_CHECK_DEST });
-      } else if (rel === 'pact/deps-load.mjs') {
-        // The one loader for the pact's npm packages (PACT-297): beside .pact/deps/, always installed with them.
-        installs.push({ file: rel, dest: '.pact/deps-load.mjs' });
-      } else if (rel === OVERLAY) {
-        overlay = true;
-      } else if (seg.length === 3 && seg[1] === 'agents' && seg[2].endsWith('.md')) {
-        const a = { file: rel, stem: seg[2].slice(0, -3), part: 'agents', dest: `agents/${seg[2]}` };
-        agents.push(a);
-        installs.push(a);
-      } else if (seg[1] === 'commands') {
-        // A pact command (#203): exactly pact/commands/<name>.md, the name on PACT_COMMANDS.
-        const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
-        if (seg.length !== 3) report.fail('command-path', rel, null, 'a subfolder in pact/commands; a command is pact/commands/<name>.md');
-        else if (!PACT_COMMANDS.some(c => c === stem)) report.fail('command-file-name', rel, null, 'a file in pact/commands that is not a pact command; the gate lists them');
-        else commands.push({ file: rel, stem, part: 'commands', dest: `commands/pact/${seg[2]}` });
-      } else if (seg[1] === 'workflows') {
-        // A workflow playbook (PACT-142): exactly pact/workflows/<id>.md, id lowercase/digits/hyphens and non-reserved.
-        const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
-        if (seg.length !== 3) report.fail('workflow-path', rel, null, 'a subfolder in pact/workflows; a playbook is pact/workflows/<id>.md');
-        else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('workflow-file-name', rel, null, 'a playbook filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
-        else installs.push({ file: rel, stem, dest: `.pact/workflows/${seg[2]}`, workflow: stem });
-      } else if (seg[1] === 'references') {
-        const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
-        if (seg.length !== 3) report.fail('reference-path', rel, null, 'a subfolder in pact/references; a reference is pact/references/<topic>.md');
-        else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('reference-file-name', rel, null, 'a reference filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
-        else if (installs.filter(i => i.reference).length >= REFERENCES_MAX) report.fail('reference-count', rel, null, `more than ${REFERENCES_MAX} files in pact/references`);
-        else installs.push({ file: rel, dest: `.pact/references/${seg[2]}`, reference: true });
-      } else if (seg[1] === 'tools') {
-        // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
-        const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
-        if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in pact/tools; a tool is pact/tools/<name>.mjs');
-        // A module a tool imports: recorded apart from the tools, never a --tools name.
-        else if (Object.hasOwn(PACT_MODULES, stem)) modules.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
-        else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool or module; the gate lists them');
-        else tools.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
-      } else if (seg[1] === 'hooks') {
-        // A pact hook (#482): exactly pact/hooks/<name>.mjs, the name on PACT_HOOKS.
-        const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
-        if (seg.length !== 3) report.fail('hook-path', rel, null, 'a subfolder in pact/hooks; a hook is pact/hooks/<name>.mjs');
-        else if (!PACT_HOOKS.some(c => c === stem)) report.fail('hook-file-name', rel, null, 'a file in pact/hooks that is not a pact hook; the gate lists them');
-        else hooks.push({ file: rel, stem, dest: `.pact/hooks/${seg[2]}` });
-      } else if (seg[1] === 'guard') {
-        // The shared guard: exactly pact/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
-        const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
-        if (seg.length !== 3) report.fail('guard-path', rel, null, 'a subfolder in pact/guard; a guard file is pact/guard/<name>.mjs');
-        else if (!GUARD_SCRIPTS.some(c => c === stem)) report.fail('guard-file-name', rel, null, 'a file in pact/guard that is not part of the guard; the gate lists them');
-        else guards.push({ file: rel, stem, dest: `.pact/guard/${seg[2]}` });
-      } else if (seg[1] === 'deps') {
-        // The pact's npm packages (PACT-290): the manifest and lockfile install to .pact/deps/; the audit gate's exceptions stay in the repo.
-        if (seg.length === 3 && DEPS_INSTALLED.includes(seg[2])) installs.push({ file: rel, dest: `.pact/deps/${seg[2]}` });
-        else if (seg.length !== 3 || !DEPS_KEPT.includes(seg[2])) report.fail('deps-file', rel, null, 'a file in pact/deps other than package.json, package-lock.json and audit-ignore.json');
-      } else report.fail('unclassified', rel, null, 'a payload file of no known kind');
-      continue;
-    }
-    // familiars/: each agent's contract, kept as its record, and nothing installed.
-    if (seg.length !== 2) report.fail('unclassified', rel, null, 'a subfolder in familiars');
-    else if (!(seg[1] === '.gitkeep' || seg[1].endsWith('.contract.md') || seg[1].endsWith('.practice-test.md'))) report.fail('unclassified', rel, null, 'a file in familiars of no known kind');
+    if (inKit(rel)) kit.push({ file: rel, dest: `.pact/builder/${rel}` });
+    if (rel === 'pact/rules.md') {
+      installs.push({ file: rel, part: 'rules', dest: 'rules' });
+    } else if (rel === 'pact/rules.source.md') {
+      // The unrendered rules, copied by the install for the builder kit only.
+    } else if (rel === REVIEW_FILE) {
+      installs.push({ file: rel, dest: REVIEW_DEST, review: true });
+    } else if (rel === REVIEW_DIAGRAMS_FILE) {
+      installs.push({ file: rel, dest: REVIEW_DIAGRAMS_DEST });
+    } else if (rel === POSTING_FILE) {
+      installs.push({ file: rel, dest: POSTING_DEST });
+    } else if (rel === TREE_CHECK_FILE) {
+      installs.push({ file: rel, dest: TREE_CHECK_DEST });
+    } else if (rel === 'pact/deps-load.mjs') {
+      // The one loader for the pact's npm packages (PACT-297): beside .pact/deps/, always installed with them.
+      installs.push({ file: rel, dest: '.pact/deps-load.mjs' });
+    } else if (rel === OVERLAY) {
+      overlay = true;
+    } else if (seg.length === 3 && seg[1] === 'agents' && seg[2].endsWith('.md')) {
+      const a = { file: rel, stem: seg[2].slice(0, -3), part: 'agents', dest: `agents/${seg[2]}` };
+      agents.push(a);
+      installs.push(a);
+    } else if (seg[1] === 'commands') {
+      // A pact command (#203): exactly pact/commands/<name>.md, the name on PACT_COMMANDS.
+      const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
+      if (seg.length !== 3) report.fail('command-path', rel, null, 'a subfolder in pact/commands; a command is pact/commands/<name>.md');
+      else if (!PACT_COMMANDS.some(c => c === stem)) report.fail('command-file-name', rel, null, 'a file in pact/commands that is not a pact command; the gate lists them');
+      else commands.push({ file: rel, stem, part: 'commands', dest: `commands/pact/${seg[2]}` });
+    } else if (seg[1] === 'workflows') {
+      // A workflow playbook (PACT-142): exactly pact/workflows/<id>.md, id lowercase/digits/hyphens and non-reserved.
+      const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
+      if (seg.length !== 3) report.fail('workflow-path', rel, null, 'a subfolder in pact/workflows; a playbook is pact/workflows/<id>.md');
+      else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('workflow-file-name', rel, null, 'a playbook filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
+      else installs.push({ file: rel, stem, dest: `.pact/workflows/${seg[2]}`, workflow: stem });
+    } else if (seg[1] === 'references') {
+      const stem = seg.length === 3 && seg[2].endsWith('.md') ? seg[2].slice(0, -3) : null;
+      if (seg.length !== 3) report.fail('reference-path', rel, null, 'a subfolder in pact/references; a reference is pact/references/<topic>.md');
+      else if (stem === null || !WORKFLOW_STEM_RE.test(stem) || WINDOWS_RESERVED_RE.test(stem)) report.fail('reference-file-name', rel, null, 'a reference filename outside lowercase letters, digits and hyphens, 1-64 long, or a reserved Windows device name');
+      else if (installs.filter(i => i.reference).length >= REFERENCES_MAX) report.fail('reference-count', rel, null, `more than ${REFERENCES_MAX} files in pact/references`);
+      else installs.push({ file: rel, dest: `.pact/references/${seg[2]}`, reference: true });
+    } else if (seg[1] === 'tools') {
+      // A pact tool (#280): exactly pact/tools/<name>.mjs, the name on PACT_TOOLS.
+      const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
+      if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in pact/tools; a tool is pact/tools/<name>.mjs');
+      // A module a tool imports: recorded apart from the tools, never a --tools name.
+      else if (Object.hasOwn(PACT_MODULES, stem)) modules.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
+      else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool or module; the gate lists them');
+      else tools.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
+    } else if (seg[1] === 'hooks') {
+      // A pact hook (#482): exactly pact/hooks/<name>.mjs, the name on PACT_HOOKS.
+      const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
+      if (seg.length !== 3) report.fail('hook-path', rel, null, 'a subfolder in pact/hooks; a hook is pact/hooks/<name>.mjs');
+      else if (!PACT_HOOKS.some(c => c === stem)) report.fail('hook-file-name', rel, null, 'a file in pact/hooks that is not a pact hook; the gate lists them');
+      else hooks.push({ file: rel, stem, dest: `.pact/hooks/${seg[2]}` });
+    } else if (seg[1] === 'guard') {
+      // The shared guard: exactly pact/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
+      const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
+      if (seg.length !== 3) report.fail('guard-path', rel, null, 'a subfolder in pact/guard; a guard file is pact/guard/<name>.mjs');
+      else if (!GUARD_SCRIPTS.some(c => c === stem)) report.fail('guard-file-name', rel, null, 'a file in pact/guard that is not part of the guard; the gate lists them');
+      else guards.push({ file: rel, stem, dest: `.pact/guard/${seg[2]}` });
+    } else if (seg[1] === 'deps') {
+      // The pact's npm packages (PACT-290): the manifest and lockfile install to .pact/deps/; the audit gate's exceptions stay in the repo.
+      if (seg.length === 3 && DEPS_INSTALLED.includes(seg[2])) installs.push({ file: rel, dest: `.pact/deps/${seg[2]}` });
+      else if (seg.length !== 3 || !DEPS_KEPT.includes(seg[2])) report.fail('deps-file', rel, null, 'a file in pact/deps other than package.json, package-lock.json and audit-ignore.json');
+    } else report.fail('unclassified', rel, null, 'a payload file of no known kind');
   }
   if (!installs.some(i => i.review)) report.fail('review-file', REVIEW_FILE, null, 'the review procedure file is missing');
   if (!installs.some(i => i.workflow === 'software-delivery')) report.fail('workflow-file', WORKFLOW_DEFAULT_FILE, null, 'the default playbook file is missing');

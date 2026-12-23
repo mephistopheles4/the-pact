@@ -173,7 +173,7 @@ test("PACT-209: the builder's check and the test runner print a NEXT line after 
 test("PACT-320: the builder's bundling refusal and its missing-package refusal each print a NEXT line", t => {
   const root = tempDir(t, 'pact-refusal-next-');
   const deps = join('pact', 'deps', 'node_modules');
-  for (const d of ['builder', 'harnesses', 'pact', 'examples', 'familiars', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
+  for (const d of ['builder', 'harnesses', 'pact', 'examples', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
   cpSync(join(REPO, 'gate'), join(root, 'gate'), { recursive: true, filter: s => !s.includes(join('gate', 'tests')) });
   const run = () => spawnSync(process.execPath, [join(root, 'builder', 'build.mjs'), '--check'], { cwd: root, env: childEnv(), encoding: 'utf8' });
   const mod = join(root, 'builder', 'scriptorium.mjs');

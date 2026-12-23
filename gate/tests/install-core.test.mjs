@@ -827,7 +827,7 @@ const agentRun = t => {
 
 // ------------------------------------------------------------ seam A's copy set and overlay (S-2, S-3)
 
-const staged = new Map([['pact/rules.md', H('1')], ['pact/agents/a.md', H('2')], ['pact/agents/scout.md', H('3')], ['familiars/scout.contract.md', H('4')], ['gate/x.mjs', H('6')], ['AGENTS.md', H('7')], [core.OVERLAY_REL, H('8')], ['pact/review.md', H('d')], ['pact/review-diagrams.md', H('e')], ['pact/posting.md', H('f')]]);
+const staged = new Map([['pact/rules.md', H('1')], ['pact/agents/a.md', H('2')], ['pact/agents/scout.md', H('3')], ['gate/x.mjs', H('6')], ['AGENTS.md', H('7')], [core.OVERLAY_REL, H('8')], ['pact/review.md', H('d')], ['pact/review-diagrams.md', H('e')], ['pact/posting.md', H('f')]]);
 /** Claude Code's description, as far as the install core reads it (harnesses/known.json). */
 const CLAUDE = { id: 'claude', rules: { path: '.claude/CLAUDE.md' }, agents: { dir: '.claude/agents', format: 'claude-md' }, commands: { dir: '.claude/commands' }, hooks: { file: '.claude/settings.json', format: 'claude' } };
 /** The copy set with Claude Code the one harness in. */
@@ -973,9 +973,9 @@ test('the commands on: defaults install unless in commandsOff, listed ones insta
 });
 
 // #261 C3
-test('the copy set: contracts, practice tests, the overlay, AGENTS.md, gate files and .gitkeep never install; the review file goes to its fixed path', () => {
-  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'familiars/.gitkeep', 'familiars/x.practice-test.md', 'familiars/x.contract.md', 'familiars/x.md', 'gate/a.mjs', 'AGENTS.md']);
-  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md'], ['familiars/x.md', null]]);
+test('the copy set: the overlay, AGENTS.md and gate files never install; a payload file of no known kind pairs with null; the review file goes to its fixed path', () => {
+  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'pact/notes.txt', 'gate/a.mjs', 'AGENTS.md']);
+  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md'], ['pact/notes.txt', null]]);
 });
 
 const OVERLAY = json({ permissions: { defaultMode: 'auto', ask: ['PowerShell(x)'] } });
