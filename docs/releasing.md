@@ -201,6 +201,8 @@ list and never change it. A gate test holds it.
 
 - `gates/install.mjs` takes `--release`, `--fetch`, `--home`, `--apply`,
   `--commit` and `--rendered-hash`.
+- A release holds its install in `gates/`. In one with no `gates/`, such as
+  1.1.0, the launcher runs `gate/install.mjs`.
 - `gates/launch-builder.mjs` takes `--fetch` and `--home`, and runs the builder.
 - A dry run ends in `RESULT: pass`, and an apply in `RESULT: pass` or
   `RESULT: refused`.

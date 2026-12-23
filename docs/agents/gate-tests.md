@@ -248,7 +248,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The Markdown lint
 
-CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/checks/mdlint/check.mjs`](../../gates/checks/mdlint/check.mjs). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-the-three-checks-share-one-folder-and-one-package-list.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
+CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/checks/mdlint/check.mjs`](../../gates/checks/mdlint/check.mjs). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
 
 - **Run it** from the repo root, on the host, as with the type check:
 
@@ -282,7 +282,7 @@ CI's `gate` job runs [`gates/checks/eslint/check.mjs`](../../gates/checks/eslint
 
 ## The audit gate
 
-CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `checks`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates/checks`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.

@@ -321,8 +321,8 @@ An older pact installs with that commit's own installer.
   turned the window and the usage lines off
   (the older installer's own warning about any `hooks` key is not that), or
   when a field check above fails.
-- **Then check out** exactly that id and run only `gates/install.mjs`, dry run
-  first.
+- **Then check out** exactly that id and run only the installer check 2
+  found, `gates/install.mjs` or, before `gates/`, `gate/install.mjs`, dry run first.
 - **Backups:** the same section says what a rollback does to
   `.pact/backups`. In an older commit that installs into `~/.claude`,
   these paths are under `~/.claude/pact/`.

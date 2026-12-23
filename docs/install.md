@@ -1512,7 +1512,8 @@ with no checkout:
 1. **Resolve it to its full id:** `git rev-parse --verify "<commit>^{commit}"`.
    Run every check below on that id.
 2. **It holds the Node installer:** `git cat-file -e <id>:gates/install.mjs`
-   succeeds.
+   succeeds or, for a commit from before `gates/`,
+   `git cat-file -e <id>:gate/install.mjs` does.
 3. **It descends from the cutover:**
    `git merge-base --is-ancestor 6821d68f002b2e5307332ba067c049e403f950b0 <id>`
    succeeds.
@@ -1618,8 +1619,8 @@ the last install's configuration digest, then says no configuration, lists
 `CLAUDE.md` under Overwrite and the default's kit files under Delete, and
 prints no line naming the `workflow` part.
 
-**For a commit, then check out.** Check out exactly that id and run only `gates/install.mjs`,
-dry run first.
+**For a commit, then check out.** Check out exactly that id and run only the
+installer check 2 found, `gates/install.mjs` or `gate/install.mjs`, dry run first.
 
 **Backups.** A rollback to a commit from before backups existed takes no
 backup and prunes none, so copy what you want to keep first, and delete
