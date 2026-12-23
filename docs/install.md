@@ -116,9 +116,11 @@ harness's capabilities were last verified, and against what evidence.
   whose effort the harness doesn't take gets the nearest lower one it does, or
   its lowest, with a warning. A tier-table cell at such an effort stays as
   written, with a warning. A cell can give one harness its own effort in
-  brackets, as in `executor model, medium (claude: low, antigravity: high)`:
-  each name is a harness's id, known or your own, given once, and a harness it
-  doesn't name takes the first effort. When a table names a harness, that
+  brackets, as in
+  `executor model, medium (claude: low, codex: medium, antigravity: high)`:
+  each name is a harness's id, known or your own, given once. The
+  first effort is for a harness the cell doesn't name; the default's build cells
+  name all three known ones, so there it is for one you add. When a table names a harness, that
   harness's rules tell the session, after the models line, to take the effort in
   the brackets. A name no harness has gets a warning when it
   stands in a table saved as text, and is refused in the `sensitive` key and by

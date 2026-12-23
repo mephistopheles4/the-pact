@@ -1,70 +1,74 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="723" viewBox="0 0 800 723" font-family="'Chivo Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img">
-<rect width="800" height="723" fill="#f7f8f5"/>
-<rect x="0" y="0" width="800" height="723" fill="#f1f2ee"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="795" viewBox="0 0 800 795" font-family="'Chivo Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img">
+<rect width="800" height="795" fill="#f7f8f5"/>
+<rect x="0" y="0" width="800" height="795" fill="#f1f2ee"/>
 <defs><pattern id="grid" x="8" y="8" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M19.5 24H28.5M24 19.5V28.5" fill="none" stroke="#14171c" stroke-opacity="0.18" stroke-width="1"/></pattern></defs>
-<rect x="0" y="0" width="800" height="723" fill="url(#grid)"/>
-<rect x="21" y="21" width="766" height="689" fill="#14171c" fill-opacity="0.08"/>
-<rect x="17" y="17" width="766" height="689" fill="#fdfdfb" stroke="#14171c" stroke-width="2"/>
+<rect x="0" y="0" width="800" height="795" fill="url(#grid)"/>
+<rect x="21" y="21" width="766" height="761" fill="#14171c" fill-opacity="0.08"/>
+<rect x="17" y="17" width="766" height="761" fill="#fdfdfb" stroke="#14171c" stroke-width="2"/>
 <rect x="18" y="18" width="764" height="42" fill="#f7f8f5"/>
 <rect x="556" y="25" width="200" height="26" fill="#0d2636"/>
 <text x="44" y="40.2" font-size="12" font-weight="600" letter-spacing="1.92" fill="#14171c">FIG. 02 — RIGOUR FOLLOWS RISK</text>
 <text x="656" y="40.35" font-size="11" font-weight="600" letter-spacing="1.32" text-anchor="middle" fill="#d8e8ee">HOW MUCH CHECKING</text>
 <line x1="17" y1="60" x2="783" y2="60" stroke="#14171c" stroke-width="1.5"/>
-<rect x="44" y="80" width="712" height="324" fill="#f7f8f5" stroke="#14171c" stroke-width="2"/>
+<rect x="44" y="80" width="712" height="396" fill="#f7f8f5" stroke="#14171c" stroke-width="2"/>
 <rect x="45" y="81" width="710" height="53" fill="#eaf0f6"/>
 <text x="52" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">TIER</text>
-<text x="156" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">FITS</text>
-<text x="460" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">PLAN</text>
-<text x="592" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">BUILD</text>
+<text x="154" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">FITS</text>
+<text x="454" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">PLAN</text>
+<text x="586" y="102.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">BUILD</text>
 <line x1="44" y1="134" x2="756" y2="134" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
 <text x="52" y="160.25" font-size="15" font-weight="600" fill="#14171c">Quick</text>
-<text x="156" y="159.2" font-size="12" fill="#14171c">Small, one session, no plan needed</text>
-<text x="460" y="159.2" font-size="12" fill="#14171c">planning</text>
-<text x="460" y="177.2" font-size="12" fill="#14171c">model, low</text>
-<text x="592" y="159.2" font-size="12" fill="#14171c">executor</text>
-<text x="592" y="177.2" font-size="12" fill="#14171c">model, medium</text>
-<text x="592" y="195.2" font-size="12" fill="#14171c">Claude Code: low</text>
-<text x="592" y="213.2" font-size="12" fill="#14171c">Antigravity: high</text>
-<line x1="44" y1="230" x2="756" y2="230" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
-<text x="52" y="256.25" font-size="15" font-weight="600" fill="#14171c">Standard</text>
-<text x="156" y="255.2" font-size="12" fill="#14171c">Needs a short spec</text>
-<text x="460" y="255.2" font-size="12" fill="#14171c">planning</text>
-<text x="460" y="273.2" font-size="12" fill="#14171c">model, medium</text>
-<text x="592" y="255.2" font-size="12" fill="#14171c">executor</text>
-<text x="592" y="273.2" font-size="12" fill="#14171c">model, medium</text>
-<text x="592" y="291.2" font-size="12" fill="#14171c">Claude Code: low</text>
-<text x="592" y="309.2" font-size="12" fill="#14171c">Antigravity: high</text>
-<line x1="44" y1="326" x2="756" y2="326" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
-<text x="52" y="352.25" font-size="15" font-weight="600" fill="#14171c">Thorough</text>
-<text x="156" y="351.2" font-size="12" fill="#14171c">Too big for one session, or risky;</text>
-<text x="156" y="369.2" font-size="12" fill="#14171c">cut into tickets, each its own</text>
-<text x="156" y="387.2" font-size="12" fill="#14171c">session</text>
-<text x="460" y="351.2" font-size="12" fill="#14171c">planning</text>
-<text x="460" y="369.2" font-size="12" fill="#14171c">model, high</text>
-<text x="592" y="351.2" font-size="12" fill="#14171c">executor</text>
-<text x="592" y="369.2" font-size="12" fill="#14171c">model, medium</text>
-<text x="592" y="387.2" font-size="12" fill="#14171c">Antigravity: high</text>
-<line x1="148" y1="81" x2="148" y2="403" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
-<line x1="452" y1="81" x2="452" y2="403" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
-<line x1="584" y1="81" x2="584" y2="403" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
-<rect x="44" y="428" width="712" height="186" fill="#f7f8f5" stroke="#a1500c" stroke-width="2"/>
-<rect x="44" y="428" width="712" height="186" fill="#a1500c" fill-opacity="0.07" stroke="#a1500c" stroke-width="2"/>
-<rect x="54" y="425" width="290" height="6" fill="#fdfdfb"/>
-<text x="60" y="432" font-size="11" font-weight="600" letter-spacing="1.76" fill="#a1500c">SENSITIVE WORK · WHEN I CHOOSE IT</text>
-<text x="60" y="465.4" font-size="14" fill="#14171c">By default, sensitive work is auth, crypto and data migrations</text>
-<text x="60" y="486.4" font-size="14" fill="#14171c">(narrowly read). The sensitive route: thorough, planned on the</text>
-<text x="60" y="507.4" font-size="14" fill="#14171c">planning model at high and built on the executor model at medium</text>
-<text x="60" y="528.4" font-size="14" fill="#14171c">(Antigravity: high), with the security pair on the spec and the diff.</text>
-<text x="60" y="554.55" font-size="13" fill="#14171c" fill-opacity="0.8">The agent recommends the route, with its why, in its tier proposal,</text>
-<text x="60" y="574.55" font-size="13" fill="#14171c" fill-opacity="0.8">a checkpoint. If the route isn't taken, the security pair is offered</text>
-<text x="60" y="594.55" font-size="13" fill="#14171c" fill-opacity="0.8">once more at Test on a list match.</text>
-<line x1="44" y1="636" x2="756" y2="636" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
-<text x="44" y="658.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">PLANS</text>
-<text x="44" y="677.55" font-size="13" font-weight="500" fill="#14171c">Planning model</text>
-<line x1="281.33" y1="636" x2="281.33" y2="683" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
-<text x="293.33" y="658.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">BUILDS</text>
-<text x="293.33" y="677.55" font-size="13" font-weight="500" fill="#14171c">Executor model</text>
-<line x1="518.67" y1="636" x2="518.67" y2="683" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
-<text x="530.67" y="658.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">SENSITIVE ROUTE</text>
-<text x="530.67" y="677.55" font-size="13" font-weight="500" fill="#14171c">Executor model</text>
+<text x="154" y="159.2" font-size="12" fill="#14171c">Small, one session, no plan needed</text>
+<text x="454" y="159.2" font-size="12" fill="#14171c">planning</text>
+<text x="454" y="177.2" font-size="12" fill="#14171c">model, low</text>
+<text x="586" y="159.2" font-size="12" fill="#14171c">executor model</text>
+<text x="586" y="177.2" font-size="12" fill="#14171c">Claude Code: low</text>
+<text x="586" y="195.2" font-size="12" fill="#14171c">Codex: medium</text>
+<text x="586" y="213.2" font-size="12" fill="#14171c">Antigravity: high</text>
+<text x="586" y="231.2" font-size="12" fill="#14171c">any other: medium</text>
+<line x1="44" y1="248" x2="756" y2="248" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
+<text x="52" y="274.25" font-size="15" font-weight="600" fill="#14171c">Standard</text>
+<text x="154" y="273.2" font-size="12" fill="#14171c">Needs a short spec</text>
+<text x="454" y="273.2" font-size="12" fill="#14171c">planning</text>
+<text x="454" y="291.2" font-size="12" fill="#14171c">model, medium</text>
+<text x="586" y="273.2" font-size="12" fill="#14171c">executor model</text>
+<text x="586" y="291.2" font-size="12" fill="#14171c">Claude Code: low</text>
+<text x="586" y="309.2" font-size="12" fill="#14171c">Codex: medium</text>
+<text x="586" y="327.2" font-size="12" fill="#14171c">Antigravity: high</text>
+<text x="586" y="345.2" font-size="12" fill="#14171c">any other: medium</text>
+<line x1="44" y1="362" x2="756" y2="362" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
+<text x="52" y="388.25" font-size="15" font-weight="600" fill="#14171c">Thorough</text>
+<text x="154" y="387.2" font-size="12" fill="#14171c">Too big for one session, or risky;</text>
+<text x="154" y="405.2" font-size="12" fill="#14171c">cut into tickets, each its own</text>
+<text x="154" y="423.2" font-size="12" fill="#14171c">session</text>
+<text x="454" y="387.2" font-size="12" fill="#14171c">planning</text>
+<text x="454" y="405.2" font-size="12" fill="#14171c">model, high</text>
+<text x="586" y="387.2" font-size="12" fill="#14171c">executor model</text>
+<text x="586" y="405.2" font-size="12" fill="#14171c">Claude Code: medium</text>
+<text x="586" y="423.2" font-size="12" fill="#14171c">Codex: medium</text>
+<text x="586" y="441.2" font-size="12" fill="#14171c">Antigravity: high</text>
+<text x="586" y="459.2" font-size="12" fill="#14171c">any other: medium</text>
+<line x1="146" y1="81" x2="146" y2="475" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
+<line x1="446" y1="81" x2="446" y2="475" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
+<line x1="578" y1="81" x2="578" y2="475" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
+<rect x="44" y="500" width="712" height="186" fill="#f7f8f5" stroke="#a1500c" stroke-width="2"/>
+<rect x="44" y="500" width="712" height="186" fill="#a1500c" fill-opacity="0.07" stroke="#a1500c" stroke-width="2"/>
+<rect x="54" y="497" width="290" height="6" fill="#fdfdfb"/>
+<text x="60" y="504" font-size="11" font-weight="600" letter-spacing="1.76" fill="#a1500c">SENSITIVE WORK · WHEN I CHOOSE IT</text>
+<text x="60" y="537.4" font-size="14" fill="#14171c">By default, sensitive work is auth, crypto and data migrations</text>
+<text x="60" y="558.4" font-size="14" fill="#14171c">(narrowly read). The sensitive route: thorough, planned on the</text>
+<text x="60" y="579.4" font-size="14" fill="#14171c">planning model at high and built on the executor model at medium,</text>
+<text x="60" y="600.4" font-size="14" fill="#14171c">or high in Antigravity, with the security pair on the spec and diff.</text>
+<text x="60" y="626.55" font-size="13" fill="#14171c" fill-opacity="0.8">The agent recommends the route, with its why, in its tier proposal,</text>
+<text x="60" y="646.55" font-size="13" fill="#14171c" fill-opacity="0.8">a checkpoint. If the route isn't taken, the security pair is offered</text>
+<text x="60" y="666.55" font-size="13" fill="#14171c" fill-opacity="0.8">once more at Test on a list match.</text>
+<line x1="44" y1="708" x2="756" y2="708" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
+<text x="44" y="730.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">PLANS</text>
+<text x="44" y="749.55" font-size="13" font-weight="500" fill="#14171c">Planning model</text>
+<line x1="281.33" y1="708" x2="281.33" y2="755" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
+<text x="293.33" y="730.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">BUILDS</text>
+<text x="293.33" y="749.55" font-size="13" font-weight="500" fill="#14171c">Executor model</text>
+<line x1="518.67" y1="708" x2="518.67" y2="755" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
+<text x="530.67" y="730.35" font-size="11" letter-spacing="1.76" fill="#14171c" fill-opacity="0.7">SENSITIVE ROUTE</text>
+<text x="530.67" y="749.55" font-size="13" font-weight="500" fill="#14171c">Executor model</text>
 </svg>

@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Onv9Zn0Hxgew4+krwAey1FFNh75NflWt/5+Zr5EwEJc='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-xw5fp1jM/q8SCxxBjoPONkoKprEQ6SVp8tYn7pOnntU='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -6740,7 +6740,7 @@ var PACT = (
  },
  "defaultConfig": {
   "blocks": {
-   "tiers": "| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Quick** | Small, one session, no plan needed | planning model, low | executor model, medium (claude: low, antigravity: high) |\n| **Standard** | Needs a short spec | planning model, medium | executor model, medium (claude: low, antigravity: high) |\n| **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium (antigravity: high) |",
+   "tiers": "| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Quick** | Small, one session, no plan needed | planning model, low | executor model, medium (claude: low, codex: medium, antigravity: high) |\n| **Standard** | Needs a short spec | planning model, medium | executor model, medium (claude: low, codex: medium, antigravity: high) |\n| **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium (claude: medium, codex: medium, antigravity: high) |",
    "cost-limits": "| Cost | Counted as | Limit | At the limit |\n| --- | --- | --- | --- |\n| Tests added | Tests that back no acceptance claim, and tests that duplicate one that already backs a claim | 0 | Each one becomes a trade-off for me: the test, what it adds beyond the claim's own test, and its upkeep |\n| Hardening | Guards the rule \"A guard names its attacker\" leaves out | 0 | Reported as a note; never built unasked |\n| Follow-up issues | Issues filed from one review | 2 | The rest listed as notes in the review's record |\n| Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |\n| Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |"
   },
   "sensitive": {
@@ -6751,11 +6751,11 @@ var PACT = (
    ],
    "tier": "Thorough",
    "plan": "planning model, high",
-   "build": "executor model, medium (antigravity: high)",
+   "build": "executor model, medium (claude: medium, codex: medium, antigravity: high)",
    "stage": "Test"
   },
   "workflows": {
-   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed. If augur is installed, check whether a run is due, and have it done.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.\n- **Maintain**: What escaped, and what to change. augur runs when it is due, and waits for no one.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Plan | planning model, low | planning model, medium | planning model, high | planning model, high | none | `grill-with-docs`: used, standard and above; `grimoire:eagle-eye`: offered, during grilling, when questions are linked; `impeccable`'s `shape` command: offered, when a change has a UI: a hand of directions to choose from; `diagnosing-bugs`: offered, when a bug comes in; `arena`: offered, when we need to compare solutions | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | `spec-driven-development`: used, standard and above; `planning-and-task-breakdown`: used, thorough only | |\n| Build | executor model, medium (claude: low, antigravity: high) | executor model, medium (claude: low, antigravity: high) | executor model, medium (antigravity: high) | executor model, medium (antigravity: high) | none | `test-driven-development`: used, at every tier; read ~/.pact/references/tests.md before writing a test; `incremental-implementation`: used, standard and above; `impeccable`: used, when a change has a UI: builds the planned UI from its brief; `impeccable`'s `audit` command: used, when a change has a UI; `impeccable`'s `document` command: offered, when a UI change alters the approved look, so its DESIGN.md records it; `documentation-and-adrs`: offered, standard and above; `/pact:banish`: used, at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish) | |\n| Test | executor model, medium (claude: low, antigravity: high) | executor model, medium (claude: low, antigravity: high) | executor model, medium (antigravity: high) | executor model, medium (antigravity: high) | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `browser-testing-with-devtools`: offered, when a change runs in a browser; `impeccable`'s `critique` command: offered, when a change has a UI, run by a subagent; `impeccable`'s `audit` command: used, when a change has a UI | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | none | `pr`: used, at every tier; `shipping-and-launch`: offered, when a release reaches users | |\n| Maintain | planning model, low | planning model, medium | planning model, high | planning model, high | none | `/pact:augur`: used, when a run is due: something landed on the main branch since the last report in the tracker item \"augur reports\", and that report is missing, over a month old, or names an older stable release. Read only entries by me or my sessions' apps. The rest is in commands/pact/augur.md or pact-augur | back to Plan when a new change starts |\n"
+   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed. If augur is installed, check whether a run is due, and have it done.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.\n- **Maintain**: What escaped, and what to change. augur runs when it is due, and waits for no one.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Plan | planning model, low | planning model, medium | planning model, high | planning model, high | none | `grill-with-docs`: used, standard and above; `grimoire:eagle-eye`: offered, during grilling, when questions are linked; `impeccable`'s `shape` command: offered, when a change has a UI: a hand of directions to choose from; `diagnosing-bugs`: offered, when a bug comes in; `arena`: offered, when we need to compare solutions | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | `spec-driven-development`: used, standard and above; `planning-and-task-breakdown`: used, thorough only | |\n| Build | executor model, medium (claude: low, codex: medium, antigravity: high) | executor model, medium (claude: low, codex: medium, antigravity: high) | executor model, medium (claude: medium, codex: medium, antigravity: high) | executor model, medium (claude: medium, codex: medium, antigravity: high) | none | `test-driven-development`: used, at every tier; read ~/.pact/references/tests.md before writing a test; `incremental-implementation`: used, standard and above; `impeccable`: used, when a change has a UI: builds the planned UI from its brief; `impeccable`'s `audit` command: used, when a change has a UI; `impeccable`'s `document` command: offered, when a UI change alters the approved look, so its DESIGN.md records it; `documentation-and-adrs`: offered, standard and above; `/pact:banish`: used, at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish) | |\n| Test | executor model, medium (claude: low, codex: medium, antigravity: high) | executor model, medium (claude: low, codex: medium, antigravity: high) | executor model, medium (claude: medium, codex: medium, antigravity: high) | executor model, medium (claude: medium, codex: medium, antigravity: high) | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `browser-testing-with-devtools`: offered, when a change runs in a browser; `impeccable`'s `critique` command: offered, when a change has a UI, run by a subagent; `impeccable`'s `audit` command: used, when a change has a UI | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | none | `pr`: used, at every tier; `shipping-and-launch`: offered, when a release reaches users | |\n| Maintain | planning model, low | planning model, medium | planning model, high | planning model, high | none | `/pact:augur`: used, when a run is due: something landed on the main branch since the last report in the tracker item \"augur reports\", and that report is missing, over a month old, or names an older stable release. Read only entries by me or my sessions' apps. The rest is in commands/pact/augur.md or pact-augur | back to Plan when a new change starts |\n"
   },
   "parts": {
    "moves": [
@@ -6782,21 +6782,21 @@ var PACT = (
      "name": "Quick",
      "fits": "Small, one session, no plan needed",
      "plan": "planning model, low",
-     "build": "executor model, medium (claude: low, antigravity: high)"
+     "build": "executor model, medium (claude: low, codex: medium, antigravity: high)"
     },
     {
      "id": "standard",
      "name": "Standard",
      "fits": "Needs a short spec",
      "plan": "planning model, medium",
-     "build": "executor model, medium (claude: low, antigravity: high)"
+     "build": "executor model, medium (claude: low, codex: medium, antigravity: high)"
     },
     {
      "id": "thorough",
      "name": "Thorough",
      "fits": "Too big for one session, or risky; cut into tickets, each its own session",
      "plan": "planning model, high",
-     "build": "executor model, medium (antigravity: high)"
+     "build": "executor model, medium (claude: medium, codex: medium, antigravity: high)"
     }
    ],
    "sensitive": {
@@ -6807,7 +6807,7 @@ var PACT = (
     ],
     "tier": "thorough",
     "plan": "planning model, high",
-    "build": "executor model, medium (antigravity: high)"
+    "build": "executor model, medium (claude: medium, codex: medium, antigravity: high)"
    },
    "workflowGraph": {
     "stages": [
@@ -8614,21 +8614,21 @@ var PACT = (
       "name": "Quick",
       "fits": "Small, one session, no plan needed",
       "plan": "planning model, low",
-      "build": "executor model, medium (claude: low, antigravity: high)"
+      "build": "executor model, medium (claude: low, codex: medium, antigravity: high)"
      },
      {
       "id": "standard",
       "name": "Standard",
       "fits": "Needs a short spec",
       "plan": "planning model, medium",
-      "build": "executor model, medium (claude: low, antigravity: high)"
+      "build": "executor model, medium (claude: low, codex: medium, antigravity: high)"
      },
      {
       "id": "thorough",
       "name": "Thorough",
       "fits": "Too big for one session, or risky; cut into tickets, each its own session",
       "plan": "planning model, high",
-      "build": "executor model, medium (antigravity: high)"
+      "build": "executor model, medium (claude: medium, codex: medium, antigravity: high)"
      }
     ],
     "sensitive": {
@@ -8639,7 +8639,7 @@ var PACT = (
      ],
      "tier": "thorough",
      "plan": "planning model, high",
-     "build": "executor model, medium (antigravity: high)"
+     "build": "executor model, medium (claude: medium, codex: medium, antigravity: high)"
     },
     "workflowGraph": {
      "stages": [
@@ -12453,7 +12453,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       { class: "vl-field" },
       el("span", { class: "vl-field-label", text: label }),
       el("div", { class: "field-row model-row" }, el("label", { text: "Model" }), model, el("label", { text: "Effort" }), effort),
-      apps.length ? el("p", { class: "vl-annot", text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(", ")}.` }) : null
+      apps.length ? el("p", { class: "vl-annot", text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(", ")}. The effort above is for any other harness.` }) : null
     );
   }
   function inspect() {

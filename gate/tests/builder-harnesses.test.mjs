@@ -29,7 +29,7 @@ function logic(page = PAGE) {
 }
 const L = logic();
 // The default's Standard build, as its table writes it for every harness (PACT-376).
-const BUILD = 'executor model, medium (claude: low, antigravity: high)';
+const BUILD = 'executor model, medium (claude: low, codex: medium, antigravity: high)';
 const configOf = state => JSON.parse(L.buildFiles(state)[0].text);
 
 /** Resolve the harnesses a config.json's text describes, as the installer does, every one of them installed. */

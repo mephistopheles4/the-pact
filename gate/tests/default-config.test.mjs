@@ -114,14 +114,14 @@ test('the page saves for the default preset the default as its base alone, and c
 });
 
 // PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits tiers, workflow, sensitive and cost-limits and lists no skills.
-// PACT-376 C1: its sensitive key differs from the rules text's own route only in Antigravity's effort.
+// PACT-376 C1: its sensitive key differs from the rules text's own route only in the efforts it names per harness.
 test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow, sensitive and cost-limits, and lists no skills', () => {
   const preset = JSON.parse(readFileSync(join(REPO, DEFAULT_PRESET_REL), 'utf8'));
   assert.equal(Object.hasOwn(preset, 'skills'), false, 'the preset names skill sources');
   assert.deepEqual(checkBuilder(REPO, join(REPO, DEFAULT_PRESET_REL)).refusals, []);
   const config = JSON.parse(readFileSync(join(REPO, DEFAULT_DIR_REL, 'config.json'), 'utf8'));
   assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'cost-limits']);
-  assert.deepEqual(config.sensitive, { ...SENSITIVE_OWN, build: `${SENSITIVE_OWN.build} (antigravity: high)` });
+  assert.deepEqual(config.sensitive, { ...SENSITIVE_OWN, build: `${SENSITIVE_OWN.build} (claude: medium, codex: medium, antigravity: high)` });
   assert.deepEqual(config.workflows, [{ id: 'software-delivery', file: 'workflow-software-delivery.md' }]);
   assert.equal(Object.hasOwn(config, 'skills'), false);
 });
@@ -129,11 +129,11 @@ test('the preset passes the builder check, holds no skills key, and the default 
 // PACT-96 S1, C1: the owner's tiers.
 test('the default config\'s tiers set each tier\'s plan and build', () => {
   const block = name => readFileSync(join(REPO, DEFAULT_DIR_REL, 'blocks', `${name}.md`), 'utf8');
-  assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, medium \(claude: low, antigravity: high\) \|/);
-  assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, medium \(claude: low, antigravity: high\) \|/);
-  assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \(antigravity: high\) \|/);
+  assert.match(block('tiers'), /\| \*\*Standard\*\* \| Needs a short spec \| planning model, medium \| executor model, medium \(claude: low, codex: medium, antigravity: high\) \|/);
+  assert.match(block('tiers'), /\| \*\*Quick\*\* \| [^|]+ \| planning model, low \| executor model, medium \(claude: low, codex: medium, antigravity: high\) \|/);
+  assert.match(block('tiers'), /\| \*\*Thorough\*\* \| [^|]+ \| planning model, high \| executor model, medium \(claude: medium, codex: medium, antigravity: high\) \|/);
   // #PACT-366 C2: a stage's own cell can override the tier's effort in the workflow.
-  assert.match(block('workflow-software-delivery'), /^\| Build \|(?: executor model, medium \(claude: low, antigravity: high\) \|){2}(?: executor model, medium \(antigravity: high\) \|){2}/m);
+  assert.match(block('workflow-software-delivery'), /^\| Build \|(?: executor model, medium \(claude: low, codex: medium, antigravity: high\) \|){2}(?: executor model, medium \(claude: medium, codex: medium, antigravity: high\) \|){2}/m);
 });
 
 // #183 T4a C1, PACT-96: the default's workflow carries each stage skill in its Skills column.

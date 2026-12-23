@@ -877,7 +877,7 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
   const files = vm.runInContext(`${pageScript(page)}\n;JSON.stringify(buildFiles(initialState()))`, vm.createContext({}));
   const saved = JSON.parse(files);
   assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
-  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium (antigravity: high)', stage: 'Test' } });
+  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium (claude: medium, codex: medium, antigravity: high)', stage: 'Test' } });
   // The plain pact text changes no part against itself.
   const plain = compileParts(L.initialState().parts);
   assert.deepEqual(L.PACT.parts.marks.filter(m => plain[m] !== L.PACT.parts.text[m]), []);
@@ -2111,8 +2111,8 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
     P.button(P.ids.output, 'Save to a folder').click();
     await until(() => P.ids.output.text !== before, 'the save ends');
   };
-  const two = 'executor model, medium (claude: low, antigravity: high)';
-  const known = boot(two, {}, p => (p.tiers.at(-1).build = two));
+  const all = 'executor model, medium (claude: low, codex: medium, antigravity: high)';
+  const known = boot(all, {}, p => (p.tiers.at(-1).build = all));
   assert.deepEqual(known.findings, []);
   openSettings(known.P);
   const effort = known.P.find(known.P.ids.settings, n => n.attrs['aria-label'] === 'Build effort')[0];
@@ -2122,8 +2122,8 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
   known.P.button(known.P.ids.settings, 'Add a tier').click();
   await save(known.P);
   const saved = JSON.parse(known.written['builder.json']).tiers;
-  assert.equal(saved[0].build, 'executor model, high (claude: low, antigravity: high)');
-  assert.equal(saved.at(-1).build, two, 'a tier added takes the last one\'s efforts, brackets included');
+  assert.equal(saved[0].build, 'executor model, high (claude: low, codex: medium, antigravity: high)');
+  assert.equal(saved.at(-1).build, all, 'a tier added takes the last one\'s efforts, brackets included');
 
   const mine = 'executor model, medium (mine: low)';
   const inRoute = p => (p.sensitive.build = mine);

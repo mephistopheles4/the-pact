@@ -8,7 +8,7 @@
     ],
     "tier": "Thorough",
     "plan": "planning model, high",
-    "build": "executor model, medium (antigravity: high)",
+    "build": "executor model, medium (claude: medium, codex: medium, antigravity: high)",
     "stage": "Test"
   },
   "edits": [

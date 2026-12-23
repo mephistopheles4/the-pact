@@ -2613,7 +2613,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     model.addEventListener('change', take);
     effort.addEventListener('change', take);
     return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), el('div', { class: 'field-row model-row' }, el('label', { text: 'Model' }), model, el('label', { text: 'Effort' }), effort),
-      apps.length ? el('p', { class: 'vl-annot', text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(', ')}.` }) : null);
+      apps.length ? el('p', { class: 'vl-annot', text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(', ')}. The effort above is for any other harness.` }) : null);
   }
 
   function inspect() {

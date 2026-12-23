@@ -3,19 +3,19 @@
 // (builder/default-config/); the other words are from pact/workflows/software-delivery.md.
 import { LEFT, PAD, RIGHT, block, label, notched, sheet } from './draw.mjs';
 
-const COLS = [104, 304, 132, 172];
+const COLS = [102, 300, 132, 178];
 const HEAD = [['Tier'], ['Fits'], ['Plan'], ['Build']];
-const BUILD = ['executor', 'model, medium', 'Claude Code: low', 'Antigravity: high'];
+const build = claude => ['executor model', `Claude Code: ${claude}`, 'Codex: medium', 'Antigravity: high', 'any other: medium'];
 const ROWS = [
-  ['Quick', ['Small, one session, no plan needed'], ['planning', 'model, low'], BUILD],
-  ['Standard', ['Needs a short spec'], ['planning', 'model, medium'], BUILD],
-  ['Thorough', ['Too big for one session, or risky;', 'cut into tickets, each its own', 'session'], ['planning', 'model, high'], ['executor', 'model, medium', 'Antigravity: high']],
+  ['Quick', ['Small, one session, no plan needed'], ['planning', 'model, low'], build('low')],
+  ['Standard', ['Needs a short spec'], ['planning', 'model, medium'], build('low')],
+  ['Thorough', ['Too big for one session, or risky;', 'cut into tickets, each its own', 'session'], ['planning', 'model, high'], build('medium')],
 ];
 const FLOOR = [
   'By default, sensitive work is auth, crypto and data migrations',
   '(narrowly read). The sensitive route: thorough, planned on the',
-  'planning model at high and built on the executor model at medium',
-  '(Antigravity: high), with the security pair on the spec and the diff.',
+  'planning model at high and built on the executor model at medium,',
+  'or high in Antigravity, with the security pair on the spec and diff.',
 ];
 const ROUTE = [
   'The agent recommends the route, with its why, in its tier proposal,',

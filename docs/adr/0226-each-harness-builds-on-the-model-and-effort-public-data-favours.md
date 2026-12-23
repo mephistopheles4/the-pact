@@ -5,8 +5,9 @@ PACT-376. Amends [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): its 
 ## Decision
 
 - **Models.** Claude Code plans and builds on `opus`, with `haiku` as `light`. Codex plans and builds on `gpt-6.3-astra`, with `gpt-6.2-sol` as `light`. Antigravity plans on `gemini-4-neon-<effort>` and uses `gemini-helium-<effort>` for the executor and `light`.
-- **A cell may give one harness its own effort,** in brackets by harness id: `executor model, medium (claude: low, antigravity: high)`. A harness it doesn't name takes the first effort.
+- **A cell may give one harness its own effort,** in brackets by harness id: `executor model, medium (claude: low, codex: medium, antigravity: high)`. The first effort is for a harness the cell doesn't name.
 - **Default Build efforts.** Claude Code builds Quick and Standard at `low`, and Thorough and the sensitive route at `medium`. Codex builds at `medium` and Antigravity at `high`, in every tier.
+- **The default's build cells name all three harnesses,** even where one's effort equals the first. Each harness then gets the sentence below and reads its own entry, and the first effort is left for a harness a person adds. Naming only the ones that differ left Codex with brackets its rules didn't explain.
 - **A harness a table names gets one sentence** after its models line, telling the session to take the effort in the brackets.
 - **An unknown name is refused where the harnesses are known:** in the `sensitive` key, and when the page saves into a folder. The builder warns, because a builder file doesn't say which harnesses the person described. The dry run warns for a table saved as text, which the pact doesn't refuse for its words.
 - **Only tier and route cells take brackets.** An agent file keeps one effort for every harness. The page keeps the brackets a cell has but has no control to edit them; PACT-384 adds one.

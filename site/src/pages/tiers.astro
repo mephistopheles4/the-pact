@@ -37,14 +37,14 @@ const figs = [
   <section class="step one" id="three">
     <div>
       <h2>Three tiers</h2>
-      <p>These are the pact’s defaults. In Claude Code the planning and executor models are both Opus, unless you change them; “low”, “medium” and “high” are how much effort the model is asked to spend. A coding app named in brackets, such as Antigravity, takes the effort given there; the others take the first effort.</p>
+      <p>These are the pact’s defaults. In Claude Code the planning and executor models are both Opus, unless you change them; “low”, “medium” and “high” are how much effort the model is asked to spend. Each coding app builds at the effort beside its name; “any other” is for an app you add yourself.</p>
       <div class="wide">
         <table>
           <thead><tr><th scope="col">Tier</th><th scope="col">Fits</th><th scope="col">Plan</th><th scope="col">Build</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Quick</th><td data-label="Fits">Small, one session, no plan needed</td><td data-label="Plan">planning model, low</td><td data-label="Build">executor model, medium (Claude Code: low, Antigravity: high)</td></tr>
-            <tr><th scope="row">Standard</th><td data-label="Fits">Needs a short spec</td><td data-label="Plan">planning model, medium</td><td data-label="Build">executor model, medium (Claude Code: low, Antigravity: high)</td></tr>
-            <tr><th scope="row">Thorough</th><td data-label="Fits">Too big for one session, or risky; cut into tickets, each its own session</td><td data-label="Plan">planning model, high</td><td data-label="Build">executor model, medium (Antigravity: high)</td></tr>
+            <tr><th scope="row">Quick</th><td data-label="Fits">Small, one session, no plan needed</td><td data-label="Plan">planning model, low</td><td data-label="Build">executor model (Claude Code: low, Codex: medium, Antigravity: high, any other: medium)</td></tr>
+            <tr><th scope="row">Standard</th><td data-label="Fits">Needs a short spec</td><td data-label="Plan">planning model, medium</td><td data-label="Build">executor model (Claude Code: low, Codex: medium, Antigravity: high, any other: medium)</td></tr>
+            <tr><th scope="row">Thorough</th><td data-label="Fits">Too big for one session, or risky; cut into tickets, each its own session</td><td data-label="Plan">planning model, high</td><td data-label="Build">executor model (Claude Code: medium, Codex: medium, Antigravity: high, any other: medium)</td></tr>
           </tbody>
         </table>
       </div>
