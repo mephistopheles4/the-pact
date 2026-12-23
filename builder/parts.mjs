@@ -30,7 +30,7 @@
 // sensitive part has no mark there: it is the paragraph every workflow with
 // the route carries (PACT-374).
 
-import { SENSITIVE_OWN, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gate/shared.mjs';
+import { SENSITIVE_OWN, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mjs';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -393,7 +393,7 @@ export function upgradeParts(p, opts = {}) {
   return p;
 }
 
-// Agents the pact retired (#302): a saved builder file that still names one loses the name when it loads. The renderer (gate/render-core.mjs) and the install (gate/install-core.mjs) keep their own copies, which a test holds equal to each other; no test holds this one equal to them.
+// Agents the pact retired (#302): a saved builder file that still names one loses the name when it loads. The renderer (gates/render-core.mjs) and the install (gates/install-core.mjs) keep their own copies, which a test holds equal to each other; no test holds this one equal to them.
 export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
 
 /**

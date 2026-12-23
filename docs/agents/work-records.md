@@ -57,7 +57,7 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   there with every new ADR. Logs have no index: their file names carry the date
   and the topic, and folded logs are titled in `docs/log/older.md`.
 - **The README's figures:** after a change to a source in `docs/img/src/`, rerun
-  `node docs/img/build.mjs`. `gate/tests/readme-figures.test.mjs` fails while an
+  `node docs/img/build.mjs`. `gates/tests/readme-figures.test.mjs` fails while an
   SVG is stale and when a line overflows its box; no test checks the figures'
   words.
 - **Vocabulary:** [`CONTEXT.md`](../../CONTEXT.md), created when a term first needs

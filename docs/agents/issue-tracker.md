@@ -293,7 +293,7 @@ $out = gh api graphql --paginate --slurp -f owner=<owner> -f name=<repo> -F numb
 ### When GraphQL is refused
 
 A cloud thread's proxy refuses GraphQL, so every read above fails there. The
-checker, `gate/tracker-authors.mjs`, makes the same reads through REST and
+checker, `gates/tracker-authors.mjs`, makes the same reads through REST and
 decides in code what counts. REST shows no editor, so it is
 stricter: an edited comment, and every issue, PR or review body, never count.
 
@@ -311,8 +311,8 @@ stricter: an edited comment, and every issue, PR or review body, never count.
   ```sh
   git fetch origin main
   d=$(mktemp -d)
-  git show origin/main:gate/tracker-authors.mjs > "$d/tracker-authors.mjs"
-  git show origin/main:gate/tracker-authors-core.mjs > "$d/tracker-authors-core.mjs"
+  git show origin/main:gates/tracker-authors.mjs > "$d/tracker-authors.mjs"
+  git show origin/main:gates/tracker-authors-core.mjs > "$d/tracker-authors-core.mjs"
   env -u NODE_OPTIONS node "$d/tracker-authors.mjs" issue <n>
   ```
 
@@ -321,8 +321,8 @@ stricter: an edited comment, and every issue, PR or review body, never count.
   ```powershell
   git fetch origin main
   $d = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
-  git show origin/main:gate/tracker-authors.mjs > "$d/tracker-authors.mjs"
-  git show origin/main:gate/tracker-authors-core.mjs > "$d/tracker-authors-core.mjs"
+  git show origin/main:gates/tracker-authors.mjs > "$d/tracker-authors.mjs"
+  git show origin/main:gates/tracker-authors-core.mjs > "$d/tracker-authors-core.mjs"
   $env:NODE_OPTIONS = $null; node "$d/tracker-authors.mjs" issue <n>
   ```
 

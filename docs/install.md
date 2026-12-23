@@ -16,7 +16,7 @@ Claude Code session on your machine.
 - **Linux:** the dry run in CI on every pull request (Ubuntu, Node 24, and
   Node 26 in `gate-node26`), and
   the gate's tests, which install into throwaway folders, in the repo's Linux
-  container (`gate/tests/fixtures/linux/`).
+  container (`gates/tests/fixtures/linux/`).
 - **macOS:** as for Linux, in CI's `gate-macos` (macOS 15 arm64).
 - **`/agents` (step 6):** checked on Windows only.
 
@@ -455,13 +455,13 @@ the agent files it wrote and still holds as it wrote them.
 In PowerShell:
 
 ```powershell
-$env:NODE_OPTIONS = $null; node gate/install.mjs
+$env:NODE_OPTIONS = $null; node gates/install.mjs
 ```
 
 In a POSIX shell:
 
 ```sh
-env -u NODE_OPTIONS node gate/install.mjs
+env -u NODE_OPTIONS node gates/install.mjs
 ```
 
 `--home <path>` installs under another home folder, for tests and CI; the release
@@ -750,7 +750,7 @@ parts:
   `pact-install-*` folders by hand; the script never deletes them, because
   one could belong to an install still running.
 
-A dry run asks nothing first, and it runs `gate/install.mjs` as it stands
+A dry run asks nothing first, and it runs `gates/install.mjs` as it stands
 in your working folder, uncommitted edits included. So on a branch that
 changes the installer, run it with `--home` pointing at a throwaway
 folder that holds an empty `.claude`: a bug in the code under edit then stays
@@ -765,7 +765,7 @@ When the dry run reads right, run the apply command it printed, as printed.
 It looks like this in PowerShell:
 
 ```powershell
-$env:NODE_OPTIONS = $null; node gate/install.mjs --apply --commit <commit> --rendered-hash <hash>
+$env:NODE_OPTIONS = $null; node gates/install.mjs --apply --commit <commit> --rendered-hash <hash>
 ```
 
 The `--rendered-hash` binds the apply to the rules file and work file the dry run showed,
@@ -938,7 +938,7 @@ install is your call and nothing prompts before it. The apply backs up what
 it replaces (step 3). The prompt installs the rules as published, without step 2's
 edits:
 
-> Clone the-pact from `https://github.com/mephistopheles4/the-pact`, and no other address, into a new, empty folder. Don't reuse or pull an existing clone. From the new clone's root, with `NODE_OPTIONS` unset, run `node gate/install.mjs` and show me the whole dry run, including its "Install from commit" line. Don't change anything else. Then show me the apply command the dry run printed, and stop. I'll run it myself.
+> Clone the-pact from `https://github.com/mephistopheles4/the-pact`, and no other address, into a new, empty folder. Don't reuse or pull an existing clone. From the new clone's root, with `NODE_OPTIONS` unset, run `node gates/install.mjs` and show me the whole dry run, including its "Install from commit" line. Don't change anything else. Then show me the apply command the dry run printed, and stop. I'll run it myself.
 
 Read the dry run as step 4 says, then run the apply command yourself.
 
@@ -1511,8 +1511,9 @@ with no checkout:
 
 1. **Resolve it to its full id:** `git rev-parse --verify "<commit>^{commit}"`.
    Run every check below on that id.
-2. **It holds the Node installer:** `git cat-file -e <id>:gate/install.mjs`
-   succeeds.
+2. **It holds the Node installer:** `git cat-file -e <id>:gates/install.mjs`
+   succeeds or, for a commit from before `gates/`,
+   `git cat-file -e <id>:gate/install.mjs` does.
 3. **It descends from the cutover:**
    `git merge-base --is-ancestor 6821d68f002b2e5307332ba067c049e403f950b0 <id>`
    succeeds.
@@ -1618,8 +1619,8 @@ the last install's configuration digest, then says no configuration, lists
 `CLAUDE.md` under Overwrite and the default's kit files under Delete, and
 prints no line naming the `workflow` part.
 
-**For a commit, then check out.** Check out exactly that id and run only `gate/install.mjs`,
-dry run first.
+**For a commit, then check out.** Check out exactly that id and run only the
+installer check 2 found, `gates/install.mjs` or `gate/install.mjs`, dry run first.
 
 **Backups.** A rollback to a commit from before backups existed takes no
 backup and prunes none, so copy what you want to keep first, and delete

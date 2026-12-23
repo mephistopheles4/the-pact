@@ -139,6 +139,6 @@ Run `forget` for each provider, custom ones included (`status` with no `--provid
 ## Changing signet
 
 - **Each manager is one row of `BACKENDS`** in `signet.mjs`, and the modes reach it only through that row. Each has its own token target, pin, pin file and folder.
-- **linear-app imports nothing from signet.** It keeps its own copy of the reference rules in `MANAGERS`, and [a test](../gate/tests/linear-app.test.mjs) holds the two to the same cases.
-- **A new manager needs** a row in both, its refusal words, its deny rows in `GUARD_RULES` (`gate/install-core.mjs`) and the setting's choice.
+- **linear-app imports nothing from signet.** It keeps its own copy of the reference rules in `MANAGERS`, and [a test](../gates/tests/linear-app.test.mjs) holds the two to the same cases.
+- **A new manager needs** a row in both, its refusal words, its deny rows in `GUARD_RULES` (`gates/install-core.mjs`) and the setting's choice.
 - **The ids `pass-cli/missing`, `pass-cli/name`, `pass-cli/here` and `pass-cli/changed`** are 1Password's too. Their printed words name `op`.
