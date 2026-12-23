@@ -10,8 +10,8 @@
 //
 //   node seam-a.mjs <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>
 //
-// The stage root holds pact/ and AGENTS.md as the commit has
-// them. Seam A checks install mechanics only (#262, the pact is vetted like a
+// The stage root holds the files isStaged names (gate/install-core.mjs), as the
+// commit has them, and the install's renders under rendered/. Seam A checks install mechanics only (#262, the pact is vetted like a
 // skill): it decides what each file is and where it goes, reads each agent's
 // frontmatter so the file still parses with a name that matches its stem, runs
 // the text scanner on every installed text file, holds

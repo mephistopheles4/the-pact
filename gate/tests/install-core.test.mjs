@@ -985,9 +985,9 @@ test('the commands on: defaults install unless in commandsOff, listed ones insta
 });
 
 // #261 C3
-test('the copy set: the overlay, AGENTS.md and gate files never install; the review file goes to its fixed path', () => {
-  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'gate/a.mjs', 'AGENTS.md']);
-  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md']]);
+test('the copy set: the overlay, AGENTS.md and gate files never install; a payload file of no known kind pairs with null; the review file goes to its fixed path', () => {
+  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'pact/notes.txt', 'gate/a.mjs', 'AGENTS.md']);
+  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md'], ['pact/notes.txt', null]]);
 });
 
 const OVERLAY = json({ permissions: { defaultMode: 'auto', ask: ['PowerShell(x)'] } });

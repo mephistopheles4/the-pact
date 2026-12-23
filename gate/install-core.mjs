@@ -632,7 +632,7 @@ export function applyLine(paths, commit, renderedHash, platform, from = null) {
 
 // ------------------------------------------------------------ the commit's tree
 
-/** True for a path the install stages: pact/ (the pact's tools in pact/tools/ among it, #280) and gate/ but its tests, and AGENTS.md. */
+/** True for a path the install stages: AGENTS.md, the KIT_EXTRA files, builder/, pact/ (the pact's tools in pact/tools/ among it, #280), harnesses/, and gate/ but its tests. */
 export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
 
 /**

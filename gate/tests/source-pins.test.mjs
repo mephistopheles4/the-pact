@@ -58,6 +58,7 @@ test('source pin: the in-process harness\'s copy of the bootstrap\'s lists, filt
   assert.ok(boot.includes(`const REFRESH_DROP = ${BOOT_REFRESH_DROP};`));
   const filter = /if \(!\((e\.rel === 'AGENTS\.md'.+)\)\) continue;/.exec(boot)[1].replaceAll('e.rel', 'rel');
   assert.ok(bootStaged.toString().includes(filter), `bootstrap filter: ${filter}`);
+  assert.ok(!bootStaged('familiars/x.md') && bootStaged('pact/x.md'), 'a retired folder is not staged');
 });
 
 // Pin: the bootstrap may import only node: built-ins, so it keeps its own copy of npm's keys and the identity step pattern.
