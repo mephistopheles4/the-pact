@@ -1298,7 +1298,9 @@ share used, the line and the reset. It never stops a turn
     your hooks, plugins, skills and MCP servers, though an organization's managed
     settings still apply. It keeps no transcript. The program is the one your
     session runs (the desktop app brings its own), else the one in `~/.local/bin`, else the first on your `PATH` outside the
-    project the session works in. It uses Claude Code's own sign-in; an account
+    folder the session works in, or outside the repository or worktree around
+    it. A session in your home folder, or a home folder kept in git, so skips
+    every copy under it that is only on the `PATH`. It uses Claude Code's own sign-in; an account
     signed in only in the desktop app hasn't been tried.
   - *Antigravity* needs `agy` 1.5.28 or later: the CLI's, or the copy its IDE
     extension puts in `~/.gemini/bin`. The app alone brings none. `agy` answers
