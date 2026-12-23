@@ -18,8 +18,8 @@ const FLOOR = [
 ];
 const ROUTE = [
   'The agent recommends the route, with its why, in its tier proposal,',
-  "and I take it or not. If I don't, the security pair is offered once",
-  'more at Test on a list match.',
+  "a checkpoint. If the route isn't taken, the security pair is offered",
+  'once more at Test on a list match.',
 ];
 const MODELS = [
   ['Plans', 'Planning model'],

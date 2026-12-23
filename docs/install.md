@@ -772,12 +772,14 @@ files as they are, and the install still passes.
 It installs these files in your home folder:
 
 - `.claude/CLAUDE.md`, the rules;
+- `.pact/work.md`, the work file: the rules for work, which the rules file's table
+  sends a session to;
 - `.claude/agents/`, nine agents: the eight lenses and `scout`;
 - `.pact/review.md`, the review procedure the rules file points to before any
   lens runs, `.pact/posting.md` beside it, the posting procedure it points to
   before any post, `.pact/tree-check.md`, the tree check it runs on Codex,
   and `.pact/review-diagrams.md`, its diagram format. If
-  any of these files, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
+  any of these files or `work.md`, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
 - `.claude/commands/pact/scriptorium.md`, always, `.claude/commands/pact/<name>.md` for
   each default command not in `commandsOff` and each opt-in command in `commands`,
   and `~/.pact/skills/pact-<name>/` (linked into Codex's skills folder or copied into
