@@ -1,6 +1,6 @@
 # The pact runs the apps' own usage command
 
-PACT-364. Replaces part of [ADR 0211](0211-usage-figures-come-from-the-harness-and-only-inform.md): that the hook uses only what a harness hands it, and that no network call is made for the figures. The rest of ADR 0211 holds. How it works today is in [The usage hook](../install.md#the-usage-hook).
+PACT-364. It goes with [ADR 0211](0211-usage-figures-come-from-the-harness-and-only-inform.md), which says where the figures come from and what the hook does with them. How it works today is in [The usage hook](../install.md#the-usage-hook).
 
 ## Decision
 
