@@ -5,11 +5,12 @@
 // settings.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { config, hookNode, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mjs';
-import { HOOK_NODE_NOTE, antigravitySandboxReadPlan, bareNode } from '../install-core.mjs';
+import { HOOK_NODE_NOTE, MOD_DEST, MOD_FILES, MOD_REL, antigravitySandboxReadPlan, bareNode } from '../install-core.mjs';
+import { REPO } from './text.mjs';
 import { applyBound, applyBoundInProcess, home, installInProcess, nodeEnv, sharedRepo } from './install-harness.mjs';
 
 const compactScript = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
@@ -40,6 +41,45 @@ test('PACT-152 C12: usage-pause.mjs installs while a usage line is set, with the
   passed(await applyBoundInProcess(repo, h));
   assert.equal(existsSync(usageScript(h)), false, 'both lines off');
   assert.equal(existsSync(compactScript(h)), true, 'the window, on by default, follows its own switch');
+});
+
+// PACT-364: the mod is a plugin folder Claude Code loads by itself, beside skills of the person's own that the install never touches.
+test("PACT-364 C10: the usage mod installs into Claude Code's skills folder while a usage line is set, and goes whole, leaving the person's skills", async t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const own = join(h, '.claude', 'skills', 'mine', 'SKILL.md');
+  mkdirSync(dirname(own), { recursive: true });
+  writeFileSync(own, 'mine\n');
+  passed(applyBound(repo, h));
+  for (const f of MOD_FILES) assert.deepEqual(readFileSync(join(h, MOD_DEST, f)), readFileSync(join(REPO, MOD_REL, f)), f);
+  const again = await installInProcess(repo, h);
+  passed(again);
+  assert.doesNotMatch(again.stdout, /pact-usage\//, again.out);
+  config(h, usageOff);
+  passed(await applyBoundInProcess(repo, h));
+  assert.equal(existsSync(join(h, MOD_DEST)), false);
+  assert.equal(readFileSync(own, 'utf8'), 'mine\n');
+});
+
+test('PACT-364 C11: a folder of that name the pact did not write refuses, and a linked skills folder leaves only the mod out, with a warning', async t => {
+  const repo = sharedRepo();
+  const taken = home(t);
+  const theirs = join(taken, MOD_DEST, 'hooks', 'hooks.json');
+  mkdirSync(dirname(theirs), { recursive: true });
+  writeFileSync(theirs, '{}');
+  const refused = await installInProcess(repo, taken);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.out, /pact-usage\/hooks\/hooks\.json already exists/);
+  const h = home(t);
+  const elsewhere = join(h, 'dotfiles');
+  mkdirSync(elsewhere);
+  mkdirSync(join(h, '.claude'), { recursive: true });
+  symlinkSync(elsewhere, join(h, '.claude', 'skills'), 'junction');
+  const r = await applyBoundInProcess(repo, h);
+  passed(r);
+  assert.match(r.stdout, /^WARN: ~\/\.claude\/skills\/pact-usage goes through a link/m);
+  assert.equal(existsSync(usageScript(h)), true);
+  assert.deepEqual(readdirSync(elsewhere), []);
 });
 
 // PACT-152: the script reads its lines from its own command, so the groups must carry the configuration's.

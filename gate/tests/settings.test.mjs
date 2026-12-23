@@ -7,10 +7,11 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
+import { MOD_FILES } from '../seam-a-core.mjs';
 import { moduleMatch } from './gate-files.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { realHook, realOverlay, stage } from './payload.mjs';
-import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mjs';
+import { GATE, REPO, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mjs';
 import { tempDir } from './tree.mjs';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mjs';
 
@@ -380,7 +381,8 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
 const HOOK = 'pact/hooks/compact-handoff.mjs';
 const USAGE_HOOK = 'pact/hooks/usage-pause.mjs';
 const RUN_HOOK = 'pact/hooks/run.mjs';
-const withHook = extra => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run'), ...extra });
+const MOD = Object.fromEntries(MOD_FILES.map(f => [`pact/mods/pact-usage/${f}`, readFileSync(join(REPO, 'pact', 'mods', 'pact-usage', ...f.split('/')), 'utf8')]));
+const withHook = extra => ({ ...MOD, [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run'), ...extra });
 const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harness', 'claude:rules+agents+commands'];
 {
   const run = ({ files, argv }, t) => {
@@ -397,6 +399,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
     { id: 'no-script', plant: b => ({ ...b, files: {} }), fails: ['hooks-not-in-pact'], why: '--compact on needs the script in the stage' },
     { id: 'hidden-character', plant: b => ({ ...b, files: withHook({ [HOOK]: `${realHook()}// ‮\n` }) }), fails: ['invisible'], says: new RegExp(HOOK.replaceAll('.', '\\.')), why: 'the text scanner reads the script with --compact on' },
     { id: 'hidden-character-off', plant: b => ({ files: withHook({ [HOOK]: `${realHook()}// ‮\n` }), argv: [...NONE, '--compact', 'off'] }), fails: ['invisible'], why: 'and with --compact off, which stages nothing of it' },
+    { id: 'other-mod-file', plant: b => ({ ...b, files: withHook({ 'pact/mods/pact-usage/hooks/other.js': 'x\n' }) }), fails: ['mod-file'], why: 'only the listed files are the mod' },
     { id: 'compact-missing', plant: b => ({ ...b, argv: NONE }), fails: ['compact-arg'], why: 'the flag never defaults' },
     { id: 'compact-twice', plant: b => ({ ...b, argv: [...NONE, '--compact', 'on', '--compact', 'on'] }), fails: ['compact-arg'], why: 'given twice, even the same' },
     { id: 'compact-no-value', plant: b => ({ ...b, argv: [...NONE, '--compact'] }), fails: ['compact-arg'], why: 'a flag with nothing after it' },
@@ -432,8 +435,9 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
     assert.match(out, usageLine);
     assert.match(out, runLine);
     assert.doesNotMatch(out, /compact-handoff/);
+    for (const f of MOD_FILES) assert.ok(out.includes(` pact/mods/pact-usage/${f} @claude/mod/${f}\n`), f);
   });
-  test('both flags off stage nothing of any script', t => assert.doesNotMatch(listed(t, 'off', 'off'), /pact\/hooks/));
+  test('both flags off stage nothing of any script or of the mod', t => assert.doesNotMatch(listed(t, 'off', 'off'), /pact\/(?:hooks|mods)/));
 }
 
 // PACT-152 C12: --usage, its argument and its script.
@@ -447,7 +451,8 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   const ARGS = ['--commands', 'none', '--tools', 'none', '--compact', 'off', '--harness', 'claude:rules+agents+commands'];
   const base = () => ({ files: withHook(), argv: [...ARGS, '--usage', 'on'] });
   const rows = [
-    { id: 'no-script', plant: b => ({ ...b, files: { [HOOK]: realHook(), [RUN_HOOK]: realHook('run') } }), fails: ['hooks-not-in-pact'], says: /--usage on, but the stage holds no pact\/hooks\/usage-pause\.mjs/, why: '--usage on needs its script in the stage' },
+    { id: 'no-script', plant: b => ({ ...b, files: { ...MOD, [HOOK]: realHook(), [RUN_HOOK]: realHook('run') } }), fails: ['hooks-not-in-pact'], says: /--usage on, but the stage holds no pact\/hooks\/usage-pause\.mjs/, why: '--usage on needs its script in the stage' },
+    { id: 'no-mod', plant: b => ({ ...b, files: { [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run') } }), fails: ['mod-not-in-pact'], why: '--usage on needs the whole mod in the stage for Claude Code' },
     { id: 'usage-missing', plant: b => ({ ...b, argv: ARGS }), fails: ['usage-arg'], why: 'the flag never defaults' },
     { id: 'usage-twice', plant: b => ({ ...b, argv: [...b.argv, '--usage', 'on'] }), fails: ['usage-arg'], why: 'given twice, even the same' },
     { id: 'usage-other-value', plant: b => ({ ...b, argv: [...ARGS, '--usage', 'yes'] }), fails: ['usage-arg'], why: 'on or off' },

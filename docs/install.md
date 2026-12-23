@@ -1248,8 +1248,8 @@ share used, the line and the reset. It never stops a turn
   hook](#the-auto-compact-window-and-its-hooks) shares, carry your two lines
   as `--weekly` and `--session`. They start your Node by its full path, so
   [run a dry run after you upgrade or move Node](#the-auto-compact-window-and-its-hooks).
-  Claude Code gives quota figures only
-  to a status line command, so the install also sets `statusLine` to the
+  Claude Code gives a hook no quota
+  figures. It gives them to a status line command, so the install also sets `statusLine` to the
   pact's snapshot command, `node "~/.pact/hooks/usage-pause.mjs" snapshot claude`
   with your home's path in full. If you have a status line command of your
   own, the pact wraps it rather than replacing it: the snapshot command runs
@@ -1257,7 +1257,18 @@ share used, the line and the reset. It never stops a turn
   shows, and your command and its other fields stay in `statusLine`. The dry
   run warns when it wraps one and never prints your command. A status line
   that isn't a command is left as it is, with a warning, and the hook then
-  gets no figures from Claude Code.
+  gets no figures from it.
+- **The usage mod, for Claude Code's desktop app.** The desktop app runs no
+  status line, so the install also puts a small Claude Code plugin in
+  `~/.claude/skills/pact-usage/`, which Claude Code loads by itself and lists
+  as `pact-usage@skills-dir`. Its one hook, a mod, asks Claude Code for the
+  5-hour and weekly figures whenever Claude Code measures them, and writes
+  them to `~/.pact/usage/claude.json`, the file the snapshot command writes.
+  It reads nothing else and sends nothing. A mod isn't held by Claude Code's
+  permission prompts: it runs with your rights in every session. Sessions
+  already open get it when they restart. The install touches only its own
+  three files there: it refuses if a file it didn't write is in their place,
+  and leaves the mod out, with a warning, when `~/.claude/skills` is a link.
 - **In Codex and Antigravity.** The hooks file the guard uses gets the session
   hooks beside the guard and your own hooks, merged by key the same way. In
   `~/.codex/hooks.json` `UserPromptSubmit` and `PostToolUse` are named
@@ -1286,15 +1297,19 @@ share used, the line and the reset. It never stops a turn
   is missing or the file can't be read, only an earlier figure less than an hour
   old can still count.
 - **Off, or Claude Code taken out.** The install takes out the two lines, with an
-  entry they leave empty,
+  entry they leave empty, the usage mod
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
   status line you changed by hand since the install stays as you left it.
-- **When it can't see your usage.** Claude Code runs its status line only in
-  terminal and background sessions, never in the desktop app, in `-p` runs or in
-  sessions another program starts, and gives figures only on a subscription.
-  Antigravity's app, its IDE extension and `-p` runs have none of their own
-  either. Such a session uses figures another session wrote within the hour.
+- **When it can't see your usage.** Claude Code gives figures only on a
+  subscription. Its status line runs in terminal and background sessions only,
+  and the usage mod covers the desktop app, `-p` runs and sessions another
+  program starts, from Claude Code 2.1.286. The mod doesn't run in the desktop
+  app's WSL sessions, in its SSH sessions unless the pact is installed on the
+  other machine too, or where `disableAllHooks` or your organization's policy
+  turns mods off.
+  Antigravity's app, its IDE extension and `-p` runs have none of their own.
+  Such a session uses figures another session wrote within the hour.
   With none, the hook tells it once that the pact can't see your usage, so no
   line will be called there: check your usage in the harness itself. It says so
   a minute after the session's first tool result (in Antigravity, a later model
@@ -1469,8 +1484,8 @@ installer leaves the pact's `statusLine` and usage hook entries in
 `settings.json`, calling a script it takes out. First set
 `"usage-pause": false` and `"auto-compact-window": 0`, since the two hooks share
 their entries, take `usage-pause-session` out, and apply at the newer commit:
-that removes them and puts your own status line command back. Then take both
-keys out of the configuration and roll back.
+that removes them and the usage mod, and puts your own status line command
+back. Then take both keys out of the configuration and roll back.
 
 **To a commit before gh-app-auth.** Turn `agent-identity` off and apply at the
 newer commit first, keep the old gh-app keys until the app has worked in every

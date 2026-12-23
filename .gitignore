@@ -6,6 +6,8 @@ hooks.local.json
 # but for the repo's own hook files, which hold only their pinned hook keys (a gate test pins them)
 !/.claude/settings.json
 !/.agents/hooks.json
+# and the pact's Claude Code mod, whose file only names its module
+!/pact/mods/pact-usage/hooks/hooks.json
 .claude.json
 *.key
 .env

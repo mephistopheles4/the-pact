@@ -3,7 +3,9 @@
 // the pact's lines, so "Usage still holds" has a signal to act on.
 //
 // No harness puts quota in a hook's input. Claude Code and the Antigravity CLI
-// put it only in the JSON they pipe to a status-line command; Codex writes it
+// put it in the JSON they pipe to a status-line command; Claude Code's desktop
+// app runs none, so there the pact's mod (pact/mods/pact-usage, PACT-364)
+// writes the same file as `snapshot claude`; Codex writes it
 // to the session transcript. So the script has two roles:
 //
 //   node usage-pause.mjs snapshot <harness> [--wrap <command>]
@@ -320,7 +322,7 @@ export function hook(input, args) {
     said.push(`Your ${name} usage is at ${Math.floor(w.used_pct)}% used, past the pact's pause line of ${limit}%; it resets at ${new Date(w.resets_at * 1000).toISOString()}.`);
   }
   if (said.length === 0) return null;
-  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
+  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. These figures come from ${harness === 'codex' ? "the harness's own session transcript" : harness === 'claude' ? 'Claude Code itself' : "the harness's own status line"}.`;
   return { out: say(text), done: () => write(next) };
 }
 

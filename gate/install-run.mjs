@@ -408,7 +408,9 @@ async function main() {
   const claudeRecorded = (record ? record.entries : []).filter(e => core.hookKeyOf(e) === null && !core.isCodexEnvEntry(e) && !core.isCodexHandoffsEntry(e) && !core.isAntigravityReadEntry(e));
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
-  const destinations = core.resolveDestinations(checked, taken);
+  // The usage mod is left out, never refused, where the person's skills folder is a link: the hook then says it can't see usage.
+  const modLinked = checked.some(([, d]) => d.dest.startsWith('@claude/mod/')) && linkIn(core.MOD_DEST.slice(0, -1));
+  const destinations = core.resolveDestinations(modLinked ? checked.filter(([, d]) => !d.dest.startsWith('@claude/mod/')) : checked, taken);
   if (taken.length) {
     for (const [destRel, wf] of renderedWorkflows) {
       const existing = destinations.find(([, d]) => d.dest === destRel);
@@ -820,6 +822,7 @@ async function main() {
   for (const l of harnessLines(choice)) say(l);
   for (const w of renders.warnings) say(`WARN: ${core.formatPlain(w)}`);
   if (!linkable && links.copy.length) say(core.NO_LINK_LINE);
+  if (modLinked) say(core.MOD_LINK_LINE);
   for (const w of links.warnings) say(`WARN: ${core.formatPlain(w)}`);
   const changed = new Set([...p.overwrite, ...p.add]);
   const ids = [...new Set([...(repoFiles.size || record ? ['pact'] : []), ...taken.map(h => h.id), ...recorded.map(h => h.id)])];

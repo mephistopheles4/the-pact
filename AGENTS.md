@@ -134,7 +134,7 @@ This section covers installing the pact itself, not other packages or tools.
   change that adds to it passes that test: a lens reads it, or the session uses it to brief a
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`, `eslint/`,
+- **Read closely:** `pact/tools/`, `pact/mods/`, `docs/toc.mjs`, `mdlint/`, `eslint/`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (`gate/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,

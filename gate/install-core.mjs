@@ -45,6 +45,13 @@ export const DEPS_LOADER_DEST = '.pact/deps-load.mjs';
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
 export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
 export const HOOKS_DEST = '.pact/hooks/';
+// The pact's Claude Code mod (PACT-364), the install's own copy of MOD_FILES in gate/seam-a-core.mjs: each file of pact/mods/pact-usage/
+// installs to MOD_DEST while a usage line is set and Claude Code is in. Claude Code loads a plugin folder there by itself.
+export const MOD_REL = 'pact/mods/pact-usage/';
+export const MOD_DEST = '.claude/skills/pact-usage/';
+export const MOD_FILES = Object.freeze(['.claude-plugin/plugin.json', 'hooks/hooks.json', 'hooks/register.js']);
+/** Whether a home-relative path is one of the mod's own files, the only ones the install may touch in Claude Code's skills folder. @param {string} rel */
+export const isModFile = rel => MOD_FILES.some(f => rel === `${MOD_DEST}${f}`);
 export const WORKFLOWS_DEST = '.pact/workflows/';
 // Lens references (PACT-330).
 export const REFERENCES_DEST = '.pact/references/';
@@ -1541,6 +1548,10 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       const switchOn = { compact, usage };
       if (PACT_HOOKS.includes(name) && HOOK_SWITCH[name].some(s => switchOn[s])) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
+    } else if (rel.startsWith('pact/mods/')) {
+      const file = MOD_FILES.find(f => rel === `${MOD_REL}${f}`);
+      if (file === undefined) out.push([rel, null]);
+      else if (usage && parts.some(p => p.id === 'claude')) out.push([rel, `@claude/mod/${file}`]);
     } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
       // The shared guard: pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
@@ -1581,6 +1592,7 @@ export function resolveDestinations(checked, harnesses) {
       if (!dest.startsWith(`${NEUTRAL_REL}/`)) refuse('dest-skip', `unsafe path for an install destination: ${formatPlain(dest)}.`);
       return [rel, { dest, sha256, harness: PACT_ID }];
     }
+    if (dest.startsWith('@claude/mod/') && byId.has('claude') && isModFile(`${MOD_DEST}${dest.slice(12)}`)) return [rel, { dest: `${MOD_DEST}${dest.slice(12)}`, sha256, harness: 'claude' }];
     const m = /^@([a-z][a-z0-9-]*)\/(?:(rules)|(agents)\/([^/]+)|(commands)\/(pact\/[^/]+))$/.exec(dest);
     const h = m && byId.get(m[1]);
     const part = m?.[2] ? 'rules' : m?.[3] ?? m?.[5];
@@ -1632,8 +1644,10 @@ export function commandsOn(listed, stagedRels, off = []) {
  * S8): the same pairs and hashes exactly, each pair listed once, and a gate
  * file only as a kit entry at its kit path. Returns [[staged path, { dest,
  * sha256 }], ...] in seam A's order.
+ * @returns {[string, { dest: string, sha256: string }][]}
  */
 export function matchCopySet(lines, expected, stagedHashes, commit) {
+  /** @type {[string, { dest: string, sha256: string }][]} */
   const checked = [];
   const pairs = new Map();
   for (const l of lines) {
@@ -1683,7 +1697,7 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   const listed = new Set(record ? record.files.map(e => e.path) : []);
   for (const rel of repoFiles.keys()) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
-    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel === WORK_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
+    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel === WORK_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || isModFile(rel) || rel === `${command}/pact/${KIT_COMMAND}.md`;
     const workflow = rel.startsWith(WORKFLOWS_DEST);
     const reference = rel.startsWith(REFERENCES_DEST);
     if (!(command || always || workflow || reference || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
@@ -4031,7 +4045,7 @@ export function isProtected(rel, merged = []) {
   const n = windowsName(rel);
   if (isSecretStore(rel)) return true;
   if ([...MERGED_FILES, ...merged].some(f => f.toLowerCase() === n)) return true;
-  if (/^\.claude\/(projects|memory|skills|handover)(\/|$)/.test(n)) return true;
+  if (/^\.claude\/(projects|memory|skills|handover)(\/|$)/.test(n)) return !isModFile(rel);
   return /^\.pact\/((install|config|builder|github|linear)\.json$|gh-app-|(blocks|presets|backups|handoffs|source)(\/|$))/.test(n);
 }
 
@@ -4069,7 +4083,7 @@ export function inTargets(rel, harness, targets) {
   if (typeof rel !== 'string') return false;
   const neutral = rel.toLowerCase().startsWith(`${NEUTRAL_REL}/`);
   if (harness === PACT_ID) return neutral;
-  return !neutral && targets.some(t => t.id === harness && (rel === t.rules || agentFile(rel, t.agents) || commandFile(rel, t.commands) || skillCopy(rel, t.skills)));
+  return !neutral && targets.some(t => t.id === harness && ((harness === 'claude' && isModFile(rel)) || rel === t.rules || agentFile(rel, t.agents) || commandFile(rel, t.commands) || skillCopy(rel, t.skills)));
 }
 
 /** The live destinations of the copy set (S6, L1): each must be safe, and no two may fold to one name. */
@@ -4180,6 +4194,7 @@ export const copyDestinations = (copy, destinations) => copy.flatMap(w => destin
 export function skillFolders(deleted, targets) {
   const out = new Set();
   for (const rel of deleted) {
+    if (isModFile(rel)) out.add(rel.slice(0, rel.lastIndexOf('/'))).add(MOD_DEST.slice(0, -1));
     for (const { skills } of targets) {
       if (!skillCopy(rel, skills)) continue;
       const parts = rel.split('/');
@@ -4208,6 +4223,7 @@ export const linkLines = (plan, harness) => [
   ...plan.remove.filter(l => l.harness === harness).map(l => `  unlink ${l.path}`),
 ];
 
+export const MOD_LINK_LINE = `WARN: ~/${MOD_DEST.slice(0, -1)} goes through a link, so the pact's usage mod is not installed: in Claude Code's desktop app the usage pause has no figures of its own.`;
 export const NO_LINK_LINE = 'WARN: a skill link cannot be made on this machine, so each new skill folder is copied instead.';
 
 // ------------------------------------------------------------ Codex's shell environment policy

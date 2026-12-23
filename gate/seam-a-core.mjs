@@ -90,6 +90,8 @@ const REFERENCES_MAX = 24;
 // The pact's hook scripts (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with one of its HOOK_SWITCH flags on.
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
 const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
+// The pact's Claude Code mod (PACT-364): exactly these files of pact/mods/pact-usage/, installed for Claude Code with --usage on.
+export const MOD_FILES = Object.freeze(['.claude-plugin/plugin.json', 'hooks/hooks.json', 'hooks/register.js']);
 // The parts a harness may take, and the form of its id.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
 // The shared guard: exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
@@ -639,6 +641,7 @@ function classify(root, report) {
   const modules = [];
   const hooks = [];
   const guards = [];
+  const mods = [];
   /** @type {StagedFile[]} */
   const installs = [];
   const kit = [];
@@ -733,6 +736,10 @@ function classify(root, report) {
       if (seg.length !== 3) report.fail('hook-path', rel, null, 'a subfolder in pact/hooks; a hook is pact/hooks/<name>.mjs');
       else if (!PACT_HOOKS.some(c => c === stem)) report.fail('hook-file-name', rel, null, 'a file in pact/hooks that is not a pact hook; the gate lists them');
       else hooks.push({ file: rel, stem, dest: `.pact/hooks/${seg[2]}` });
+    } else if (seg[1] === 'mods') {
+      const file = MOD_FILES.find(f => rel === `pact/mods/pact-usage/${f}`);
+      if (file === undefined) report.fail('mod-file', rel, null, 'a file in pact/mods that is not part of the pact\'s mod; the gate lists them');
+      else mods.push({ file: rel, dest: `@claude/mod/${file}` });
     } else if (seg[1] === 'guard') {
       // The shared guard: exactly pact/guard/<name>.mjs, the name on GUARD_SCRIPTS. rules.json is the install's own, never in a commit.
       const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
@@ -747,7 +754,7 @@ function classify(root, report) {
   }
   if (!installs.some(i => i.review)) report.fail('review-file', REVIEW_FILE, null, 'the review procedure file is missing');
   if (!installs.some(i => i.workflow === 'software-delivery')) report.fail('workflow-file', WORKFLOW_DEFAULT_FILE, null, 'the default playbook file is missing');
-  return { agents, commands, tools, modules, hooks, guards, installs, kit, skills, rendered, overlay };
+  return { agents, commands, tools, modules, hooks, guards, mods, installs, kit, skills, rendered, overlay };
 }
 
 // ---------------------------------------------------------------- the rules
@@ -776,7 +783,7 @@ function expand(installs, harnesses, rendered) {
 function run(root, listed, listedTools, switches, harnesses, report) {
   // @@TEST-CRASH-HOOK@@
   const settingsAllow = loadSettingsAllowlist(report);
-  const { agents, commands, tools, modules, hooks, guards, installs, kit, skills, rendered, overlay } = classify(root, report);
+  const { agents, commands, tools, modules, hooks, guards, mods, installs, kit, skills, rendered, overlay } = classify(root, report);
   let settingsHash = checkSettings(root, overlay, settingsAllow, report);
 
   for (const a of agents) {
@@ -800,6 +807,11 @@ function run(root, listed, listedTools, switches, harnesses, report) {
     if (h) installs.push(h);
     else report.fail('hooks-not-in-pact', null, null, `--${flag} on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
   }
+  // The mod installs whole, with --usage on and Claude Code in.
+  if (switches.usage && harnesses.some(h => h.id === 'claude')) {
+    if (mods.length !== MOD_FILES.length) report.fail('mod-not-in-pact', null, null, '--usage on, but the stage does not hold every file of pact/mods/pact-usage: it is not in this pact');
+    installs.push(...mods);
+  }
   // The guard installs only when a harness takes it, and then whole.
   if (harnesses.some(h => h.parts.includes('guard'))) {
     for (const name of GUARD_SCRIPTS) if (!guards.some(g => g.stem === name)) report.fail('guard-not-in-pact', null, null, `--harness takes the guard, but the stage holds no pact/guard/${name}.mjs: it is not in this pact`);
@@ -807,7 +819,7 @@ function run(root, listed, listedTools, switches, harnesses, report) {
   }
   // Every other installed text file passes the text scanner: valid UTF-8, no
   // hidden or control characters, so what a reader sees is what the model reads.
-  for (const file of new Set([...installs, ...commands, ...tools, ...modules, ...hooks, ...guards, ...kit, ...skills].map(i => i.file))) if (!agents.some(a => a.file === file)) scanText(readFileSync(join(root, ...file.split('/'))), file, report);
+  for (const file of new Set([...installs, ...commands, ...tools, ...modules, ...hooks, ...guards, ...mods, ...kit, ...skills].map(i => i.file))) if (!agents.some(a => a.file === file)) scanText(readFileSync(join(root, ...file.split('/'))), file, report);
   for (const name of listed) {
     if (!commands.some(c => c.stem === name)) report.fail('commands-not-in-pact', null, null, `--commands names ${name}, but the stage holds no pact/commands/${name}.md: it is not in this pact`);
   }

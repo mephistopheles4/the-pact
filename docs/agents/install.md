@@ -115,7 +115,9 @@ how every session in every repo behaves. So:
   `usage-pause` also takes `false`, which renders no weekly line. While either
   line is set, seam A gets `--usage on` and `.pact/hooks/usage-pause.mjs`
   installs; `compact-handoff.mjs` follows `--compact` alone, and `run.mjs`, the one
-  script the hook entries start, either flag. In Claude Code
+  script the hook entries start, either flag. With `--usage on` and Claude Code in,
+  `pact/mods/pact-usage/` installs to `~/.claude/skills/pact-usage/`, the only files the install
+  writes in that skills folder; past a link it is left out with a `WARN:`. In Claude Code
   the merge gives the pact's entries on two events the usage lines and sets `statusLine`, wrapping
   an owner's command (base64url after `--wrap`); off, or with Claude Code taken
   out, it unwraps the command and puts the owner's `statusLine` back. Codex and
