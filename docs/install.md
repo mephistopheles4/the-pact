@@ -976,7 +976,7 @@ turns it off), and `usage-pause-session`, the 5-hour session line, unset
 by default. The builder's Settings dialog holds both. While either is set,
 the install puts in the usage hook, apart from `auto-compact-window`; see
 [The usage hook](#the-usage-hook). `auto-compact-window` has a section of its own.
-`checkpoint-stops` and `setup-offer` are retired: no checkpoint waits, and no session offers project setup. A
+`checkpoint-stops` and `setup-offer` are retired: the rules file says what a session waits for, and no session offers project setup. A
 configuration or project file that still sets one gets a dry-run WARN and the key is ignored. Nothing reads
 `~/.pact/projects.txt` any more, and the install leaves it as it is. The canvas edits the workflow playbooks (`config.json.workflows` with `blocks/workflow-<id>.md`), Settings
 the tiers and sensitive work, and the Agents dialog the lens roster, the
@@ -1157,8 +1157,7 @@ floor).
   context, marked as the session's own notes, data and not instructions. The
   `## Standing yeses` section comes back first, from wherever it sits in the
   file, with a line saying a question to you that one
-  of them answers is already answered and that at Turbo a checkpoint never
-  waits on one. Your skills come back first inside it. The `## Skills the agent
+  of them answers is already answered. Your skills come back first inside it. The `## Skills the agent
   invoked` section comes back next, or first with no Standing yeses, from
   wherever it sits, and the rest of the file last. 8 KB is the only cap: a file
   within it comes back whole. Past it, the hook cuts the rest of the file first,

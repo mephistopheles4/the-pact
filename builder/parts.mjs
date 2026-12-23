@@ -99,7 +99,7 @@ export const OFFER_WHENS = Object.freeze({
 export const PARTS_CAPS = Object.freeze({ moves: 12, stages: 12, offers: 40, links: 40, skills: 40, agents: 4, items: 20, lenses: 20, qualities: 16, costLimits: 9, measure: 160, line: 300, short: 60, layout: 400 });
 // The ISO/IEC 25010:2023 qualities (#273): the names a project's own list takes, and the builder offers.
 export const QUALITY_NAMES = Object.freeze(['Functional suitability', 'Performance efficiency', 'Compatibility', 'Interaction capability', 'Reliability', 'Security', 'Maintainability', 'Flexibility', 'Safety']);
-// A skill node's two modes: offered (Claude offers it, I answer) or used (Claude runs it).
+// A skill node's two modes: offered (Claude offers it and takes its own pick) or used (Claude runs it).
 export const SKILL_MODES = Object.freeze(['offered', 'used']);
 export const PLAYBOOK_KINDS = Object.freeze(['coding', 'general']);
 export const PLAYBOOK_CAPS = Object.freeze({ playbooks: 12, skillPacks: 12, cell: 180, bytes: 16384 });

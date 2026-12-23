@@ -23,7 +23,7 @@ anything. Run it from your home folder, and read [Install](#install) first.
 
 <p align="center"><b>He meant the repo.</b></p>
 
-Faust signed a pact with no way out. This one has escape clauses written in: the human decides at every seam, and the agent stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook. This repo holds the terms, and the familiars, its agents, bound by them.
+Faust signed a pact with no way out. This one has escape clauses written in: the agent logs its pick at every seam for the human to review, and stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook. This repo holds the terms, and the familiars, its agents, bound by them.
 
 ## Words are code
 
@@ -36,7 +36,7 @@ When you build something that matters, what you say to an agent deserves the car
 The pact is a small, runnable version of my [engineering playbook](https://aymandiab.com/work/engineering-workflow-playbook): how humans and AI agents build software together, with the human as the architect of intent and the agent as the executor. Four moves govern it. They are my practices, with or without AI, and I take each up as the work needs it. An agent working with me uses its own judgment in them, and helps me keep mine. The agent follows my lead, and when a move seems to drop, it nudges once, lightly. In the first two moves we both bring judgment: work that looks risky gets one line from either of us before it starts. Two guards sit under the moves: when the work goes round twice or leaves the plan, name the options and take a logged pick; and take a logged pick before expensive work when weekly usage is high. Under a standing goal I set, the session keeps going on its judgment, logs each decision for me to review, and parks the work before usage runs out. A session the goal's holder starts for it holds no goal: it takes its own logged pick on each checkpoint; my words in any chat narrow the goal.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-01-moves.svg" alt="FIG. 01, four moves, one owner. At each move I decide and the agent carries it out: I sense the work, think before doing, checkpoint the seams and stay the owner, each as the work needs it." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-01-moves.svg" alt="FIG. 01, four moves, one owner. What is mine at each move, and what the agent does: I sense the work, think before doing, checkpoint the seams and stay the owner, each as the work needs it." width="800">
 </p>
 
 <details>
@@ -80,10 +80,10 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 
 ## Review lenses
 
-A lens is a reviewer agent that asks one question from one angle. Lenses are tools that help you through a stage faster, and they are offers: when the work calls for one, the agent says why in one line and offers it, and I answer. The security pair comes with the sensitive route, and is offered once more at Test in Software Delivery on a list match if I didn't take the route. On a change of about one line that matches nothing sensitive on the list, the agent may judge that no lens is needed, and says so. A skill I typed runs its own lenses without asking again. Each lens starts fresh and never sees its partner's report. They read and report, and none of them builds anything.
+A lens is a reviewer agent that asks one question from one angle. Lenses are tools that help you through a stage faster, and they are offers: when the work calls for one, the agent says why in one line, offers it, and logs its own pick, which I can change. The security pair comes with the sensitive route, and is offered once more at Test in Software Delivery on a list match if I didn't take the route. On a change of about one line that matches nothing sensitive on the list, the agent may judge that no lens is needed, and says so. A skill I typed runs its own lenses without asking again. Each lens starts fresh and never sees its partner's report. They read and report, and none of them builds anything.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-03-lenses.svg" alt="FIG. 03, lenses advise, I decide. Four pairs of review lenses each ask one question, and each pair is offered with a one-line why, at most two pairs a review round; the security pair comes with the sensitive route, and once more at Test in Software Delivery on a list match if I didn't take the route. Their reports are crossed by a template and posted in the work's record, and I decide." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-03-lenses.svg" alt="FIG. 03, lenses advise, I review. Four pairs of review lenses each ask one question, and each pair is offered with a one-line why, at most two pairs a review round; the security pair comes with the sensitive route, and once more at Test in Software Delivery on a list match if I didn't take the route. Their reports are crossed by a template and posted in the work's record, and I review after." width="800">
 </p>
 
 <details>
@@ -94,7 +94,7 @@ A lens is a reviewer agent that asks one question from one angle. Lenses are too
 - **Standards pair, offered on a diff, standard and up.** `conventions-lens`: does the diff keep the repo's written rules? `reader-lens`: can the next reader act on what it says?
 - **Security pair, with the sensitive route, and once more at Test in Software Delivery on a list match if I didn't take the route.** `adversarial-lens`: which attack paths does no control stop? `data-lens`: where can the data leak?
 
-Each pair is offered with a one-line why, and I say yes or no; a review runs at most two pairs a round, and past that another pair waits as a trade-off for me; the security pair, a lens the repo's own rules require and a skill's lenses I typed never wait. Each lens runs fresh and alone, and neither lens of a pair sees the other's report. The session crosses the pair by a template; where both lenses hit one spot, it shows first. The reports are posted in the work's record word for word. I decide: done, fix, or stop.
+Each pair is offered with a one-line why, and the agent picks; a review runs at most two pairs a round, and past that another pair is a trade-off the agent picks on; the security pair, a lens the repo's own rules require and a skill's lenses I typed don't count toward the limit. Each lens runs fresh and alone, and neither lens of a pair sees the other's report. The session crosses the pair by a template; where both lenses hit one spot, it shows first. The reports are posted in the work's record word for word. I review after, and keep or reverse what the agent picked.
 
 </details>
 

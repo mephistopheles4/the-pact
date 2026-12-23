@@ -180,8 +180,6 @@ test('an added agent and an edited prompt the page saves are yours: the install 
 
 // ------------------------------------------------------------ checkpoint-stops, retired (#564)
 
-const NOTE = /^ {2}NOTE: checkpoints never wait; each is the session's own logged pick \(ADR 0157\)\.\r?$/m;
-
 /** The shipped preset `id` taken whole into a fresh page state, as the page's Take does. */
 function takeShipped(id) {
   const s = L.initialState();
@@ -191,8 +189,8 @@ function takeShipped(id) {
   return s;
 }
 
-// #564 C4a, C7: a preset's saved configuration holds no settings, and the dry run says checkpoints never wait.
-test('S13: a shipped preset\'s saved configuration holds no settings key for checkpoints: the dry run shows the NOTE and no WARN, and installs', async t => {
+// #564 C4a, C7: a preset's saved configuration holds no settings.
+test('S13: a shipped preset\'s saved configuration holds no settings key for checkpoints: the dry run shows no WARN, and installs', async t => {
   for (const id of ['level-1-beginner', 'level-3-full']) {
     const s = takeShipped(id);
     assert.equal(s.checkpointStops, undefined, 'the page state holds no such switch');
@@ -202,7 +200,6 @@ test('S13: a shipped preset\'s saved configuration holds no settings key for che
     assert.equal(JSON.parse(files[0].text).settings, undefined, 'the page writes no settings');
     const dry = await installInProcess(repo, h);
     assert.equal(dry.code, 0, dry.out);
-    assert.match(dry.stdout, NOTE, dry.out);
     assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
     const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
     assert.equal(r.code, 0, r.out);
@@ -210,8 +207,8 @@ test('S13: a shipped preset\'s saved configuration holds no settings key for che
 });
 
 // #564 C3, S7.2a: a user file that still sets the key, either value, installs as without it, with the WARN.
-test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN and the NOTE, and installs rules that never name the key', async t => {
-  const words = { true: 'checkpoints no longer wait', false: 'false changes nothing' };
+test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN, and installs rules that never name the key', async t => {
+  const words = { true: 'the rules file says what a session waits for', false: 'false changes nothing' };
   for (const value of ['true', 'false']) {
     const repo = sharedRepo();
     const h = home(t);
@@ -222,7 +219,6 @@ test('S13: a configuration that still sets checkpoint-stops dry-runs to the reti
     assert.match(dry.stdout, new RegExp(`^render\\| RETIRED-SETTING checkpoint-stops ${value}\\r?$`, 'm'), dry.out);
     assert.doesNotMatch(dry.stdout, /VALUE checkpoint-stops/, dry.out);
     assert.match(dry.stdout, new RegExp(`^ {2}WARN: the user configuration sets checkpoint-stops, which the pact retired[:;] ${words[value]}`, 'm'), dry.out);
-    assert.match(dry.stdout, NOTE, dry.out);
     const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
     assert.equal(r.code, 0, r.out);
     const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
@@ -230,13 +226,12 @@ test('S13: a configuration that still sets checkpoint-stops dry-runs to the reti
   }
 });
 
-// #564 C1, C4a, S11.2: with no user file the default renders, with the NOTE.
-test('S13: the default configuration\'s dry run shows the NOTE and no checkpoint-stops line, and the installed rules never name the key', async t => {
+// #564 C1, C4a, S11.2: with no user file the default renders.
+test('S13: the default configuration\'s dry run shows no checkpoint-stops line, and the installed rules never name the key', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
-  assert.match(dry.stdout, NOTE, dry.out);
   assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
   const r = await applyBoundInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
@@ -260,7 +255,7 @@ test('S13: a project with checkpoint-stops true or false dry-runs to the project
   const yes = await project('true', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": true}}\n');
   assert.equal(yes.code, 0, yes.out);
   assert.match(yes.stdout, /^render\| RETIRED-SETTING checkpoint-stops true\r?$/m, yes.out);
-  assert.match(yes.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project\. Take the key out\.\r?$/m, yes.out);
+  assert.match(yes.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for\. Take the key out\.\r?$/m, yes.out);
   const no = await project('false', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": false}}\n');
   assert.equal(no.code, 0, no.out);
   assert.match(no.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing\. Take the key out\.\r?$/m, no.out);

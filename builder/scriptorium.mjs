@@ -913,7 +913,7 @@ const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded 
 // /pact:scriptorium is not among them: every install puts it in place with the builder kit.
 const OPT_COMMANDS = Object.freeze([
   { name: 'help', defaultOn: true, what: 'Orientation: active pact commands, active workflows, Scriptorium and file locations, and how to edit or create workflows in chat.' },
-  { name: 'scry', defaultOn: true, what: '"Where are we?": numbered asks first with your question, facts and pick, then your steps and what waits; you reply by number.' },
+  { name: 'scry', defaultOn: true, what: '"What needs me right now?": asks two questions: what happened since we last spoke? What do you need from me?' },
   { name: 'finis', defaultOn: true, what: '"We\'re done, archive this session": checks for anything outstanding and archives the session if there is none.' },
   { name: 'decipher', defaultOn: true, what: '"Explain that in plain language": restates the last technical explanation or diff without jargon.' },
   { name: 'trace', defaultOn: true, what: '"Why is it like this?": read-only explanation of why a choice, code path, or design exists and what alternatives were weighed.' },
@@ -922,7 +922,7 @@ const OPT_COMMANDS = Object.freeze([
   { name: 'inscribe', defaultOn: true, what: 'Project setup: asks a few questions, each of which you can skip, and writes the project\'s key files, such as its threat model, after showing them.' },
   { name: 'winnow', defaultOn: true, what: 'Security audit: lists the project\'s guards and which of them stop no attacker in its threat model, for you to pick what to cut. Changes nothing.' },
   { name: 'augur', defaultOn: true, what: '"What do agents keep getting wrong here?": groups repeated mistakes into classes, ranks each by the level that would make it impossible, and files at most two as Plan items. A session runs it when due. Changes and commits nothing.' },
-  { name: 'make-it-so', defaultOn: false, what: '"Accept all recommendations": carries out every recommendation in the last message except a /pact:scry ask already answered.' },
+  { name: 'make-it-so', defaultOn: false, what: '"Accept all recommendations": carries out every recommendation in the last message.' },
 ]);
 const ALWAYS_COMMAND = { name: 'scriptorium', what: 'Always installed: the builder is part of the pact.' };
 function effectiveCommands(state) {
@@ -3307,7 +3307,7 @@ function boot() {
         { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('h3', { class: 'section-title', text: 'Usage limits' }),
         limit('5-hour session limit', state.session, ss.min, ss.max, 80, v => (state.session = v), v => (state.session = v)),
-        el('p', { class: 'vl-annot', text: `Off by default: no session line. On, Claude also gives the session figure before anything expensive and waits above this line; a session that can't see the figure says so and carries on under the weekly rule, or with no weekly pause while the weekly limit is off. Allowed ${ss.min} to ${ss.max}.` }),
+        el('p', { class: 'vl-annot', text: `Off by default: no session line. On, Claude also gives the session figure before anything expensive; above this line, going on is a checkpoint. A session that can't see the figure says so and carries on under the weekly rule, or with no weekly pause while the weekly limit is off. Allowed ${ss.min} to ${ss.max}.` }),
         limit('Weekly limit', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
         el('p', { class: 'vl-annot', text: `Before anything expensive, Claude gives the weekly figure; above this line, going on is a checkpoint. Default ${s.def}%, allowed ${s.min} to ${s.max}. Off: no weekly line at all, and no weekly figure.` }),
         limit('Auto-compact window', state.compact, cw.min, cw.max, cw.def, v => (state.compact = v), v => (state.compact = v), 'tokens', cw.step, cw.off),
