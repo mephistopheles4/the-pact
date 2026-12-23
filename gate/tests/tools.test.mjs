@@ -284,7 +284,7 @@ test('a project configuration may not hold decision-model', t => {
 // ------------------------------------------------------------ the rules file: the poster's part (C6)
 
 // #464 T4, PACT-335: the how-to is in posting.md's Posting section; the part is its one-line pointer.
-const T2 = '- **Post through the poster,** as that section says.';
+const T2 = '- **Post through the poster,** as `~/.pact/posting.md` says.';
 const KEEP_RECORD = "- **Keep the record** in the work's record";
 const rendered = r => readFileSync(join(r.out, 'CLAUDE.md'), 'utf8');
 
@@ -302,7 +302,7 @@ test('with the poster off, the rules file is the no-configuration render, byte f
   assert.equal(noNotice(onText).replace(`${T2}\n`, ''), none, 'on, the render differs only by the part');
   assert.equal(onText.split(T2).length, 2, 'the part holds T2 text once, byte for byte');
   const after = onText.slice(onText.indexOf(KEEP_RECORD));
-  assert.match(after, /^- \*\*Keep the record\*\*[^\n]*\n- \*\*Post through the poster,\*\*/, 'straight after the record bullet');
+  assert.match(after, /^- \*\*Keep the record\*\*[^\n]*\n(?:  [^\n]*\n)*- \*\*Post through the poster,\*\*/, 'straight after the record bullet');
 });
 
 // render, #280 C6: the renderer fills the part only where the source holds it, and holds it empty.

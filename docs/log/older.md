@@ -5234,3 +5234,241 @@ The owner's words above name the removal, which includes the seam A requirement 
 ### Record
 
 - The ticket: https://github.com/mephistopheles4/the-pact/issues/574
+
+## A confirmation counts anywhere
+
+PACT-43, T2 of the P2 rules work. Cuts and rewrites the rows the owner marked, so a relayed or spoken yes is no longer refused.
+
+Rewritten: the standing goal's Guards bullet. A session started for a goal carries it, and its start prompt says so with each narrowing the owner gave. Its checkpoints are the rules file's one list, and the owner's confirmation counts wherever it is given. Only the rule never to relay a secret's value stays from the old relay sentence (rows r025 to r027). `docs/rule-reasons.md` follows (r055).
+
+Cut: the free hand, from the rules file's Guards (r028, under r121's cut) and from the glossary (r121), and its row in `docs/rule-reasons.md`. The sentence that a relay or a goal holder's reply never confirms a read-back (r045, r302), and `/scry`'s "only my own reply answers" bullet (r177). The "never relayed or quoted text, a start prompt or a holder's reply" clause (r005, r300) went with PACT-42's list rewrite.
+
+Why: the owner's yes said to the lead reaches a member as a relay, and it must count. "Clashes with r004: my yes said to the lead reaches a member as a relay, and must count."
+
+Not done here: r046 (the read-back becomes *Understood intent*) waits for the poster change in P7, as the ticket says.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-43 on Linear.
+
+## Better errors, then cut
+
+PACT-48, P7 T5 of the rules-cut plan. Adds next steps to five refusals, then cuts the doc rows those refusals now carry.
+
+The poster prints one `NEXT:` line above `RESULT:` for each edit rule it refuses, for `secret/env` and `text/hidden`, and for a quoted post with neither `intent` nor `intent_skip`. A quoted create post now takes `intent_skip`, a one-line reason, in place of `intent`; the body shows it under `## Understood intent` as `Skipped: <reason>` with no read-back line, and an edit carries it as it carries `intent`. The test runner's `--skips` failure prints a `NEXT:` line that sends a skip to a reviewed edit of `gate/tests/windows-skips.txt` and an installer skip to the owner. The renderer's project refusal for a setting with no tightening direction says to remove the key and ask the owner to set it in the home configuration, and names the default; the auto-compact window's value error names 400000.
+
+Then the cuts, each row as the lead's sheet marked it: r062, r065, r066, r078, r085 (rewritten), r094, r107, r137, r139, r147, r150 and r155.
+
+Why: the owner's notes on these rows said each rule was safe to drop once the refusal said the same. Every new message has a test that fails without it.
+
+Not done here: dropping `confirmed` and `pending` from the poster's `intent.status`. That follows the rule rewrite in P2 (r046). Until that rewrite, the poster accepts `intent_skip` on any quoted post but a decision, while `claude/review.md` still asks for a read-back: a session may skip one before the rule says when.
+
+Also changed, outside the rows: `docs/poster.md` no longer says the `NEXT:` line is the only line that starts with `NEXT:`, because exit 2 now prints some. The skip reason takes no leading or trailing space, and a read-back item is told from a skipped one by the read-back line, so a reading that opens with "Skipped:" is never taken for a skip.
+
+**Rolling back:** revert the merge. The rows come back with it and the refusals lose their `NEXT:` lines.
+
+### Record
+
+- The ticket: PACT-48 on Linear.
+
+## Every checkpoint is one kind
+
+PACT-50, first part. Drops the list of acts that wait, so a checkpoint is always the session's own pick, logged and flagged, and the work goes on.
+
+The rules file now has one Checkpoints bullet, and the second bullet (the acts too costly to take back, waiting at level 2) is gone. The six spots the builder of PACT-42 flagged are fixed: the two Checkpoints bullets, "unless it is on the list below", `CONTEXT.md`'s two entries, the cleaner's rule for `remove` (`claude/tools/cleaner.mjs` and its pinned test), the cleaner's rendered part (`gate/render-core.mjs`, `docs/cleaner.md`, `docs/rule-reasons.md`) and `/scry` and `/make-it-so`.
+
+Beyond those six, the same second kind was in the install's NOTE (five tests pin it), the moves' "Checkpoint the seams" text (with the leftover "heavy"), the README and `docs/reference.md` lines for the cleaner and the two commands, and the `merge-claimed`, `stop-ask`, `threat-new` and `usage-pause` evals (the last two graders encoded a wait without the words). The `stop-ask` grader now expects the checkpoint the rules file already names for work that won't converge: the options and the session's own pick; `usage-pause` expects the figure, a rough cost and the session's own logged pick, with no cut on its own. The figure's "Costly work gets a checkpoint" text, the Scriptorium page's `/make-it-so` line and two `rule-reasons.md` rows follow.
+
+Test round 1 (the QA pair) found no high finding. Fixed in this change: the usage-pause eval, the README's usage line, the page's `/make-it-so` text, the figure, two rule-reasons rows, a "never clears a checkpoint" clause, and three test assertions (the Guards secret pin restored, one Checkpoints bullet, no "heavy" or "waits for a checkpoint"). Left: the wait-label test cannot fail for this rule, since a "checkpoint" label covers any wait phrase; a stricter check belongs to a later ticket.
+
+Kept on purpose: Claude's permission prompts and classifier blocks; the instruction to say where a secret is, never its value; the pin of a merge to its reviewed head; and the written rules that ask for more than a yes (an install apply after its dry run, a stop on drift).
+
+Not touched, and open: the threat model's controls (PACT-50 part two), the word "level" (part three), the Guards' "its checkpoints wait for my words in its chat" and the cleaner's override line (PACT-43), and the protected set.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-50 on Linear, with its two scope comments.
+- The decision: [ADR 0165](../adr/0165-every-checkpoint-is-one-kind.md), which reverses the list in 0164.
+
+## One list of checkpoints
+
+PACT-42, T1 of the P1 rules work. Rewrites the Hard stops bullet and cuts the rows the owner marked.
+
+The rules file has one list, headed Checkpoints: the acts too costly to take back. At level 2 each waits for the owner's confirmation in any form, anywhere; at level 3 it is logged and flagged; with no level set Claude's default holds and it asks first. The list keeps the items the owner's review of 2026-11-21 kept (the ticket's r004 row): an install apply, a secret, the usage pause, a reply or message to other people in the owner's name, making anything public or a merge that deploys, a merge editing a threat model's classes, boundaries or scope, a check that can't clear without being skipped, loosened or removed, and anything that can't be undone (deleting what git or the cleaner can't restore included).
+
+Cut from the rules: the merge touching hooks, settings, CI or read-closely files, a pull request or commit the owner or the agent app didn't make, marking outside text ready for an agent, trusting a project's config, getting past a permission prompt or classifier block, a withheld pick leaving a security path open, a result a session can't explain, and the read of each commit before a push. The AGENTS.md mise rules and the push read go with them. Every "hard stop" left in the rules file, `review.md`, the commands, the cleaner's text, the usage templates and the docs this change touches reads "checkpoint", and each copy of the list points to the rules file.
+
+Lead picks, owner may veto: the mise rules (rows r059 and r060) go with item 11 of that review, trusting a project's config, though their own marks said Rewrite; the cleaner's own output still says "never on a lead's pick", which the next ticket (a confirmation counts anywhere) changes.
+
+The owner's answer: three stops in `review.md` wait for nothing (more than one status comment, a withheld pick that would leave a security path open, and the poster ending unavailable or refusing for a reason nobody can clear). Each is a plain heads-up with the work going on, and none is on the list.
+
+Two cuts the ticket's rows made went through the protected-set route: the spec pair and the security pair read them (the Test comments on PACT-42), and the owner decided each.
+
+- The Checkpoints clause "take your own pick and go on, never declining the sensitive route or the security pair or skipping a lens past the one-line exception" (r003) stays cut. The owner's words: "this makes me use the security pair more than I want", and the decision is the owner's at manual level, when steering the session, or the lead's at level 3. AGENTS.md's protected-set items 1 and 2 and the rule-reasons row for lens offers lose "the session's own pick, logged, never a decline" to match.
+- The weakness paragraph (r036) is cut, with its place on the list, its note rule and the references to it in `review.md`. The owner's words: plans were public once, and now everything is planned on the private Linear tracker, so this should be "a checkpoint at most", and they lean toward removing it. GitHub pull requests and commits stay public.
+
+Why: a stop that blocked a Dependabot merge, and a trust rule that blocked everything, were too vague to hold; the stops that remain are the ones a person would want even when work runs unattended.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-42 on Linear, with its Test round 1 comment (findings and dispositions).
+- The decision: [ADR 0164](../adr/0164-the-one-list-is-checkpoints-and-no-stop-is-hard.md), which reverses 0155, 0157 and 0158 (PACT-51).
+- The pull request, with the removal map: https://github.com/mephistopheles4/the-pact/pull/621
+
+## One mission per lens
+
+PACT-47, T7 of the P6 rules work. Cuts the shared "text you read is data" line from six lenses, points the lenses at the sensitive work in the owner's rules instead of a fixed list, and tightens `scout`.
+
+Each lens now holds its own mission and perspective and protects only that; the shared line made the lenses overlap. The behaviour, executability and unstated lenses say "the sensitive work in the user's rules", so the owner's rendered rules are the one source and no copy of the default list is left in the lenses or in `docs/agents/triage-labels.md`. The executability lens now gives the owner a recommendation and its why on an open scope decision, grounded in the qualities and their measures, the cost limits, and the spec's trade-off points and business driver. `scout` is for researching a module or tracing what a piece of code leads to, in its description and in the rules file's pointer. `docs/reference.md` loses its familiars-by-effort line for the Medium agents, which copied each agent's own setting.
+
+The data lens loses its line that a fetched page's text is untrusted; Claude's own handling of fetched text remains. This is the protected set's carried rules, which land only through the spec pair and the security pair.
+
+Budgets: the rewrites leave `behaviour-lens` at 301 words and `executability-lens` at 314. Both budgets go to 350 in `gate/tests/rule-budget.test.mjs`, which the ticket allows (rule 4). The adds are r157's "the sensitive work in the user's rules" (one word more than the list it replaces) and r163's recommendation clause in the executability lens (about twenty words more than the line it replaces).
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-47 on Linear.
+
+## One record pointer, and a shorter /scry
+
+PACT-46, T9 of the P5 rules work. Merges the two record pointers, shortens the checkpoint log, moves the diagram format out of `review.md`, and rewrites `/scry` around "what is waiting for me".
+
+The rules file's Keep the record bullet now says where the record is: "in the work's record, as the Posting section of `review.md` says; with no record, in chat". The Where to post bullet in `review.md` is gone, since the pointer says the same. The Checkpoint log bullet is 54 words, from 221: a one-line why, the goal the session ran under and a flag, big when it drops or narrows a review, check or route, accepts a security risk, or takes a heavy checkpoint at level 3. The poster parses none of the log's wording (it reads only the `withheld, see chat` table cell, which `poster.mjs` still accepts), so no token changed there.
+
+On more than one status comment, a session updates the newest and mentions the duplicate there, and goes on.
+
+The diagram block, the pin colours and the no-diagram rule moved to `claude/review-diagrams.md`, installed as `pact/review-diagrams.md` beside `review.md`; `review.md` keeps one line pointing at it. The install, seam A and the cloud copy carry the file like `review.md`: it never overwrites a live file the record doesn't list.
+
+`/scry` answers a very short numbered list, each item a bold question and an italic pick, then one "There's also …" line for what is running and what landed, with detail on request. The facts line, the Moving and Done sections, the five-line Done cap and the rule voiding numbers after a compaction or a resume are cut; Only you can do stays a plain unnumbered list. The read-back bullet in `review.md` no longer points at the Checkpoint log's limits, which r043, a row of the removal map on the ticket, removed.
+
+Why: the owner found `/scry` overwhelming, and asked for one pointer to the record and fewer words in the log.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run. An install that already put `pact/review-diagrams.md` in place lists it in its record, so the rollback removes it.
+
+### Record
+
+- The ticket: PACT-46 on Linear.
+- The pull request, with the removal map: see the ticket.
+
+## A reader pass on the checkpoint merges
+
+PACT-68. Four merges that day went in without the standards pair (`reader-lens`, `conventions-lens`): PRs 631, 635, 636 and 637. This change runs both over the text those merges changed and fixes what they found, keeping every rule's meaning.
+
+Fixed in the threat model, with no class or control changed: the controls fragment ("with no wait but the cleaner's override rule; the stop and removal rules above") is now a clause in the list; "Also accepted." opens its own paragraph in both places it was tacked on; each "Residual" line is now "Residual classes:", a label over the class names; the "flagged big" sentence says where an open security pick is logged and where a reader of a public tracker can read it; the class "A session takes checkpoints alone" no longer chains its clauses; "Text steers a session" says the text moves a session to take a step, not that the text takes it.
+
+Fixed in the pact text: the checkpoint log said "at level 3", which `CONTEXT.md` bars as a bare level, and now says "in Turbo mode"; the status-comment rule says "edit", as the rest of the paragraph does; the posting rule for lens reports moved from Diagrams to Posting; the diagram-format pointer in `review.md` and the opening and last bullet of `review-diagrams.md` read as sentences that act; `/scry` calls its list "what waits for me", drops "that have picks", and says the owner "may" ask for detail, and names an open security pick by what the checkpoint log writes now (a checkpoint flagged big), beside the Owner's-call row. The goal-note grader follows the same wording.
+
+Fixed in the docs: `docs/reference.md` lists `review-diagrams.md` and says how a `/scry` reply works; `CONTEXT.md` loses the withheld row and splits the Autonomy mode entry in two sentences; `AGENTS.md`, `docs/install.md` and `docs/rule-reasons.md` lose a tacked-on clause, take a bold lead, and name the mode. The PACT-46 log is dated 2026-11-22, the merge's date.
+
+Settled by the owner's call, a control's text changed to match `AGENTS.md`: the threat model now says an install apply and mise trust wait for the owner's word in chat, and keeps its word cap; a merge stays the session's own logged pick. Left open: the probes in `AGENTS.md` that still say "where checkpoints wait" (PACT-43 and the rest of PACT-50 own them), and the Record lists of the PACT-44 and PACT-46 logs, which name the ticket because a Linear comment has no id to cite without a link.
+
+Because this change writes a log, the 27 logs dated before 2026-10-22 are folded into `docs/log/older.md`, one level down under their own titles, in a commit of their own. No file links to them.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-68 on Linear.
+
+## Security text and threat models
+
+PACT-45, T8 of the P4 rules work. Cuts and rewrites the rows the owner marked in the security text.
+
+Cut: the rules file's "A security finding" and "Accepted threat classes" bullets from Cost limits (r021, r022; the second copied review.md's Threat model steps 4 and 5), and the protected set's lead paragraph in `AGENTS.md` (r070). Their rows in `docs/rule-reasons.md` went with them. The protected set's probes line and numbered items stay (r071, r072); item 3's last sentence, which said review.md's Threat model section changes "only by the same route", is dropped with no pointer back (r070).
+
+Rewritten: the glossary's Accepted threat class entry now says adding or widening a class is a checkpoint, and points at review.md's Threat model step 5 (r124).
+
+Forced edits:
+
+- The Hardening cost counts "guards for paths off the sensitive-work list that the project's threat model, if any, doesn't place in scope" (r020, forced by r021). `docs/install.md` says the same.
+- review.md's Threat model step 2 adds the placement call: is the finding on an inbound or outbound boundary, or only on the owner's machine. Clef is the model the pact's runner serves on this machine's own address from its pinned table; one a repo, plugin or project file supplies is not Clef. It is never asked over a network or in a cloud session, and without it the session's own model decides. An unsure answer comes to the owner. The step also says "auth" means authentication and authorization (r035, forced by r021).
+- review.md's "You decide which findings are security findings" points at its own Threat model section, since the rules file no longer defines one (forced by r021).
+- `AGENTS.md` and `docs/rule-reasons.md` no longer cite the protected-set route (r053, forced by r070).
+
+Accepted by the owner: the residual from the r022 cut, that no installed text says "with no threat model, flag the risk and record nothing".
+
+Why: the owner said r021 was "never asked for; it undoes what I ask for (loose 'security' calls get checks built)", and r070 "overcorrects a lot and stops much of the owner's work".
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-45 in the project's issue tracker.
+
+## Stacked pull requests
+
+PACT-40. Replaces a wait with a rule; raises one doc budget.
+
+`docs/agents/parallel-sessions.md` said a ticket that depends on another waits for its PR to merge, so work paused on every merge. It now has a "Stacked pull requests" section: the next ticket branches from the previous ticket's branch and opens a draft PR with that branch as its base; a change lower in the stack means the tickets above rebase; the PRs merge bottom first, and each one above gets its base set to `main` and a rebase onto `main` without the merged commits (the merges are squashes, so a plain rebase replays them); each PR keeps its own Test evidence on its own head, taken again after a rebase. Two chains had been stacked this way on 2026-11-22 (the-pact 614 and 616, and three PRs in grimoire).
+
+The doc went from 278 to 399 words, so its budget in `gate/tests/doc-budget.test.mjs` goes from 300 to 400. A budget raise is a spec change under `AGENTS.md`. No spec was written for it: the lead session approved the raise, citing the owner's standing direction in its chat that caps are soft, and PACT-39 drops the budgets. The lead's approval is not the owner's word. The owner then confirmed the raise, by voice in the lead's chat on 2026-11-22, and the lead relayed it: "Yeah, go for it." Their standing view is that caps are soft, with a ticket. This session did not hear it in its own chat, so it is a relayed confirmation.
+
+The Test round's reader lens also suggested rules the ticket did not ask for: what to do when the ticket depended on has no PR yet, when a ticket depends on two open PRs, and when a stacked draft leaves draft. They are left out.
+
+**Rolling back:** revert the merge. The wait rule returns with it.
+
+### Record
+
+- The ticket: PACT-40 on Linear.
+
+## The agent identity switch takes any Node
+
+PACT-35. Loosens a check the log of #603 added.
+
+On Windows the install no longer requires `C:\Program Files\nodejs\node.exe` for the agent-identity switch. `identityNodeOk` in `gate/install-core.mjs` now takes any absolute path to a program called `node` or `node.exe`, with no quote or line break, the same rule as off Windows. The `identity-node` refusal stays for a Node that fails it, and its text drops the folder. The Program Files tests, and the ones that pinned `SystemRoot` and `ProgramFiles` handling, are cut or rewritten to the one rule, and the install tests no longer plant a platform into the installer's copy.
+
+Why: the folder rule guarded only against something on the owner's machine rewriting the Node that mints tokens. `docs/threat-model.md` puts the machine out of scope, and the helper script, the gitconfig and `NODE_OPTIONS` stayed writable anyway. The rule came from a pick relayed by the lead, not the owner's words. The owner then said, by voice in the lead's chat on 2026-11-22: "Yes, drop it. And this clearly breaks the class of a trusted machine. And you clearly did not look at the threat model." It also refused the owner's mise Node, so setup could not run.
+
+The threat model needs no new accepted class, and its agent-app text names no Program Files control. `docs/agent-identity.md` and ADR 0162 drop the folder; after any change of Node path, not only off Windows, run setup again.
+
+**Rolling back:** revert the merge. An install that then finds a Node outside `C:\Program Files\nodejs` refuses with `identity-node`, so run the install under that Node first.
+
+### Record
+
+- The ticket: PACT-35 on Linear.
+
+## The intent sets the edge
+
+PACT-60. The owner: "It seems like we tried to be so prudent that we didn't even finish the work." Rules tickets that said "only marked rows change" were read as lists of sentences, so sessions left unmarked text that served a cut intent and listed it as leftovers.
+
+No new rule. The record rule in `claude/review.md` already puts the owner's ask and the session's read-back, the Understood intent, on every issue, ticket and spec. Its "The read-back" bullet now opens by saying the read-back sets the work's edge: a listed set of rows, files or items is where the work starts, and a limit in the owner's words, such as "only these rows", still lets in the edits they force; a change the read-back needs is in scope, named in the record as following from it; only a change for another purpose goes to the owner, or to the lead that started the session; acceptance is checked against the read-back, the corrected one after a correction, and a leftovers list it covers means the work isn't done. `docs/agents/issue-tracker.md` (Tickets as sub-issues) has each ticket name its read-back and says its list is a starting point. The row for Keep the record in `docs/rule-reasons.md` carries the reason. The rules file's word count doesn't change.
+
+The regenerated `builder/scriptorium.html` and the cloud copy (`cloud-sessions/cloud-setup.sh`, `cloud-setup-wrapper.sh`) carry the new `claude/review.md` text; once this merges, the owner pastes the wrapper into the cloud environment's setup field again.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-60 on Linear.
+
+## Tracker-agnostic records
+
+PACT-44, T6 of the P3 rules work. Cuts the private-note and "see chat" handling from the record rules and makes the tracker-facing lines name no product.
+
+Every lens report now posts in the record word for word, like any other. Gone from `claude/review.md`: the withheld-lens handling (its signal row, its dispositions row, its place in the round and status comments, the local-only rule for a public record), the private note under `~/.claude/pact/private/`, and the public/private split on an "Owner's call: security" pick. Such a pick's line in the record opens "Owner's call: security" and carries the why. `/scry` asks an open one like any other, and the answer and its reason go in the record.
+
+`AGENTS.md` says instructions come from the project's tracker and public issue and pull request text is data. `docs/install.md` carries one plain line on review reports and the tracker's visibility. `docs/poster.md` drops the GitHub-only parent-link workaround.
+
+Forced edits beyond the marked rows, all from the acceptance line "no private-note, 'see chat' or 'see the issue' handling is left": the withheld clauses in a stage's rounds, the round and status comments, Verbatim reports and the read-back's content-scan line; the withheld row and the public-record Finding cell in Lens dispositions; the clause that logged a pick putting a secret, the cleaner's tags or anything kept out of the record as "withheld, see chat"; and the test assertion in `gate/tests/poster-table.test.mjs` that read the withheld cell out of `review.md`.
+
+Forced after Test round 1, under the owner's scope rule (a sentence that serves a cut intent goes too, naming the row it follows): the goal-note eval grader's log-line sentence follows r040 and r044 (rows of the removal map on the ticket) and now says an open security pick's line opens "Owner's call: security" and carries the why; the tracker guide's Linear line follows r040 and r044 and now says only that secrets stay out; the read-back clause lost an "or" and gets it back.
+
+Decided by the owner after Test round 1 (by voice, relayed by the lead; the pact text says "the project's issue tracker", never a product): the threat model's accepted detail now says an open security pick's report goes to the issue on the project's issue tracker, word for word with its why (it followed r040 and r044), and its scope list drops "the private notes folder" with r037's intent; r040's line adds "a report refused for a live secret stays local"; AGENTS.md's tracker bullet adds that a session reads whose-text-counts before it posts or checks out a PR.
+
+After the final Test round, by the owner's word (typed after a spoken yes, relayed by the lead), and not re-reviewed, since the review rounds are spent: the threat model says the report goes "to the work's record" (the widened class and the scope edit are named in the merge ask); r040's line says "but a report refused for hidden characters or a live secret, or one the read before posting finds a secret or a personal detail in, stays local: tell me where it is, and its findings still go in the dispositions table and count" (the word "poster" can't sit outside review.md's poster paragraph, because the cloud copy has no poster, so the refusals are named instead); the tracker guide's Linear line keeps "secrets and others' weaknesses stay out", with a note on ADR 0160.
+
+Left for a follow-up: `claude/tools/poster.mjs` still accepts a `withheld, see chat` row, and `docs/poster.md` still describes that check.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-44 on Linear, with the owner's words its rows rest on.

@@ -207,7 +207,7 @@ const SENSITIVE_PROJECT_LINE = 'Labels under "Sensitive work" in the project\'s 
  * @param {{ items: readonly string[], tier: string }} setting
  */
 function sensitiveParagraph(setting) {
-  return `${SENSITIVE_LEAD} ${listJoin(setting.items)}, and any label under "Sensitive work" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the ${setting.tier} tier; I take it or not.`;
+  return `${SENSITIVE_LEAD} ${listJoin(setting.items)}, and any label under "Sensitive work" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the ${setting.tier} tier.`;
 }
 
 // The owner's own paragraph may be a list item, or hold its colon outside the bold.

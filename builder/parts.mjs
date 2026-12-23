@@ -102,8 +102,10 @@ export const PLAYBOOK_CAPS = Object.freeze({ playbooks: 12, skillPacks: 12, cell
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 
-// An owner stage: the agent's part around the go-ahead, said once for every table cell.
-const OWNER_CELL = 'you prepare and carry it out; the go-ahead is mine';
+// An owner stage: the agent's part, said once for every table cell.
+const OWNER_CELL = 'you prepare and carry it out';
+// Publish names what gets prepared; the rules say nothing about confirming a post.
+const PUBLISH_CELL = 'final copy, visual and time to post';
 
 const DEFAULT_WORKFLOW_GRAPH = {
   stages: [
@@ -111,7 +113,7 @@ const DEFAULT_WORKFLOW_GRAPH = {
     { id: 'design', name: 'Design', text: 'The spec: intent, unhappy paths, decisions.', model: 'plan', skipAt: ['quick'] },
     { id: 'build', name: 'Build', text: 'Test-first; tests and gates decide.', model: 'build', skipAt: [] },
     { id: 'test', name: 'Test', text: 'Each claim checked against the ask.', model: 'build', skipAt: [] },
-    { id: 'deploy', name: 'Deploy', text: 'Get it ready: checks green, what changed, and how to undo it. The go-ahead is mine. Then you ship it, as far as the project lets a session, and check that it landed.', model: 'owner', skipAt: [] },
+    { id: 'deploy', name: 'Deploy', text: 'Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.', model: 'owner', skipAt: [] },
     { id: 'maintain', name: 'Maintain', text: 'What escaped, and what to change.', model: 'plan', skipAt: [] },
   ],
   offers: [
@@ -167,11 +169,11 @@ const SOCIAL_MEDIA_GRAPH = {
     {
       id: 'publish',
       name: 'Publish',
-      text: 'Bring me the final copy, the visual and a time to post. The go-ahead is mine. Then you post or schedule it if you have a tool for that; if not, hand it to me ready to paste.',
+      text: 'The final copy, the visual and a time to post. It goes out through a posting tool, or is handed over ready to paste.',
       model: 'owner',
       skipAt: [],
-      cells: { quick: OWNER_CELL, standard: OWNER_CELL, thorough: `${OWNER_CELL}, with follow-up metrics checklist` },
-      sensitiveText: `${OWNER_CELL}, with final disclosure & privacy check`,
+      cells: { quick: PUBLISH_CELL, standard: PUBLISH_CELL, thorough: `${PUBLISH_CELL}, with follow-up metrics checklist` },
+      sensitiveText: `${PUBLISH_CELL}, with final disclosure & privacy check`,
     },
   ],
   offers: [
@@ -204,7 +206,7 @@ const WEBSITE_GRAPH = {
     {
       id: 'design',
       name: 'Design',
-      text: "Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text; I say yes before page code.",
+      text: "Who it's for, what must not change, and a direction. Then, if the look changes, a sketch with its real text, before any page code.",
       model: 'plan',
       skipAt: [],
       cells: { quick: 'one line in chat; the section sketched if its look changes', standard: 'short brief, 2 or 3 directions; the changed page or section sketched, desktop and phone', thorough: 'as Standard, for the whole site or a new look, plus an inner page' },
@@ -213,7 +215,7 @@ const WEBSITE_GRAPH = {
     {
       id: 'build',
       name: 'Build',
-      text: "The approved sketch, in the site's own stack, with its words and metadata.",
+      text: "The sketch, in the site's own stack, with its words and metadata.",
       model: 'build',
       skipAt: [],
       cells: { quick: 'the section', standard: 'the page or section', thorough: 'the whole site or new look' },
@@ -231,7 +233,7 @@ const WEBSITE_GRAPH = {
     {
       id: 'ship',
       name: 'Ship',
-      text: 'Get it ready: checks green, a preview to look at, and how to undo it. The go-ahead is mine. Then you ship it and look at the live site.',
+      text: 'Get it ready: checks green, a preview to look at, and how to undo it. Then you ship it and look at the live site.',
       model: 'owner',
       skipAt: [],
       cells: { quick: OWNER_CELL, standard: OWNER_CELL, thorough: OWNER_CELL },
@@ -271,9 +273,9 @@ const WEBSITE_GRAPH = {
 export const DEFAULT_PARTS = Object.freeze({
   // The moves (#262): my practices, upheld at all times. Each is a lead-in and its text, one paragraph.
   moves: [
-    { lead: 'Sense the work', text: "What kind of work is it, how big, how risky, and do we know enough to plan it? Size sets how much checking it needs. A target we can know gets a plan; an unknown one gets a search for existing solutions, then an experiment. Before we add, we look for what can go: what the change leaves dead, stubbed or done twice goes first, and the new work builds on what is left. A bug is reproduced and traced to its start before anyone fixes it. We both bring judgment here: when the work looks risky, or a request looks misread, either of us says so in one line before it starts, with what we'd do instead." },
+    { lead: 'Sense the work', text: "What kind of work is it, how big, how risky, and do we know enough to plan it? Size sets how much checking it needs. A target we can know gets a plan; an unknown one gets a search for existing solutions, then an experiment. Before we add, we look for what can go: what the change leaves dead, stubbed or done twice goes first, and the new work builds on what is left. A bug is reproduced and traced to its start before anyone fixes it. We both bring judgment here: when the work looks risky, either of us says so in one line before it starts, with what we'd do instead." },
     { lead: 'Think before doing', text: 'We get the intent clear enough to defend: what it is for, how it can go wrong, and why each decision is right. Rules, numbers and latest words serve that intent; none of them outranks it. When we take a risky route, we mitigate it within our qualities and cost limits. A correction is something to weigh, not a cue to swing the other way. A lesson learned twice goes into structure where structure can hold it: a check, a type, a script. Then the structure is the whole fix: the instruction it replaces goes, and none is added beside it. A lesson that needs judgment stays in words, made plain and shown with the failure it prevents.' },
-    { lead: 'Checkpoint the seams', text: "Where work is handed on, published or decided, anything costly gets a checkpoint: the agent's own pick, logged and flagged, which I review after. The harder a step is to undo, the more care its checkpoint takes." },
+    { lead: 'Checkpoint the seams', text: "Where work is handed on or decided, anything costly gets a checkpoint. The harder a step is to undo, the more care its checkpoint takes." },
     { lead: 'Stay the owner', text: 'I own a result when I can verify it, reconstruct why it is right, and know when to stop it. Checks that could have failed are the evidence.' },
   ],
   tiers: [
@@ -340,7 +342,7 @@ export const DEFAULT_PARTS = Object.freeze({
   costLimits: [
     { cost: 'Tests added', counted: 'Tests that earn no claim: none backs one, it repeats one that already does, or it pins how the work is done rather than what it does.', limit: '2 per change', atLimit: 'The finding becomes a trade-off for me: the test, the claim it would back, and its upkeep' },
     { cost: 'Hardening', counted: 'Guards the rule "A guard names its attacker" leaves out', limit: '0', atLimit: 'Reported as a note; never built unasked' },
-    { cost: 'Follow-up issues', counted: 'Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit', limit: '2', atLimit: "The rest listed as notes in the review's record; I pick which to file" },
+    { cost: 'Follow-up issues', counted: 'Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit', limit: '2', atLimit: "The rest listed as notes in the review's record" },
     { cost: 'Lens pairs', counted: 'Lens pairs run in one review round; a lens offered alone counts as a pair', limit: '2', atLimit: 'The next pair becomes a trade-off for me: which pair it would replace, and what it would check' },
     { cost: 'Review rounds', counted: 'Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own', limit: '2, the second declared final', atLimit: "A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage" },
   ],
@@ -625,7 +627,7 @@ export function compilePlaybook(pb, p) {
     '',
     `When to use: ${whenLine}.`,
     '',
-    '> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can\'t invoke.` and `Skill order.` for every skill below.',
+    '> Read `~/.pact/work.md` first: its rules hold in every workflow.',
     '',
     '## Stages',
     '',
@@ -1089,7 +1091,7 @@ export function acrossColumn(lib, input, h) {
     id: h.id,
     refusal: null,
     modelsLine: /^Here the planning model is [^\r\n]*/m.exec(rules)?.[0] ?? null,
-    tiers: lib.tierRows(rules),
+    tiers: lib.tierRows(files.get('rendered/work.md')),
     agents: made.length ? Object.fromEntries(made) : null,
   };
 }

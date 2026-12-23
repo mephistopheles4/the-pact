@@ -10,7 +10,7 @@
 // script runs it through its Node runner, from the stage, only after every
 // check for that run has passed.
 //
-//   node review.mjs <review folder> <home folder> <rendered rules file> <diff file>
+//   node review.mjs <review folder> <home folder> <rendered rules file> <diff file> [<work file>]
 //
 // The folder. Its path must be absolute. It is created if it does not exist
 // (its parent must), or else must be an empty folder that is not a link. Then
@@ -23,8 +23,8 @@
 // On any refusal after the folder exists, what this run wrote is taken away:
 // the files it created, by name, and the folder if it created it.
 //
-// The files. REVIEW_RULES and REVIEW_DIFF, names Claude Code never loads as
-// rules. Each is created exclusively under the folder's final path and written.
+// The files. REVIEW_RULES, REVIEW_DIFF and, with a work file, REVIEW_WORK,
+// names Claude Code never loads as rules. Each is created exclusively under the folder's final path and written.
 //
 // Known limit, taken on the record at #94's Test review (the files are inert names
 // Claude Code never loads, so neither reaches a session's rules):
@@ -34,7 +34,7 @@
 //     Windows needs an administrator.
 //
 // It prints "REVIEW <sha256 of the rules written> <sha256 of the diff
-// written>" and "RESULT: pass", or FAIL lines and "RESULT: fail" with exit 1.
+// written>[ <sha256 of the work file written>]" and "RESULT: pass", or FAIL lines and "RESULT: fail" with exit 1.
 // Like seam A, it never echoes a path from the command line or a file's
 // content. No switch turns a check off. Node 20 or later, ESM.
 
@@ -47,6 +47,7 @@ import { Report } from './shared.mjs';
 
 const REVIEW_RULES = 'rendered-rules.txt';
 const REVIEW_DIFF = 'config.diff';
+const REVIEW_WORK = 'rendered-work.txt';
 const INPUT_MAX = 4 * 1024 * 1024;
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -90,18 +91,19 @@ function writeNew(dir, name, bytes, made, report) {
 }
 
 function run(argv, report) {
-  if (argv.length !== 4 || argv.some(a => a === '' || a.startsWith('-'))) {
-    report.fail('usage', null, null, 'usage: node review.mjs <review folder> <home folder> <rendered rules file> <diff file>');
+  if ((argv.length !== 4 && argv.length !== 5) || argv.some(a => a === '' || a.startsWith('-'))) {
+    report.fail('usage', null, null, 'usage: node review.mjs <review folder> <home folder> <rendered rules file> <diff file> [<work file>]');
     return;
   }
-  const [folder, home, rulesFile, diffFile] = argv;
+  const [folder, home, rulesFile, diffFile, workFile] = argv;
   if (!isAbsolute(folder)) {
     report.fail('review-folder', null, null, 'the review folder must be a full path');
     return;
   }
   const rules = readInput(rulesFile, 'rendered rules file', report);
   const diff = readInput(diffFile, 'diff', report);
-  if (rules === null || diff === null) return;
+  const work = workFile === undefined ? undefined : readInput(workFile, 'work file', report);
+  if (rules === null || diff === null || work === null) return;
 
   // The folder: created now, or an existing empty folder that is not a link.
   let created = false;
@@ -159,9 +161,9 @@ function run(argv, report) {
       } catch {}
     }
   };
-  if (!writeNew(real, REVIEW_RULES, rules, made, report) || !writeNew(real, REVIEW_DIFF, diff, made, report)) return undo();
+  if (!writeNew(real, REVIEW_RULES, rules, made, report) || !writeNew(real, REVIEW_DIFF, diff, made, report) || (work !== undefined && !writeNew(real, REVIEW_WORK, work, made, report))) return undo();
 
-  report.lines.push(`REVIEW ${sha256(rules)} ${sha256(diff)}`);
+  report.lines.push(`REVIEW ${sha256(rules)} ${sha256(diff)}${work === undefined ? '' : ` ${sha256(work)}`}`);
 }
 
 /**

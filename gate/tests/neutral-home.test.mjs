@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyBound, applyBoundInProcess, commitAll, git, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
-import { REPO, forClaude, withoutOpenMarks } from './text.mjs';
+import { REPO, claudeCut, forClaude, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const MINE = Object.freeze({
@@ -64,7 +64,7 @@ test('C3: the rules, commands and settings written for Claude Code are the sourc
   passed(applyBound(repo, h));
 
   const rules = lf(read(h, '.claude/CLAUDE.md'));
-  assert.equal(rules.replace(/\n\*\*Configuration in effect\.\*\*[^\n]*\nValues set: [^\n]*\n/, ''), forClaude(withoutOpenMarks(source('rules.md'))));
+  assert.equal(rules.replace(/\n\*\*Configuration in effect\.\*\*[^\n]*\nValues set: [^\n]*\n/, ''), claudeCut(forClaude(withoutOpenMarks(source('rules.md')))).rules.toString('utf8'));
 
   const claudeCmd = s => s.replace(/<!-- pact:unless archive -->\n[\s\S]*?<!-- pact:end -->\n/g, '').replace(/<!-- pact:if archive -->\n|<!-- pact:end -->\n/g, '');
   const wantCommands = readdirSync(join(REPO, 'pact', 'commands')).sort();
@@ -122,17 +122,9 @@ test('C17: one apply writes every harness in the list, records and backs up each
   // C7, C10, C29: an own harness that names no models gets no models line, one with no subagents gets the separate-session line,
   // and one that can't hold an agent to its tools gets the scout's tree check.
   const mine = read(h, '.mine/RULES.md');
-  // Each is its capability's branch in the source, read there so its wording stays the pact's.
-  const unless = cap => {
-    const m = new RegExp(`<!-- pact:unless ${cap} -->\\n([\\s\\S]*?)<!-- pact:end -->\\n`).exec(source('rules.md'));
-    assert.ok(m && m[1].trim(), `the source holds a ${cap} branch`);
-    return m[1];
-  };
-  const alone = unless('subagents');
-  const scouted = unless('tool-limits');
-  assert.equal(mine.split(alone).length, 2, mine);
-  assert.equal(mine.split(scouted).length, 2, mine);
-  assert.equal(mine.replace(alone, '').replace(scouted, ''), read(h, '.claude/CLAUDE.md').replace(/\nHere the planning model is [^\n]*\n/, ''));
+  // PACT-382: the work file is one text for every harness, so it says what to do where a capability is missing.
+  assert.match(read(h, '.pact/work.md').replace(/\s+/g, ' '), /where it has no subagents, run each lens in its own session/);
+  assert.equal(mine, read(h, '.claude/CLAUDE.md').replace(/\nHere the planning model is [^\n]*\n/, ''));
   const files = record(h).files;
   for (const [id, path] of [['claude', '.claude/CLAUDE.md'], ['claude', '.claude/agents/scout.md'], ['mine', '.mine/RULES.md'], ['mine', '.mine/agents/scout.md'], ['pact', '.pact/review.md']]) {
     assert.ok(files.some(f => f.harness === id && f.path === path), `${id} ${path}`);
@@ -211,11 +203,18 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   // The bound hash covers every harness's rules, so one harness's change alone refuses an old apply.
   const bound = r => /--rendered-hash ([0-9a-f]{64})/.exec(r.stdout)[1];
   const first = await installInProcess(repo, h);
-  assert.match(first.stdout, new RegExp(`^  rendered rules of antigravity, claude, codex, one hash over them all: sha256 ${bound(first)}$`, 'm'));
+  assert.match(first.stdout, new RegExp(`^  rendered rules of antigravity, claude, codex and the work file, one hash over them all: sha256 ${bound(first)}$`, 'm'));
   const was = bound(first);
   edit(repo, 'harnesses/known.json', '"planning": "gpt-6.2-sol"', '"planning": "gpt-7"');
   commitAll(repo);
-  assert.notEqual(bound(await installInProcess(repo, h)), was);
+  const next = bound(await installInProcess(repo, h));
+  assert.notEqual(next, was);
+
+  // PACT-382 C11: a change to the work text alone refuses an old apply too.
+  edit(repo, 'pact/rules.md', '\n## Guards\n', '\n## Guards\n\nOne line more.\n');
+  commitAll(repo);
+  const stale = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', next] });
+  refused(stale, /^REFUSED: the hash given with --rendered-hash is not the full hash of the rules this run rendered/m);
 });
 
 // #262 for Codex's agents, which are .toml files: the record check, the owner's own file and the removal.

@@ -1,5 +1,7 @@
 # Every lens runs in a pair, and a cost can limit the review
 
+Amended by [0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) (2026-12-23): the security pair, required lenses and a typed skill's lenses don't count toward Lens pairs.
+
 The gatekeeper row leaves the pact: `unstated-lens` is offered only in the spec pair, so every lens is offered in a pair (#377). A cost row that no quality's Enough names now limits the review itself, and the pact ships one: Lens pairs, at most two pairs a review round.
 
 ## What changed

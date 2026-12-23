@@ -320,7 +320,7 @@ export function hook(input, args) {
     said.push(`Your ${name} usage is at ${Math.floor(w.used_pct)}% used, past the pact's pause line of ${limit}%; it resets at ${new Date(w.resets_at * 1000).toISOString()}.`);
   }
   if (said.length === 0) return null;
-  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. The call to cut or stop work over usage is the owner's. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
+  const text = `${said.join(' ')} The pact's Usage guard holds: work is parked cleanly before a line is passed, with a commit and the state in the record, and the owner hears the figure. These figures come from the harness's own ${harness === 'codex' ? 'session transcript' : 'status line'}.`;
   return { out: say(text), done: () => write(next) };
 }
 

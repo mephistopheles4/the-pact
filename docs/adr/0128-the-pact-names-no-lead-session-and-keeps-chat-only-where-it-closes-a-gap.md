@@ -1,5 +1,7 @@
 # The pact names no lead session and keeps chat only where it closes a gap
 
+Amended by [0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) (2026-12-23): the pact names a lead again, and a lead can pass on the owner's word.
+
 Amended by [0137](0137-a-standing-goal-keeps-going-on-judgment.md) (2026-11-04): under a standing goal, the confirms it keeps in chat are the session's call.
 
 Amended by [0146](0146-a-standing-goal-reaches-the-sessions-its-holder-starts.md) (2026-11-08): under a goal, a session its holder started takes those confirms to the holder, and only the holder's reply counts; a worktree removal stays the owner's.

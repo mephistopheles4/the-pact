@@ -10,7 +10,7 @@ import test from 'node:test';
 import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
 import { tempDir } from './tree.mjs';
-import { forClaude, skipUnlessLinuxCi } from './text.mjs';
+import { claudeCut, forClaude, skipUnlessLinuxCi } from './text.mjs';
 import { until } from './wait.mjs';
 
 const edit = (root, rel, from, to) => {
@@ -63,7 +63,8 @@ test('node: an installed file that is a hard link loses only its own name; the o
   writeFileSync(outside, before);
   rmSync(rules);
   linkSync(outside, rules);
-  writeFileSync(join(repo, 'pact', 'rules.md'), `${readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')}A changed line.\n`);
+  // A line above the work line, so the rules file itself changes (PACT-382).
+  writeFileSync(join(repo, 'pact', 'rules.md'), readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replace('<!-- pact:work -->', 'A changed line.\n\n<!-- pact:work -->'));
   git(repo, 'commit', '-qam', 'change the rules');
   passed(applyBound(repo, h));
   assert.deepEqual(readFileSync(outside), before, 'the other file keeps its bytes');
@@ -72,7 +73,7 @@ test('node: an installed file that is a hard link loses only its own name; the o
   // ADR 0094: with no configuration, the rules file is the default's render, byte for byte.
   const out = tempDir(t, 'pact-render-');
   assert.equal(runCore('render', [join(repo, 'pact', 'rules.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]).failed, false);
-  assert.equal(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8')), 'the rules file holds the default render');
+  assert.equal(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), claudeCut(forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8'))).rules.toString('utf8'), 'the rules file holds the default render');
 });
 
 for (const [name, dirty] of [

@@ -342,8 +342,8 @@ const SECURITY_DOUBT = Object.freeze({
 // default), or the render refuses.
 const USAGE_TEMPLATE = n => [
   '- **Usage.** Before anything expensive, check my weekly usage if you can,',
-  `  and tell me the figure and a rough cost. When it is above ${n}%, it's a`,
-  '  checkpoint. The call to cut or stop work over usage is mine.',
+  `  and show the figure and a rough cost. When it is above ${n}%, it's a`,
+  '  checkpoint.',
 ];
 // A setting's project line, for the project rules file: it reads as the lower
 // of the project's value and the user's. `tighter` is the direction a project
@@ -402,7 +402,7 @@ export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'linear-app
 const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
   ['poster', Object.freeze({
     mark: 'tool-poster',
-    template: Object.freeze(['- **Post through the poster,** as that section says.']),
+    template: Object.freeze(['- **Post through the poster,** as `~/.pact/posting.md` says.']),
   })],
   ['cleaner', Object.freeze({
     mark: 'tool-cleaner',
@@ -453,24 +453,21 @@ const QUALITIES_MAX = 9;
 // The home Cost limits part's fixed text (#287), which a project's Cost limits
 // render under word for word. A test holds it equal to pact/rules.md's.
 const COST_LIMITS_FIXED = `A cost names what is counted, its limit, and what happens at the limit. A
-quality's Enough names a level and the costs it answers to; those costs hold
-back that quality's lenses. A cost no Enough names limits the review itself,
-counted each round. The security pair, a repo's required lenses and a typed
-skill's lenses count toward it, but a pair it would hold back comes to me as a
-trade-off.
+quality's Enough names a level and the costs that hold back its lenses. A cost
+no Enough names limits the review itself, counted each round. The security
+pair, a repo's required lenses and a typed skill's lenses don't count toward a
+limit, and none holds them back.
 
-- **One rule.** A finding past a cost limit goes that cost's "At the limit" way;
-  one past an Enough level alone comes to me as a trade-off. Name the cost or
-  level, the limit and the quality. A cost routes a finding, never removes it,
-  and I can override any cost.
+- **One rule.** A finding past a cost limit goes that cost's "At the limit" way.
+  One past an Enough level alone, or that spends a cost with an empty limit, is
+  a trade-off, a checkpoint. Name the cost or level, the limit and the quality.
+  A cost routes a finding, never removes it.
 - **The security bar.** A security fix is due unless its cost is grossly out
-  of proportion to the risk it closes, and I see both.
+  of proportion to the risk it closes; show both.
 - **A guard names its attacker.** Add a guard only against an attacker the
   project's threat model places in scope, and say which. With no threat model,
   add one only for work on the workflow's sensitive-work list. Any other is left
-  out and noted, unless I ask for it.
-- **An empty limit** is my judgment: a finding that spends that cost comes to
-  me as a trade-off.`;
+  out and noted, unless I ask for it.`;
 
 // At most nine cost rows, like the qualities: the install reads the count as one digit.
 const COST_LIMITS_MAX = 9;
@@ -598,7 +595,7 @@ const valueText = v => (v === false ? 'off' : v === true ? 'on' : v);
 const NOTICE_MARK = 'config-notice';
 const NOTICE_TEMPLATE = (digest, values, edits, agents = [], pactDefault = false, sensitive = false, base = false) => [
   '',
-  `**Configuration in effect.** This file was rendered with ${pactDefault ? "the pact's default configuration" : 'the configuration'} \`${digest}\`${base ? ", with the pact's default as its base" : ''}.`,
+  `**Configuration in effect.** This file was rendered with ${pactDefault ? "the pact's default configuration" : 'the configuration'} \`${digest}\`${base ? ", with the pact's default as its base" : ''}. It also shaped \`~/.pact/work.md\`.`,
   `Values set: ${values.length ? values.map(([k, v]) => `${k} ${valueText(v)}`).join(', ') : 'none'}. Parts edited: ${edits.length ? edits.map(e => `${e.mark} (${e.source === 'default' ? 'default' : e.op})`).join(', ') : 'none'}.`,
   ...(sensitive ? ['Sensitive work: the list and the route are set.'] : []),
   ...(agents.length ? [`Agents set: ${agents.map(a => `${a.name} (${noticeModel(a.model)}, ${a.effort} effort)`).join(', ')}.`] : []),

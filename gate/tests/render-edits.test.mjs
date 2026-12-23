@@ -105,7 +105,7 @@ function expected(src, { digest, value, edits }) {
   const parts = edits.length ? edits.map(e => `${e.mark} (${e.op})`).join(', ') : 'none';
   s = editPart(s, 'config-notice', () => [
     '',
-    `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`,
+    `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`. It also shaped \`~/.pact/work.md\`.`,
     `Values set: ${value === undefined ? 'none' : `usage-pause ${value}`}. Parts edited: ${parts}.`,
   ]);
   return withoutOpenMarks(s);
@@ -216,11 +216,11 @@ test('with no configuration the diff is empty, and with a values-only one it sho
     d.split('\n').filter(l => /^[-+][^-+]/.test(l) || /^[-+]$/.test(l)),
     // The notice's blank line sits after it: jsdiff reads the slot's blank line as context (PACT-294).
     [
-      `+**Configuration in effect.** This file was rendered with the configuration \`${sha256(`user ${sha256(Buffer.from(config))}\n`).slice(0, 12)}\`.`,
+      `+**Configuration in effect.** This file was rendered with the configuration \`${sha256(`user ${sha256(Buffer.from(config))}\n`).slice(0, 12)}\`. It also shaped \`~/.pact/work.md\`.`,
       '+Values set: usage-pause 90. Parts edited: none.',
       '+',
-      "-  and tell me the figure and a rough cost. When it is above 75%, it's a",
-      "+  and tell me the figure and a rough cost. When it is above 90%, it's a",
+      "-  and show the figure and a rough cost. When it is above 75%, it's a",
+      "+  and show the figure and a rough cost. When it is above 90%, it's a",
     ],
   );
   assert.equal(applyDiff(withoutOpenMarks(read(SOURCE)), d), r.bytes.toString('utf8'));
@@ -638,7 +638,7 @@ const SENSITIVE = { items: ['auth', 'payments', 'personal data'], tier: 'Thoroug
 const sensitiveHome = (t, over = {}, edits = [], blocks = {}, more = {}) => homeWith(t, { schema: 1, sensitive: { ...SENSITIVE, ...over }, edits, ...more }, blocks);
 const SHIPPED = ['social-media-post', 'software-delivery', 'website'];
 const shipped = id => read(join(REPO, 'pact', 'workflows', `${id}.md`));
-const OWN_LIST = '**Sensitive work:** auth, crypto and data migrations, and any label under "Sensitive work" in the project\'s instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier; I take it or not.';
+const OWN_LIST = '**Sensitive work:** auth, crypto and data migrations, and any label under "Sensitive work" in the project\'s instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier.';
 const listed = (labels, tier = 'Thorough') => OWN_LIST.replace('auth, crypto and data migrations', labels).replace('at the Thorough', `at the ${tier}`);
 const PROJECT_LABELS = 'Labels under "Sensitive work" in the project\'s instructions count as sensitive work.';
 const workflowOut = (r, id) => readFileSync(join(r.dir, `workflow-${id}.md`), 'utf8');
@@ -649,8 +649,8 @@ test('the rules source holds no sensitive work section, and the three shipped wo
   assert.doesNotMatch(read(SOURCE), /data migrations|pact:begin sensitive|Labels under "Sensitive work"/);
   assert.deepEqual(readdirSync(join(REPO, 'pact', 'workflows')).map(f => f.slice(0, -3)).sort(), SHIPPED);
   for (const id of SHIPPED) assert.equal(shipped(id).split(`\n\n${OWN_LIST}\n\n| Stage |`).length, 2, id);
-  // PACT-375 C5: the rules file no longer says which of its sections hold in every workflow, so each file does.
-  for (const id of SHIPPED) assert.match(shipped(id), /^> Shared rules hold .*`The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards`/m, id);
+  // PACT-382: each file sends a session to the work file, whose rules hold in every workflow.
+  for (const id of SHIPPED) assert.match(shipped(id), /^> Read `~\/\.pact\/work\.md` first: its rules hold in every workflow\.$/m, id);
 });
 
 // PACT-374 C3, C6: the key alone reaches every shipped file, each reported with its two hashes, and config.diff shows the change.

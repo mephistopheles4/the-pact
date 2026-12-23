@@ -100,11 +100,13 @@ test('C3: the rules source is the default render, a --rules file, and --canary a
   const r = runCore('render', [join(REPO, 'pact', 'rules.md'), ro, home, join(REPO, 'builder', 'default-config')]);
   assert.equal(r.code, 0, r.stdout);
   const rendered = readFileSync(join(ro, 'CLAUDE.md'), 'utf8');
-  assert.equal(defaultRules(), rendered);
+  // PACT-382: the line that cuts the rules file from the work file is no part of the text.
+  const uncut = rendered.replace('<!-- pact:work -->\n', '');
+  assert.equal(defaultRules(), uncut);
 
   const o1 = out(t);
   generate({ out: o1 });
-  assert.equal(withText(o1, PLAIN).system, RULES_HEAD + rendered);
+  assert.equal(withText(o1, PLAIN).system, RULES_HEAD + uncut);
   assert.ok(!existsSync(join(o1, 'evals', 'canary-with')), 'no canary case without --canary');
 
   // The command line: --rules and --canary parsed, the word printed.

@@ -1,8 +1,8 @@
 # The pact's posting procedure
 
 How a session posts to the work's record: a review round's comments, their
-diagrams, and every post that carries the owner's words. Running a lens is in
-`review.md`, beside this file.
+diagrams, and every post that carries the owner's words. Read it when you post
+or push commits, as the table in the rules file's "Where to go next" says.
 
 <!-- toc -->
 
@@ -112,10 +112,9 @@ when no other row answers the sentence.
 
 ## Posting
 
-- **Read before you post.** Read every report and comment for a secret or a
-  personal detail before posting it, and every commit before a push others
-  can read. A user or host name, a home path or a settings name is not a
-  personal detail here.
+- **The read before you post** covers every report and comment, and every
+  commit before a push others can read. A user or host name, a home path or a
+  settings name is not a personal detail here.
 - **Verbatim reports go in a fold** that names the lens and its verdict,
   holding the report in a fenced `text` block one backtick longer than the
   report's longest run of backticks, so nothing in it renders as a mention,
@@ -157,19 +156,16 @@ when no other row answers the sentence.
 - **A post without my words.** Use `no_block` only when I ask for it on that
   post, never as your own pick. Put my words in the work's record instead, and
   log it there.
-- **Checkpoint log.** Log each checkpoint you settle in the work's record as your own pick under your own label: a one-line why, the goal you ran under, and a flag: big when it drops or narrows a review, check or route, accepts a security risk, or takes a heavy checkpoint in Turbo mode. List the checkpoints you took in the result.
+- **Checkpoint log.** Log each checkpoint you settle in the work's record under your own label: a one-line why, the goal you ran under, and a flag: big when it drops or narrows a review, check or route, accepts a security risk, or takes a heavy checkpoint in Turbo mode. List the checkpoints you took in the result.
 - **The read-back.**
   - The read-back, not a list, sets the work's edge: rows, files or items the
     ask lists are where the work starts, and a limit in my words, such as
     "only these rows", still lets in the edits they force. A change the
     read-back needs is in scope, named in the record as following from it;
-    only a change for another purpose comes to me, or to the lead that
-    started your session. Check acceptance against the read-back, the
+    only a change for another purpose goes to whoever leads. Check acceptance against the read-back, the
     corrected one if I corrected it: a leftovers list it covers means the
     work isn't done.
-  - A pending read-back makes no work wait, at any seam, with or without a
-    standing goal. Post it `pending`, log the intent you went ahead on as a
-    checkpoint, and go on; I confirm or correct it later. A
+  - Post it `pending`, and log the intent you went ahead on as a checkpoint. A
     correction sends the work back to the stage it touches. Once the work is
     merged, published or installed, the correction is a new change, and you
     tell me what can't be undone.

@@ -857,6 +857,7 @@ function receives(state, id) {
       const [, , part, ...rest] = rel.split('/');
       const file = rest.join('/');
       if (rel === `rendered/${id}/rules.md`) add(`~/${h.rules.path}`, text);
+      else if (rel === 'rendered/work.md') add('~/.pact/work.md', text);
       else if (rel.startsWith(`rendered/${id}/agents/`)) {
         const name = file.replace(/\.(md|toml)$/, '');
         // Only Claude Code's folder is where the page saves an agent file of the person's own.
@@ -1209,7 +1210,7 @@ function chip(label, on, onclick, extra, toggle) {
 // built with el() and textContent; the links are drawn on a 2D canvas, so the
 // page needs no markup string and no namespace address.
 
-const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', owner: 'None: this step is mine' };
+const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', owner: 'None' };
 const WF_WHEN_LABELS = {
   'every-build': 'Every build',
   tiers: 'At these tiers',
@@ -2672,7 +2673,7 @@ function workflowEditor(host, state, changed, opts = {}) {
         el('p', { class: 'vl-annot', text: `At ${st ? st.name : "no stage yet: wire a stage's bottom port here"}.` }),
         ...skillPicker(k),
         ...commandField(k),
-        withTip(field('Offered or used', pickList([['offered', 'Offered: Claude offers it, I answer'], ['used', 'Used: Claude runs it']], k.mode, v => (k.mode = v), 'mode')), 'Offered: Claude names the skill and why, and waits for your yes. Used: Claude runs it at this stage.'),
+        withTip(field('Offered or used', pickList([['offered', 'Offered: Claude offers it'], ['used', 'Used: Claude runs it']], k.mode, v => (k.mode = v), 'mode')), 'Offered: Claude names the skill and why, and takes its own pick, which you can change. Used: Claude runs it at this stage.'),
         field('When', pickList(Object.entries(WF_WHEN_LABELS), k.when, v => setWhen(k, v), 'when')),
         ...(k.when === 'tiers' ? [tierChips(k)] : []),
         ...(k.when === 'words' ? [field('In your words', wordsBox(k.words, v => (k.words = v), { placeholder: 'e.g. the change touches billing' }))] : []),
@@ -3263,7 +3264,7 @@ function boot() {
         limit('5-hour session limit', state.session, ss.min, ss.max, 80, v => (state.session = v), v => (state.session = v)),
         el('p', { class: 'vl-annot', text: `Off by default: no session line. On, Claude also gives the session figure before anything expensive and waits above this line; a session that can't see the figure says so and carries on under the weekly rule, or with no weekly pause while the weekly limit is off. Allowed ${ss.min} to ${ss.max}.` }),
         limit('Weekly limit', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
-        el('p', { class: 'vl-annot', text: `Before anything expensive, Claude gives the weekly figure; above this line, it waits for your go-ahead. Default ${s.def}%, allowed ${s.min} to ${s.max}. Off: no weekly line at all, and no weekly figure.` }),
+        el('p', { class: 'vl-annot', text: `Before anything expensive, Claude gives the weekly figure; above this line, going on is a checkpoint. Default ${s.def}%, allowed ${s.min} to ${s.max}. Off: no weekly line at all, and no weekly figure.` }),
         limit('Auto-compact window', state.compact, cw.min, cw.max, cw.def, v => (state.compact = v), v => (state.compact = v), 'tokens', cw.step, cw.off),
         el('p', { class: 'vl-annot', text: `Claude Code compacts a session near this many tokens, a little below it. From 80000 tokens under the window, a hook asks the session each turn to keep a hand-off file, and after compaction the file comes back into context. On by default at ${cw.def}, allowed ${cw.min} to ${cw.max} in steps of ${cw.step}; Off removes the hooks.` }),
       ),

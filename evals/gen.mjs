@@ -128,7 +128,8 @@ export function defaultRules() {
     mkdirSync(home);
     const r = renderCheck([join(REPO, 'pact', 'rules.md'), out, home, join(REPO, 'builder', 'default-config')]);
     if (r.failed || r.lines[r.lines.length - 1] !== 'RESULT: pass') refuse('the default render failed');
-    return readFileSync(join(out, 'CLAUDE.md'), 'utf8');
+    // The rules file and the work file as one text, without the line that cuts them.
+    return readFileSync(join(out, 'CLAUDE.md'), 'utf8').replace(/^<!-- pact:work -->\r?\n/m, '');
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

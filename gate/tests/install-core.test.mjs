@@ -444,13 +444,13 @@ test('the renderer lines: the pact\'s default parses with its skill paths, and t
 });
 
 // The bound hash of two or more harnesses is no one file's, and its line says so.
-test('the configuration block: the hash line names the harnesses it covers once there are two, and one rules file otherwise', () => {
+test('the configuration block: the hash line names every harness it covers, one or more', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const asDefault = text => text.replace(`CONFIG user ${U}`, `CONFIG default ${U}`).replace(`DIGEST ${D}`, `DIGEST ${digestOf(`default ${U}\nblock a.md ${H('e')}\n`)}`);
   const hashLines = b => b.filter(l => l.includes(H('9')));
   for (const text of [renderBase().in, asDefault(renderBase().in)]) {
-    assert.deepEqual(hashLines(core.configBlock(parse(text), H('9'), null, ['claude'])), [`  rendered rules file: sha256 ${H('9')}`]);
-    assert.deepEqual(hashLines(core.configBlock(parse(text), H('9'), null, ['antigravity', 'claude'])), [`  rendered rules of antigravity, claude, one hash over them all: sha256 ${H('9')}`]);
+    assert.deepEqual(hashLines(core.configBlock(parse(text), H('9'), null, ['claude'])), [`  rendered rules of claude and the work file, one hash over them all: sha256 ${H('9')}`]);
+    assert.deepEqual(hashLines(core.configBlock(parse(text), H('9'), null, ['antigravity', 'claude'])), [`  rendered rules of antigravity, claude and the work file, one hash over them all: sha256 ${H('9')}`]);
   }
 });
 
@@ -571,13 +571,13 @@ test('with a base, the record and the change check take the default, and the dry
   assert.match(core.securityDefaultsLine(moved, record), / The configuration CHANGED since the last install\.$/);
   assert.equal(
     core.securityDefaultsLine(p, null),
-    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read those parts in the rendered rules file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.`,
+    `WARN: SECURITY DEFAULTS: the user configuration, with the pact's default (${core.DEFAULT_CONFIG_NAME}) as its base, edits tiers (default), sensitive (default), workflow (default), which changes the pact's security defaults; read workflow in the rendered rules file, and tiers in the work file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.`,
   );
   const block = core.configBlock(p, H('9'), record);
   assert.ok(block.includes(`  base: the pact's default, ${core.DEFAULT_CONFIG_NAME}: sha256 ${DB}, unchanged since the last install`), block.join('\n'));
   assert.ok(block.includes(`  default block file ${core.DEFAULT_CONFIG_DIR}/blocks/tiers.md: sha256 ${H('b')}, unchanged since the last install`), block.join('\n'));
-  assert.ok(block.includes("  WARN: the pact's default configuration, your base, edits tiers (replace)."), block.join('\n'));
-  assert.ok(block.includes('  WARN: the user configuration edits moves (replace).'), block.join('\n'));
+  assert.ok(block.includes("  WARN: the pact's default configuration, your base, edits tiers (replace), in the work file."), block.join('\n'));
+  assert.ok(block.includes('  WARN: the user configuration edits moves (replace), in the rules file.'), block.join('\n'));
   assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets the sensitive list and route."), block.join('\n'));
   assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets workflow playbook software-delivery."), block.join('\n'));
   assert.ok(block.includes("  NOTE: moves: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead."), block.join('\n'));
@@ -1930,7 +1930,7 @@ test('the sensitive-work list: its lines need the key or an edit, a file is repo
 // #262: an agent setting never shows the security-defaults line; a person may run any agent on any model.
 test('the security-defaults line: a security-set lens off its default alone does not show it, and does not change the parts\' line', () => {
   const lines = (from, to) => core.parseRenderLines(renderBase().in.replace(from, to).split('\n'), { project: false, hash: sha256 });
-  assert.match(core.securityDefaultsLine(lines('EDIT moves', 'EDIT tiers'), null), /^WARN: SECURITY DEFAULTS: the user configuration edits tiers, which changes the pact's security defaults; read those parts in the rendered rules file before you install\. No install is recorded to compare with\.$/);
+  assert.match(core.securityDefaultsLine(lines('EDIT moves', 'EDIT tiers'), null), /^WARN: SECURITY DEFAULTS: the user configuration edits tiers, which changes the pact's security defaults; read tiers in the work file before you install\. No install is recorded to compare with\.$/);
 });
 
 // #287 C7 (seam 3): the home note line. The shipped cost rows reach a lens only through a quality's Enough, so a

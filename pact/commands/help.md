@@ -29,7 +29,8 @@ configurations. Cover these six sections:
    exists, and never edit live installed rules or `~/.pact/workflows/` files directly), preserve `adversarial-lens` and
    `data-lens` offers unless you decline them at a flagged checkpoint, and
    take effect only after an install's dry run and apply. A new playbook opens
-   with the "Shared rules" line, copied from a shipped one.
+   with the line that sends a session to `~/.pact/work.md`, copied from a shipped
+   one.
    A new workflow also needs its row in the Workflow table, or no session finds
    it: copy the whole table from the loaded rules file into
    `~/.pact/blocks/workflow.md`, add the row, and add
@@ -39,7 +40,7 @@ configurations. Cover these six sections:
    configuration visually in a browser, and name `/pact:scriptorium` (`pact-scriptorium`)
    to rebuild it.
 4. **Where things live.** List `~/.pact/config.json`, `~/.pact/blocks/`,
-   `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/review.md`, `~/.pact/posting.md`, `~/.pact/tree-check.md`, `~/.pact/install.json`,
+   `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/work.md`, `~/.pact/review.md`, `~/.pact/posting.md`, `~/.pact/tree-check.md`, `~/.pact/install.json`,
    `~/.pact/backups/`, and the active harness's rules, commands, and skills
    folders.
 5. **Missing skills (advisory).** Check whether skills named in the active

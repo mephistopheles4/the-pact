@@ -3,6 +3,10 @@
 // install writes. Pure: text in, text out, no I/O. Each refusal is an
 // install-core Refusal with one rule id, and no text prints a file's content.
 //
+// The rules source is one file, cut at its `<!-- pact:work -->` line (PACT-382):
+// what stands above is a harness's rules file, and what stands below is the
+// work file, rendered/work.md, one for every harness.
+//
 // The files are keyed by their path in the stage: rendered/<harness>/rules.md,
 // rendered/<harness>/agents/<file>, rendered/<harness>/commands/<name>.md, and
 // rendered/skills/<name>/, one folder every harness with skills reads.
@@ -10,7 +14,7 @@
 // Nothing here runs on import. Imports install-core.mjs and harnesses.mjs only.
 
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mjs';
-import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, builtParts } from './install-core.mjs';
+import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';
 
 export const ROLES = Object.freeze(['planning', 'executor', 'light']);
 const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -19,6 +23,7 @@ const MODEL_NAME_RE = /\b(?:Opus|Sonnet|Haiku|Fable|claude-(?:opus|sonnet|haiku|
 const OPEN_RE = /^ *<!-- pact:(if|unless) ([a-z][a-z0-9-]*) -->\r?$/;
 const END_RE = /^ *<!-- pact:end -->\r?$/;
 const MODELS_RE = /^<!-- pact:models -->\r?$/;
+const WORK_RE = /^<!-- pact:work -->\r?$/;
 const FRONT_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 // A Codex agent keeps its shell; these switches are what its file can turn off.
 const CODEX_AGENT_OFF = Object.freeze(['apps', 'plugins', 'memories', 'request_permissions_tool']);
@@ -200,6 +205,16 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   return lines.flatMap(l => (MODELS_RE.test(l) ? (line ? ['', line] : []) : [l])).join('\n');
 }
 
+/** A harness's rules, cut at the work line into its rules file and the work file. */
+function cutWork(text, id) {
+  const lines = text.split('\n');
+  const at = lines.flatMap((l, i) => (WORK_RE.test(l) ? [i] : []));
+  if (at.length !== 1) refuse('render-work', `the rules for ${id} hold ${at.length ? 'more than one' : 'no'} pact:work line, so they cannot be cut into the rules file and the work file.`);
+  const head = lines.slice(0, at[0]);
+  while (head.length && head[head.length - 1].trim() === '') head.pop();
+  return { rules: `${head.join('\n')}\n`, work: lines.slice(at[0] + 1).join('\n') };
+}
+
 /** A Markdown file's frontmatter lines, their values by key, and the text after the closing ---. */
 function frontmatter(text, what) {
   const m = FRONT_RE.exec(text.replaceAll('\r\n', '\n'));
@@ -312,6 +327,7 @@ function skills(commands, readers, files) {
 export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM }) {
   const files = new Map();
   const warnings = [];
+  let workText = null;
   for (const h of harnesses) {
     const parts = builtParts(h, tables);
     const root = `${RENDERED_REL}${h.id}`;
@@ -329,7 +345,9 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
 
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== '*' && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
 
-    const text = rulesFor(rules, h, warn, home, platform);
+    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform), h.id);
+    if (workText !== null && work !== workText) refuse('render-work-differs', 'the harnesses would not get the same work file.');
+    workText = work;
     const size = new TextEncoder().encode(text).length;
     const { cap, sharedCap } = h.rules;
     const limit = Math.min(cap ?? Infinity, sharedCap ?? Infinity);
@@ -337,6 +355,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
     if (sharedCap !== null && size > sharedCap / 2) warn(`the rules take ${size} of ${sharedCap} shared bytes; project files share the rest.`);
     files.set(`${root}/rules.md`, text);
     named(h.rules.path, text.match(MODEL_NAME_RE) ?? []);
+    named('~/.pact/work.md', work.match(MODEL_NAME_RE) ?? []);
 
     if (parts.agents) {
       for (const [name, source] of agents) {
@@ -348,6 +367,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
     }
     if (parts.commands) for (const [name, source] of commands) files.set(`${root}/commands/pact/${name}.md`, blocksFor(source, h, `the command ${name}`));
   }
+  if (workText !== null) files.set(WORK_RENDER, workText);
   const readers = harnesses.filter(h => builtParts(h, tables).skills);
   if (readers.length) skills(commands, readers, files);
   return { files, warnings };

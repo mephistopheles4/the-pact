@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { applyBound, basePath, commitAll, git, home, install, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
 import { plantModule } from './gate-files.mjs';
 import { runCore } from './gate-run.mjs';
-import { READ_ONLY, agent, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
+import { READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
 // The throwaway-repo builder, install runner and the small helpers are the harness's.
@@ -323,7 +323,7 @@ function rulesOf(t, repo) {
   assert.equal(r.failed, false, r.lines.join('\n'));
   // The renderer's own output, which its RENDERED line names, and what Claude Code receives from it.
   const configured = readFileSync(join(out, 'CLAUDE.md'));
-  const rendered = Buffer.from(forClaude(configured.toString('utf8')));
+  const { rules: rendered } = claudeCut(forClaude(configured.toString('utf8')));
   assert.notDeepEqual(rendered, Buffer.from(forClaude(withoutOpenMarks(source.toString('utf8')))), 'the default changes nothing, so this test would pass for the wrong reason');
   return { source, configured, rendered };
 }

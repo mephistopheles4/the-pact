@@ -59,7 +59,7 @@
       {
         "id": "deploy",
         "name": "Deploy",
-        "text": "Get it ready: checks green, what changed, and how to undo it. The go-ahead is mine. Then you ship it, as far as the project lets a session, and check that it landed.",
+        "text": "Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.",
         "model": "owner",
         "skipAt": []
       },
@@ -347,7 +347,7 @@
       "cost": "Follow-up issues",
       "counted": "Issues filed from one review",
       "limit": "2",
-      "atLimit": "The rest listed as notes in the review's record; I pick which to file"
+      "atLimit": "The rest listed as notes in the review's record"
     },
     {
       "cost": "Lens pairs",
