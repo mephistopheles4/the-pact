@@ -37,8 +37,8 @@
 # the three checks in checks/ (PACT-395), pinned by hash in
 # checks/package-lock.json, with no install script run and no bin linked. The
 # fetch comes after the suite, so these packages can't fake the dry run's or
-# the suite's result; a bad one could fake any of the three checks. It is in
-# this job alone, which is already required; the checks don't depend on the
+# the suite's result; a bad one could fake any of the three checks, and the
+# signature check after them. It is in this job alone, which is already required; the checks don't depend on the
 # platform. The type check (PACT-153) runs TypeScript over the scripts. The
 # Markdown lint (PACT-316) holds the Markdown git does not ignore to the
 # allowlist in .markdownlint-cli2.jsonc. The test-hygiene lint (PACT-319) holds

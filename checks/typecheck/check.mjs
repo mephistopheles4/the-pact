@@ -6,7 +6,7 @@
 //   npm ci --prefix checks --ignore-scripts --no-bin-links --no-audit --no-fund
 //   node checks/typecheck/check.mjs            exits 0 on a match, 1 on anything else
 //   node checks/typecheck/check.mjs --lower    writes lower counts, never higher ones;
-//                                       with no baseline.json, writes the first
+//                                              with no baseline.json, writes the first
 //
 // tsc runs twice: on the root tsconfig.json, with Node's types, and on
 // tsconfig.page.json, which adds the browser's types for Scriptorium's page

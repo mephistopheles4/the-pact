@@ -9,4 +9,4 @@ PACT-395. The owner asked why the type check, ESLint and the Markdown linter sat
 
 ## Record
 
-- Issue: PACT-395.
+- Issue: PACT-395, which holds the plan. Its Test round, with the four lens reports, and the Test record are comments there.
