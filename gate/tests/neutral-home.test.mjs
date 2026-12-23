@@ -180,7 +180,7 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);
   assert.match(read(h, '.gemini/AGENTS.md'), /the planning model is `gemini-4-neon-<effort>`, the executor model `gemini-helium-<effort>`/);
   // PACT-384 C8: the rules name each lens's model and its file names none; scout, on a model of its own, keeps it in its file.
-  assert.match(read(h, '.gemini/AGENTS.md'), /^When you start an agent, set its Model: `Gemini Neon \(Medium\)` for `adversarial-lens` and `data-lens`, and `Gemini Neon \(Low\)` for `behaviour-lens`, .* and `unstated-lens`\.$/m);
+  assert.match(read(h, '.gemini/AGENTS.md'), /^When you start an agent, set its Model: `Gemini Neon \(High\)` for `adversarial-lens` and `data-lens`, and `Gemini Neon \(Medium\)` for `behaviour-lens`, .* and `unstated-lens`\.$/m);
   assert.doesNotMatch(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model:/m);
   assert.match(lf(read(h, '.gemini/config/agents/scout.md')), /^model: my-model$/m);
   assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.3-astra"$/m);
