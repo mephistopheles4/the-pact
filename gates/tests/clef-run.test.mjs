@@ -1262,7 +1262,11 @@ test('serve: a stop ends cleanly when the keeper of a new start is stuck and giv
   await until(() => existsSync(state.stuck), 'the second keeper is held');
   const stopped = h.stop('test');
   t.mock.timers.tick(5000);
-  await stopped;
+  // After a stop that failed, the clean-up's own stop would wait for good.
+  await stopped.catch(e => {
+    f.stoppers.pop();
+    throw e;
+  });
   for (const p of [f.run.run, f.run.key, f.run.server]) assert.equal(existsSync(p), false);
 });
 
@@ -1280,11 +1284,13 @@ test('serve on the keeper line: a keeper killed while the server loads ends the 
     return listen.call(this, port, ...rest);
   });
   let starts = 0;
-  const h = await startServe(t, f, { line: 'keeper', onKeeperOptions: () => (starts += 1) });
+  let startedAgain;
+  const again = new Promise(r => (startedAgain = r));
+  const onKeeperOptions = () => (++starts === 2 ? startedAgain('started again') : undefined);
+  const h = await startServe(t, f, { line: 'keeper', onKeeperOptions });
   await f.recorded();
   process.kill(h.keeperPid, 'SIGKILL');
-  assert.equal(await h.done, 'exit');
-  assert.equal(starts, 1);
+  assert.equal(await Promise.race([h.done, again]), 'exit');
 });
 
 // PACT-381: a stop that read a run.json still being written saw no supervisor, and took the key from the one starting.
