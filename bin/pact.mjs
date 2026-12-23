@@ -339,7 +339,7 @@ export async function main({
     // Scriptorium before any install. The builder writes the page under the home folder it runs with.
     if (choice === 'builder') {
       const builder = join(clone, 'gate', 'launch-builder.mjs');
-      if (!existsSync(builder)) refuse('release-builder', `${release.tag} is older than this command's Scriptorium choice.`);
+      if (!existsSync(builder)) refuse('release-builder', `${name} does not hold the file this command's Scriptorium choice runs.`);
       const b = spawnSync(process.execPath, [builder, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', home])], { cwd: home, env: run, stdio, windowsHide: true, shell: false });
       if (b.stdout) say(String(b.stdout).trimEnd());
       if (b.status !== 0) return 1;

@@ -235,6 +235,8 @@ test('bootstrap: the builder choice passes --fetch on, and refuses a release tha
   const old = await run(t, r.url, { argv: ['--builder'] });
   assert.equal(old.code, 1, old.out);
   assert.match(old.out, /^REFUSED: .*\[release-builder\]\nNEXT: .*--default/m);
+  const main = await run(t, r.url, { argv: ['--builder', '--main'] });
+  assert.match(main.out, /^REFUSED: main does not hold .*\[release-builder\]$/m);
 });
 
 test('bootstrap: a builder that fails ends the run as a failure, with no next step offered', async t => {
