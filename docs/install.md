@@ -1238,7 +1238,7 @@ usage lines. The usage hook gives the session the figure: once per window, it
 tells the session that it has passed the 5-hour or weekly line, with the
 share used, the line and the reset. It never stops a turn
 ([ADR 0211](adr/0211-usage-figures-come-from-the-harness-and-only-inform.md),
-[ADR 0232](adr/0232-the-pact-runs-the-apps-own-usage-command.md)).
+[ADR 0233](adr/0233-the-pact-runs-the-apps-own-usage-command.md)).
 
 - **When it installs.** While `usage-pause` or `usage-pause-session` is set
   (the weekly line is on at 75 by default), apart from `auto-compact-window`.
