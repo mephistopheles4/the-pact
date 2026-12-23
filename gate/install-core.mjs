@@ -632,8 +632,8 @@ export function applyLine(paths, commit, renderedHash, platform, from = null) {
 
 // ------------------------------------------------------------ the commit's tree
 
-/** True for a path the install stages: pact/ (the pact's tools in pact/tools/ among it, #280), familiars/ and gate/ but its tests, and AGENTS.md. */
-export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|familiars|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
+/** True for a path the install stages: AGENTS.md, the KIT_EXTRA files, builder/, pact/ (the pact's tools in pact/tools/ among it, #280), harnesses/, and gate/ but its tests. */
+export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
 
 /**
  * The commit's tree from `ls-tree -r -z` bytes (S6, G7), checked again from
@@ -908,8 +908,8 @@ const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]
 // The settings the pact retired (#564): the install's own copy of RETIRED_SETTINGS in gate/render-core.mjs, as it keeps AGENT_NAMES. Each copy is pinned to the same value by its own test (install-core and builder-page).
 // The render reports each one a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
 export const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
-// What a file that set one to true no longer gets, for its WARN.
-const RETIRED_TAILS = Object.freeze({ 'checkpoint-stops': 'checkpoints no longer wait', 'setup-offer': 'sessions no longer offer project setup' });
+// What the WARN tells a file that set one to true.
+const RETIRED_TAILS = Object.freeze({ 'checkpoint-stops': 'the setting has no effect, and the rules file says what a session waits for', 'setup-offer': 'sessions no longer offer project setup' });
 const RETIRED_SETTING_RE = /^RETIRED-SETTING ([a-z-]+) (true|false)$/;
 /** The retired setting `l` reports, as [name, 'true'|'false'], or null when `l` is no such line: an unknown name is refused by the caller. */
 function retiredSettingOf(l) {
@@ -927,11 +927,9 @@ const AUTO_COMPACT_STEP = 10000;
 export const compactWindowOk = n => n === 0 || (Number.isInteger(n) && n >= AUTO_COMPACT_MIN && n <= AUTO_COMPACT_MAX && (n - AUTO_COMPACT_MIN) % AUTO_COMPACT_STEP === 0);
 /** The window the install uses: the reported value, else the default. 0 is off. */
 export const compactWindow = parsed => (parsed.values.has('auto-compact-window') ? Number(parsed.values.get('auto-compact-window')) : AUTO_COMPACT_DEFAULT);
-// The one NOTE every home dry run prints (#564): whoever loses the wait is told at the install's dry run.
-const CHECKPOINTS_NOTE = "NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).";
 /** The WARN a retired setting draws in a dry run: `where` is "the user configuration", "the pact's default configuration" or "the project configuration"; fixed words only, since the value is `true` or `false`. */
-function retiredSettingWarn(name, value, where, project) {
-  const tail = value === 'true' ? `: ${RETIRED_TAILS[/** @type {keyof typeof RETIRED_TAILS} */ (name)]}${project ? ' in this project' : ''}` : '; false changes nothing';
+function retiredSettingWarn(name, value, where) {
+  const tail = value === 'true' ? `: ${RETIRED_TAILS[/** @type {keyof typeof RETIRED_TAILS} */ (name)]}` : '; false changes nothing';
   return `  WARN: ${where} sets ${name}, which the pact retired${tail}. Take the key out.`;
 }
 /**
@@ -1413,7 +1411,7 @@ export function projectBlock(state, parsed) {
     `  configuration digest: ${parsed.digest}`,
     `  rendered project rules file: sha256 ${parsed.projectHash}`,
     ...[...parsed.values].map(([k, v]) => `  WARN: the project configuration sets ${k} to ${v}; the rules file reads it as the lower of that and the user's value.`),
-    ...[...parsed.retiredSettings].map(([k, v]) => retiredSettingWarn(k, v, 'the project configuration', true) + (parsed.values.size || parsed.qualities || parsed.costLimits ? '' : " It is the file's only setting, so remove the file.")),
+    ...[...parsed.retiredSettings].map(([k, v]) => retiredSettingWarn(k, v, 'the project configuration') + (parsed.values.size || parsed.qualities || parsed.costLimits ? '' : " It is the file's only setting, so remove the file.")),
     ...parsed.retiredNames.map(a => `  WARN: the project configuration's qualities list names ${a}, an agent the pact retired; take the name out of the list.`),
     ...(parsed.unnamedCosts.length ? [unnamedCostsLine(parsed.unnamedCosts)] : []),
     '  Nothing is installed in the home folder, and no agents go into the project.',
@@ -1506,8 +1504,7 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       continue;
     }
     if (kitOn && inKit(rel)) pact(rel, `${KIT_DEST}${rel}`);
-    if (rel.startsWith('gate/') || rel.startsWith('harnesses/') || rel === 'AGENTS.md' || rel === OVERLAY_REL || rel === 'familiars/.gitkeep' || rel === KIT_RULES_REL) continue;
-    if (/^familiars\/[^/]+\.(contract|practice-test)\.md$/.test(rel)) continue;
+    if (rel.startsWith('gate/') || rel.startsWith('harnesses/') || rel === 'AGENTS.md' || rel === OVERLAY_REL || rel === KIT_RULES_REL) continue;
     // The audit gate's exceptions (PACT-290) stay in the repo.
     if (rel === 'pact/deps/audit-ignore.json') continue;
     // A builder or kit file goes only to the kit; one the kit doesn't list pairs with null.
@@ -4825,7 +4822,6 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   const out = [];
   if (parsed.config.kind === 'none') {
     out.push('  no configuration');
-    out.push(`  ${CHECKPOINTS_NOTE}`);
     if (last.size) out.push('  the last install had a configuration; this install removes it from the rules file');
     return out;
   }
@@ -4835,8 +4831,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
     if (last.has('user')) out.push(`  the last install had your own configuration; ${CONFIG_REL} is gone now, so the pact's default renders in its place`);
     out.push(hashLine);
     for (const [k, v] of parsed.values) out.push(`  WARN: the pact's default configuration sets ${k} to ${v}.`);
-    for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, "the pact's default configuration", false));
-    out.push(`  ${CHECKPOINTS_NOTE}`);
+    for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, "the pact's default configuration"));
     for (const [k, e] of parsed.edits) out.push(`  WARN: the pact's default configuration edits ${k} (${e.op})${inFile(k)}.`);
     if (parsed.sensitive) out.push("  WARN: the pact's default configuration sets the sensitive list and route.");
     for (const w of parsed.workflows) out.push(`  WARN: the pact's default configuration sets workflow playbook ${w.id}.`);
@@ -4854,8 +4849,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   out.push(`  configuration digest: ${parsed.digest}`);
   out.push(hashLine);
   for (const [k, v] of parsed.values) out.push(k === 'usage-pause' && v === 'off' ? '  WARN: the user configuration turns usage-pause off.' : `  WARN: the user configuration sets ${k} to ${v}.`);
-  for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, 'the user configuration', false));
-  out.push(`  ${CHECKPOINTS_NOTE}`);
+  for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, 'the user configuration'));
   const by = source => (source === 'default' ? "the pact's default configuration, your base," : 'the user configuration');
   for (const [k, e] of parsed.edits) out.push(`  WARN: ${by(e.source)} edits ${k} (${e.op})${inFile(k)}.`);
   if (parsed.sensitive) out.push(`  WARN: ${by(parsed.sensitive === 'default' ? 'default' : 'user')} sets the sensitive list and route.`);

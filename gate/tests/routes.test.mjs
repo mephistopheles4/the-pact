@@ -2,7 +2,8 @@
 // reachable from the rules file's table, every pact file a text names is one
 // the install writes, and no file but the rules file words a checkpoint as a
 // wait. Each check runs over what the three harnesses receive from the repo's
-// own payload, and is seen to fail on a planted case.
+// own payload, and is seen to fail on a planted case. The public texts are held
+// to the last one among the source pins (PACT-386).
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -12,12 +13,11 @@ import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { expectedCopySet } from '../install-core.mjs';
 import { runCore } from './gate-run.mjs';
 import { realAgents } from './payload.mjs';
-import { REPO, assertPasses, moduleResult } from './text.mjs';
+import { REPO, WAIT_RULE, assertPasses, moduleResult, waitProblems } from './text.mjs';
 import { read, tempDir } from './tree.mjs';
 
 // Names of a project's or a skill's own files, which the pact's texts name and the install never writes.
 const NOT_PACT = new Set(['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', 'SKILL.md', 'DESIGN.md', 'CONTRIBUTING.md']);
-const WAITS = /\b(?:I decide|I answer|I say yes|comes to me|stop and ask|stop and tell|is mine|I pick|I take it or not)\b/i;
 
 /** Every text a session reads, by its path under ~/.pact/, as each known harness receives it; the rules file as `rules.md`. */
 function sessionTexts(t) {
@@ -72,14 +72,6 @@ function routeProblems(texts, agents) {
   return problems;
 }
 
-/** Each file but the rules file that words a checkpoint as a wait. */
-function waitProblems(texts) {
-  return [...texts].flatMap(([name, text]) => {
-    const found = name === 'rules.md' ? null : WAITS.exec(text.replace(/\s+/g, ' '));
-    return found ? [`${name} says "${found[0]}"`] : [];
-  });
-}
-
 const ROUTED = ['work.md', 'review.md', 'posting.md'];
 
 /** The rows of the rules file's "Where to go next" table. */
@@ -117,5 +109,5 @@ test('bad case: a name that leads nowhere', t => {
 test('bad case: a wait split over two lines', t => {
   const [{ texts }] = sessionTexts(t);
   texts.set('work.md', 'A finding comes\n  to me.\n');
-  assert.deepEqual(waitProblems(texts), ['work.md says "comes to me"']);
+  assert.deepEqual(waitProblems(texts), [`work.md says "comes to me": match ${WAIT_RULE}, or cut it`]);
 });

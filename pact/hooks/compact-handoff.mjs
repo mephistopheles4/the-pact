@@ -218,7 +218,7 @@ async function buildRestoreText(handoff) {
   const yeses = splitSection(rest, YESES_HEAD);
   if (yeses) {
     rest = yeses.rest;
-    parts.push({ text: yeses.section, lead: "The Standing yeses come first, put there by the hook from wherever they sat in the file: the owner's calls, in the owner's words. A question to the owner that one of them answers is already answered, and at Turbo a checkpoint never waits on one." });
+    parts.push({ text: yeses.section, lead: "The Standing yeses come first, put there by the hook from wherever they sat in the file: the owner's calls, in the owner's words. A question to the owner that one of them answers is already answered." });
   }
   const skills = splitSection(rest, AGENT_SKILLS_HEAD);
   if (skills) {

@@ -69,10 +69,6 @@ export function plainAgent(name, extra = [], tools = READ_ONLY) {
   return agent([`name: ${name}`, 'description: A test agent.', ...(tools === null ? [] : [tools]), ...extra]);
 }
 
-export function contractText(extraKeys = 'tools, model, effort') {
-  return `# Contract: test\n\nVersion: 0.6.0\nTarget: claude\nExtra keys: ${extraKeys}\n`;
-}
-
 /** The FAIL rule names in seam A's output. */
 export function failRules(stdout) {
   return stdout
@@ -284,4 +280,19 @@ export function claudeCut(text) {
   const sha = b => createHash('sha256').update(b).digest('hex');
   const rules = Buffer.from(`${head.replace(/\n+$/, '')}\n`);
   return { rules, work: Buffer.from(work), hash: sha(`claude ${sha(rules)}\nwork ${sha(work)}\n`) };
+}
+
+// Wording that says who a checkpoint waits for, or that none does: only the rules file says that.
+const SHARED = String.raw`I decide|I answer|I say yes|I pick|I take it or not|comes to me|never waits?|checkpoints? (?:never |no longer |do(?:es)?(?: not|n\\?['’]t) )?waits?|waits (?:for|on) (?:me|my)|waits as|waits above|no stop of (?:its|their) own`;
+// In a session's text "you" is the session, and in a public one it is the owner. A script's "stop and tell the owner" is a stop the rules have.
+const SESSION_WAITS = new RegExp(String.raw`\b(?:${SHARED}|stop and ask|stop and tell|is mine)\b`, 'i');
+export const PUBLIC_WAITS = new RegExp(String.raw`\b(?:${SHARED}|you decide|you answer|you say yes|comes to you|waits (?:for|on) your?|do(?:es)?(?: not|n\\?['’]t) wait for you|you take it or not|when (?:I|you) choose it|decides at every seam)\b`, 'i');
+export const WAIT_RULE = '"Checkpoints" and "What waits" in pact/rules.md';
+
+/** Each file but the rules file that words a checkpoint as a wait. */
+export function waitProblems(texts, waits = SESSION_WAITS) {
+  return [...texts].flatMap(([name, text]) => {
+    const found = name === 'rules.md' ? null : waits.exec(text.replace(/\s+/g, ' '));
+    return found ? [`${name} says "${found[0]}": match ${WAIT_RULE}, or cut it`] : [];
+  });
 }

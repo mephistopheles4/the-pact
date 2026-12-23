@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { applyBoundInProcess, git, home, install, installInProcess, listTree, makeRepo, NPM_HOOK, refused, renderedHash, sharedRepo, total, WIN } from './install-harness.mjs';
 import { treeHash } from '../deps.mjs';
 import { parseKnown } from '../harnesses.mjs';
-import { contractText, forClaude, lowestRulesCap, REPO, underRulesCap } from './text.mjs';
+import { forClaude, lowestRulesCap, REPO, underRulesCap } from './text.mjs';
 
 // #261 C7
 test('dry run on a clean tree passes and shows Node, the check and the gate', t => {
@@ -44,7 +44,7 @@ test('dry run on a clean tree passes and shows Node, the check and the gate', t 
 // PACT-303: the one end-to-end install whose npm is the real one; every other repo the harness builds plants npm over.
 // #PACT-142 C1, C3, and PACT-160 (Website installs by default): the rules stay well below the caps, every shipped playbook installs, and the kit keeps its unedited sources.
 test('--apply installs today\'s agents and workflows byte for byte, records the gate, keeps the rules below the caps, and the next dry run has nothing to do', async t => {
-  const repo = makeRepo(t, root => writeFileSync(join(root, 'familiars', 'scout.contract.md'), contractText()), { npm: 'real' });
+  const repo = makeRepo(t, undefined, { npm: 'real' });
   // The hook check makes the packages check below evidence of npm ci: the stand-in would copy the same files.
   assert.ok(readFileSync(join(repo, 'gate', 'deps.mjs'), 'utf8').includes(NPM_HOOK), 'this repo runs the real npm');
   const h = home(t);
@@ -107,10 +107,8 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
   // #280 C2: the poster is off by default, so neither its install path nor any other copy of it is in the home folder.
   assert.ok(existsSync(join(repo, 'pact', 'tools', 'poster.mjs')), 'the control: the repo holds the poster');
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'poster.mjs')) && !listTree(h).some(f => /poster/.test(f)), listTree(h).join('\n'));
-  // scout installs as .claude/agents/scout.md from pact/agents/ (#262 S18); no contract ever reaches the home folder (#210, at Test).
+  // scout installs as .claude/agents/scout.md from pact/agents/ (#262 S18).
   assert.equal(readFileSync(join(h, '.claude', 'agents', 'scout.md'), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', 'scout.md'), 'utf8')));
-  assert.ok(existsSync(join(repo, 'familiars', 'scout.contract.md')), 'the control: the repo holds a planted contract that could have installed');
-  assert.ok(!listTree(h).some(f => /contract/i.test(f)), listTree(h).join('\n'));
   const rulesText = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   const limit = lowestRulesCap(parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8')));
   assert.ok(underRulesCap(rulesText, limit), `rules too large: ${Buffer.byteLength(rulesText, 'utf8')} of ${limit}`);

@@ -7,7 +7,7 @@
 <rect x="17" y="17" width="766" height="605" fill="#fdfdfb" stroke="#14171c" stroke-width="2"/>
 <rect x="18" y="18" width="764" height="42" fill="#f7f8f5"/>
 <rect x="556" y="25" width="200" height="26" fill="#0d2636"/>
-<text x="44" y="40.2" font-size="12" font-weight="600" letter-spacing="1.92" fill="#14171c">FIG. 03 — LENSES ADVISE. I DECIDE.</text>
+<text x="44" y="40.2" font-size="12" font-weight="600" letter-spacing="1.92" fill="#14171c">FIG. 03 — LENSES ADVISE. I REVIEW.</text>
 <text x="656" y="40.35" font-size="11" font-weight="600" letter-spacing="1.32" text-anchor="middle" fill="#d8e8ee">REVIEW LENSES</text>
 <line x1="17" y1="60" x2="783" y2="60" stroke="#14171c" stroke-width="1.5"/>
 <rect x="44" y="80" width="500" height="86" fill="#f7f8f5" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
@@ -52,7 +52,7 @@
 <rect x="572" y="80" width="184" height="74" fill="#f7f8f5" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
 <text x="584" y="103.2" font-size="12" fill="#14171c">Offered with a</text>
 <text x="584" y="121.2" font-size="12" fill="#14171c">one-line why.</text>
-<text x="584" y="139.2" font-size="12" fill="#14171c">I say yes or no.</text>
+<text x="584" y="139.2" font-size="12" fill="#14171c">The agent picks.</text>
 <line x1="664" y1="158" x2="664" y2="169" stroke="#1b5788" stroke-width="1.5"/>
 <path d="M660 168L668 168L664 174Z" fill="#1b5788"/>
 <rect x="572" y="178" width="184" height="92" fill="#f7f8f5" stroke="#14171c" stroke-opacity="0.3" stroke-width="1"/>
@@ -79,6 +79,6 @@
 <line x1="664" y1="524" x2="664" y2="535" stroke="#1b5788" stroke-width="1.5"/>
 <path d="M660 534L668 534L664 540Z" fill="#1b5788"/>
 <rect x="572" y="544" width="184" height="55" fill="#0d2636" stroke="#14171c" stroke-width="2"/>
-<text x="584" y="566.35" font-size="11" font-weight="600" letter-spacing="1.76" fill="#d8e8ee">I DECIDE</text>
-<text x="584" y="584.2" font-size="12" fill="#d8e8ee">Done, fix, or stop.</text>
+<text x="584" y="566.35" font-size="11" font-weight="600" letter-spacing="1.76" fill="#d8e8ee">I REVIEW</text>
+<text x="584" y="584.2" font-size="12" fill="#d8e8ee">Keep or reverse.</text>
 </svg>

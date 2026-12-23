@@ -53,8 +53,9 @@ or `chore`, open no release.
 
 ## Each release
 
-1. Close and reopen the release pull request yourself: one the workflow's
-   token opens starts no checks. Review it, and merge it when green.
+1. On the release pull request, select **Approve workflows to run** in the
+   merge box: GitHub holds the checks of a pull request the workflow's token
+   opens or updates. Review it, and merge it when green.
 2. Wait for `gate.yml` to pass on the merge commit. Nothing else checks it
    before users get the release.
 3. Publish the GitHub release, which creates the tag, on the web or with:

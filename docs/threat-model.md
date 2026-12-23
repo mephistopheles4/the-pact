@@ -367,7 +367,6 @@ Each "Also accepted" item above details what the class it names covers; it is no
 
 ## Open gaps
 
-- No setting yet for trusted accounts on a team repo.
 - The poster's edit checks read the source text, not GitHub's rendered page.
 - `~/.pact` is outside Claude Code's protected paths, and no ask rule covers it. It holds the pin, the identity record (`identity.json`), the agent gitconfigs and the work file (`work.md`), which sessions read as rules. That the work rules sit there is accepted: the owner approved pull request 981 on 2026-12-23, having been told it would count as accepted unless they objected first (relayed by the lead).
 - Not yet the owner's: the type checker's packages, as a widening of `What you install and CI run` (PACT-153, [ADR 0184](adr/0184-the-type-check-holds-todays-complaints-as-a-baseline.md)).

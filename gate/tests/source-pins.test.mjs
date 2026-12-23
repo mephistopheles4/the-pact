@@ -3,14 +3,15 @@
 // a pin here with no reason. The owner approves each pin at review (PACT-319, lead's decision 439).
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
 import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, bootStaged } from './install-harness.mjs';
 import { IDENTITY_STEP_RE } from '../install-core.mjs';
 import { NPM_ENV_KEYS } from '../deps.mjs';
-import { REPO } from './text.mjs';
+import { PUBLIC_WAITS, REPO, WAIT_RULE, waitProblems } from './text.mjs';
+import { read } from './tree.mjs';
 
 const CLEF = readFileSync(join(REPO, 'pact', 'tools', 'clef.mjs'), 'utf8');
 
@@ -67,4 +68,86 @@ test("source pin: the bootstrap's npm keys match NPM_ENV_KEYS, and its refresh p
   const m = /^const NPM_KEEP = (\[[^\]]*\]);$/m.exec(src);
   assert.ok(m, 'install.mjs names NPM_KEEP on one line');
   assert.deepEqual(JSON.parse(m[1].replaceAll("'", '"')), [...NPM_ENV_KEYS]);
+});
+
+// A public text's right uses of that wording: the file, the exact words, and why they are right.
+const RIGHT_USES = [
+  ['site/src/pages/workflows.astro', 'the change waits for your next install', 'an edit to a workflow, not a checkpoint'],
+  ['builder/scriptorium.mjs', 'the pact suggests, you decide', "an agent's model and effort, which the owner sets"],
+  ['docs/install.md', 'Read it before you decide', 'whether to install'],
+];
+const ADD = 'if it is not about a checkpoint, add its exact words to RIGHT_USES';
+
+/** The public texts that speak of checkpoints, by repo path. The built Scriptorium page holds the rules file, so its sources stand for it. */
+function publicTexts() {
+  const under = (dir, ext, recursive = false) => readdirSync(join(REPO, dir), { recursive, withFileTypes: true })
+    .filter(e => e.isFile() && ext.test(e.name))
+    .map(e => relative(REPO, join(e.parentPath, e.name)).replaceAll('\\', '/'));
+  const paths = [
+    'README.md', 'docs/install.md', 'builder/scriptorium.mjs', 'builder/parts.mjs', 'bin/pact.mjs',
+    ...under('docs/img', /\.svg$/), ...under('site/src', /\.(?:astro|js|css)$/, true), ...under('builder/presets', /\.json$/),
+    ...under('gate', /\.mjs$/), ...under('pact/hooks', /\.mjs$/),
+  ];
+  return new Map(paths.map(p => [p, read(join(REPO, p))]));
+}
+
+/**
+ * What is wrong in the public texts: a checkpoint worded as a wait outside RIGHT_USES, and a right use no text holds.
+ * Each text is read as written, then without its tags, so an `alt` and a phrase split by markup both count.
+ */
+function publicProblems(texts) {
+  const problems = [];
+  const left = new Map([...texts].map(([p, text]) => [p, text.replace(/\s+/g, ' ')]));
+  for (const [path, words] of RIGHT_USES) {
+    const text = left.get(path) ?? '';
+    if (!text.includes(words)) problems.push(`${path} no longer says "${words}": take it out of RIGHT_USES`);
+    left.set(path, text.replace(words, ''));
+  }
+  const bare = new Map([...left].map(([p, text]) => [p, text.replace(/<\/?[a-z][^<>]*>/gi, '')]));
+  const waits = [...waitProblems(left, PUBLIC_WAITS), ...waitProblems(bare, PUBLIC_WAITS)].map(p => `${p}; ${ADD}`);
+  return [...new Set([...problems, ...waits])];
+}
+
+// Pin: the messages are spread over scripts that no run prints whole, so their wording, and the public pages', is read here.
+// #PACT-386 C3
+test('source pin: no public text words a checkpoint as a wait', () => {
+  const texts = publicTexts();
+  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gate/install-core.mjs', 'pact/hooks/usage-pause.mjs', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
+  assert.deepEqual(publicProblems(texts), []);
+});
+
+// #PACT-386 C3
+test('bad case: each old sentence put back in its public text is named, with the rule to match', () => {
+  const old = [
+    ['site/src/pages/moves.astro', 'No checkpoint waits for you; Claude Code’s own permission prompts and blocks are what stop a session.', 'checkpoint waits'],
+    ['gate/install-core.mjs', "NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).", 'checkpoints never wait'],
+    ['README.md', 'the human decides at every seam', 'decides at every seam'],
+    ['README.md', 'past that another pair waits as a trade-off for me', 'waits as'],
+    ['README.md', '<img alt="Sensitive work, when I choose it">', 'when I choose it'],
+    ['builder/scriptorium.mjs', 'gives the session figure before anything expensive and waits above this line', 'waits above'],
+    ['site/src/pages/tools.astro', 'it doesn’t <em>wait</em> for you', 'doesn’t wait for you'],
+    ['site/src/pages/tiers.astro', 'A match never forces the route. You take it or not.', 'You take it or not'],
+    ['site/src/pages/moves.astro', 'Checkpoints do not wait', 'Checkpoints do not wait'],
+    ['builder/scriptorium.mjs', String.raw`it doesn\'t wait for you`, String.raw`doesn\'t wait for you`],
+  ];
+  for (const [path, sentence, phrase] of old) {
+    const texts = publicTexts();
+    assert.ok(texts.has(path), `${path} is read`);
+    texts.set(path, `${texts.get(path)}\n${sentence}\n`);
+    assert.deepEqual(publicProblems(texts), [`${path} says "${phrase}": match ${WAIT_RULE}, or cut it; ${ADD}`]);
+  }
+});
+
+// #PACT-386 C4
+test('bad case: a right use counts once, in its own file, and one no text holds is named', () => {
+  const [path, words] = RIGHT_USES[0];
+  const planted = (at, change) => {
+    const texts = publicTexts();
+    texts.set(at, change(texts.get(at)));
+    return publicProblems(texts);
+  };
+  const add = text => `${text}\n${words}\n`;
+  assert.deepEqual(planted(path, add), [`${path} says "waits for your": match ${WAIT_RULE}, or cut it; ${ADD}`], 'a second use');
+  assert.deepEqual(planted('README.md', add), [`README.md says "waits for your": match ${WAIT_RULE}, or cut it; ${ADD}`], 'another file');
+  assert.deepEqual(planted(path, text => text.replace(words, '')), [`${path} no longer says "${words}": take it out of RIGHT_USES`]);
 });

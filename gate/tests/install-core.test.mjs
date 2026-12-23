@@ -496,39 +496,27 @@ test('the project render lines: a project whose only content is the retired sett
   assert.throws(() => core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60\n', '').split('\n'), sha256), e => e.rule === 'project-render-counts');
 });
 
-// #564 C4a, S4.2a, S7.2b2: every home dry run prints the one fixed NOTE, and no other NOTE of the old switch.
-test('the configuration block: no configuration, the default and a user configuration each print the fixed NOTE once', () => {
-  const NOTE = "  NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).";
-  const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
-  const notes = b => b.filter(l => l.startsWith('  NOTE:'));
-  const asDefault = text => text.replace(`CONFIG user ${U}`, `CONFIG default ${U}`).replace(`DIGEST ${D}`, `DIGEST ${digestOf(`default ${U}\nblock a.md ${H('e')}\n`)}`);
-  assert.deepEqual(notes(core.configBlock(parse(noneBase().in), H('a'), null)), [NOTE], 'no configuration');
-  assert.deepEqual(notes(core.configBlock(parse(renderBase().in), H('a'), null)), [NOTE], 'a user configuration');
-  assert.deepEqual(notes(core.configBlock(parse(asDefault(renderBase().in)), H('a'), null)), [NOTE], 'the default');
-  for (const word of ['true', 'false']) assert.deepEqual(notes(core.configBlock(parse(renderBase().in.replace('RESULT', `RETIRED-SETTING checkpoint-stops ${word}\nRESULT`)), H('a'), null)), [NOTE], word);
-});
-
 // #564 C3, S4.3: the WARN for a user, a default and a project configuration, each value, in the spec's words.
 test('the dry run: a retired checkpoint-stops draws the WARN in the spec\'s words, for a user, the default and a project, true and false', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const warns = b => b.filter(l => l.includes('checkpoint-stops'));
   const asDefault = text => text.replace(`CONFIG user ${U}`, `CONFIG default ${U}`).replace(`DIGEST ${D}`, `DIGEST ${digestOf(`default ${U}\nblock a.md ${H('e')}\n`)}`);
   const withRetired = (text, word) => text.replace('RESULT', `RETIRED-SETTING checkpoint-stops ${word}\nRESULT`);
-  assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'true')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait. Take the key out.']);
+  assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'true')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out.']);
   assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'false')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
-  assert.deepEqual(warns(core.configBlock(parse(asDefault(withRetired(renderBase().in, 'true'))), H('a'), null)), ["  WARN: the pact's default configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait. Take the key out."]);
+  assert.deepEqual(warns(core.configBlock(parse(asDefault(withRetired(renderBase().in, 'true'))), H('a'), null)), ["  WARN: the pact's default configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out."]);
   // PACT-375: a retired setup-offer says what it did, not what checkpoints do.
   assert.ok(core.configBlock(parse(withRetired(renderBase().in, 'true').replace('checkpoint-stops', 'setup-offer')), H('a'), null).includes('  WARN: the user configuration sets setup-offer, which the pact retired: sessions no longer offer project setup. Take the key out.'));
   const proj = word => core.parseProjectRenderLines(withRetired(projRenderBase().in, word).split('\n'), sha256);
-  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('true'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project. Take the key out.']);
+  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('true'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out.']);
   assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('false'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
   // Only the key in the file: the WARN adds the remove-the-file sentence.
   const only = core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', 'RETIRED-SETTING checkpoint-stops true').split('\n'), sha256);
-  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, only)), ["  WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project. Take the key out. It is the file's only setting, so remove the file."]);
+  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, only)), ["  WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out. It is the file's only setting, so remove the file."]);
   // A file that holds the key and a qualities or a cost-limits list, but no value line, is not "only the key": the sentence stays off.
   for (const other of ['QUALITIES 3', 'COST-LIMITS 2']) {
     const beside = core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', `RETIRED-SETTING checkpoint-stops true\n${other}`).split('\n'), sha256);
-    assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, beside)), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: checkpoints no longer wait in this project. Take the key out.'], other);
+    assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, beside)), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out.'], other);
   }
 });
 
@@ -839,7 +827,7 @@ const agentRun = t => {
 
 // ------------------------------------------------------------ seam A's copy set and overlay (S-2, S-3)
 
-const staged = new Map([['pact/rules.md', H('1')], ['pact/agents/a.md', H('2')], ['pact/agents/scout.md', H('3')], ['familiars/scout.contract.md', H('4')], ['gate/x.mjs', H('6')], ['AGENTS.md', H('7')], [core.OVERLAY_REL, H('8')], ['pact/review.md', H('d')], ['pact/review-diagrams.md', H('e')], ['pact/posting.md', H('f')]]);
+const staged = new Map([['pact/rules.md', H('1')], ['pact/agents/a.md', H('2')], ['pact/agents/scout.md', H('3')], ['gate/x.mjs', H('6')], ['AGENTS.md', H('7')], [core.OVERLAY_REL, H('8')], ['pact/review.md', H('d')], ['pact/review-diagrams.md', H('e')], ['pact/posting.md', H('f')]]);
 /** Claude Code's description, as far as the install core reads it (harnesses/known.json). */
 const CLAUDE = { id: 'claude', rules: { path: '.claude/CLAUDE.md' }, agents: { dir: '.claude/agents', format: 'claude-md' }, commands: { dir: '.claude/commands' }, hooks: { file: '.claude/settings.json', format: 'claude' } };
 /** The copy set with Claude Code the one harness in. */
@@ -985,9 +973,9 @@ test('the commands on: defaults install unless in commandsOff, listed ones insta
 });
 
 // #261 C3
-test('the copy set: contracts, practice tests, the overlay, AGENTS.md, gate files and .gitkeep never install; the review file goes to its fixed path', () => {
-  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'familiars/.gitkeep', 'familiars/x.practice-test.md', 'familiars/x.contract.md', 'familiars/x.md', 'gate/a.mjs', 'AGENTS.md']);
-  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md'], ['familiars/x.md', null]]);
+test('the copy set: the overlay, AGENTS.md and gate files never install; a payload file of no known kind pairs with null; the review file goes to its fixed path', () => {
+  const e = copySet(['pact/rules.md', 'pact/review.md', 'pact/review-diagrams.md', 'pact/posting.md', 'pact/tree-check.md', 'pact/settings.overlay.json', 'pact/notes.txt', 'gate/a.mjs', 'AGENTS.md']);
+  assert.deepEqual([...e], [['pact/rules.md', '@claude/rules'], ['pact/review.md', '.pact/review.md'], ['pact/review-diagrams.md', '.pact/review-diagrams.md'], ['pact/posting.md', '.pact/posting.md'], ['pact/tree-check.md', '.pact/tree-check.md'], ['pact/notes.txt', null]]);
 });
 
 const OVERLAY = json({ permissions: { defaultMode: 'auto', ask: ['PowerShell(x)'] } });
@@ -1873,7 +1861,7 @@ test('the configurable agents and the banned settings are the renderer\'s and se
 test('the configuration block: a removed configuration, changed and new files, and warnings, a security-set lens\'s as plain as any (#262)', () => {
   const record = core.parseRecord(json({ commit: 'x', files: ['f'], config: [{ kind: 'user', sha256: H('0') }, { kind: 'block', path: 'gone.md', sha256: H('9') }] }));
   const none = core.parseRenderLines(noneBase().in.split('\n'), { project: false, hash: sha256 });
-  assert.deepEqual(core.configBlock(none, H('a'), record), ['  no configuration', "  NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).", '  the last install had a configuration; this install removes it from the rules file']);
+  assert.deepEqual(core.configBlock(none, H('a'), record), ['  no configuration', '  the last install had a configuration; this install removes it from the rules file']);
   const p = core.parseRenderLines(renderBase().in.split('\n'), { project: false, hash: sha256 });
   const b = core.configBlock(p, H('a'), record);
   assert.equal(b[0], `  user file .pact/config.json: sha256 ${U}, CHANGED since the last install`);

@@ -1,5 +1,5 @@
 // Test helpers that read the repo's payload (#151): the pact's rules file,
-// AGENTS.md, its agents and familiars, and the settings overlay. A test that imports this file reads every agent file, so the runner
+// AGENTS.md, its agents, and the settings overlay. A test that imports this file reads every agent file, so the runner
 // picks it for any change to one. The agent list is read on first use, never
 // at import.
 import { cpSync, readFileSync, readdirSync } from 'node:fs';
@@ -11,7 +11,6 @@ import { read, tempDir, writeTree } from './tree.mjs';
 export function realPayload(root) {
   cpSync(join(REPO, 'pact'), join(root, 'pact'), { recursive: true });
   cpSync(join(REPO, 'AGENTS.md'), join(root, 'AGENTS.md'));
-  cpSync(join(REPO, 'familiars'), join(root, 'familiars'), { recursive: true });
 }
 
 /** Today's settings overlay, as the repo holds it. */
@@ -56,7 +55,6 @@ export function stage(t, files = {}) {
     ...realAgents(),
     ...realWorkflows(),
     'pact/settings.overlay.json': realOverlay(),
-    'familiars/.gitkeep': '',
     ...files,
   });
   return root;
