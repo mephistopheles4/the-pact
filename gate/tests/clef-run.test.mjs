@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
-import { until } from './wait.mjs';
+import { afterImmediates, until } from './wait.mjs';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
 const WIN = process.platform === 'win32';
@@ -40,6 +40,7 @@ createServer(async (req, res) => {
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
     if (cfg.propsLog) appendFileSync(cfg.propsLog, how + '\\n');
     if (cfg.anyBearer) { res.writeHead(200); return res.end('{}'); }
+    if (cfg.stranger) { res.writeHead(cfg.stranger === 'any key' && how !== 'none' ? 200 : 401); return res.end('{}'); }
     if (cfg.propsNotReady || cfg.notReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(how === 'right' ? 200 : 401);
     return res.end('{}');
@@ -1137,7 +1138,7 @@ process.exitCode = r.code;
       const c = spawn(process.execPath, [runner], { stdio: ['ignore', 'pipe', 'inherit'] });
       let text = '';
       c.stdout.on('data', d => (text += d));
-      c.on('exit', code => resolveP({ code, text }));
+      c.on('close', code => resolveP({ code, text }));
     })));
     for (const r of results) assert.equal(r.code, 0, r.text);
     const n = existsSync(launches) ? readFileSync(launches, 'utf8').split('\n').filter(Boolean).length : 0;
@@ -1167,21 +1168,63 @@ for (const line of ['setpriv', 'keeper']) {
     const { run } = await ready(f);
     assert.equal((await call({ port: run.port, body: { state: {}, questions: QUESTIONS } })).status, 200, 'the answer comes from its own server');
     const rec = await f.recorded();
+    const port = Number(rec.args[rec.args.indexOf('--port') + 1]);
     assert.equal(run.serverPid, rec.pid);
-    assert.notEqual(Number(rec.args[rec.args.indexOf('--port') + 1]), taken);
+    assert.ok(taken > 0, 'the first port was taken');
+    assert.notEqual(port, taken);
+    if (line === 'keeper') {
+      const kept = JSON.parse(readFileSync(f.run.server, 'utf8'));
+      assert.deepEqual([kept.pid, kept.port], [rec.pid, port], 'run.server names the new server');
+    }
     assert.equal(existsSync(f.run.fail), false);
   });
 }
 
-// PACT-381: any program can answer 200 on the port, so only one that refuses the wrong keys is taken for the server.
-test('serve: a program that answers 200 whatever the key is never ready, and never gets the key', async t => {
-  const propsLog = join(fixtureDir(t), 'props.txt');
-  const f = fixture(t, { anyBearer: true, propsLog });
-  await startServe(t, f);
-  const asked = () => readFileSync(propsLog, 'utf8').trim().split('\n');
-  await until(() => asked().length >= 3, 'three ready checks reach the program');
-  assert.deepEqual([...new Set(asked())], ['none']);
-  assert.equal((await started(f)).health.ready, false);
+// PACT-381: any program can answer on the port, so only one that refuses the wrong keys and takes this run's is the server.
+for (const [what, cfg, asked] of [
+  ['answers 200 whatever the key', { anyBearer: true }, ['none']],
+  ['takes any key', { stranger: 'any key' }, ['none', 'wrong']],
+  ['refuses every key', { stranger: 'no key' }, ['none', 'wrong', 'right']],
+]) {
+  test(`serve: a program that ${what} is never ready`, async t => {
+    const propsLog = join(fixtureDir(t), 'props.txt');
+    const f = fixture(t, { ...cfg, propsLog });
+    await startServe(t, f);
+    const seen = () => readFileSync(propsLog, 'utf8').trim().split('\n');
+    await until(() => seen().filter(how => how === asked.at(-1)).length >= 3, 'three whole ready checks reach the program');
+    assert.deepEqual([...new Set(seen())], asked, 'the run\'s key goes only to a program that refused the others');
+    assert.equal((await started(f)).health.ready, false);
+  });
+}
+
+// PACT-381: the stop lands while the new start looks for a port, after the first server has gone.
+test('serve: a stop while it starts its server again starts no other server', async t => {
+  const f = fixture(t);
+  const taker = createServer((req, res) => res.end('{}'));
+  f.stoppers.push(() => new Promise(done => taker.close(done)));
+  const { listen } = Server.prototype;
+  let taken = 0;
+  let held = null;
+  t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
+    if (!taken) {
+      taken = port;
+      this.once('close', () => listen.call(taker, port, '127.0.0.1'));
+    } else if (port !== 0 && port !== taken) {
+      held = { check: this, go: () => listen.call(this, port, ...rest) };
+      return this;
+    }
+    return listen.call(this, port, ...rest);
+  });
+  let starts = 0;
+  const h = await startServe(t, f, { line: 'keeper', onKeeperOptions: () => (starts += 1) });
+  await until(() => held, 'the new start checks another port');
+  assert.equal(await h.stop('test'), 'test');
+  const checked = new Promise(done => held.check.once('close', done));
+  held.go();
+  await checked;
+  await afterImmediates();
+  assert.equal(starts, 1, 'only the first server was started');
+  assert.equal(existsSync(f.run.run), false);
 });
 
 // PACT-381: a stop that read a run.json still being written saw no supervisor, and took the key from the one starting.
