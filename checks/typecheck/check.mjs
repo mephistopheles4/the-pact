@@ -3,9 +3,9 @@
 // difference fails, a lower count too, so a fixed complaint can't come back
 // unseen.
 //
-//   npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund
-//   node typecheck/check.mjs            exits 0 on a match, 1 on anything else
-//   node typecheck/check.mjs --lower    writes lower counts, never higher ones;
+//   npm ci --prefix checks --ignore-scripts --no-bin-links --no-audit --no-fund
+//   node checks/typecheck/check.mjs            exits 0 on a match, 1 on anything else
+//   node checks/typecheck/check.mjs --lower    writes lower counts, never higher ones;
 //                                       with no baseline.json, writes the first
 //
 // tsc runs twice: on the root tsconfig.json, with Node's types, and on
@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const TSC = join(HERE, 'node_modules', 'typescript', 'bin', 'tsc');
+const TSC = join(dirname(HERE), 'node_modules', 'typescript', 'bin', 'tsc');
 const BASELINE = join(HERE, 'baseline.json');
 // What noImplicitAny says where a type isn't written down. The option is on
 // because without it tsc lets any property be read from a plain object in a
@@ -27,7 +27,7 @@ const NO_TYPE_WRITTEN = new Set(['TS7005', 'TS7006', 'TS7008', 'TS7011', 'TS7018
 const COMPLAINT = /^(.+?)\(\d+,\d+\): error (TS\d+): /;
 // The two projects, from the repo root, and the files the page project counts.
 const ROOT_PROJECT = 'tsconfig.json';
-const PAGE_PROJECT = 'typecheck/tsconfig.page.json';
+const PAGE_PROJECT = 'checks/typecheck/tsconfig.page.json';
 const PAGE_FILES = new Set(['builder/scriptorium.mjs']);
 
 /** What tsc complained about, or why its output can't be trusted. */
@@ -72,11 +72,11 @@ export function check({ args, compile, baseline, write }) {
     try {
       want = JSON.parse(baseline);
     } catch (e) {
-      return fail(`typecheck/baseline.json is not JSON: ${e.message}`);
+      return fail(`checks/typecheck/baseline.json is not JSON: ${e.message}`);
     }
     // null below means there is no baseline yet, so one that says null can't stand.
-    if (want === null || typeof want !== 'object' || Array.isArray(want)) return fail('typecheck/baseline.json does not hold an object.');
-  } else if (!lower) return fail('typecheck/baseline.json is missing.');
+    if (want === null || typeof want !== 'object' || Array.isArray(want)) return fail('checks/typecheck/baseline.json does not hold an object.');
+  } else if (!lower) return fail('checks/typecheck/baseline.json is missing.');
 
   const root = readResult(compile(ROOT_PROJECT));
   if (root.broken) return fail(...root.broken);
@@ -102,16 +102,16 @@ export function check({ args, compile, baseline, write }) {
   if (above.length) return fail('More complaints than the baseline. Fix the new one; the lines below may hold old ones too.', ...above);
   if (lower) {
     write(`${JSON.stringify(got, null, 2)}\n`);
-    return { ok: true, lines: ['Wrote typecheck/baseline.json.', 'typecheck: pass'] };
+    return { ok: true, lines: ['Wrote checks/typecheck/baseline.json.', 'typecheck: pass'] };
   }
-  if (below.length) return fail('Fewer complaints than the baseline. Run node typecheck/check.mjs --lower and commit the result.', ...below);
+  if (below.length) return fail('Fewer complaints than the baseline. Run node checks/typecheck/check.mjs --lower and commit the result.', ...below);
   return { ok: true, lines: [`${found.length} known complaints, none new.`, 'typecheck: pass'] };
 }
 
 /** One tsc run over `project`, a tsconfig file's path from the repo root. */
 function compile(project) {
-  if (!existsSync(TSC)) return { status: null, error: new Error('it is not installed; run npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund') };
-  return spawnSync(process.execPath, [TSC, '-p', project, '--pretty', 'false'], { cwd: dirname(HERE), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
+  if (!existsSync(TSC)) return { status: null, error: new Error('it is not installed; run npm ci --prefix checks --ignore-scripts --no-bin-links --no-audit --no-fund') };
+  return spawnSync(process.execPath, [TSC, '-p', project, '--pretty', 'false'], { cwd: dirname(dirname(HERE)), encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
 }
 
 function main() {

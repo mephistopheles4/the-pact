@@ -1,6 +1,6 @@
 // The gate tests' hygiene rules (PACT-319): ESLint's own no-restricted-* rules over gate/tests. A test waits for the
 // event, not for a time, and checks what the code does, not how its source is worded ("Writing a gate test" in
-// docs/agents/gate-tests.md). eslint/check.mjs runs this after the suite in CI's gate job and never fixes a file.
+// docs/agents/gate-tests.md). checks/eslint/check.mjs runs this after the suite in CI's gate job and never fixes a file.
 // Strings and comments are not code to ESLint, so a program a test writes for a child process is not read.
 // gate/tests/wait.mjs alone may name a timer and write the wait; gate/tests/source-pins.test.mjs alone may read
 // shipped code as text, each test in it a pin with its reason above it, for the owner to approve.
@@ -73,7 +73,7 @@ const rules = ({ timers = true, source = true } = {}) => ({
 });
 
 export default [
-  { files: ['gate/tests/**/*.mjs', 'eslint/canary/**/*.mjs'], linterOptions: { noInlineConfig: true }, rules: rules() },
-  { files: ['gate/tests/wait.mjs', 'eslint/canary/wait.mjs'], rules: rules({ timers: false }) },
-  { files: ['gate/tests/source-pins.test.mjs', 'eslint/canary/source-pins.test.mjs'], rules: rules({ source: false }) },
+  { files: ['gate/tests/**/*.mjs', 'checks/eslint/canary/**/*.mjs'], linterOptions: { noInlineConfig: true }, rules: rules() },
+  { files: ['gate/tests/wait.mjs', 'checks/eslint/canary/wait.mjs'], rules: rules({ timers: false }) },
+  { files: ['gate/tests/source-pins.test.mjs', 'checks/eslint/canary/source-pins.test.mjs'], rules: rules({ source: false }) },
 ];

@@ -1,6 +1,6 @@
-// The two entry points mdlint/check.mjs imports from markdownlint-cli2, which
+// The two entry points checks/mdlint/check.mjs imports from markdownlint-cli2, which
 // ships no types. Declared here so the type check reads the same whether or not
-// mdlint/node_modules is installed.
+// checks/node_modules is installed.
 declare module 'markdownlint-cli2' {
   export function main(params: {
     directory: string;

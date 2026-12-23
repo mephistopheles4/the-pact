@@ -33,19 +33,18 @@
 # session; its password, pact-ci, guards nothing but probe items.
 #
 # After the suite, the gate job runs docs/toc.mjs --check, which fails on a
-# missing or stale table of contents, then the type check (PACT-153): npm ci
-# fetches TypeScript and Node's types, pinned by hash in
-# typecheck/package-lock.json, with no install script run. The fetch comes
-# after the suite, in that job alone, which is already required; the types
-# don't depend on the platform. It ends with the Markdown lint (PACT-316),
-# fetched last for the same reason and so its larger package tree can fake no
-# step but its own: mdlint/, pinned by hash in its lockfile, no install script
-# run, no bin linked, linting the Markdown git does not ignore against the
-# allowlist in .markdownlint-cli2.jsonc without ever fixing a file. Then the
-# test-hygiene lint (PACT-319): ESLint from eslint/, pinned and fetched the
-# same way, holding gate/tests to eslint/eslint.config.mjs's restricted-syntax
-# rules (no timer, stopwatch, short timeout or shipped code read as text), and
-# never fixing a file.
+# missing or stale table of contents. Then one npm ci fetches the packages of
+# the three checks in checks/ (PACT-395), pinned by hash in
+# checks/package-lock.json, with no install script run and no bin linked. The
+# fetch comes after the suite, so these packages can't fake the dry run's or
+# the suite's result; a bad one could fake any of the three checks. It is in
+# this job alone, which is already required; the checks don't depend on the
+# platform. The type check (PACT-153) runs TypeScript over the scripts. The
+# Markdown lint (PACT-316) holds the Markdown git does not ignore to the
+# allowlist in .markdownlint-cli2.jsonc. The test-hygiene lint (PACT-319) holds
+# gate/tests to checks/eslint/eslint.config.mjs's restricted-syntax rules (no
+# timer, stopwatch, short timeout or shipped code read as text). No check fixes
+# a file.
 #
 # The gate, gate-macos and gate-windows jobs end with npm audit signatures on
 # pact/deps (PACT-322, D8): npm's own check of each installed package's registry
@@ -142,18 +141,14 @@ jobs:
           dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gate/tests/run.mjs full'
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
-      - name: Fetch the type checker
-        run: env -u NODE_OPTIONS npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund
+      - name: Fetch the checks' packages
+        run: env -u NODE_OPTIONS npm ci --prefix checks --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check
-        run: env -u NODE_OPTIONS node typecheck/check.mjs
-      - name: Fetch the Markdown linter
-        run: env -u NODE_OPTIONS npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund
+        run: env -u NODE_OPTIONS node checks/typecheck/check.mjs
       - name: Markdown lint
-        run: env -u NODE_OPTIONS node mdlint/check.mjs
-      - name: Fetch the test-hygiene linter
-        run: env -u NODE_OPTIONS npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund
+        run: env -u NODE_OPTIONS node checks/mdlint/check.mjs
       - name: Test-hygiene lint
-        run: env -u NODE_OPTIONS node eslint/check.mjs
+        run: env -u NODE_OPTIONS node checks/eslint/check.mjs
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-macos:

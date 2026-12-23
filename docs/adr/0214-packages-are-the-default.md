@@ -1,5 +1,7 @@
 # Packages are the default
 
+The folders of the CI-only tools are superseded by [ADR 0229](0229-the-three-checks-share-one-folder-and-one-package-list.md): they share `checks/` and one lock file. The rest stands.
+
 PACT-299. Supersedes in part [ADR 0122](0122-the-poster-scan-reads-page-faithful-copies-beside-a-frozen-floor.md), already superseded by 0177, for its "the poster has no dependencies" reason against a markdown parser.
 
 ## Decision

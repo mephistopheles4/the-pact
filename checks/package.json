@@ -1,0 +1,14 @@
+{
+  "name": "the-pact-checks",
+  "private": true,
+  "description": "The packages CI's gate job checks the repo with after the suite: the type check, the Markdown lint and the test-hygiene lint (PACT-395). Never installed on a user's machine; see docs/agents/gate-tests.md.",
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "eslint": "10.16.0",
+    "markdownlint-cli2": "0.24.2",
+    "typescript": "7.0.2"
+  },
+  "overrides": {
+    "katex": "0.19.1"
+  }
+}

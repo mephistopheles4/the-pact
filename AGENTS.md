@@ -56,8 +56,8 @@ This section covers installing the pact itself, not other packages or tools.
   run on the host meanwhile. It passes when athanor exits 0 and the runner's
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
-- **The type check** runs last in CI's `gate` job. After changing a script
-  outside `gate/tests/`, run `node typecheck/check.mjs` on the host;
+- **The type check** runs after the suite in CI's `gate` job. After changing a script
+  outside `gate/tests/`, run `node checks/typecheck/check.mjs` on the host;
   never raise a count to pass it. Install and baseline:
   [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
@@ -71,9 +71,9 @@ This section covers installing the pact itself, not other packages or tools.
 - **Not reasons against one:** being the first dependency, "safety" with no
   named attack, or star counts.
 - **Packages go in `pact/deps`,** locked, installed with
-  `npm ci --ignore-scripts` and audited in CI. A CI-only tool's packages go in
-  a folder of their own, fetched after the suite, as `typecheck/` and
-  `mdlint/` do; each new one widens the threat model, which the owner takes.
+  `npm ci --ignore-scripts` and audited in CI. A CI-only check's packages go in
+  `checks/`, with one lock file, fetched after the suite; each new one widens
+  the threat model, which the owner takes.
   The root `package.json` stays free of dependencies, because `npx` ignores
   its lockfile.
 - **The bootstrap,** `bin/pact.mjs` and `gate/install.mjs`, runs before
@@ -134,13 +134,13 @@ This section covers installing the pact itself, not other packages or tools.
   change that adds to it passes that test: a lens reads it, or the session uses it to brief a
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`, `eslint/`,
+- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `checks/`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (`gate/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
-  `typecheck/`, `tsconfig.json`.
+  `tsconfig.json`.
 - Probes: [evals](evals/README.md#probes). The full text:
   1. **The offers paragraph** in the work file's Lenses section, all of it: a
      lens offered with a one-line reason; the one-line

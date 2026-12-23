@@ -1,4 +1,4 @@
-// The part of eslint that eslint/check.mjs uses, so the type check passes before eslint/ is fetched.
+// The part of eslint that checks/eslint/check.mjs uses, so the type check passes before checks/node_modules is fetched.
 declare module 'eslint' {
   export class ESLint {
     constructor(options: { cwd: string; overrideConfigFile: string; fix: boolean; warnIgnored: boolean });
