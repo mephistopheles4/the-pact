@@ -1099,7 +1099,7 @@ does not stop it. What reaches `main` rests on the rules for merging there, and
 not on a tag only the owner can create.
 
 It clones main's whole history, so the install can tell that main is ahead of
-your last install. When it asks nothing, or you answer no, it names the folder
+your last install. When it asks nothing, or after a no, it names the folder
 the printed apply line runs from.
 
 If the dry run says npm's cache lacks a package, read its registry line, then
