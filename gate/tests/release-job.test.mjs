@@ -346,3 +346,76 @@ test('release-please workflow: publishing vX.Y.Z relabels its release pull reque
   assert.doesNotMatch(calls('v1.2.0', 'b'), /^pr edit/m);
   assert.equal(calls('v1.1.0"', 'c'), '');
 });
+
+// PACT-393 C2: a stand-in gh for the draft step. The gate's answers are taken from a file, one a call, the last one kept; `fail` is a failed call.
+// The by-tag lookup shows no draft, as on GitHub. sleep moves bash's own clock, SECONDS, and waits for nothing.
+const FAKE_DRAFT_GH = `sleep() { SECONDS=$((SECONDS + $1)); }
+gh() {
+  printf '%s ' "$@" >> "$FAKE/log"; printf '\\n' >> "$FAKE/log"
+  case "$*" in
+    'release create '*)
+      while [ "$1" != --notes-file ]; do shift; done
+      cp "$2" "$FAKE/notes"; echo https://github.com/o/r/releases/tag/untagged-1 ;;
+    'run list '*"--workflow gate.yml --commit $COMMIT --event push --branch main "*)
+      IFS= read -r answer < "$FAKE/gate"
+      if [ "$(wc -l < "$FAKE/gate")" -gt 1 ]; then tail -n +2 "$FAKE/gate" > "$FAKE/rest"; mv "$FAKE/rest" "$FAKE/gate"; fi
+      if [ "$answer" = fail ]; then echo '{"message":"Server Error"}'; return 1; fi
+      echo "$answer" ;;
+    *"/contents/package.json?ref=$COMMIT "*) echo 1.2.0 ;;
+    *"/contents/CHANGELOG.md?ref=$COMMIT") cat "$FAKE/changelog" ;;
+    *'/releases?per_page=100 '*'.tag_name == "v1.2.0"'*) cat "$FAKE/releases" ;;
+    *) echo '{"message":"Not Found"}'; return 1 ;;
+  esac
+}
+`;
+const NOTES = '## [1.2.0](https://github.com/o/r/compare/v1.1.0...v1.2.0) (2026-12-24)\n\n\n### Features\n\n* **PACT-1:** the new part ([#2](https://github.com/o/r/issues/2))\n\n';
+const OLDER = '## [1.1.0](https://github.com/o/r/compare/v1.0.0...v1.1.0) (2026-12-23)\n\n\n### Features\n\n* **PACT-0:** the old part\n';
+
+/** Runs the draft step of release-please.yml against the stand-in, and answers its exit, output, `gh release create` calls and notes. */
+const runDraft = (t, { gate = ['completed success'], message = 'chore(main): release 1.2.0 (#990)\n\nbody', releases = '', changelog = `# Changelog\n\n${NOTES}${OLDER}` } = {}) => {
+  const script = stepRun(readFileSync(join(REPO, '.github', 'workflows', 'release-please.yml'), 'utf8').replace(/\r\n/g, '\n'), 'Draft the release once the gate is green');
+  const dir = mkdtempSync(join(tmpdir(), 'pact-draft-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries({ gate: `${gate.join('\n')}\n`, releases, changelog, log: '' })) writeFileSync(join(dir, name), text);
+  const slashed = dir.replaceAll('\\', '/');
+  const r = spawnSync(BASH, ['-e', '-c', FAKE_DRAFT_GH + script], { env: { ...process.env, FAKE: slashed, RUNNER_TEMP: slashed, GH_REPO: 'o/r', COMMIT: sha('a'), MESSAGE: message }, encoding: 'utf8', timeout: 120000 });
+  const calls = readFileSync(join(dir, 'log'), 'utf8').split('\n');
+  return { status: r.status, out: r.stdout + r.stderr, created: calls.filter(l => l.startsWith('release create ')), gateReads: calls.filter(l => l.startsWith('run list ')).length, notes: () => readFileSync(join(dir, 'notes'), 'utf8') };
+};
+
+test('release-please draft: waits out a missing run, a failed call and a running gate, then makes one draft at the commit with that version\'s notes only', t => {
+  const r = runDraft(t, { gate: ['', 'fail', 'in_progress ', 'completed success'] });
+  assert.equal(r.status, 0, r.out);
+  assert.equal(r.gateReads, 4);
+  assert.equal(r.created.length, 1);
+  assert.match(r.created[0], new RegExp(`^release create v1\\.2\\.0 --draft --target ${sha('a')} --title v1\\.2\\.0 --notes-file \\S+ $`));
+  assert.equal(r.notes(), NOTES);
+  assert.match(r.out, new RegExp(`https://github\\.com/o/r/releases/tag/untagged-1[^]*${sha('a')}[^]*the owner checks and publishes it`));
+});
+
+test('release-please draft: a draft for the version at this commit passes and makes no second', t => {
+  const r = runDraft(t, { releases: `true\t${sha('a')}\thttps://github.com/o/r/releases/tag/untagged-1\n` });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.created, []);
+  assert.match(r.out, /untagged-1/);
+});
+
+for (const [name, given, says] of [
+  ['a red gate', { gate: ['in_progress ', 'completed failure'] }, /gate/],
+  ['a gate still running at the deadline', { gate: ['in_progress '] }, /40 minutes/],
+  ['a version that differs from package.json', { message: 'chore(main): release 1.3.0 (#990)' }, /package\.json/],
+  ['a message that names no version', { message: 'chore(main): release soon' }, /version/],
+  ['a changelog without the version', { changelog: `# Changelog\n\n${OLDER}` }, /CHANGELOG\.md/],
+  ['a changelog section with no text', { changelog: `# Changelog\n\n${NOTES.split('\n')[0]}\n\n${OLDER}` }, /CHANGELOG\.md/],
+  ['a draft at another commit', { releases: `true\t${sha('b')}\thttps://github.com/o/r/releases/tag/untagged-1\n` }, /already/],
+  ['a second draft beside the right one', { releases: `true\t${sha('a')}\tu1\ntrue\t${sha('b')}\tu2\n` }, /already/],
+  ['a published release', { releases: `false\t${sha('a')}\tu1\n` }, /already/],
+]) {
+  test(`release-please draft: refuses ${name}, names the way out and makes none`, t => {
+    const r = runDraft(t, given);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /^REFUSED: .+\nNEXT: .+$/m);
+    assert.match(/^REFUSED: .+$/m.exec(r.out)[0], says);
+    assert.deepEqual(r.created, []);
+  });
+}

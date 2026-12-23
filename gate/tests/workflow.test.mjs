@@ -490,10 +490,12 @@ function weeklyAuditProblems(src, gateSrc) {
   return out;
 }
 
-// PACT-238 C2: the release-please workflow holds write permissions only to open/update one release PR with github.token.
+// PACT-238 C2: the release-please workflow holds write permissions only to open/update one release PR and to draft its release with github.token.
 const RELEASE_PLEASE_ACTION = 'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7';
 const RELEASE_PLEASE_ALLOW = 'is not exactly the release-please workflow';
 const LABEL_STEP_HASH = '5e212c490c146320571c3e0ac32c186f9c8d2043b375c109d68f411d774234ea';
+const DRAFT_STEP_HASH = 'c29c6f3c861d6a7d398f1a29c6244dd8fe562e9dc6206961cfe4a198a45855c3';
+const DRAFT_IF = "github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ')";
 function releasePleaseProblems(src) {
   const code = codeOf(src);
   const out = HIDDEN.test(src) ? [HIDES] : [];
@@ -509,14 +511,18 @@ function releasePleaseProblems(src) {
   }
   const job = w.jobs?.['release-please'];
   const timeout = isMap(job) ? job['timeout-minutes'] : '';
-  // The one shell step, held by its hash.
+  // The two shell steps, each held by its hash.
   const label = Array.isArray(job?.steps) ? job.steps[0] : undefined;
-  if (typeof label?.run !== 'string' || label.run.includes('${{') || createHash('sha256').update(label.run).digest('hex') !== LABEL_STEP_HASH) out.push(RELEASE_PLEASE_ALLOW);
+  const draft = Array.isArray(w.jobs?.draft?.steps) ? w.jobs.draft.steps[0] : undefined;
+  const held = (step, hash) => typeof step?.run === 'string' && !step.run.includes('${{') && createHash('sha256').update(step.run).digest('hex') === hash;
+  if (!held(label, LABEL_STEP_HASH) || !held(draft, DRAFT_STEP_HASH)) out.push(RELEASE_PLEASE_ALLOW);
+  // As text: unquoted, its `: ` breaks the file on GitHub, while readYaml takes it.
+  if (!code.includes(`\n    if: "${DRAFT_IF}"\n`)) out.push(RELEASE_PLEASE_ALLOW);
   const want = {
     name: 'release-please',
     on: { push: { branches: ['main'] }, release: { types: ['published'] }, workflow_dispatch: null },
     permissions: {},
-    concurrency: { group: 'release-please', 'cancel-in-progress': 'false' },
+    concurrency: { group: 'release-please', 'cancel-in-progress': 'false', queue: 'max' },
     jobs: {
       'release-please': {
         if: "github.ref == 'refs/heads/main' || github.event_name == 'release'",
@@ -533,6 +539,19 @@ function releasePleaseProblems(src) {
           {
             uses: RELEASE_PLEASE_ACTION,
             with: { token: '${{ github.token }}', 'skip-github-release': 'true' },
+          },
+        ],
+      },
+      draft: {
+        if: DRAFT_IF,
+        'runs-on': 'ubuntu-24.04',
+        'timeout-minutes': '45',
+        permissions: { contents: 'write', actions: 'read' },
+        steps: [
+          {
+            name: 'Draft the release once the gate is green',
+            env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', COMMIT: '${{ github.sha }}', MESSAGE: '${{ github.event.head_commit.message }}' },
+            run: draft?.run,
           },
         ],
       },
@@ -849,7 +868,16 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
 
-// PACT-238 R3: the one shell step can't be widened.
+// PACT-393 C1: the draft step publishes nothing.
+test('bad case: release-please.yml whose draft step publishes the release is refused', () => {
+  const files = realFolder();
+  const src = files.get('release-please.yml');
+  const broken = src.replace('gh release create "$tag" --draft ', 'gh release create "$tag" ');
+  assert.notEqual(broken, src, 'the plant changed the file');
+  assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
+});
+
+// PACT-238 R3: the label step can't be widened.
 test('bad case: release-please.yml whose label step runs something else is refused', () => {
   const files = realFolder();
   const src = files.get('release-please.yml');
