@@ -632,8 +632,8 @@ export function applyLine(paths, commit, renderedHash, platform, from = null) {
 
 // ------------------------------------------------------------ the commit's tree
 
-/** True for a path the install stages: pact/ (the pact's tools in pact/tools/ among it, #280), familiars/ and gate/ but its tests, and AGENTS.md. */
-export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|familiars|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
+/** True for a path the install stages: pact/ (the pact's tools in pact/tools/ among it, #280) and gate/ but its tests, and AGENTS.md. */
+export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|gate|harnesses)\//.test(rel) && !rel.startsWith('gate/tests/'));
 
 /**
  * The commit's tree from `ls-tree -r -z` bytes (S6, G7), checked again from
@@ -1506,8 +1506,7 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       continue;
     }
     if (kitOn && inKit(rel)) pact(rel, `${KIT_DEST}${rel}`);
-    if (rel.startsWith('gate/') || rel.startsWith('harnesses/') || rel === 'AGENTS.md' || rel === OVERLAY_REL || rel === 'familiars/.gitkeep' || rel === KIT_RULES_REL) continue;
-    if (/^familiars\/[^/]+\.(contract|practice-test)\.md$/.test(rel)) continue;
+    if (rel.startsWith('gate/') || rel.startsWith('harnesses/') || rel === 'AGENTS.md' || rel === OVERLAY_REL || rel === KIT_RULES_REL) continue;
     // The audit gate's exceptions (PACT-290) stay in the repo.
     if (rel === 'pact/deps/audit-ignore.json') continue;
     // A builder or kit file goes only to the kit; one the kit doesn't list pairs with null.

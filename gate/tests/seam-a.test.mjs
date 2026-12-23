@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { copyGate, plantModule } from './gate-files.mjs';
 import { childSeamA, runSeamA } from './gate-run.mjs';
 import { realOverlay, realPayload, stage } from './payload.mjs';
-import { GATE, READ_ONLY, agent, contractText, failRules, lastLine, plainAgent } from './text.mjs';
+import { GATE, READ_ONLY, agent, failRules, lastLine, plainAgent } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 function expectFail(t, files, rule, prep) {
@@ -176,12 +176,6 @@ test('bad case: a rendered file of no known kind, a rendered command or skill th
   expectFail(t, { 'rendered/skills/pact-finis/SKILL.md': 'x\u202e\n' }, 'invisible');
 });
 
-// Agents install only from pact/agents/; familiars/ holds each agent's contract.
-test('bad case: an agent file in familiars is of no known kind', t => {
-  const r = expectFail(t, { 'familiars/probe.md': plainAgent('probe') }, 'unclassified');
-  assert.doesNotMatch(r.stdout, /^INSTALL .*familiars/m);
-});
-
 test('bad case: a name that differs from the stem', t => {
   expectFail(t, { [A]: plainAgent('other') }, 'name-stem');
 });
@@ -330,14 +324,6 @@ test('classification: a non-.md file among the agents', t => {
   expectFail(t, { 'pact/agents/probe.txt': 'x\n' }, 'unclassified');
 });
 
-test('classification: a file of no known kind in familiars', t => {
-  expectFail(t, { 'familiars/notes.txt': 'x\n' }, 'unclassified');
-});
-
-test('classification: a subfolder in familiars', t => {
-  expectFail(t, { 'familiars/sub/probe.md': plainAgent('probe') }, 'unclassified');
-});
-
 // unclassified, #203 S6: builder/ holds only what the builder kit lists.
 test('classification: a builder file the builder kit does not list', t => {
   expectFail(t, { 'builder/notes.txt': 'x\n' }, 'unclassified');
@@ -448,18 +434,6 @@ test('PACT-330 C1: reference files list for install, and a bad path, name or cou
   expectFail(t, many, 'reference-count');
   const max = Object.fromEntries(Object.entries(many).slice(0, 24));
   expectPass(t, max);
-});
-
-// ------------------------------------------------------------ familiars
-
-test('a practice test is never installed', t => {
-  const r = expectPass(t, { 'familiars/probe.practice-test.md': '# practice\n', 'familiars/probe.contract.md': contractText() });
-  assert.doesNotMatch(r.stdout, /^INSTALL .*practice-test/m);
-});
-
-test('a contract with no agent beside it is not installed and passes', t => {
-  const r = expectPass(t, { 'familiars/orphan.contract.md': contractText() });
-  assert.doesNotMatch(r.stdout, /orphan/);
 });
 
 // ------------------------------------------------------------ the gate's own files

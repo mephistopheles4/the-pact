@@ -1,5 +1,7 @@
 # Each lens is its question and report shape
 
+Amended by [ADR 0229](0229-the-familiars-folder-goes.md): `familiars/` and its gate handling are removed.
+
 Each lens file is cut to at most 300 words, frontmatter included, and `scout` to 200 (#464 T5). A lens keeps its question, its red step, its own method and artifact, and the rules it carries. The Cost limits section, generic severity scales, stops and report parts go, because `review.md`'s template and the rows it hands cover them. The security pair's bar and accepted-risk text become one threat-model step that matches the rules file's Accepted threat classes. The nine `familiars/` contracts are retired, so each agent's file is its own record. This reverses #262's contract for every agent.
 
 ## Why
