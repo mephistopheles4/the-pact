@@ -1269,6 +1269,9 @@ share used, the line and the reset. It never stops a turn
   already open get it when they restart. The install touches only its own
   three files there: it refuses if a file it didn't write is in their place,
   and leaves the mod out, with a warning, when `~/.claude/skills` is a link.
+  If that folder becomes a link after the mod was installed, the mod keeps
+  running and the install can no longer remove it: delete
+  `~/.claude/skills/pact-usage/` by hand.
 - **In Codex and Antigravity.** The hooks file the guard uses gets the session
   hooks beside the guard and your own hooks, merged by key the same way. In
   `~/.codex/hooks.json` `UserPromptSubmit` and `PostToolUse` are named
@@ -1479,6 +1482,12 @@ from `[sandbox_workspace_write].writable_roots` in `~/.codex/config.toml`
 (leaving any entry you added yourself). Then restore your
 `auto-compact-window` value if you want it on Claude Code and roll back.
 
+**To a commit before the usage mod (PACT-364).** An older installer leaves
+`~/.claude/skills/pact-usage/` in place and stops tracking it, so Claude Code
+keeps running it. First set `"usage-pause": false`, take `usage-pause-session`
+out, and apply at the newer commit, which removes it; then set your lines again
+after the rollback. If you have already rolled back, delete that folder by hand.
+
 **To a commit before the usage hook's install.** An older
 installer leaves the pact's `statusLine` and usage hook entries in
 `settings.json`, calling a script it takes out. First set
@@ -1650,7 +1659,8 @@ also repeat the removal by hand in step 5.
 
 ### Roll back to a release
 
-Take out of your configuration what the older pact doesn't know, as above, then
+Take out of your configuration what the older pact doesn't know, as above, and
+for a release without the usage mod, take the mod out first, as above. Then
 run `npx @mephistopheles4/the-pact@latest --release vX.Y.Z` from your home folder. It is behind
 your last install, so it asks nothing: read its dry run, then type the apply
 line it prints.

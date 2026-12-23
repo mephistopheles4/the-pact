@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-q0LKqPMpnBtxuAc2lGQl5mrL5wmWN5sP14LYP3CJjb4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-HlzN5LChvZ42vgTAQNIUsnh4Lmr8G+5/73uBfOLjVl8='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4349,6 +4349,7 @@ var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhi
 var DEFAULT_COMMANDS2 = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "scry", "finis", "decipher", "trace", "banish", "chronicle", "inscribe", "winnow", "augur"]);
 var PACT_COMMANDS2 = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS2, "make-it-so"]);
 var HOOKS_DEST = ".pact/hooks/";
+var MOD_DEST = ".claude/skills/pact-usage/";
 var HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 var RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
 var rule2 = (id, decision, on, key, list, why) => /* @__PURE__ */ Object.freeze({ id, decision, switch: on, [key]: /* @__PURE__ */ Object.freeze(list), why });
@@ -4735,6 +4736,8 @@ var IDENTITY_OLD_KEY_STEPS = /* @__PURE__ */ Object.freeze([
 var windowsName = (rel) => rel.replace(/\\/g, "/").split("/").map((s) => s.replace(/:.*$/, "").replace(/[. ]+$/, "")).filter(Boolean).join("/").toLowerCase();
 var SECRET_STORES = /^(\.ssh|\.aws|\.gnupg|\.config\/gh)(\/|$)|^(\.claude\.json|\.codex\/auth\.json|\.gemini\/(oauth_creds|google_accounts)\.json|\.git-credentials|\.gitconfig|\.netrc)$|(^|\/)\.credentials[^/]*$/;
 var isSecretStore = (rel) => SECRET_STORES.test(windowsName(rel));
+var MOD_LINK_LINE = `WARN: ~/${MOD_DEST.slice(0, -1)} goes through a link, so the install leaves the pact's usage mod out: in Claude Code's desktop app the usage pause has no figures of its own.`;
+var MOD_LEFT_LINE = `WARN: ~/${MOD_DEST.slice(0, -1)} goes through a link, so the install no longer updates or removes the usage mod there, and Claude Code still runs it. Delete that folder by hand.`;
 var CODEX_CONFIG_REL = ".codex/config.toml";
 var SHELL_POLICY_APPLY_LINE = `removed the pact's shell-policy line from ${CODEX_CONFIG_REL}`;
 var CODEX_HANDOFFS_TABLE = "sandbox_workspace_write";

@@ -258,7 +258,8 @@ test('a configuration with skills: the dry run lists them by repo and says this 
   assert.deepEqual(lines.slice(at + 1, at + 3), [`  someone/skills at ${pin.slice(0, 12)}: 2 paths`, '  This install fetches and installs none of them; a session here uses one only if you installed it yourself, or if a repo you work in carries a skill of that name, which it then uses.']);
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(listTree(h).filter(p => /(^|[\\/])(skills|alpha|beta)([\\/]|$)/.test(p)), []);
+  // The pact's own usage mod is the one thing an install puts in a skills folder.
+  assert.deepEqual(listTree(h).filter(p => /(^|[\\/])(skills|alpha|beta)([\\/]|$)/.test(p) && !/^\.claude[\\/]skills([\\/]pact-usage([\\/].*)?)?$/.test(p)), []);
 });
 
 // #183 T4a C35: the default in place of a person's own configuration is said, not only shown.

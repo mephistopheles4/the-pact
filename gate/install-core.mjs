@@ -4223,7 +4223,8 @@ export const linkLines = (plan, harness) => [
   ...plan.remove.filter(l => l.harness === harness).map(l => `  unlink ${l.path}`),
 ];
 
-export const MOD_LINK_LINE = `WARN: ~/${MOD_DEST.slice(0, -1)} goes through a link, so the pact's usage mod is not installed: in Claude Code's desktop app the usage pause has no figures of its own.`;
+export const MOD_LINK_LINE = `WARN: ~/${MOD_DEST.slice(0, -1)} goes through a link, so the install leaves the pact's usage mod out: in Claude Code's desktop app the usage pause has no figures of its own.`;
+export const MOD_LEFT_LINE = `WARN: ~/${MOD_DEST.slice(0, -1)} goes through a link, so the install no longer updates or removes the usage mod there, and Claude Code still runs it. Delete that folder by hand.`;
 export const NO_LINK_LINE = 'WARN: a skill link cannot be made on this machine, so each new skill folder is copied instead.';
 
 // ------------------------------------------------------------ Codex's shell environment policy

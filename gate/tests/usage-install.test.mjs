@@ -5,7 +5,7 @@
 // settings.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { config, hookNode, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mjs';
@@ -80,6 +80,20 @@ test('PACT-364 C11: a folder of that name the pact did not write refuses, and a 
   assert.match(r.stdout, /^WARN: ~\/\.claude\/skills\/pact-usage goes through a link/m);
   assert.equal(existsSync(usageScript(h)), true);
   assert.deepEqual(readdirSync(elsewhere), []);
+});
+
+test('PACT-364 C11: a mod whose folder became a link after the install is named as still running, with usage on or off', async t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  passed(await applyBoundInProcess(repo, h));
+  renameSync(join(h, MOD_DEST), join(h, 'moved'));
+  symlinkSync(join(h, 'moved'), join(h, MOD_DEST), 'junction');
+  for (const values of [settings({}), usageOff]) {
+    config(h, values);
+    const r = await applyBoundInProcess(repo, h);
+    passed(r);
+    assert.match(r.stdout, /^WARN: .*Claude Code still runs it\. Delete that folder by hand\.$/m);
+  }
 });
 
 // PACT-152: the script reads its lines from its own command, so the groups must carry the configuration's.
@@ -158,6 +172,7 @@ test('PACT-152 C13: taking Claude Code out puts the owner\'s status line back to
   passed(await applyBoundInProcess(repo, h));
   assert.equal(JSON.stringify(live(h).statusLine), JSON.stringify(owner));
   assert.deepEqual(usageHooks(h), {});
+  assert.equal(existsSync(join(h, MOD_DEST)), false, 'the usage mod goes with it');
 });
 
 // PACT-152: an owner's status line of another kind is never overwritten.

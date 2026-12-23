@@ -11,8 +11,8 @@
 //                        the session once per window and session
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { REPO } from './text.mjs';
@@ -132,7 +132,7 @@ test('PACT-152 C5: on Antigravity, PreInvocation gets a system message step', t 
   const r = run(ctx, ['hook', '--weekly', '95', '--session', '90'], PRE('c-1'));
   const out = JSON.parse(r.out);
   assert.equal(out.injectSteps.length, 1);
-  assert.match(out.injectSteps[0].systemMessage.systemMessage, /5-hour usage is at 91% used, past the pact's pause line of 90%/);
+  assert.match(out.injectSteps[0].systemMessage.systemMessage, /5-hour usage is at 91% used, past the pact's pause line of 90%.*the harness's own status line\.$/);
   assert.equal(out.terminationBehavior, undefined, 'it never stops the turn');
   assert.deepEqual(run(ctx, ['hook', '--weekly', '95', '--session', '90'], PRE('c-1')), QUIET);
 });
@@ -298,17 +298,18 @@ test('PACT-364 C3: a subagent, a session with no line set, or one with figures f
 
 // ---------------------------------------------------------------- Claude Code's mod (PACT-364)
 
-/** The mod's one hook, on an engine whose write lands under the test's home, as the installed folder's path leads it. */
-async function measure(ctx, rateLimits) {
+/** The mod's one hook, on an engine with the test's home and real files; its own folder is elsewhere, as when ~/.claude is a link. */
+async function measure(ctx, rateLimits, write = async (path, text) => writeFileSync(path, text)) {
   const { register } = await import(pathToFileURL(join(REPO, 'pact', 'mods', 'pact-usage', 'hooks', 'register.js')).href);
   const hooks = new Map();
   register((event, hook) => hooks.set(event, hook));
   assert.deepEqual([...hooks.keys()], ['session.measure']);
   mkdirSync(ctx.dir, { recursive: true });
   const $ = {
-    plugin: { root: join(ctx.h, '.claude', 'skills', 'pact-usage') },
+    plugin: { root: join(ctx.h, 'dotfiles', 'claude', 'skills', 'pact-usage') },
+    env: { get: async name => (name === (process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ? ctx.h : undefined) },
     clock: { now: async () => Date.now() },
-    fs: { write: async (path, text) => writeFileSync(normalize(path), text) },
+    fs: { write, rename: async (from, to) => renameSync(from, to) },
   };
   assert.equal(await hooks.get('session.measure')($, { rateLimits }, async e => e.rateLimits), rateLimits, 'the event passes on');
 }
@@ -316,12 +317,14 @@ async function measure(ctx, rateLimits) {
 test("PACT-364 C9: the figures the mod saves are the ones the hook reads, and a session past the line hears it", async t => {
   const ctx = setup(t);
   const resets = Math.floor(Date.now() / 1000) + 86400;
-  await measure(ctx, [{ kind: 'seven_day', percentUsed: 96.4, resetsAt: new Date(resets * 1000).toISOString() }, { kind: 'spend_limit', percentUsed: 120 }]);
-  assert.deepEqual({ ...snap(ctx, 'claude'), at: 0 }, { schema: 1, harness: 'claude', at: 0, five_hour: null, weekly: { used_pct: 96.4, resets_at: resets }, unknown: [] });
+  await measure(ctx, [{ kind: 'five_hour', percentUsed: 12, resetsAt: new Date((resets - 80000) * 1000).toISOString() }, { kind: 'seven_day', percentUsed: 96.4, resetsAt: new Date(resets * 1000).toISOString() }, { kind: 'spend_limit', percentUsed: 120 }]);
+  assert.deepEqual({ ...snap(ctx, 'claude'), at: 0 }, { schema: 1, harness: 'claude', at: 0, five_hour: { used_pct: 12, resets_at: resets - 80000 }, weekly: { used_pct: 96.4, resets_at: resets }, unknown: [] });
+  assert.ok(Math.abs(snap(ctx, 'claude').at - NOW()) < 60);
+  assert.deepEqual(readdirSync(ctx.dir).filter(f => f.endsWith('.tmp')), []);
   assert.match(textOf(run(ctx, WEEKLY, PTU('u'))), /weekly usage is at 96% used.*come from Claude Code itself\.$/);
 });
 
-test('PACT-364 C9: with no window to save, as off a subscription, the mod leaves the last figures as they are', async t => {
+test('PACT-364 C9: with no window to save, as off a subscription, or a write that fails, the mod leaves the last figures as they are', async t => {
   const ctx = setup(t);
   const last = { ...fresh(50), schema: 1, harness: 'claude' };
   writeSnap(ctx, 'claude', last);
@@ -329,6 +332,8 @@ test('PACT-364 C9: with no window to save, as off a subscription, the mod leaves
     await measure(ctx, limits);
     assert.deepEqual(snap(ctx, 'claude'), last, JSON.stringify(limits));
   }
+  await measure(ctx, [{ kind: 'seven_day', percentUsed: 10, resetsAt: new Date(Date.now() + 86400000).toISOString() }], async () => { throw new Error('EACCES'); });
+  assert.deepEqual(snap(ctx, 'claude'), last);
 });
 
 // ---------------------------------------------------------------- the status-line wrap (T3)

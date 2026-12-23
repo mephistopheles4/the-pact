@@ -452,7 +452,7 @@ const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harn
   const base = () => ({ files: withHook(), argv: [...ARGS, '--usage', 'on'] });
   const rows = [
     { id: 'no-script', plant: b => ({ ...b, files: { ...MOD, [HOOK]: realHook(), [RUN_HOOK]: realHook('run') } }), fails: ['hooks-not-in-pact'], says: /--usage on, but the stage holds no pact\/hooks\/usage-pause\.mjs/, why: '--usage on needs its script in the stage' },
-    { id: 'no-mod', plant: b => ({ ...b, files: { [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run') } }), fails: ['mod-not-in-pact'], why: '--usage on needs the whole mod in the stage for Claude Code' },
+    { id: 'mod-file-missing', plant: b => ({ ...b, files: Object.fromEntries(Object.entries(withHook()).filter(([rel]) => !rel.endsWith('/register.js'))) }), fails: ['mod-not-in-pact'], why: '--usage on needs the whole mod in the stage for Claude Code' },
     { id: 'usage-missing', plant: b => ({ ...b, argv: ARGS }), fails: ['usage-arg'], why: 'the flag never defaults' },
     { id: 'usage-twice', plant: b => ({ ...b, argv: [...b.argv, '--usage', 'on'] }), fails: ['usage-arg'], why: 'given twice, even the same' },
     { id: 'usage-other-value', plant: b => ({ ...b, argv: [...ARGS, '--usage', 'yes'] }), fails: ['usage-arg'], why: 'on or off' },

@@ -19,6 +19,7 @@ The desktop app's WSL sessions, its SSH sessions when the other machine has no p
 ## Choices
 
 - `session.measure` and not `turn.complete`: it also fires inside a long turn, when a figure moves by a point.
-- Plain files, not a link into `~/.pact/`: the mod finds its output file from its own folder, and a link would make that path depend on how Claude Code resolves it.
+- The mod asks Claude Code for the home folder, not its own folder's path: `~/.claude` may be a link, and the figures would then land beside its target. The review found this.
+- Plain files, not a link into `~/.pact/`, so the install record tracks each one by its hash.
 - When `~/.claude/skills` is a link, the install leaves the mod out and warns. Refusing would have stopped installs that worked before.
 - The status line stays: older versions of Claude Code run it and no mod.
