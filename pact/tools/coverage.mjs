@@ -78,6 +78,8 @@ const ENTRIES_PATH = 'docs/threat-entries.json';
 const MODEL_PATH = 'docs/threat-model.md';
 /** A threat model's whole file name, wherever a project keeps it. */
 const MODEL_NAME_RE = /^threat[-_ ]?model\.md$/i;
+/** A looser name, tried when no file has that one: both words, but no opening number or date, which marks a decision or a log. */
+const LOOSE_NAME_RE = /^(?!\d).*threat.*model.*\.(?:md|markdown)$/i;
 const MAX_PATH = 180;
 /** A plain path from the repo's root: `/` between its parts, none of them empty, `.` or `..`. */
 const repoPath = path => path.length <= MAX_PATH && !/[\\\p{Cc}]/u.test(path) && path.split('/').every(part => !['', '.', '..'].includes(part));
@@ -180,20 +182,23 @@ function boldLead(/** @type {any} */ node) {
   return strong === null ? null : textOf(strong);
 }
 
-/** A paragraph's text from its bold "Out:" on, the colon in the bold or right after it, or null. */
+/** A paragraph's text from its bold "Out:" to the next bold label or its end, or null. A label's colon is in the bold or right after it. */
 function fromOut(/** @type {any} */ node) {
-  const at = node.children.findIndex((/** @type {any} */ child, /** @type {number} */ i) => {
+  const labels = node.children.map((/** @type {any} */ child, /** @type {number} */ i) => {
     const strong = strongIn(child);
-    if (strong === null) return false;
     const next = node.children[i + 1];
-    return /^out:$/i.test(textOf(strong)) || (/^out$/i.test(textOf(strong)) && next?.type === 'text' && next.value.startsWith(':'));
+    const text = strong === null ? '' : textOf(strong) + (next?.type === 'text' && next.value.startsWith(':') ? ':' : '');
+    return text.endsWith(':') ? text : null;
   });
-  return at < 0 ? null : textOf({ type: 'paragraph', children: node.children.slice(at) });
+  const at = labels.findIndex((/** @type {string | null} */ label) => label !== null && /^out:$/i.test(label));
+  if (at < 0) return null;
+  const end = labels.findIndex((/** @type {string | null} */ label, /** @type {number} */ i) => i > at && label !== null);
+  return textOf({ type: 'paragraph', children: node.children.slice(at, end < 0 ? undefined : end) });
 }
 
 /**
  * @typedef {{ kind: 'heading' | 'item' | 'paragraph' | 'other', at: number, text: string, level: number, bullet: boolean, lead: string | null, out: string | null }} Block
- *   `at` is the place of its top-level node, the same for each item of one list; `out` is a paragraph's text from a bold "Out:" on.
+ *   `at` is the place of its top-level node, the same for each item of one list; `out` is a paragraph's text under a bold "Out:".
  */
 
 /**
@@ -274,10 +279,12 @@ function scopeIn(/** @type {Block[]} */ all, /** @type {{ start: number, end: nu
     }
     if (i >= start && i < end) return;
     const inSection = (/** @type {RegExp} */ re) => under.some(h => re.test(h.text));
+    // Of the two headings, the nearest one above counts, so an "In scope" part inside an "Out of scope" section stays in.
+    const outside = /^out/i.test(under.findLast(h => /^(?:in|out of) scope$/i.test(h.text))?.text ?? '');
     const out = inSection(/^(?:\d+(?:\.\d+)*[.)]?\s+)?scope$/i) ? b.out : null;
-    if (b.kind === 'paragraph' && (/^out of scope:$/i.test(b.text) || (out !== null && /^out:$/i.test(out)))) marked = b.at + 1;
+    if (b.kind === 'paragraph' && (/^out of scope:$/i.test(b.text) || out?.endsWith(':'))) marked = b.at + 1;
     else if (out !== null) texts.set(b, out);
-    else if ((b.kind === 'item' && b.at === marked) || (b.kind !== 'other' && inSection(/^out of scope$/i)) || /out of scope/i.test(b.text)) texts.set(b, b.text);
+    else if ((b.kind === 'item' && b.at === marked) || (b.kind !== 'other' && outside) || /out of scope/i.test(b.text)) texts.set(b, b.text);
   });
   return texts;
 }
@@ -425,7 +432,8 @@ function repoReader({ dir, base, env, cwd, spawn, platform }) {
 
 /**
  * The project's threat model at the base, and its path: the one `named` with
- * --model, else docs/threat-model.md, else the only file of that name anywhere.
+ * --model, else docs/threat-model.md, else the only file
+ * of that name anywhere, else the only one of a looser name.
  */
 function modelAt(reader, named) {
   if (named !== undefined) {
@@ -436,8 +444,11 @@ function modelAt(reader, named) {
   const usual = reader.file(MODEL_PATH);
   if (usual !== null) return { path: MODEL_PATH, text: usual };
   // A path --model couldn't name is passed over.
-  const found = reader.paths().filter(p => MODEL_NAME_RE.test(p.split('/').at(-1)) && repoPath(p));
-  if (found.length > 1) refuse('coverage/no-model', 'the base holds more than one file named threat-model.md');
+  const paths = reader.paths().filter(repoPath);
+  const withName = (/** @type {RegExp} */ re) => paths.filter((/** @type {string} */ p) => re.test(posix.basename(p)));
+  const exact = withName(MODEL_NAME_RE);
+  const found = exact.length ? exact : withName(LOOSE_NAME_RE);
+  if (found.length > 1) refuse('coverage/no-model', 'the base holds more than one file that could be the threat model');
   const text = found.length ? reader.file(found[0]) : null;
   if (text === null) refuse('coverage/no-model', 'the base holds no threat model this tool can find');
   return { path: found[0], text };
@@ -1031,7 +1042,8 @@ function realQuestions(dir) {
       // The latest line that tells whether the threat model was reached; any other refusal is about one finding.
       if (ANSWERS.includes(outcome)) project.broken = null;
       else if (outcome === 'threat model not found') project.broken = 'found no threat model';
-      else if (['coverage/draft', 'coverage/entries'].includes(line.reason)) project.broken = 'found a threat model it could not read';
+      else if (line.reason === 'coverage/draft') project.broken = 'found a threat model it could not read';
+      else if (line.reason === 'coverage/entries') project.broken = 'found a threat model or entries file it could not read';
     }
   }
   return { projects: [...projects.values()].sort((a, b) => b.asked - a.asked), since, unread };
@@ -1104,7 +1116,7 @@ async function statusMode(io) {
   const projects = questions.projects.length === 0
     ? 'No project has asked yet.'
     : broken.length === 0
-      ? "Every project's last question reached its threat model."
+      ? 'No project is marked NOT WORKING.'
       : `${broken.length} project${broken.length === 1 ? ' is' : 's are'} not working: ${broken.join(', ')}.`;
   print([...tested.lines, '', `${tested.closing} ${projects}`, tested.fail === null ? 'RESULT: pass' : `RESULT: fail ${tested.fail}`]);
   return tested.fail === null ? 0 : 1;

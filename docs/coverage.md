@@ -9,6 +9,7 @@
 - [The key](#the-key)
 - [TypeSafe's terms](#typesafes-terms)
 - [Using it](#using-it)
+  - [Whether it works](#whether-it-works)
   - [Which threat model it reads](#which-threat-model-it-reads)
   - [How it scores](#how-it-scores)
 - [The entries file](#the-entries-file)
@@ -79,7 +80,7 @@ In PowerShell, write the script as `"$HOME/.pact/tools/coverage.mjs"`.
 
 - `ask` reads the finding file (the headline, then the evidence, at most 8,000 characters) and the project's entries at the base: `docs/threat-entries.json`, else a draft from [its threat model](#which-threat-model-it-reads). It prints a line of numbers for the session, the hint line, and a result line.
 - `entries` prints that draft, to edit into `docs/threat-entries.json` ([the entries file](#the-entries-file)). It sends nothing. `coverage.mjs entries <file>` drafts from a threat model that isn't committed yet.
-- `status` shows whether the hint works. It prints the model and whether it is ready, with Jev's key and listed repos; the real questions by project, from the log; and the answers to three test findings with known answers. It names each project whose last question reached no threat model. It starts a local Clef that is set up and stopped, takes seconds (minutes on a CPU), writes no log line, and with Jev asks nothing. It exits 1 when a test finding comes out wrong (`fail known-answers`) or gets no answer. The three are clear cases: the hint can still miss a covered finding, so "no entry found" proves nothing.
+- `status` shows [whether the hint works](#whether-it-works).
 
 | Hint | Means |
 | --- | --- |
@@ -92,15 +93,35 @@ A `REFUSED coverage/<word>` line (exit 2) says why nothing was asked, and the `N
 
 A long finding that is mostly code can come back `unavailable (status-502)` from a local Clef while still under that limit: the model counts tokens, and code takes more of them. Shorten the evidence and ask again.
 
+### Whether it works
+
+`status` prints the model and whether it is ready (for Jev, also whether the key is set and the listed repos), the real questions by project, from the log, and three test findings with known answers. The three are clear cases: the hint can still miss a covered finding, so "no entry found" proves nothing.
+
+It starts a local Clef that is set up and stopped, and takes seconds, or minutes on a CPU. It writes no log line, and with Jev it asks nothing. It exits 1 when a test finding comes out wrong or gets no answer.
+
+| It says | Do |
+| --- | --- |
+| a project's last question found no threat model | Ask again with `--model`, or write one with `/pact:inscribe` (`pact-inscribe` in Codex and Antigravity) |
+| … a threat model it could not read | Run `entries` on that project: its refusal names what to change |
+| … a threat model or entries file it could not read | Run `ask` again: its refusal names what is wrong in `docs/threat-entries.json`, or in the draft made from the threat model |
+| test findings wrong (`known-answers`) | Don't rely on the hint |
+| `clef-not-set-up` | Run Clef's `setup` ([clef.md](clef.md)) |
+| `clef-missing` | Add `clef` to the tools list and apply the install |
+| `clef-variant` | Set up the variant `decision-model` names, or change `decision-model` |
+| any other word | Run it again, then see Clef's own `status` ([clef.md](clef.md)) |
+
+"The last question" is the last one that shows whether the threat model was reached. A question refused for another reason, such as its size, or left unanswered doesn't count.
+
 ### Which threat model it reads
 
-The first of these that the base holds:
+`ask` reads `docs/threat-entries.json` when the base holds it, and then ignores `--model`. Otherwise, and always for `entries`, it reads:
 
-1. The file `--model <path>` names. The path is from the repo's root, with `/` between folders and at most 180 characters. When it is given, nothing below is tried.
+1. The file `--model <path>` names, when it is given, and no other. The path is from the repo's root, with `/` between folders and at most 180 characters. One the base lacks is refused.
 2. `docs/threat-model.md`.
 3. The only file named `threat-model.md` in any folder, in any letter case, with `-`, `_`, a space or nothing between the words.
+4. With no such file, the only Markdown file whose name holds "threat" and then "model", in any letter case, with anything around them, such as `THREAT_MODELING.md` or `payments-threat-model-v2.md`. A name that opens with a number or a date is passed over: it is a decision or a log about a threat model.
 
-With none, or with more than one in step 3, the run is refused (`coverage/no-model`), and its `NEXT:` line says to name the file with `--model`. If the project has no threat model, put that refusal in the round once and skip the hint for its other findings. A threat model with no accepted class and no out-of-scope text is refused as `coverage/draft`.
+With no `--model`, the first of the others that the base holds is read. With none, or with more than one in step 3 or 4, the run is refused (`coverage/no-model`), and its `NEXT:` line says to name the file with `--model`. If the project has no threat model, put that refusal in the round once and skip the hint for its other findings. A threat model with no accepted class and no out-of-scope text is refused as `coverage/draft`.
 
 ### How it scores
 
@@ -129,9 +150,9 @@ An id is 1 to 48 of `a-z`, `0-9` and `_`. A text is 1 to 4,000 characters.
 **What it takes as out of scope.** Outside the accepted risks, each of these becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`:
 
 - A paragraph or top-level list item that says "out of scope".
-- Under a heading "Scope", numbered or not, a paragraph's text from a bold **Out:** to its end.
-- Each item of the list right after a paragraph that reads only "Out of scope:", or after a bold **Out:** with nothing behind it.
-- Under a heading that reads only "Out of scope", each paragraph and top-level list item.
+- Under a heading "Scope", numbered or not, a paragraph's text from a bold **Out:** to the next bold label or the paragraph's end.
+- Each item of the list right after a paragraph that reads only "Out of scope:", or after a bold **Out:** whose text is empty or ends in a colon.
+- Under a heading that reads only "Out of scope", each paragraph and top-level list item, but not those under an "In scope" heading inside it.
 
 Fenced blocks are skipped.
 
