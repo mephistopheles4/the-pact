@@ -2,7 +2,11 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-HlzN5LChvZ42vgTAQNIUsnh4Lmr8G+5/73uBfOLjVl8='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<<<<<<< HEAD
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-FzS3LCUJ2FpMcPvzrPsAERitZ3Mj4jbRbb3yLIPFpLQ='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+=======
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-97S971nspxcTVIN9eodW7VKlyT3lAub/C6O+iK91lPw='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+>>>>>>> origin/main
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -12378,10 +12382,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     const seen = /* @__PURE__ */ new Set();
     let cur = stagesInOrder(g)[0];
     while (cur && !seen.has(cur.id)) {
-      if (tok !== runToken) {
-        running = false;
-        return;
-      }
+      if (tok !== runToken) return;
       seen.add(cur.id);
       const box = nodeEl(cur.id);
       if (box) box.classList.add("wf-active");
@@ -12403,7 +12404,6 @@ function workflowEditor(host, state, changed, opts = {}) {
         }));
         if (tok !== runToken) {
           if (box) box.classList.remove("wf-active");
-          running = false;
           return;
         }
         for (const k of (g.skills || []).filter((k2) => k2.stage === st.id)) {
@@ -12411,7 +12411,6 @@ function workflowEditor(host, state, changed, opts = {}) {
           await pulse(`use-${k.id}`, 240, kind === "offered" ? "caution" : "normal");
           if (tok !== runToken) {
             if (box) box.classList.remove("wf-active");
-            running = false;
             return;
           }
           const kb = nodeEl(k.id);
@@ -12424,17 +12423,11 @@ function workflowEditor(host, state, changed, opts = {}) {
         }
       } else await wait(250);
       if (box) box.classList.remove("wf-active");
-      if (tok !== runToken) {
-        running = false;
-        return;
-      }
+      if (tok !== runToken) return;
       const i = g.links.findIndex((l) => l.from === st.id && !l.when && l.on !== false);
       if (i < 0) break;
       await pulse(`link-${i}`, 420);
-      if (tok !== runToken) {
-        running = false;
-        return;
-      }
+      if (tok !== runToken) return;
       cur = stageById(g.links[i].to);
     }
     if (tok === runToken) running = false;

@@ -2464,6 +2464,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     await wait(ms);
     ui.pulses = ui.pulses.filter(x => x !== p);
   }
+  /** One run at a time. Whoever bumps runToken takes `running` over with it, so a run whose token is stale returns and leaves it alone. */
   async function run() {
     if (running) return;
     running = true;
@@ -2476,7 +2477,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     const seen = new Set();
     let cur = stagesInOrder(g)[0];
     while (cur && !seen.has(cur.id)) {
-      if (tok !== runToken) { running = false; return; }
+      if (tok !== runToken) return;
       seen.add(cur.id);
       const box = nodeEl(cur.id);
       if (box) box.classList.add('wf-active');
@@ -2496,11 +2497,11 @@ function workflowEditor(host, state, changed, opts = {}) {
             }
           }));
         }));
-        if (tok !== runToken) { if (box) box.classList.remove('wf-active'); running = false; return; }
+        if (tok !== runToken) { if (box) box.classList.remove('wf-active'); return; }
         for (const k of (g.skills || []).filter(k => k.stage === st.id)) {
           const kind = skillRunKind(state, st.id, k, workTier(), ui.work.route, activePlaybook().id);
           await pulse(`use-${k.id}`, 240, kind === 'offered' ? 'caution' : 'normal');
-          if (tok !== runToken) { if (box) box.classList.remove('wf-active'); running = false; return; }
+          if (tok !== runToken) { if (box) box.classList.remove('wf-active'); return; }
           const kb = nodeEl(k.id);
           if (kb && kind) {
             kb.classList.remove('wf-fired');
@@ -2511,11 +2512,11 @@ function workflowEditor(host, state, changed, opts = {}) {
         }
       } else await wait(250);
       if (box) box.classList.remove('wf-active');
-      if (tok !== runToken) { running = false; return; }
+      if (tok !== runToken) return;
       const i = g.links.findIndex(l => l.from === st.id && !l.when && l.on !== false);
       if (i < 0) break;
       await pulse(`link-${i}`, 420);
-      if (tok !== runToken) { running = false; return; }
+      if (tok !== runToken) return;
       cur = stageById(g.links[i].to);
     }
     if (tok === runToken) running = false;
