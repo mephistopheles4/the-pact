@@ -17,7 +17,7 @@ No session runs `npm publish`, `git tag`, `gh release create`,
 - [Each release](#each-release)
 - [What to check in the draft](#what-to-check-in-the-draft)
 - [When no draft appears](#when-no-draft-appears)
-- [The first release, 1.1.0](#the-first-release-110)
+- [The first npm publish](#the-first-npm-publish)
 - [Publish the launcher](#publish-the-launcher)
 - [Keep npm clean](#keep-npm-clean)
 - [What the launcher relies on](#what-the-launcher-relies-on)
@@ -126,11 +126,11 @@ To publish by hand, wait for `gate.yml` to pass on the commit, then:
 gh release create vX.Y.Z -R mephistopheles4/the-pact --target <full commit id> --title vX.Y.Z --notes "<the version's CHANGELOG.md section>"
 ```
 
-## The first release, 1.1.0
+## The first npm publish
 
-Do all of it in one sitting.
+`v1.1.0` is out on GitHub. Do the rest in one sitting.
 
-Before merging:
+First:
 
 1. Check that your GitHub account signs in with a passkey or security key, and
    that you keep its recovery codes offline.
@@ -145,19 +145,15 @@ Before merging:
 
 Then, in this order:
 
-1. Merge the release pull request.
-2. Wait for the gate on the merge commit, then
-   [publish `v1.1.0` by hand](#when-no-draft-appears). Its pull request was
-   merged before the `draft` job existed, so no draft appears.
-3. [Publish the launcher to npm](#publish-the-launcher), once.
-4. Right after, on npmjs.com, open the package's settings and set
+1. [Publish the launcher to npm](#publish-the-launcher), once.
+2. Right after, on npmjs.com, open the package's settings and set
    **Publishing access** to **Require two-factor authentication and disallow
    tokens**.
-5. Make a folder that holds only an empty `.claude` folder; with no harness
+3. Make a folder that holds only an empty `.claude` folder; with no harness
    folder there is nothing to install, so no question. From an empty folder,
    in a terminal, check
-   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: a
-   `v1.1.0` dry run, then the question. Answer no.
+   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: the
+   newest release's dry run, then the question. Answer no.
 
 ## Publish the launcher
 
