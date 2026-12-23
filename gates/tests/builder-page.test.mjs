@@ -3528,6 +3528,55 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   canvasPb.listeners.change.forEach(f => f({}));
 });
 
+// Backs PACT-323's done-criterion: a run the switch stopped ends without marking the page idle while a new run is going.
+// A stopped run no longer frees the page, so Reset and a run's own end must each do it.
+test('PACT-323: a stopped "Run it through" run leaves the new run going, so another click starts nothing', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const P = bootPage();
+  // The stub's classList keeps nothing, so each watched card writes down what the runs do to it.
+  const watch = (kind, id) => {
+    const card = P.find(P.ids.wf, n => cardClasses(n).includes(kind) && n.dataset.id === id)[0];
+    const calls = [];
+    card.classList.add = cls => calls.push(`add ${cls}`);
+    card.classList.remove = cls => calls.push(`remove ${cls}`);
+    return calls;
+  };
+  const tickUntil = (check, what, ms = 20) => until(() => {
+    t.mock.timers.tick(ms);
+    return check();
+  }, what);
+  const clickRun = () => P.button(P.ids.wf, '▶ Run it through').click();
+
+  const oldStage = watch('wf-stage', 'plan');
+  const firstSkill = watch('wf-skill', 'plan-grill-with-docs');
+  clickRun();
+  await tickUntil(() => firstSkill.includes('add wf-fired'), 'the first run is under way');
+  assert.ok(!oldStage.includes('remove wf-active'), 'the first run is still on its first stage');
+
+  const pbSelect = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
+  pbSelect.value = 'social-media-post';
+  pbSelect.listeners.change.forEach(f => f({}));
+  const newStage = watch('wf-stage', 'brief-and-angle');
+  const starts = (stage = newStage) => stage.filter(call => call === 'add wf-active').length;
+  clickRun();
+  assert.equal(starts(), 1, 'the new run starts at once');
+
+  await tickUntil(() => oldStage.includes('remove wf-active'), 'the stopped run wakes from its pulse and ends');
+  clickRun();
+  assert.equal(starts(), 1, 'a click while the new run is going starts nothing');
+
+  P.button(P.ids.reset, 'Reset').listeners['vl-reset'].forEach(f => f({}));
+  const resetStage = watch('wf-stage', 'plan');
+  const lastStage = watch('wf-stage', 'maintain');
+  clickRun();
+  assert.equal(starts(resetStage), 1, 'a run starts at once after Reset');
+  await tickUntil(() => {
+    clickRun();
+    return starts(resetStage) === 2;
+  }, 'a click starts a run again once the last one has ended', 500);
+  assert.ok(lastStage.includes('remove wf-active'), 'the run went through its last stage before another could start');
+});
+
 // PACT-143 C4: Playbook switcher without false-dirty saves, skillStatus normalization, badges, legend, and table/accessibility polish.
 test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus normalizes commands/plugins, and legend clears canvas nodes', async t => {
   const s = L.initialState();
