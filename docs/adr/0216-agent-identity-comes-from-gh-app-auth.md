@@ -1,6 +1,6 @@
 # Agent identity comes from gh-app-auth, and the pact keeps only config
 
-PACT-287. Supersedes [ADR 0162](0162-the-agent-identity-switch-installs-gh-app.md), [ADR 0197](0197-the-gh-environment-holds-on-every-cell.md) and [ADR 0202](0202-the-identity-guard-reads-the-repo-itself-and-fails-closed.md). Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md), [ADR 0203](0203-the-app-acts-wherever-it-is-installed.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
+PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; ADR 0197, the `gh` environment on every harness and OS; and ADR 0202, the guard that read the repo's config. Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md), [ADR 0203](0203-the-app-acts-wherever-it-is-installed.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
 
 ## Decision
 
@@ -19,12 +19,16 @@ PACT-287. Supersedes [ADR 0162](0162-the-agent-identity-switch-installs-gh-app.m
 - **The poster's programs are the install's.** A program found by name could be one placed earlier on `PATH`, and an extension `gh` dispatches by name could be another binary. Running the recorded paths keeps the poster on the binaries the install hashed and checked.
 - **The pin in the poster's own folder** keeps a variable that moves the home folder from pointing it at another pin.
 - **One switch for all of it,** so off means the session is the owner again, with nothing of the identity left to read.
+- **A switch of its own, not a name in the `tools` list.** It changes who a session counts as, so the owner reads it as one setting. A name in a list could arrive in a shared builder file or a preset. A project configuration may not set it either.
+- **Codex gets `allow_login_shell = false`.** A login shell's profile runs after the environment is set, and can undo it: it can rebuild `PATH`, or export a token key or another config folder. With the setting off, Codex's shells load no login profile, the owner's own included, which is its cost.
 
 ## Considered and not taken
 
 - **Keep `gh-app.mjs` and harden it.** It kept the key handling in the pact, on three platforms, with tests that needed a live keyring in CI.
 - **The poster calls `gh app-auth exec` by name.** That form runs whatever `gh` and extension the session's `PATH` finds; the recorded paths don't.
 - **Check the pin against GitHub on each post.** The install checks the app, its owner, its events and its installation; the state check holds the config's digest; the poster checks the repo's owner by id. A call per post added little to those.
+- **Run `git` in the caller's folder to learn which repo a write goes to.** It runs config the repo controls.
+- **Deny rules in the harness's settings, with no hook.** They can't scope by repo, name the way out, or read the pin.
 
 ## What it costs
 

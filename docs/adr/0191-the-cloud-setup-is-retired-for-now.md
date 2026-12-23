@@ -1,6 +1,6 @@
 # The cloud setup is retired for now
 
-PACT-191. Supersedes [ADR 0038](0038-the-cloud-copy-is-generated-through-the-render-and-seam-a.md), [ADR 0088](0088-the-cloud-setup-installs-a-pinned-verified-node.md) and [ADR 0091](0091-the-cloud-setup-fetches-third-party-code-by-pinned-commit.md), and [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) in part: its rule that the cloud setup fetches a configuration's skill sources. [Spec 0029](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0029-retire-cloud-setup.md) has the full list of what changed.
+PACT-191. Replaces ADR 0038, the generated cloud copy; ADR 0088, the pinned Node; and ADR 0091, the pinned third-party code. Changes [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) in part: its rule that the cloud setup fetches a configuration's skill sources. [Spec 0029](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0029-retire-cloud-setup.md) has the full list of what changed.
 
 ## Decision
 
@@ -22,7 +22,7 @@ The owner's call: "can we retire cloud setup for now? it's not working and we ke
 
 "For now" means it can come back. The commit to restore is the squash commit on `main` whose title starts `PACT-191:`; find it with `git log --oneline --grep "^PACT-191:" origin/main`. Its parent is the last commit that held `cloud-sessions/`. This repo squash-merges, so the search finds one commit; if it finds more, revert each, newest first.
 
-1. Revert that commit on a branch.
+1. On a branch, bring back ADRs 0038, 0088 and 0091 with the restore command in [the index](README.md#deleted), and take their rows off that list. They hold the setup's design and how its pins are moved. They were deleted after that commit, so reverting it does not bring them back, and it stops on a conflict where they are missing. Then revert the commit.
 2. Run `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` (in PowerShell, `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs`), so the copy matches the pact as it then stands, and run the full suite.
 3. Supersede this ADR with a new one.
 4. The owner pastes the new `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field and checks the first session's setup log for its `pact cloud copy <marker>` line.

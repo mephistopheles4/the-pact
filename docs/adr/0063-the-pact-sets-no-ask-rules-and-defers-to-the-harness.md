@@ -26,6 +26,16 @@ The settings overlay no longer sets `permissions.ask`. The pact's 52 ask rules, 
 - **The rules misfired on mentions.** A `gh` command whose body said "ruleset" prompted the owner (#239's T1). The pact's own tests carried a model of Claude Code's matcher, the cost of a guard that matches text.
 - **The pact states only what the harness can't.** Claude Code guards its own configuration, and auto mode's classifier weighs edits that loosen permissions or rewrite instructions.
 
+## What matching command text can't do
+
+This holds for any ask or deny rule on a command's text. It was first written for the guard on the old installer.
+
+- **An ask rule is a prompt, not a boundary.** It matches the command text a session writes, and Claude Code's permissions page says it "isn't a security boundary around the program".
+- **No set of rules catches a string built at run time,** or a program named without its usual file name. A rule added for those would claim a strength it can't have.
+- **Such a rule answers a misread go-ahead,** not a session set on getting past it: that session could copy the files by hand.
+- **It fires on a mention too,** prose included, so a post that names a guarded command goes through a file, never inline.
+- **A typed en dash looks like a hyphen,** in review and in a console, and PowerShell takes a hyphen, U+2013, U+2014 and U+2015 alike as a parameter's dash. So the dry run prints a rule's backslash, and any character outside printable ASCII, as `\u` and four hex digits.
+
 ## Not chosen
 
 - **An auto-mode block rule (`autoMode.soft_deny`)** for the apply and for protection changes. It matches by meaning, but brings back a pact-made guard, needs seam A to admit a new key and the merge to union a new list, and a start prompt can still clear it. The owner chose not now.

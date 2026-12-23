@@ -1,6 +1,6 @@
 # The pact no longer offers project setup
 
-PACT-375. Supersedes [0210](0210-the-setup-offer-is-rules-text.md).
+PACT-375. Replaces ADR 0210, under which each session offered the setup once.
 
 ## Decision
 
@@ -15,6 +15,11 @@ Two more sentences leave "Pick a playbook": the pointer to `/pact:scriptorium`, 
 ## Why
 
 The rules file goes to every kind of work, and these spots repeated or explained the pact itself.
+
+## What was weighed
+
+- **A hook at session start that makes the offer.** Not taken when the offer was first built: it needs a script, install code for three hook formats, a program at every start, and one more trust step in Codex.
+- **The audit of a project's setup, `/pact:winnow`, as a lens.** Not taken: a lens reads one change, and the audit reads a whole project. It stays a command the owner types.
 
 ## The cost
 

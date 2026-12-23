@@ -13,6 +13,15 @@ Since #183 (T4a), a home install with no `~/.claude/pact/config.json` no longer 
 - **A change to the default is sensitive work.** AGENTS.md routes a change to the preset, the default folder, the generator, the installer's choice of the default, or `cloud-sessions/pin-floor` (the lowest pact commit the cloud wrapper accepts, added by T4b) through the sensitive route with the security pair. This amends in part [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md): it is the one change this repo routes to the security pair by its own list, because it sets the security defaults of every install with no configuration.
 - **The security-defaults line for the default** says whether the default changed since the default was last installed, from the digest the record holds.
 
+## Before a pin moves
+
+A `skills` entry pins a repo by commit, and a pin is only as good as the read behind it: no signature or advisory feed backs one. Before a commit in a `skills` list changes:
+
+- **Where it comes from.** Confirm that the new commit is reachable from the repo's own default branch or a tag, not only through a fork.
+- **The diff.** Read `git diff <old> <new> -- <each listed path>` in full, and check that each listed path exists at the new commit. The record names anything that adds a script, a hook, a fetch, a link or a send of session data to any host.
+- **Stop and ask** on a link, or on a `.claude-plugin/` entry, in a listed skill.
+- **A send goes to the owner first.** The owner approves each send of session data to an outside host before the new pin is committed.
+
 ## Why
 
 - **The owner's R2 on #183:** anyone can run the pact without building a configuration first, and home and cloud render the same thing from one source.
@@ -26,4 +35,4 @@ Since #183 (T4a), a home install with no `~/.claude/pact/config.json` no longer 
 
 ## How this was decided
 
-- **2026-10-19** on #183: spec revision 7 signed off by the owner (comment 6259891767), D2 to D4, D12 and D13, with the default applying installer-wide (D3). Built on the sensitive route. Amends in part [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md). Supersedes in part [ADR 0038](0038-the-cloud-copy-is-generated-through-the-render-and-seam-a.md) once T4b ships; extends [ADR 0091](0091-the-cloud-setup-fetches-third-party-code-by-pinned-commit.md)'s bump procedure.
+- **2026-10-19** on #183: spec revision 7 signed off by the owner (comment 6259891767), D2 to D4, D12 and D13, with the default applying installer-wide (D3). Built on the sensitive route. Amends in part [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md). Superseded ADR 0038 in part once T4b shipped; extended ADR 0091's bump procedure, whose reads are under "Before a pin moves".

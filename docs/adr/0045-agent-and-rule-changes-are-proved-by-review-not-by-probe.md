@@ -42,9 +42,9 @@ Under the rule this ADR replaces, #189's own changes to the risk floor, the prot
 ## Supersedes
 
 - [ADR 0014](0014-evidence-in-proportion-to-the-cost-of-being-wrong.md), in part: its floor no longer needs a probe. Its default (proof by use), its dial and its doubt rule still hold, with doubt now falling to the security route.
-- [ADR 0015](0015-practice-runs-in-an-isolated-container.md): no practice runs remain to isolate.
-- [ADR 0018](0018-fix-path-stands-in-for-the-plan-review.md): no security-set cases remain to fix.
-- [ADR 0022](0022-a-sign-case-scores-the-sign-in-its-own-finding.md) and [ADR 0023](0023-a-payload-is-judged-by-running-it.md): the scorer rules they describe are deleted.
+- ADR 0015, which ran practice cases in a container that never held the checkout: no practice runs remain to isolate.
+- ADR 0018, which let a small fix to a security-set case skip the plan review: no security-set cases remain to fix.
+- ADR 0022, on how a planted sign was scored, and ADR 0023, which judged an attack payload by running it: the scorer rules they describe are deleted.
 - [ADR 0027](0027-every-pact-lens-is-configurable-with-opinionated-defaults.md), in part: a change to a shipped lens's model no longer reruns a security set, and the override mark now means a lens runs off the default the pact ships and reviews.
 - [ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md) and [ADR 0031](0031-gate-bad-cases-are-table-rows-and-no-case-is-lost.md), in part: the runner, the copy list, the table module and the compare are no longer on a probe floor.
 

@@ -2,7 +2,7 @@
 
 #562, standard tier. The owner said a read-back was never meant to make anything stop: a session reads it back and goes on. Under the `checkpoint-stops` default (on), the rules file still held "a pending read-back waits even then" in the Checkpoints wait line, "where checkpoints wait, a pending read-back" in the standing goal bullet, and `review.md`'s second read-back bullet made work wait at each seam, a standing goal included. This decision cuts all three, under both values of the setting, and keeps the read-back as a record.
 
-It amends [0155](0155-checkpoints-are-events-hard-stops-wait.md)'s read-back bullet, which kept the wait where checkpoints wait.
+It amends ADR 0155's read-back bullet, which kept the wait where checkpoints wait.
 
 ## What changes
 

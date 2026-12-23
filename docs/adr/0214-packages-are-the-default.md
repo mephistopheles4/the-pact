@@ -2,7 +2,7 @@
 
 The folders of the CI-only tools are superseded by [ADR 0229](0229-gates-holds-the-gate-and-the-three-checks.md): they sit in `gates/` and share one package list there. The rest stands.
 
-PACT-299. Supersedes in part [ADR 0122](0122-the-poster-scan-reads-page-faithful-copies-beside-a-frozen-floor.md), already superseded by 0177, for its "the poster has no dependencies" reason against a markdown parser.
+PACT-299. It also drops the reason ADR 0122 gave against a markdown parser, "the poster has no dependencies"; [ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md) replaced the rest of that page.
 
 ## Decision
 

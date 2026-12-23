@@ -593,8 +593,8 @@ copy then removes. The lists of names below are kept by hand from the poster's
 source; no test holds them.
 
 - **No token-shape, URL-password or email rule.** The scan refuses no
-  credential shape, password in a link or email address: the pact has
-  no rule on a secret or a personal detail in a session's own text.
+  credential shape, password in a link or email address: the session's own
+  read before posting looks for those.
 - **`secret/env`:** the value, 8 characters or more, of any environment
   variable whose name has a part ending in `TOKEN`, `SECRET`, `KEY`,
   `PASSWORD`, `PASSWD`, `PWD`, `PAT`, `AUTH`, `CREDENTIAL`, `CREDENTIALS` or

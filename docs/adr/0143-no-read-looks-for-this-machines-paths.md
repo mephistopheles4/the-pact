@@ -11,7 +11,7 @@ Amended by [ADR 0145](0145-record-mode-writes-the-output-as-printed.md) (2026-11
 
 ## What stays
 
-- The secret and personal-detail items in both reads, as they were. [ADR 0126](0126-the-pact-has-no-secret-or-personal-data-rules.md) records that the read looked for neither; #449 decides those items.
+- The secret and personal-detail items in both reads, as they were. [ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md) records that the read looked for neither; #449 decides those items.
 - Record mode's scrub of test output (`--record`, [ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)). It is gate code, and removing it is a spec change of its own.
 
 ## The risk

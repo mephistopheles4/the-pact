@@ -62,3 +62,31 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   words.
 - **Vocabulary:** [`CONTEXT.md`](../../CONTEXT.md), created when a term first needs
   pinning down. See [`docs/agents/domain.md`](domain.md).
+
+## When a decision changes
+
+An ADR says only what holds now ([ADR 0232](../adr/0232-an-adr-says-only-what-holds-now.md)).
+Some older pages are not rewritten yet and carry a line such as "Superseded in
+part", "Amended by" or "Reversed by". Where two pages disagree, the newer one holds.
+This section wins over any skill that says to keep old ADRs or mark them superseded.
+
+- **Part of it changes:** edit the ADR so it says only what holds now, in the PR
+  that makes the change. Fold in any older "Superseded in part" or "Amended" line.
+  Add a dated line on what changed and why to its "How this was decided" (add the
+  section if it has none), and fix its line in the index.
+- **It is replaced or reversed,** in this order, in one PR:
+  1. Write the new ADR, with a line on what was dropped and why.
+  2. Read the old ADR whole and search the repo for its number. Move anything in it that
+     still holds (a reason, a control, an accepted risk) into a current page.
+  3. Have someone who didn't write the change compare the old page with its new home.
+  4. Point each link to it at the new ADR, or make it plain text. In a dated
+     log, point it at the file on GitHub at a commit that has it.
+  5. Delete the old file and its index line, and add its row to the index's
+     [Deleted list](../adr/README.md#deleted): number, old title, what replaced it and the
+     date. The row never says what the page decided.
+- **Numbers are never reused.** A new ADR takes the next number after the
+  highest in the index, the Deleted list included.
+- **The check** is one gate test. It fails on an ADR that opens with such a line, a relative
+  link to an ADR that isn't there, and a number with neither a file nor a row. Pages not
+  yet rewritten are listed in it by the item that rewrites them. Take a page off when
+  you rewrite it, and never add one.

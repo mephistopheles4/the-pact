@@ -1,6 +1,6 @@
 # The pact is not designed around mise
 
-How Node gets on a machine is the person's choice. No pact rule rests on mise, and no doc here recommends it. Supersedes [ADR 0087](0087-node-is-installed-with-mise.md).
+How Node gets on a machine is the person's choice. No pact rule rests on mise, and no doc here recommends it. Replaces ADR 0087, which had the docs install Node with mise.
 
 ## Decision
 

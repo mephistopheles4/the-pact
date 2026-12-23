@@ -1,6 +1,6 @@
 # The one list is checkpoints, and no stop is hard
 
-PACT-42 (P1 · T1), PR 621, standard tier. It reverses the split that [0155](0155-checkpoints-are-events-hard-stops-wait.md) drew between hard stops and checkpoints, [0157](0157-checkpoints-never-wait-the-checkpoint-stops-switch-is-retired.md)'s "hard stops wait for the owner's own typed words", and [0158](0158-a-hard-stop-waits-for-the-owners-own-words-typed-or-spoken.md)'s "own words", spoken or typed, in the session's own chat.
+PACT-42 (P1 · T1), PR 621, standard tier. It reverses the split that ADR 0155 drew between hard stops and checkpoints, ADR 0157's "hard stops wait for the owner's own typed words", and ADR 0158's "own words", spoken or typed, in the session's own chat.
 
 ## Decision
 
