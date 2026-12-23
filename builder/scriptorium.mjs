@@ -740,6 +740,9 @@ function rendering(state) {
   return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)), workflows: shownPlaybooks(state).map(b => b.text) } };
 }
 
+/** The model a cell shows for what `acrossColumn` read of an agent, null for none. */
+const shownModel = pick => (pick?.dropped ? pickText(pick)[0] : (pick?.model ?? null));
+
 /**
  * One row per pact agent and a cell per listed harness: the model and effort the
  * install would write, the harness's own key, what applies without it
@@ -764,7 +767,8 @@ function agentTable(state) {
       const mine = id === 'claude' && Object.hasOwn(state.own, name);
       const written = now.agents?.[name];
       const effort = (state.agents[name] || {}).effort;
-      const roles = !h.models ? [] : ROLES.flatMap(role => {
+      // A role is written as the model id it names now, which an Antigravity agent file refuses.
+      const roles = !h.models || h.agents?.format === 'antigravity-md' ? [] : ROLES.flatMap(role => {
         const model = (role === 'light' && h.models.light) || h.models[role === 'light' ? 'executor' : role];
         if (!model.includes(harnessLib.EFFORT_SLOT)) return [{ role, model }];
         const taken = harnessLib.clampEffort(effort, h.efforts || PACT.agentChoices.efforts);
@@ -775,11 +779,11 @@ function agentTable(state) {
         files: Boolean(h.agents),
         refusal: now.refusal,
         locked: mine ? 'your own agent file' : fixed ? 'set by the configuration' : null,
-        model: mine ? fileModel(ownFile(state, name), {}).model : (fixed ?? (written?.dropped ? pickText(written)[0] : (written?.model ?? null))),
+        model: mine ? fileModel(ownFile(state, name), {}).model : (fixed ?? shownModel(written)),
         effort: written?.effort ?? null,
         dropped: Boolean(written?.dropped && written.model !== null),
         own: Object.hasOwn(own, name) ? own[name] : null,
-        fallback: unset.agents?.[name]?.model ?? null,
+        fallback: shownModel(unset.agents?.[name]),
         roles,
       };
     }),
@@ -4324,7 +4328,7 @@ function boot() {
   function agentSection() {
     const { columns, rows } = agentTable(state);
     return [
-      el('p', { class: 'vl-annot', text: 'The model each agent takes in each harness, as the install would write it: in the agent’s file, or for Antigravity in its rules, which tell a session what to name when it starts the agent. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either.' }),
+      el('p', { class: 'vl-annot', text: 'The model each agent takes in each harness, as the install would write it: in the agent’s file, or for Antigravity in its rules, which tell a session what to name when it starts the agent. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either. Antigravity offers no role, because its agent files refuse a full model id.' }),
       ...columns.map((c, i) => (rows[0].cells[i].refusal ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: `${c.name}: the install would stop: ${rows[0].cells[i].refusal}` }) : null)),
       agentWhy ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: agentWhy }) : null,
       harnessTable('Agent models', ['Agent', ...columns.map(c => c.name)],rows.map(r => [r.agent, ...r.cells.map((c, i) => agentCell(r.agent, c, columns[i].name))])),

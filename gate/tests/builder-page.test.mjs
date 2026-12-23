@@ -1081,7 +1081,7 @@ test('stub page: Harnesses opens, a harness left out, a model and an added harne
   assert.match(saved, /"path": "~\/\.mine\/RULES\.md"/);
   assert.match(saved, /"defaultInstall": false/);
   // PACT-384 C8: a model Antigravity has no display name for is said beside it.
-  assert.doesNotMatch(box.text, /no effort setting|run on the session’s model/);
+  assert.doesNotMatch(box.text, /runs? on the session’s model/);
   const light = labelled('Antigravity: light model');
   light.value = '__other__';
   fire(light, 'change');

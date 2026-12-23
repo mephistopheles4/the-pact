@@ -105,8 +105,9 @@ harness's capabilities were last verified, and against what evidence.
 - **Models.** An entry under `harnesses.own` with a known id may set `models`,
   the three its rules name, and `agentModels`, a model per agent, `*` for the
   rest. An agent's file or setting that names a model outright wins over both.
-- **Antigravity's agents** hold no model line, because Antigravity ignores the
-  model a session names for an agent whose file has one. Its rules tell the
+- **Antigravity's agents** hold no model line unless you give one a model of its
+  own, because Antigravity ignores the model a session names for an agent whose
+  file has one. Its rules tell the
   session instead, in one line after the models line, which model and effort to
   name when it starts each agent. The line uses Antigravity's display names,
   from `agentModelNames`. An agent whose model has no name there is left out of
@@ -147,8 +148,9 @@ harness's capabilities were last verified, and against what evidence.
     the read and shell tools not disallowed. Claude MCP allowlist entries
     (`ToolSearch`, `mcp__*`) are omitted without warning because Antigravity
     subagents inherit configured MCP servers via `call_mcp_tool`. Any other tool
-    it has no name for is dropped with a warning. The model and effort lines
-    are dropped too, without one: its rules name both.
+    it has no name for is dropped with a warning. The effort line is dropped
+    too, without one, and so is a model line that names a role: "Antigravity's
+    agents" above says where its model goes.
 - **Your own harness** goes under `harnesses.own`, as a description with the
   fields [below](#a-harness-description). It gets the
   cleaner's line in its rules only when it lists `cleaner` in `capabilities`.

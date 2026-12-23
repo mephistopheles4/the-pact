@@ -524,11 +524,13 @@ test('PACT-111 C9: each harness’s model dropdowns offer its known models, and 
   const s = L.initialState();
   assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'haiku']);
   assert.deepEqual(L.knownModels(s, 'antigravity'), ['inherit', 'pro', 'flash', 'flash_lite']);
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-medium', 'gemini-helium-medium', 'gemini-helium-medium']);
-  s.agents['data-lens'].effort = 'max';
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-xhigh', 'gemini-helium-xhigh', 'gemini-helium-xhigh']);
+  // PACT-384: its agent files refuse the id a role would write.
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles, []);
   // Below-minimum effort clamps up to the lowest effort the harness supports.
   assert.equal(L.addHarness(s, { ...OWN, models: { planning: 'mine-<effort>', executor: 'mine-<effort>' }, efforts: ['medium', 'high'] }), null);
+  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-medium', 'mine-medium', 'mine-medium']);
+  s.agents['data-lens'].effort = 'max';
+  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-high', 'mine-high', 'mine-high']);
   s.agents['data-lens'].effort = 'low';
   assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-medium', 'mine-medium', 'mine-medium']);
 });
@@ -633,7 +635,8 @@ test('PACT-384 C8: an Antigravity agent its rules cannot name shows its own mode
   const rows = byLabel(L.acrossTable(L.across(s)));
   assert.equal(rows.scout.antigravity, 'flash, effort dropped');
   assert.equal(rows['data-lens'].antigravity, 'the session’s model');
-  assert.equal(cellOf(s, 'data-lens', 'antigravity').model, 'the session’s model');
+  const lens = cellOf(s, 'data-lens', 'antigravity');
+  assert.deepEqual([lens.model, lens.fallback, lens.dropped], ['the session’s model', 'the session’s model', false]);
   assert.deepEqual(L.unnamedAgents(s, 'antigravity'), L.PACT.agents.map(a => a.name).filter(n => n !== 'scout'));
   assert.deepEqual(L.unnamedAgents(s, 'claude'), []);
 });

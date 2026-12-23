@@ -84,10 +84,11 @@ test('C29: a harness with no models gets no models line and no agent model, with
 });
 
 test('C29: a models line that comes from the configuration warns that sessions may quote it, naming no model', () => {
-  const w = render([{ ...CLAUDE, overrides: ['models'] }, CODEX, h('mine', { own: true }), h('bare', { own: true, models: null })]).warnings.filter(l => l.includes('may quote'));
+  const w = render([{ ...CLAUDE, overrides: ['models'] }, CODEX, h('mine', { own: true }), h('bare', { own: true, models: null }), { ...ANTI, overrides: ['agentModelNames'] }]).warnings.filter(l => l.includes('may quote'));
   assert.deepEqual(w, [
     'claude: its rules hold your configuration’s model names as written; sessions read that file and may quote it.',
     'mine: its rules hold your configuration’s model names as written; sessions read that file and may quote it.',
+    'antigravity: its rules hold your configuration’s model names as written; sessions read that file and may quote it.',
   ]);
 });
 
@@ -507,6 +508,9 @@ test('PACT-384 C8: an agent the line cannot name is given no model by it, and ev
   const own = render([anti({ agentModels: { a: 'flash' } })], { agents: three });
   assert.equal(agentsLine(own), full);
   assert.match(file(own, 'rendered/antigravity/agents/a.md'), /^model: flash$/m);
+  // The agent format decides, not the harness's id.
+  const mine = render([anti({ id: 'mine', own: true, agentModels: { a: 'flash' } })], { agents: three });
+  assert.equal(agentsLine(mine, 'mine'), full);
   // A plain model name in every harness.
   const plain = render([anti()], { agents: new Map([...three, ['a', three.get('a').replace('model: light', 'model: my-model')]]) });
   assert.equal(agentsLine(plain), full);
@@ -527,12 +531,6 @@ test('PACT-384 C8: the largest group comes last, on a tie the first agent’s, a
   const line = efforts => agentsLine(render([known('antigravity')], { agents: each(efforts) }));
   assert.equal(line({ d: 'high', c: 'high', b: 'low', a: 'low' }), 'When you start an agent, set its Model: `Gemini Helium (High)` for `c` and `d`, and `Gemini Helium (Low)` for any other pact agent.');
   assert.equal(line({ a: 'low', b: 'low' }), 'When you start an agent, set its Model: `Gemini Helium (Low)` for every pact agent.');
-});
-
-// PACT-384 C8.
-test('PACT-384 C8: names from the configuration warn that sessions may quote them', () => {
-  const w = render([{ ...known('antigravity'), overrides: ['agentModelNames'] }]).warnings.filter(l => l.includes('may quote'));
-  assert.deepEqual(w, ['antigravity: its rules hold your configuration’s model names as written; sessions read that file and may quote it.']);
 });
 
 // PACT-111 C1.
