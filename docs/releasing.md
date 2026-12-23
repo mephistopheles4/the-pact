@@ -61,11 +61,13 @@ or `chore`, open no release.
    opens or updates. Review it, and merge it when green.
 2. Watch the `release-please` run on the merge commit. Its `draft` job waits up
    to 40 minutes for `gate.yml` to pass there, then makes a draft release with
-   that version's notes. It has no tag yet. GitHub sends no alert for a draft,
-   so whoever merged tells you when it is there, or when the run is red.
+   that version's notes. It has no tag yet. GitHub sends no alert for a draft.
+   If a session merged for you, it tells you when the draft is there or the
+   run is red.
 3. [Check the draft](#what-to-check-in-the-draft), then press **Publish
    release**. That creates the tag. Check that the new tag names the same
-   commit.
+   commit. If GitHub refuses, delete the draft and
+   [publish by hand](#when-no-draft-appears).
 
 `npx` installs the new release from then on. The `release-please` run that the
 publish starts moves the release pull request's label to
@@ -116,7 +118,7 @@ The `draft` job's log says why on its `REFUSED` line, and what to do on its
 | The gate took longer than 40 minutes | Once it is green, re-run the `draft` job |
 | Another draft or release holds the version | Delete every draft for it, then re-run the `draft` job. If you have published it, nothing is left to do |
 | GitHub refused to make the draft, such as when `main` changed a workflow file during the wait | Delete any draft for the version, then publish by hand |
-| GitHub refused to publish the draft | Delete it, then publish by hand |
+| The commit's title, `package.json` and `CHANGELOG.md` don't agree on the version | Publish nothing at that commit. Find out why, merge a fix, then publish by hand on the fix's commit once its gate is green |
 
 To publish by hand, wait for `gate.yml` to pass on the commit, then:
 
@@ -143,8 +145,10 @@ Before merging:
 
 Then, in this order:
 
-1. Merge the release pull request, as in [each release](#each-release).
-2. Publish the GitHub release `v1.1.0`.
+1. Merge the release pull request.
+2. Wait for the gate on the merge commit, then
+   [publish `v1.1.0` by hand](#when-no-draft-appears). Its pull request was
+   merged before the `draft` job existed, so no draft appears.
 3. [Publish the launcher to npm](#publish-the-launcher), once.
 4. Right after, on npmjs.com, open the package's settings and set
    **Publishing access** to **Require two-factor authentication and disallow

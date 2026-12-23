@@ -347,7 +347,7 @@ test('release-please workflow: publishing vX.Y.Z relabels its release pull reque
   assert.equal(calls('v1.1.0"', 'c'), '');
 });
 
-// PACT-393 C2: a stand-in gh for the draft step. The gate's answers are taken from a file, one a call, the last one kept; `fail` is a failed call.
+// A stand-in gh for the draft step. The gate's answers are taken from a file, one a call, the last one kept; `fail` is a failed call.
 // The by-tag lookup shows no draft, as on GitHub. sleep moves bash's own clock, SECONDS, and waits for nothing.
 const FAKE_DRAFT_GH = `sleep() { SECONDS=$((SECONDS + $1)); }
 gh() {
@@ -363,7 +363,7 @@ gh() {
       echo "$answer" ;;
     *"/contents/package.json?ref=$COMMIT "*) echo 1.2.0 ;;
     *"/contents/CHANGELOG.md?ref=$COMMIT") cat "$FAKE/changelog" ;;
-    *'/releases?per_page=100 '*'.tag_name == "v1.2.0"'*) cat "$FAKE/releases" ;;
+    *'/releases?per_page=100 '*'.tag_name == "v1.2.0"'*) if [ "$(cat "$FAKE/releases")" = fail ]; then echo '{"message":"Server Error"}'; return 1; fi; cat "$FAKE/releases" ;;
     *) echo '{"message":"Not Found"}'; return 1 ;;
   esac
 }
@@ -383,6 +383,7 @@ const runDraft = (t, { gate = ['completed success'], message = 'chore(main): rel
   return { status: r.status, out: r.stdout + r.stderr, created: calls.filter(l => l.startsWith('release create ')), gateReads: calls.filter(l => l.startsWith('run list ')).length, notes: () => readFileSync(join(dir, 'notes'), 'utf8') };
 };
 
+// PACT-393 C2: the draft step makes one draft, once the gate is green.
 test('release-please draft: waits out a missing run, a failed call and a running gate, then makes one draft at the commit with that version\'s notes only', t => {
   const r = runDraft(t, { gate: ['', 'fail', 'in_progress ', 'completed success'] });
   assert.equal(r.status, 0, r.out);
@@ -393,29 +394,34 @@ test('release-please draft: waits out a missing run, a failed call and a running
   assert.match(r.out, new RegExp(`https://github\\.com/o/r/releases/tag/untagged-1[^]*${sha('a')}[^]*the owner checks and publishes it`));
 });
 
+// PACT-393 C2: a re-run makes no second draft.
 test('release-please draft: a draft for the version at this commit passes and makes no second', t => {
   const r = runDraft(t, { releases: `true\t${sha('a')}\thttps://github.com/o/r/releases/tag/untagged-1\n` });
   assert.equal(r.status, 0, r.out);
   assert.deepEqual(r.created, []);
-  assert.match(r.out, /untagged-1/);
+  assert.match(r.out, new RegExp(`untagged-1[^]*${sha('a')}`));
 });
 
-for (const [name, given, says] of [
-  ['a red gate', { gate: ['in_progress ', 'completed failure'] }, /gate/],
-  ['a gate still running at the deadline', { gate: ['in_progress '] }, /40 minutes/],
+// Reads: the fewest and the most times the step may ask for the gate. Real time counts towards the 40 minutes too, so the deadline takes a range.
+for (const [name, given, says, reads = [0, 1]] of [
+  ['a red gate at its first red answer', { gate: ['in_progress ', 'completed failure'] }, /gate/, [2, 2]],
+  ['a gate still running after 40 minutes of asking every 30 seconds', { gate: ['in_progress '] }, /40 minutes/, [75, 81]],
   ['a version that differs from package.json', { message: 'chore(main): release 1.3.0 (#990)' }, /package\.json/],
-  ['a message that names no version', { message: 'chore(main): release soon' }, /version/],
+  ['a message that names no version', { message: 'chore(main): release soon' }, /merge commit/],
   ['a changelog without the version', { changelog: `# Changelog\n\n${OLDER}` }, /CHANGELOG\.md/],
   ['a changelog section with no text', { changelog: `# Changelog\n\n${NOTES.split('\n')[0]}\n\n${OLDER}` }, /CHANGELOG\.md/],
   ['a draft at another commit', { releases: `true\t${sha('b')}\thttps://github.com/o/r/releases/tag/untagged-1\n` }, /already/],
   ['a second draft beside the right one', { releases: `true\t${sha('a')}\tu1\ntrue\t${sha('b')}\tu2\n` }, /already/],
+  ['a list of releases it could not read', { releases: 'fail' }, /listed/],
   ['a published release', { releases: `false\t${sha('a')}\tu1\n` }, /already/],
 ]) {
+  // PACT-393 C2: each refusal names its way out and makes no draft.
   test(`release-please draft: refuses ${name}, names the way out and makes none`, t => {
     const r = runDraft(t, given);
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /^REFUSED: .+\nNEXT: .+$/m);
     assert.match(/^REFUSED: .+$/m.exec(r.out)[0], says);
+    assert.ok(r.gateReads >= reads[0] && r.gateReads <= reads[1], `${r.gateReads} gate reads`);
     assert.deepEqual(r.created, []);
   });
 }
