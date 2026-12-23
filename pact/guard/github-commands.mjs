@@ -31,7 +31,7 @@ export const TAUGHT = Object.freeze([
 
 // ------------------------------------------------------------ as text
 
-/** The form gh runs as. Its `--` is quoted, or Codex on Windows can't match it to its rule (PACT-309). */
+/** The form gh runs as: gh-app-auth mints the app's token for that one call. Its `--` is quoted, or Codex on Windows can't match it to its rule (PACT-309). */
 export const GH_FORM = `${GH_EXEC.join(' ')} ${GH_HOST}<owner>/<repo> "${DASHES}" gh <args>`;
 const gitStart = (/** @type {string} */ path) => `git -c "${INCLUDE_FORM}${path}"`;
 /** The form git runs as in Antigravity, `path` being the agent gitconfig's. */
