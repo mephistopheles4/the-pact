@@ -15,13 +15,13 @@ import { tempDir } from './tree.mjs';
 const { main } = await import(pathToFileURL(join(REPO, 'bin', 'pact.mjs')).href);
 
 /** The bootstrap run against `repo`, as { code, out, prompts }. */
-async function bootstrap(t, repo, dir, { tty = false, answer = 'no', choice = ['--default'], env: extra = {} } = {}) {
+async function bootstrap(t, repo, dir, { tty = false, answer = 'no', choice = ['--default'], env: extra = {}, argv = [] } = {}) {
   const lines = [];
   const prompts = [];
   const env = { ...process.env, ...extra };
   delete env.NODE_OPTIONS;
   const code = await main({
-    argv: [...choice, '--home', dir],
+    argv: [...choice, '--home', dir, ...argv],
     env,
     url: pathToFileURL(repo).href,
     tty,
@@ -88,8 +88,37 @@ test('release install: the printed line applies from another folder, and only an
   git(repo, 'checkout', '-q', 'v1.1.0');
   const checkout = install(repo, dir);
   passed(checkout);
-  assert.doesNotMatch(checkout.out, /^Prompt:/m);
+  assert.match(checkout.out, /^Prompt: skip \(behind; /m);
   assert.match(checkout.out, /^WARN: the last install's commit [0-9a-f]{40} is not in this checkout's history/m);
+});
+
+// PACT-393 C4: main's clone holds the history, so the install sees that main is ahead of the last install.
+test('main install: reaches the question after an older main install, also where the plain command left a cut-down clone of the same commit', async t => {
+  const repo = makeRepo(t);
+  git(repo, 'config', 'tag.gpgsign', 'false');
+  git(repo, 'branch', '-M', 'main');
+  const dir = home(t);
+  const record = () => JSON.parse(readFileSync(join(dir, '.pact', 'install.json'), 'utf8'));
+  const first = await bootstrap(t, repo, dir, { tty: true, answer: 'yes', argv: ['--main'] });
+  assert.equal(first.code, 0, first.out);
+  assert.equal(first.prompts.length, 1, first.out);
+  assert.equal(record().release ?? null, null);
+
+  writeFileSync(join(repo, 'note.md'), 'two\n');
+  commitAll(repo, 'two');
+  git(repo, 'tag', 'v1.1.0');
+  const plain = await bootstrap(t, repo, dir);
+  assert.equal(plain.code, 0, plain.out);
+  const head = /^Release: v1\.1\.0 \(commit ([0-9a-f]{40})\)$/m.exec(plain.out)[1];
+  const clone = join(dir, '.pact', 'source', head);
+  assert.equal(existsSync(join(clone, '.git', 'shallow')), true, 'the plain command cuts its clone to one commit');
+
+  const second = await bootstrap(t, repo, dir, { tty: true, answer: 'yes', argv: ['--main'] });
+  assert.equal(second.code, 0, second.out);
+  assert.doesNotMatch(second.out, BEHIND);
+  assert.equal(second.prompts.length, 1, second.out);
+  assert.equal(record().commit, head);
+  assert.equal(existsSync(join(clone, '.git', 'shallow')), false);
 });
 
 // PACT-238 C6: fresh default-config install in TTY emits SECURITY DEFAULTS and applies on exact yes.

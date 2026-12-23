@@ -40,6 +40,8 @@ Claude Code session on your machine.
 - [Install by prompt](#install-by-prompt)
 - [Updating later](#updating-later)
 - [Install from a release](#install-from-a-release)
+  - [Test the latest main](#test-the-latest-main)
+  - [Older install records](#older-install-records)
 - [The auto-compact window and its hooks](#the-auto-compact-window-and-its-hooks)
 - [The usage hook](#the-usage-hook)
 - [The guard across harnesses](#the-guard-across-harnesses)
@@ -1070,6 +1072,7 @@ terminal requirement stops an accident; it does not stop a session that was
 steered into driving a terminal ([threat model](threat-model.md)).
 
 `--release vX.Y.Z` takes exactly that tag, and refuses when it isn't there.
+`--main` takes [the latest main](#test-the-latest-main) instead of a release.
 `--home <path>` installs under another home folder.
 
 **What you trust.** The same as for a clone install: the owner's GitHub
@@ -1078,6 +1081,31 @@ delete. npm adds the bootstrap, published once and changed rarely; `npx`
 checks no provenance before it runs it. The new release's own code runs during
 the dry run, before the question, so the question does not protect you from a
 bad release.
+
+### Test the latest main
+
+```sh
+npx @mephistopheles4/the-pact@latest --main
+```
+
+This installs the newest commit on `main`, for anyone who wants to try what
+isn't released yet. It is untested: the command doesn't look at main's checks,
+which may have failed or still be running, and its first line and its question
+say so. It takes the options above, but for `--release`.
+
+**Main's code runs during the dry run,** before the question, so answering no
+does not stop it. What reaches `main` rests on the rules for merging there, and
+not on a tag only the owner can create.
+
+It clones main's whole history, so the install can tell that main is ahead of
+your last install. When it asks nothing, it names the folder the printed apply
+line runs from.
+
+To go back to the stable release, run the command without `--main`. The install
+can't tell which of the two is older, so it warns, asks nothing, and leaves you
+the apply line to type.
+
+### Older install records
 
 An install record that names an older `-beta.<k>` or `-rc.<k>` tag still
 reads, and ranks below the stable release of the same number.

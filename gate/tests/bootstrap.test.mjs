@@ -94,7 +94,8 @@ const dryOutput = (tag, sha, { promptLine = 'Prompt: ready (warnings: 0, securit
   workingTree,
   ...(promptLine ? [promptLine] : []),
   "Dry run only. After the owner's go-ahead, run:",
-  `  env -u NODE_OPTIONS node '/home/x/.pact/source/${sha}/gate/install.mjs' --release ${tag} --apply --commit ${sha}${hash ? ` --rendered-hash ${hash}` : ''}`,
+  // A null tag is a checkout's own line, as main's clone prints it.
+  `  env -u NODE_OPTIONS node ${tag === null ? "gate/install.mjs --home '/home/x'" : `'/home/x/.pact/source/${sha}/gate/install.mjs' --release ${tag}`} --apply --commit ${sha}${hash ? ` --rendered-hash ${hash}` : ''}`,
   'RESULT: pass',
 ].join('\n');
 
@@ -340,6 +341,9 @@ test('bootstrap: --release installs exactly the stable semver tag named and refu
     ['--default', '--release', 'main'],
     ['--default', '--release'],
     ['--default', '--release', 'v1.1.0', '--release', 'v1.1.0'],
+    ['--default', '--main', '--release', 'v1.1.0'],
+    ['--default', '--release', 'v1.1.0', '--main'],
+    ['--default', '--main', '--main'],
   ]) {
     const got = await run(t, 'file:///nowhere-at-all', { argv });
     assert.equal(got.code, 1, argv.join(' '));
@@ -371,6 +375,7 @@ test('planInteractiveApply: accepts exact ready tail and fails closed on every s
     ['Prompt skip', dryOutput('v1.1.0', sha, { promptLine: 'Prompt: skip (drift; warnings: 0, security-defaults: no, identity: no)' })],
     ['wrong tag in apply line', dryOutput('v1.2.0', sha)],
     ['wrong commit in apply line', dryOutput('v1.1.0', 'c'.repeat(40))],
+    ['main\'s apply line for a release', dryOutput(null, sha)],
     ['drift nonzero', dryOutput('v1.1.0', sha, { drift: 'Drift: 1' })],
     ['dirty tree', dryOutput('v1.1.0', sha, { workingTree: 'Working tree: DIRTY (1 path(s))' })],
     ['nothing to do', dryOutput('v1.1.0', sha, { extra: ['Nothing to do.'] })],
@@ -379,6 +384,47 @@ test('planInteractiveApply: accepts exact ready tail and fails closed on every s
   ]) {
     assert.deepEqual(planInteractiveApply(out, rel), { eligible: false }, label);
   }
+  // PACT-393: main takes a checkout's line at its own commit, and no release's.
+  const main = { tag: null, commit: sha };
+  assert.deepEqual(planInteractiveApply(dryOutput(null, sha), main), { eligible: true, renderedHash: HASH, warnings: 0, securityDefaults: false, identity: false });
+  assert.deepEqual(planInteractiveApply(dryOutput('v1.1.0', sha), main), { eligible: false });
+  assert.deepEqual(planInteractiveApply(dryOutput(null, 'c'.repeat(40)), main), { eligible: false });
+});
+
+// PACT-393 C3: --main takes main's newest commit, past the newest tag, and installs it as a checkout.
+test('bootstrap: --main clones main\'s head past the newest tag, says it is untested, asks once and applies that commit with no --release', async t => {
+  const r = remote(t);
+  r.release('v1.1.0');
+  const head = r.release('ahead');
+  git(r.dir, 'tag', '-d', 'ahead');
+  // A branch whose name only ends like main's, which ls-remote lists first.
+  git(r.dir, 'branch', 'a/refs/heads/main', 'v1.1.0');
+  const env = { ...process.env, STUB_DRY_OUT: dryOutput(null, head), STUB_APPLY_OUT: 'RESULT: pass' };
+  const got = await run(t, r.url, { argv: ['--default', '--main', '--fetch'], tty: true, answer: 'yes', env });
+  assert.equal(got.code, 0, got.out);
+  assert.equal(got.out.split('\n')[0], `Main: commit ${head}. This is untested main, not a release: its checks may have failed or still be running.`);
+  assert.deepEqual(clones(got.home), [head]);
+  assert.equal(got.prompts.length, 1);
+  assert.match(got.prompts[0], new RegExp(`^Apply untested main \\(commit ${head}\\) now\\?`));
+  const script = join(source(got.home), head, 'gate', 'install.mjs');
+  assert.deepEqual(got.runs.map(x => x.argv), [
+    [script, '--fetch', '--home', got.home],
+    [script, '--apply', '--commit', head, '--rendered-hash', HASH, '--home', got.home],
+  ]);
+
+  const unasked = await run(t, r.url, { argv: ['--default', '--main'], env });
+  assert.equal(unasked.code, 0, unasked.out);
+  assert.equal(unasked.prompts.length, 0);
+  assert.equal(unasked.out.split('\n').at(-1), `The apply line above runs from this folder: ${join(source(unasked.home), head)}`);
+});
+
+test('bootstrap: --main refuses a repository with no main branch', async t => {
+  const r = remote(t);
+  r.release('v1.1.0');
+  git(r.dir, 'branch', '-m', 'main', 'trunk');
+  const got = await run(t, r.url, { argv: ['--default', '--main'] });
+  assert.equal(got.code, 1, got.out);
+  assert.match(got.out, /main branch could not be read\. \[release-list\]\nNEXT: /);
 });
 
 // PACT-238 C6: interactive prompt wording, y/yes gate (case-insensitive, trimmed), and non-TTY/skip fallbacks.

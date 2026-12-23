@@ -287,6 +287,9 @@ installs one, [release the pact](../releasing.md) is the owner's how-to, and
   owner when the draft is there, with its full commit id, or when the run is
   red ([when no draft appears](../releasing.md#when-no-draft-appears)). GitHub
   sends no alert for a draft.
+- **`--main` is for testing.** `npx @mephistopheles4/the-pact@latest --main`
+  installs main's newest commit without looking at its checks
+  ([test the latest main](../install.md#test-the-latest-main)).
 - **A session never** runs `npm publish`, `git tag`, `gh release create`,
   `gh release edit` or a tag deletion, and never moves the version in `package.json` or
   `.release-please-manifest.json`; `pr-title` refuses that move.
