@@ -204,7 +204,7 @@ const WEBSITE_GRAPH = {
     {
       id: 'design',
       name: 'Design',
-      text: "Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text; I say yes before page code.",
+      text: "Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text, before any page code.",
       model: 'plan',
       skipAt: [],
       cells: { quick: 'one line in chat; the section sketched if its look changes', standard: 'short brief, 2 or 3 directions; the changed page or section sketched, desktop and phone', thorough: 'as Standard, for the whole site or a new look, plus an inner page' },
@@ -271,7 +271,7 @@ const WEBSITE_GRAPH = {
 export const DEFAULT_PARTS = Object.freeze({
   // The moves (#262): my practices, upheld at all times. Each is a lead-in and its text, one paragraph.
   moves: [
-    { lead: 'Sense the work', text: "What kind of work is it, how big, how risky, and do we know enough to plan it? Size sets how much checking it needs. A target we can know gets a plan; an unknown one gets a search for existing solutions, then an experiment. Before we add, we look for what can go: what the change leaves dead, stubbed or done twice goes first, and the new work builds on what is left. A bug is reproduced and traced to its start before anyone fixes it. We both bring judgment here: when the work looks risky, or a request looks misread, either of us says so in one line before it starts, with what we'd do instead." },
+    { lead: 'Sense the work', text: "What kind of work is it, how big, how risky, and do we know enough to plan it? Size sets how much checking it needs. A target we can know gets a plan; an unknown one gets a search for existing solutions, then an experiment. Before we add, we look for what can go: what the change leaves dead, stubbed or done twice goes first, and the new work builds on what is left. A bug is reproduced and traced to its start before anyone fixes it. We both bring judgment here: when the work looks risky, either of us says so in one line before it starts, with what we'd do instead." },
     { lead: 'Think before doing', text: 'We get the intent clear enough to defend: what it is for, how it can go wrong, and why each decision is right. Rules, numbers and latest words serve that intent; none of them outranks it. When we take a risky route, we mitigate it within our qualities and cost limits. A correction is something to weigh, not a cue to swing the other way. A lesson learned twice goes into structure where structure can hold it: a check, a type, a script. Then the structure is the whole fix: the instruction it replaces goes, and none is added beside it. A lesson that needs judgment stays in words, made plain and shown with the failure it prevents.' },
     { lead: 'Checkpoint the seams', text: "Where work is handed on, published or decided, anything costly gets a checkpoint: the agent's own pick, logged and flagged, which I review after. The harder a step is to undo, the more care its checkpoint takes." },
     { lead: 'Stay the owner', text: 'I own a result when I can verify it, reconstruct why it is right, and know when to stop it. Checks that could have failed are the evidence.' },
@@ -625,7 +625,7 @@ export function compilePlaybook(pb, p) {
     '',
     `When to use: ${whenLine}.`,
     '',
-    '> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can\'t invoke.` and `Skill order.` for every skill below.',
+    '> Read `~/.pact/work.md` first: its rules hold in every workflow.',
     '',
     '## Stages',
     '',

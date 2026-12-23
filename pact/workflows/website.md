@@ -2,11 +2,11 @@
 
 When to use: Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs.
 
-> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.
+> Read `~/.pact/work.md` first: its rules hold in every workflow.
 
 ## Stages
 
-- **Design**: Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text; I say yes before page code.
+- **Design**: Who it's for, what must not change, and a direction I pick. Then, if the look changes, a sketch with its real text, before any page code.
 - **Build**: The approved sketch, in the site's own stack, with its words and metadata.
 - **Check**: The built site, never the development server, against the sketch and the ask. When a form, analytics, a tracker or an embed changes: what the page collects, where it goes, and that the privacy page is still true.
 - **Ship**: Get it ready: checks green, a preview to look at, and how to undo it. The go-ahead is mine. Then you ship it and look at the live site.

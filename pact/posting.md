@@ -1,8 +1,8 @@
 # The pact's posting procedure
 
 How a session posts to the work's record: a review round's comments, their
-diagrams, and every post that carries the owner's words. Running a lens is in
-`review.md`, beside this file.
+diagrams, and every post that carries the owner's words. Read it when you post
+or push commits, as the table in the rules file's "Where to go next" says.
 
 <!-- toc -->
 
@@ -163,8 +163,7 @@ when no other row answers the sentence.
     ask lists are where the work starts, and a limit in my words, such as
     "only these rows", still lets in the edits they force. A change the
     read-back needs is in scope, named in the record as following from it;
-    only a change for another purpose comes to me, or to the lead that
-    started your session. Check acceptance against the read-back, the
+    only a change for another purpose goes to whoever leads. Check acceptance against the read-back, the
     corrected one if I corrected it: a leftovers list it covers means the
     work isn't done.
   - A pending read-back makes no work wait, at any seam, with or without a

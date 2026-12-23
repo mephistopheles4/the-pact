@@ -2,7 +2,7 @@
 
 When to use: Code changes, specs, fixes, refactors, docs, or tests.
 
-> Shared rules hold across every workflow: `The moves`, `How much checking`, `Lenses`, `Qualities`, `Cost limits`, and `Guards` in the loaded rules file. Follow `A skill I can't invoke.` and `Skill order.` for every skill below.
+> Read `~/.pact/work.md` first: its rules hold in every workflow.
 
 ## Stages
 

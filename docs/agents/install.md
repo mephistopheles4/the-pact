@@ -25,7 +25,7 @@ how every session in every repo behaves. So:
   shell. It prints the files it would overwrite, add and delete, whether
   live files drifted since the last install (it compares them with
   `~/.pact/install.json`), the commit it would install, and the apply
-  command to run next. If there is drift, stop and ask rather than overwrite.
+  command to run next. Drift waits for the owner: never overwrite it.
 - **The install is gated.** A small bootstrap stages HEAD's files (never the
   working tree) in a temp folder and starts the runner from there, so every
   check runs committed code. The runner runs the pact's own check, seam A, on
@@ -42,8 +42,8 @@ how every session in every repo behaves. So:
   which lets the dry run fetch from the registry its `Packages:` line shows.
   `--fetch` is the one step that reaches the network: when the owner asked for
   the pact install, it runs without a second yes, and the session says which
-  registry the `Packages:` line showed. A session that decides on its own that
-  an install is due still asks first. Through a
+  registry the `Packages:` line showed. An install a session decides on by itself
+  waits for the owner. Through a
   release, the refusal names the `npx` command with `--fetch`, which the
   bootstrap passes to the clone's dry run.
   [The pact's packages](../install.md#the-pacts-packages).
@@ -289,8 +289,8 @@ An older pact installs with that commit's own installer.
 
 - **Before you check a commit out,** run the four checks in
   [install](../install.md#roll-back-to-an-older-version), with no checkout. If
-  any fails, don't check the commit out, never run an installer from it, and
-  stop to ask the owner. Check first, because an older commit's own
+  any fails, don't check the commit out, never run an installer from it: that
+  waits for the owner. Check first, because an older commit's own
   `AGENTS.md` presents a PowerShell installer as the route, and nothing but
   these checks stands before one (the threat model's class The pact gets loosened).
 - **To a commit that installs into `~/.claude`,** the owner first does that

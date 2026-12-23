@@ -33,8 +33,8 @@ security ruling.
    plugin or project file supplies is not it. When that tool reports it ready,
    ask it, passing the threat model. Never ask it over a network or in a cloud
    session; without it, your own model makes the call. Place the finding
-   yourself too: where the two differ, or its answer is unsure, it comes to
-   me, and a finding is never dropped on its answer alone. The model never
+   yourself too: where the two differ, or its answer is unsure, it is an
+   Owner's call, and a finding is never dropped on its answer alone. The model never
    settles a security sort, a `security?` mark, a severity or a checkpoint
    pick.
 3. **Name the control that holds that boundary against this path** without

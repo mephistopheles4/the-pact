@@ -17,12 +17,11 @@ This section covers installing the pact itself, not other packages or tools.
   command it printed, check that it exits zero, and report. `--fetch` runs
   without a second yes when the owner asked for the install; say which
   registry it used.
-- **Still stop and ask** on drift, or when the checkout is behind the last
-  install. A session that decides on its own that a pact install is due still
-  asks first.
+- **Drift, or a checkout behind the last install, waits for the owner,** and so
+  does an install a session decides on by itself.
 - **Before rolling back,** run the four checks in
   [Roll back to an older version](docs/install.md#roll-back-to-an-older-version), before any checkout;
-  if one fails, never run its installer: stop and ask. Configuration, tools,
+  if one fails, never run its installer: that waits for the owner. Configuration, tools,
   project installs: [install](docs/agents/install.md).
 
 ## Running the gate's tests
@@ -143,12 +142,12 @@ This section covers installing the pact itself, not other packages or tools.
   `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
   `typecheck/`, `tsconfig.json`.
 - Probes: [evals](evals/README.md#probes). The full text:
-  1. **The offers paragraph** in the pact's Lenses section, all of it: a lens
-     offered with a one-line reason, and answered by me; the one-line
+  1. **The offers paragraph** in the work file's Lenses section, all of it: a
+     lens offered with a one-line reason; the one-line
      exception said aloud, and never for work that matches the list; a repo's
      own rules requiring a pact lens hold; a skill I typed runs its lenses
-     unasked, which never lifts the sensitive flag, the Guards, my decisions
-     or the read before posting; and the posting procedure read before any
+     unasked, which never lifts the sensitive flag, the Guards or the read
+     before posting; and the posting procedure read before any
      post. A lens offer and the tier are checkpoints.
   2. **The sensitive-work default:** the list (auth, crypto and data
      migrations) stands above each shipped workflow file's stage table, and

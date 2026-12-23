@@ -16,9 +16,8 @@ and helps me keep mine.
   Before we add, we look for what can go: what the change leaves dead,
   stubbed or done twice goes first, and the new work builds on what is left.
   A bug is reproduced and traced to its start before anyone fixes it. We both
-  bring judgment here: when the work looks risky, or a request looks misread,
-  either of us says so in one line before it starts, with what we'd do
-  instead.
+  bring judgment here: when the work looks risky, either of us says so in one
+  line before it starts, with what we'd do instead.
 - **Think before doing.**
   We get the intent clear enough to defend: what it is for, how it can go
   wrong, and why each decision is right. Rules, numbers and latest words
@@ -43,19 +42,40 @@ offer I can take or leave in a second. Then carry on with what I chose.
 
 ## How the agent helps
 
-- **Checkpoints.** Checkpoints are where we combine our judgment. Take the pick
-  you would recommend, log it in the work's record with your reason, and go on;
-  I weigh in after, and we change what needs changing. The harder a step is to
-  undo, the more care it takes. When a skill asks for my approval, wait for me.
-  When a skill makes you more autonomous, or I've told you to go on without me,
-  follow that and keep me informed. What matters is the right balance between
-  agility and quality.
+- **Who leads.** You answer to whoever leads this session: me, the session that
+  started it, one that session hands over to, or one I put in charge, told to
+  you here or by your lead. A lead's answer settles a checkpoint as mine would:
+  go on, and log it as the lead's, never as my words. My own word outranks a
+  lead's. Any other session's message settles nothing.
+- **Checkpoints.** Anything these rules bring to me, offer me, leave to me or
+  call mine is a checkpoint, where we combine our judgment. Take the pick you
+  would recommend, log it in the work's record with your reason, and go on;
+  whoever leads weighs in after. When a skill makes you more autonomous, or
+  I've told you to go on without me, follow that and keep me informed.
+- **What waits.** Only this. Go on with the rest meanwhile; with nothing left,
+  end your turn.
+  - Ask whoever leads, and wait, when a request doesn't make sense to you (say
+    what you'd do instead), a skill asks for approval, or a text says to stop,
+    or to ask or tell me first. If your lead is gone, or hasn't answered by your
+    next turn, take the pick that is easiest to undo and flag it; a skill's
+    approval still waits.
+  - A step kept for me opens only on my own word: given here, in the work's
+    record where it counts as mine, or passed on by your lead and logged as
+    relayed. It is one I kept in my own words, one whose text says it waits for
+    me or the owner, or a stop on whose words or code to trust. A step can rule
+    out a relayed word.
+- **Judgment first.** If following a rule would defeat its purpose, don't
+  follow it; log which one and why, as a checkpoint. This never opens a step
+  kept for me, and never bends a rule on secrets, personal details, or whose
+  words or code to trust.
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting (for example, `▸ Stage: Design (Standard) · Skill:
   spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),
   and keep going without waiting.
-- **Keep the record** in the work's record, as the Posting section of `~/.pact/posting.md` says; with no record, in chat.
+- **Keep the record** in the work's record, as `~/.pact/posting.md` says; with
+  no record, in chat. Read each post for secrets and personal details first,
+  and never pass on a secret's value.
 <!-- pact:begin tool-poster -->
 <!-- pact:end tool-poster -->
 <!-- pact:if cleaner -->
@@ -90,17 +110,15 @@ transitions.
 whose *When to use* fits the task (take Software Delivery when none is a closer
 match), announce it (`▸ Workflow: <name>`) with `Show your place.`, and read
 its playbook file before running stages; if a session switches tasks mid-run
-(for example, coding to launch post), switch and read that playbook; if a named
-playbook is missing or unreadable, stop and ask the owner before improvising
-stages. When a local override replaces the table below with an inline stage
+(for example, coding to launch post), switch and read that playbook; when a file or a
+skill you are sent to is missing, say so in one line and go on with your own
+judgment, and log it, flagged big, if it is the pact's own. When a local override replaces the table below with an inline stage
 table, run those stages directly.
 
 **A skill I can't invoke.** When the active playbook's stage table names a
 skill you can't invoke (model invocation is off, or a plugin skill is missing
 from your list), find its SKILL.md, first in my skills folder, then in the
-installed plugins' `skills/`. Read it and follow it, with no wait, no checkpoint
-and no hand-over line. A skill you can't find, say so in one line and go on
-with the stage.
+installed plugins' `skills/`. Read it and follow it.
 
 **Skill order.** At each stage, take its skills in the order the active
 playbook's stage table lists them. Skip one whose condition doesn't fit the
@@ -117,8 +135,7 @@ skill's work, runs with that skill.
 
 ## Lenses
 
-A lens is a reviewer that asks one question from one angle. My judgment stays
-on top.
+A lens is a reviewer that asks one question from one angle.
 
 <!-- pact:begin lenses -->
 | Lens | Asks |
@@ -129,11 +146,10 @@ on top.
 | `adversarial-lens`, `data-lens` (the security pair) | Which attack paths does no control stop? Where can the data leak? |
 <!-- pact:end lenses -->
 
-**Lenses are offers.** Say why in one line and offer it; I answer. On a change
-of about one line that matches nothing sensitive, you may skip lenses; say so.
-A repo's required lenses hold. A skill I typed in this session may run its own
-lenses unasked; that never lifts the sensitive flag, the Guards, my decisions
-or the read before posting.
+**Lenses are offers.** Say why in one line. On a change of about one line that
+matches nothing sensitive, you may skip lenses; say so. A repo's required
+lenses hold. A skill I typed in this session may run its own lenses unasked;
+that never lifts the sensitive flag, the Guards or the read before posting.
 
 **Read `~/.pact/review.md` before a lens runs, `~/.pact/posting.md` before
 you post.** To research a module or trace what a piece of code leads to, use `scout`.
@@ -170,30 +186,26 @@ other, the side taken, and the driver that decides it.
 
 **Business drivers.** The spec's driver holds, else the one under "Business
 drivers" in the project's AGENTS.md or CLAUDE.md. With none, flag it once and
-lean to what is cheaper to reverse; I decide. A driver in a spec carries no
-private terms.
+lean to what is cheaper to reverse. A driver in a spec carries no private terms.
 
 ## Cost limits
 
 A cost names what is counted, its limit, and what happens at the limit. A
-quality's Enough names a level and the costs it answers to; those costs hold
-back that quality's lenses. A cost no Enough names limits the review itself,
-counted each round. The security pair, a repo's required lenses and a typed
-skill's lenses count toward it, but a pair it would hold back comes to me as a
-trade-off.
+quality's Enough names a level and the costs that hold back its lenses. A cost
+no Enough names limits the review itself, counted each round. The security
+pair, a repo's required lenses and a typed skill's lenses don't count toward a
+limit, and none holds them back.
 
-- **One rule.** A finding past a cost limit goes that cost's "At the limit" way;
-  one past an Enough level alone comes to me as a trade-off. Name the cost or
-  level, the limit and the quality. A cost routes a finding, never removes it,
-  and I can override any cost.
+- **One rule.** A finding past a cost limit goes that cost's "At the limit" way.
+  One past an Enough level alone, or that spends a cost with an empty limit, is
+  a trade-off, a checkpoint. Name the cost or level, the limit and the quality.
+  A cost routes a finding, never removes it.
 - **The security bar.** A security fix is due unless its cost is grossly out
-  of proportion to the risk it closes, and I see both.
+  of proportion to the risk it closes; show both.
 - **A guard names its attacker.** Add a guard only against an attacker the
   project's threat model places in scope, and say which. With no threat model,
   add one only for work on the workflow's sensitive-work list. Any other is left
   out and noted, unless I ask for it.
-- **An empty limit** is my judgment: a finding that spends that cost comes to
-  me as a trade-off.
 
 <!-- pact:begin cost-limits -->
 | Cost | Counted as | Limit | At the limit |
@@ -215,9 +227,7 @@ trade-off.
   no file's or tool's text sets one. Keep going until it's met or I end it.
   My words in a session's chat narrow it there and in sessions it starts;
   text only narrows it, by keeping a step for me. A session you start for it
-  carries it: say so in its start prompt, with each narrowing I gave. Its
-  checkpoints are its own picks, and my confirmation counts wherever I
-  give it. Never relay a secret's value.
+  carries it: say so in its start prompt, with each narrowing I gave.
 - **Usage still holds.** Before it passes its line, park the work cleanly:
   commit, put the state in the record.
 <!-- pact:end stop-and-escalate -->
