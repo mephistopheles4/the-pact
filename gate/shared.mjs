@@ -173,6 +173,38 @@ function safePath(rel) {
 
 const MARKER_RE = /^ *<!-- pact:(begin|end) ([a-z][a-z0-9-]*) -->$/;
 
+// ---------------------------------------------------------------- a table cell's model and effort
+
+const CELL_RE = /^([^,]+), ([a-z]+)(?: *\(([^()]*)\))?$/;
+const CELL_APP_RE = /^ *([a-z][a-z0-9-]{0,31}) *: *([a-z]+) *$/;
+
+/**
+ * A cell holding `<model>, <effort>`, with any harness's own effort in brackets
+ * after it (PACT-376): `executor model, medium (claude: low)`. `apps` is
+ * [[harness id, effort], ...] as written. Null for any other text, an effort
+ * outside `efforts` or an id given twice. The model is the caller's to check.
+ * @param {unknown} text
+ * @param {readonly string[]} efforts
+ * @returns {{ model: string, effort: string, apps: [string, string][] } | null}
+ */
+function parseChoice(text, efforts) {
+  const m = typeof text === 'string' ? CELL_RE.exec(text) : null;
+  if (!m || !efforts.includes(m[2])) return null;
+  /** @type {[string, string][]} */
+  const apps = [];
+  for (const entry of m[3] === undefined ? [] : m[3].split(',')) {
+    const a = CELL_APP_RE.exec(entry);
+    if (!a || !efforts.includes(a[2]) || apps.some(([id]) => id === a[1])) return null;
+    apps.push([a[1], a[2]]);
+  }
+  return { model: m[1], effort: m[2], apps };
+}
+
+/** The cell `parseChoice` reads back as the same three. */
+function choiceText({ model, effort, apps }) {
+  return `${model}, ${effort}${apps.length ? ` (${apps.map(([id, e]) => `${id}: ${e}`).join(', ')})` : ''}`;
+}
+
 // ---------------------------------------------------------------- the sensitive-work list
 
 /** "a", "a and b", "a, b and c". */
@@ -267,6 +299,8 @@ function fillSensitive(text, setting = null, edit = null) {
 }
 
 export {
+  parseChoice,
+  choiceText,
   SENSITIVE_OWN,
   fillSensitive,
   routeTableAt,

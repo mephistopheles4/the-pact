@@ -115,7 +115,13 @@ harness's capabilities were last verified, and against what evidence.
 - **Efforts.** `efforts` lists the efforts an `<effort>` model takes. An agent
   whose effort the harness doesn't take gets the nearest lower one it does, or
   its lowest, with a warning. A tier-table cell at such an effort stays as
-  written, with a warning. An `agentModels` key that names no pact agent warns.
+  written, with a warning. A cell can give one harness its own effort in
+  brackets, as in `executor model, medium (claude: low, antigravity: high)`:
+  each name is a harness's id, known or your own, given once, and a harness it
+  doesn't name takes the first effort. The rules of each harness a table names
+  say so after the models line. A name no harness has gets a warning when it
+  stands in a table saved as text, and is refused in the `sensitive` key and by
+  a Scriptorium save into a folder. An `agentModels` key that names no pact agent warns.
   Refusals: `harness-shape`, and `agent-effort` for an agent file with no valid
   effort.
 - **What each harness receives.**
@@ -573,8 +579,9 @@ parts:
   line names any block of yours that is the default's byte for byte: the
   default's later changes don't reach it until you save from the
   Scriptorium, which drops it so the part follows the default. A project install never takes the
-  default. The default's workflow names skills on the stages only, and it
-  leaves the sensitive-work list and its route to the pact's own text. It names no skill sources, so the dry run shows
+  default. The default's workflow names skills on the stages only. Its
+  `sensitive` key holds the pact's own list and route, with Antigravity
+  building at high. It names no skill sources, so the dry run shows
   no `skills:` block and nothing is fetched. A session uses a skill only if
   you installed it, or if a repo you work in carries one of that name.
 - **`WARN: SECURITY DEFAULTS:`.** Shown before every other warning when your
@@ -963,7 +970,8 @@ The `sensitive` key holds your labels
 (`items`), the route's `tier`, `plan` and `build`, and the `stage` that offers
 the security pair once more (Test when left out). `items` holds 1 to 20 labels,
 each one line of at most 60 characters with no comma, colon or bar; `plan` and
-`build` are each a model and an effort, such as `planning model, high`. A project can't set the key: it adds
+`build` are each a model and an effort, such as `planning model, high`, and may
+give a harness its own effort in brackets, as a tier's cell does. A project can't set the key: it adds
 labels under "Sensitive work" in its instructions.
 
 The install writes the labels and the tier into the `Sensitive work` paragraph
@@ -1493,6 +1501,10 @@ refuses. What an old enough pact refuses:
   `enough` and `enoughCosts` fields (`project-qualities`); in a builder file,
   the `costLimits` key and an Enough on a quality row;
 - `efforts` in a `harnesses.own` entry;
+- a harness's own effort in brackets in the `sensitive` key's `plan` or `build`
+  (`config-sensitive`): take the brackets out. An older pact installs a tier or
+  workflow table with one as written, and nothing there explains it, so take
+  those out too;
 - `setup-offer` in `settings`: take it out;
 - `password-manager` in `settings`: run `signet forget` for each provider set
   up with 1Password, and for each custom provider, then take it out;

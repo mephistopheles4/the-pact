@@ -198,7 +198,7 @@ test('with no configuration file the install renders the pact\'s default: the no
   assert.match(rendered.toString('utf8'), /^\*\*Configuration in effect\.\*\* This file was rendered with the pact's default configuration `[0-9a-f]{12}`\. It also shaped `~\/\.pact\/work\.md`\.$/m);
   assert.deepEqual(readFileSync(join(h, '.pact', 'work.md')), work);
   // C29: the default configuration replaces the tiers part, and the models line survives it.
-  assert.match(rendered.toString('utf8'), /^Here the planning model is `opus`, the executor model `sonnet` and the light model `haiku`\.$/m);
+  assert.match(rendered.toString('utf8'), /^Here the planning model is `opus`, the executor model `opus` and the light model `haiku`\. Where a table cell names `claude`, take the effort given there instead of the cell's first\.$/m);
   const digest = /^DIGEST ([0-9a-f]{12})$/m.exec(want.lines.join('\n'))[1];
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.equal(manifest.digest, digest);
@@ -224,10 +224,10 @@ test('with no configuration file the dry run names the pact\'s default and its d
   assert.match(lines[c + 1], /^ {2}configuration: the pact's default, Level 3 · Full \([0-9a-f]{12}\): you have no \.pact\/config\.json$/, dry.out);
   assert.equal(lines[c + 2], `  rendered rules of claude and the work file, one hash over them all: sha256 ${hash}`);
   for (const mark of ['tiers', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace), in the work file.`), dry.out);
-  // PACT-182: the default's route is the rules text's own, so it sets no sensitive key.
-  assert.ok(!lines.some(l => l.includes('sets the sensitive list and route')), dry.out);
+  // PACT-376: the default's route gives Antigravity its own effort, so it sets the sensitive key.
+  assert.ok(lines.includes("  WARN: the pact's default configuration sets the sensitive list and route."), dry.out);
   assert.ok(lines.includes("  WARN: the pact's default configuration sets workflow playbook software-delivery."), dry.out);
-  assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration \(Level 3 · Full\) renders; it edits tiers, workflow, cost-limits, .* No install is recorded to compare with\.\r?$/m, dry.out);
+  assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration \(Level 3 · Full\) renders; it edits tiers, sensitive, workflow, cost-limits, .* No install is recorded to compare with\.\r?$/m, dry.out);
   assert.match(dry.stdout, new RegExp(`^ {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${hash}\\r?$`, 'm'), dry.out);
   // C6 at home: the default's skill sources, if any, are listed, never fetched.
   const paths = (JSON.parse(readFileSync(join(repo, 'builder', 'default-config', 'config.json'), 'utf8')).skills || []).flatMap(e => e.paths);

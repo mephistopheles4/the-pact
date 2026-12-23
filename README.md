@@ -57,10 +57,10 @@ The moves name no skills. You put your own skills and commands on the stages of 
 
 ## How much checking
 
-Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (work directly on them, not work that only touches them), gets more when I choose it. (The default configuration a home install renders with none of your own lists the same three labels and the same route.) The list stands in each workflow file, above its stage table. When the work matches a label, the agent says which one and why in its tier proposal and recommends the sensitive route: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus plans and Sonnet builds (with Haiku as the light model). If I don't take it, the security pair is offered once more at Test in Software Delivery when the change matches the list. Each workflow file's stage table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
+Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (work directly on them, not work that only touches them), gets more when I choose it. (The default configuration a home install renders with none of your own lists the same three labels and the same route, but for Antigravity's effort.) The list stands in each workflow file, above its stage table. When the work matches a label, the agent says which one and why in its tier proposal and recommends the sensitive route: thorough, planned on the planning model at high and built on the executor model at medium (high in Antigravity), with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus plans and builds (with Haiku as the light model). A tier's cell can also give one harness its own effort. If I don't take it, the security pair is offered once more at Test in Software Delivery when the change matches the list. Each workflow file's stage table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-02-tiers.svg" alt="FIG. 02, rigour follows risk. What quick, standard and thorough work each fits, and the models that plan and build it. By default, auth, crypto and data migrations (narrowly read) are sensitive work; the agent recommends the sensitive route, thorough, planned on the planning model at high and built on the executor model at medium, as a checkpoint." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-02-tiers.svg" alt="FIG. 02, rigour follows risk. What quick, standard and thorough work each fits, and the models and efforts that plan and build it, with Claude Code's and Antigravity's own build efforts. By default, auth, crypto and data migrations (narrowly read) are sensitive work; the agent recommends the sensitive route, thorough, planned on the planning model at high and built on the executor model at medium, high in Antigravity, as a checkpoint." width="800">
 </p>
 
 <details>
@@ -68,13 +68,13 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 
 | Tier | Fits | Plan | Build |
 |---|---|---|---|
-| Quick | Small, one session, no plan needed | — | planning model, low |
-| Standard | Needs a short spec | planning model, medium | executor model, medium |
-| Thorough | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
+| Quick | Small, one session, no plan needed | planning model, low | executor model, medium (Claude Code: low, Antigravity: high) |
+| Standard | Needs a short spec | planning model, medium | executor model, medium (Claude Code: low, Antigravity: high) |
+| Thorough | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium (Antigravity: high) |
 
-**Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels and the same route. The sensitive route: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, as a checkpoint. If the route isn't taken, the security pair is offered once more at Test in Software Delivery on a list match.
+**Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels. The sensitive route: thorough, planned on the planning model at high and built on the executor model at medium (Antigravity: high), with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, as a checkpoint. If the route isn't taken, the security pair is offered once more at Test in Software Delivery on a list match.
 
-**Models.** The planning model plans. The executor model builds, and the planning model builds quick work. The sensitive route is planned on the planning model at high effort and built on the executor model at medium. In Claude Code the planning model is Opus, the executor model is Sonnet and the light model is Haiku.
+**Models.** The planning model plans and the executor model builds. A harness in brackets takes the effort given there; every other harness takes the cell's first. In Claude Code the planning and executor models are both Opus, and the light model is Haiku. In Codex both are `gpt-6.3-astra`, with `gpt-6.2-sol` as the light model. In Antigravity `gemini-4-neon` plans, and `gemini-helium` builds and is the light model.
 
 </details>
 
@@ -152,7 +152,7 @@ The full how-to, with the command for each shell, is in [docs/install.md](docs/i
 - **Claude Code.** The pact is a rules file, agents and settings for it.
 - **Node 24 or later,** the current LTS, to install and to run the gate's tests, on Windows, macOS or Linux.
 - **git.** The install reads the clone's committed files. On Windows, the gate's tests also use the `sh` that ships with Git for Windows.
-- **The models Opus, Sonnet and Haiku,** and Fable for a second opinion when reviewers disagree.
+- **The models Opus and Haiku,** and Fable for a second opinion when reviewers disagree.
 - **[grimoire](https://github.com/mephistopheles4/grimoire).** Its skills are optional.
 - **[Matt Pocock's skills](https://github.com/mattpocock/skills),** optional: one of the builder's presets puts them on the workflow's stages.
 - **For this repo's own work,** optional: the GitHub CLI (`gh`) for its tracker, and Docker for the Linux test run, with [athanor](https://github.com/mephistopheles4/athanor) 0.2.0 or later to run it through `athanor.json`.

@@ -1,20 +1,21 @@
 // FIG. 02: how much checking. What each tier fits, its models, and the
-// sensitive route. Words from pact/rules.md's "How much checking" and pact/workflows/software-delivery.md.
+// sensitive route. The tiers and models are the pact's default configuration's
+// (builder/default-config/); the other words are from pact/workflows/software-delivery.md.
 import { LEFT, PAD, RIGHT, block, label, notched, sheet } from './draw.mjs';
 
-const COLS = [112, 336, 132, 132];
+const COLS = [104, 304, 132, 172];
 const HEAD = [['Tier'], ['Fits'], ['Plan'], ['Build']];
-const DASH = ['—'];
+const BUILD = ['executor', 'model, medium', 'Claude Code: low', 'Antigravity: high'];
 const ROWS = [
-  ['Quick', ['Small, one session, no plan needed'], DASH, ['planning', 'model, low']],
-  ['Standard', ['Needs a short spec'], ['planning', 'model, medium'], ['executor', 'model, medium']],
-  ['Thorough', ['Too big for one session, or risky;', 'cut into tickets, each its own', 'session'], ['planning', 'model, high'], ['executor', 'model, medium']],
+  ['Quick', ['Small, one session, no plan needed'], ['planning', 'model, low'], BUILD],
+  ['Standard', ['Needs a short spec'], ['planning', 'model, medium'], BUILD],
+  ['Thorough', ['Too big for one session, or risky;', 'cut into tickets, each its own', 'session'], ['planning', 'model, high'], ['executor', 'model, medium', 'Antigravity: high']],
 ];
 const FLOOR = [
   'By default, sensitive work is auth, crypto and data migrations',
   '(narrowly read). The sensitive route: thorough, planned on the',
-  'planning model at high and built on the executor model at medium,',
-  'with the security pair on the spec and the diff.',
+  'planning model at high and built on the executor model at medium',
+  '(Antigravity: high), with the security pair on the spec and the diff.',
 ];
 const ROUTE = [
   'The agent recommends the route, with its why, in its tier proposal,',
@@ -23,7 +24,7 @@ const ROUTE = [
 ];
 const MODELS = [
   ['Plans', 'Planning model'],
-  ['Builds', 'Executor from standard'],
+  ['Builds', 'Executor model'],
   ['Sensitive route', 'Executor model, medium'],
 ];
 
@@ -46,8 +47,7 @@ els.push({ kind: 'line', x1: LEFT, y1: rowTop, x2: RIGHT, y2: rowTop, stroke: 'i
 ROWS.forEach(([tier, ...cells], r) => {
   els.push(block({ top: rowTop + 12, x: LEFT + 8, size: 15, weight: 600, lh: 18, lines: [tier], max: COLS[0] - 16 }).el);
   cells.forEach((lines, c) => {
-    const color = lines === DASH ? 'ink70' : 'ink';
-    els.push(block({ top: rowTop + 12, x: colX(c + 1) + 8, size: 12, lh: 18, color, lines, max: COLS[c + 1] - 16 }).el);
+    els.push(block({ top: rowTop + 12, x: colX(c + 1) + 8, size: 12, lh: 18, color: 'ink', lines, max: COLS[c + 1] - 16 }).el);
   });
   rowTop += rowH[r];
   if (r < ROWS.length - 1) els.push({ kind: 'line', x1: LEFT, y1: rowTop, x2: RIGHT, y2: rowTop, stroke: 'ink12', sw: 1 });

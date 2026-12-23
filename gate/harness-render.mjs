@@ -11,10 +11,11 @@
 // rendered/<harness>/agents/<file>, rendered/<harness>/commands/<name>.md, and
 // rendered/skills/<name>/, one folder every harness with skills reads.
 //
-// Nothing here runs on import. Imports install-core.mjs and harnesses.mjs only.
+// Nothing here runs on import. Imports install-core.mjs, harnesses.mjs and shared.mjs only.
 
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mjs';
 import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';
+import { parseChoice } from './shared.mjs';
 
 export const ROLES = Object.freeze(['planning', 'executor', 'light']);
 const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -34,8 +35,6 @@ const SKILL_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
 // A table's second line, and the line between two cells of a row.
 const DELIMITER_RE = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
 const CELL_RE = /(?<!\\)\|/;
-// A cell holding `<model>, <effort>`: what stands before the effort, the model, the effort and what follows.
-const CHOICE_RE = new RegExp(`^(\\s*([^,]*[^,\\s]), )(${AGENT_EFFORTS.join('|')})(\\s*)$`);
 const STAGES = Object.freeze({ plan: 'Plan', build: 'Build' });
 
 const refuse = (rule, why) => {
@@ -106,15 +105,23 @@ export function tierRows(rules) {
   return rows.filter(r => /^\*\*.+\*\*$/.test(cellText(r, 1))).map(r => ({ name: tierName(r), plan: cellText(r, column(head, STAGES.plan, 2)), build: cellText(r, column(head, STAGES.build, 2)) }));
 }
 
-/** A warning for each table cell whose role's model takes its effort in its name, at an effort the harness does not take. Never the model. */
+/** The harness ids the tables in `texts` give an effort of their own (PACT-376), each once. */
+function namedInCells(texts) {
+  const cells = texts.flatMap(t => tablesIn(t.split('\n'))).flat().flatMap(row => row.cells);
+  return [...new Set(cells.flatMap(c => parseChoice(c.trim(), AGENT_EFFORTS)?.apps.map(([id]) => id) ?? []))];
+}
+
+/** A warning for each table cell whose role's model takes its effort in its name, at an effort the harness does not take: its own effort, where the cell gives one. Never the model. */
 function effortWarnings(lines, h, warn) {
   if (!h.models) return;
   const { tiers, workflow } = tierTables(lines);
   const said = new Set();
   const check = (cell, tier, stage) => {
-    const [, , model, effort] = CHOICE_RE.exec(cell ?? '') ?? [];
-    const role = ROLES.find(r => model === `${r} model`);
-    if (!role || (h.efforts ?? AGENT_EFFORTS).includes(effort) || !modelFor(role, h.models).includes(EFFORT_SLOT)) return;
+    const choice = parseChoice((cell ?? '').trim(), AGENT_EFFORTS);
+    const role = ROLES.find(r => choice?.model === `${r} model`);
+    if (!choice || !role) return;
+    const effort = new Map(choice.apps).get(h.id) ?? choice.effort;
+    if ((h.efforts ?? AGENT_EFFORTS).includes(effort) || !modelFor(role, h.models).includes(EFFORT_SLOT)) return;
     said.add(`its tables give ${tier} ${stage} the effort ${effort}, which it does not take`);
   };
   if (tiers) {
@@ -161,9 +168,11 @@ export function literalHomePath(home, rel, platform) {
 
 const DEFAULT_PLATFORM = typeof process !== 'undefined' ? process.platform : 'linux';
 
-function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
+function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = []) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some(v => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ''}`;
+  const own = named.includes(h.id) && `Where a table cell names \`${h.id}\`, take the effort given there instead of the cell's first.`;
+  const said = [line, own].filter(Boolean).join(' ');
   const keep = (kind, c) => h.capabilities.includes(c) === (kind === 'if');
   let blockText = blocks(rules, keep, 'the rules file');
   let warnedLiteral = false;
@@ -202,7 +211,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   }
   const lines = blockText.split('\n');
   effortWarnings(lines, h, warn);
-  return lines.flatMap(l => (MODELS_RE.test(l) ? (line ? ['', line] : []) : [l])).join('\n');
+  return lines.flatMap(l => (MODELS_RE.test(l) ? (said ? ['', said] : []) : [l])).join('\n');
 }
 
 /** A harness's rules, cut at the work line into its rules file and the work file. */
@@ -322,11 +331,15 @@ function skills(commands, readers, files) {
 /**
  * Every file the harnesses in `harnesses` receive, and the dry run's warnings.
  * `rules`, `agents` and `commands` are the configured texts, the latter two by
- * name; `tables` the tool names per agent format.
+ * name; `tables` the tool names per agent format. `workflows` is the workflow
+ * files' texts, whose tables may give a harness its own effort as the rules'
+ * may, and `ids` every harness described, or null to check no name.
  */
-export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM }) {
+export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null }) {
   const files = new Map();
   const warnings = [];
+  const inCells = namedInCells([rules, ...workflows]);
+  for (const id of ids === null ? [] : inCells.filter(n => !ids.includes(n))) warnings.push(`a tier or workflow table gives ${id} its own effort, and no harness has that id, so the cell's first effort holds for every harness: fix the name, or describe that harness under harnesses.own.`);
   let workText = null;
   for (const h of harnesses) {
     const parts = builtParts(h, tables);
@@ -345,7 +358,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
 
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== '*' && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
 
-    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform), h.id);
+    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform, inCells), h.id);
     if (workText !== null && work !== workText) refuse('render-work-differs', 'the harnesses would not get the same work file.');
     workText = work;
     const size = new TextEncoder().encode(text).length;

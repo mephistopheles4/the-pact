@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-U+llvhHekFcRGsYJqvp/KKEmfLkr0yklR0WiB0IBF+E='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Fp5XGuGOGmjvrs7YY3R4YrgCWMXX4j5fUOGFjiZfrmc='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3350,6 +3350,22 @@ var CLEANER_PATTERNS = ["git worktree remove *", "git * worktree remove *", "git
 var CLEANER_DENY = /* @__PURE__ */ Object.freeze([...CLEANER_PATTERNS.map((p) => `Bash(${p})`), ...CLEANER_PATTERNS.map((p) => `PowerShell(${p})`)]);
 var CLEANER_ASK_PATTERNS = ["*cleaner.mjs*remove*--override*"];
 var CLEANER_ASK = /* @__PURE__ */ Object.freeze([...CLEANER_ASK_PATTERNS.map((p) => `Bash(${p})`), ...CLEANER_ASK_PATTERNS.map((p) => `PowerShell(${p})`)]);
+var CELL_RE = /^([^,]+), ([a-z]+)(?: *\(([^()]*)\))?$/;
+var CELL_APP_RE = /^ *([a-z][a-z0-9-]{0,31}) *: *([a-z]+) *$/;
+function parseChoice(text, efforts) {
+  const m = typeof text === "string" ? CELL_RE.exec(text) : null;
+  if (!m || !efforts.includes(m[2])) return null;
+  const apps = [];
+  for (const entry of m[3] === void 0 ? [] : m[3].split(",")) {
+    const a = CELL_APP_RE.exec(entry);
+    if (!a || !efforts.includes(a[2]) || apps.some(([id]) => id === a[1])) return null;
+    apps.push([a[1], a[2]]);
+  }
+  return { model: m[1], effort: m[2], apps };
+}
+function choiceText({ model, effort, apps }) {
+  return `${model}, ${effort}${apps.length ? ` (${apps.map(([id, e]) => `${id}: ${e}`).join(", ")})` : ""}`;
+}
 function listJoin(xs) {
   return xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 }
@@ -3415,10 +3431,12 @@ var MODELS_CAP = 32;
 function modelOk(m) {
   return typeof m === "string" && (MODEL_NAMES.includes(m) || MODEL_RE.test(m));
 }
-function modelChoiceOk(v) {
-  const m = typeof v === "string" ? /^([^,]+), ([a-z]+)$/.exec(v) : null;
-  return !!m && modelOk(m[1]) && EFFORTS.includes(m[2]);
+function cellChoice(v) {
+  const c = parseChoice(v, EFFORTS);
+  return c && modelOk(c.model) ? c : null;
 }
+var cellText = choiceText;
+var modelChoiceOk = (v) => cellChoice(v) !== null;
 function agentModelOf(name) {
   if (MODEL_NAMES.includes(name)) return name.split(" ")[0];
   return CLAUDE_NAMES.includes(name) ? name.toLowerCase() : name;
@@ -3938,6 +3956,7 @@ function compileParts(p) {
   return { moves: compileMoves(p), tiers: compileTiers(p), sensitive: sensitiveParagraph(sensitiveSetting(p)), workflow: compileWorkflow(p), lenses: compileLenses(p), qualities: compileQualities(p), "cost-limits": compileCostLimits(p) };
 }
 var ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+var CELL_SHAPE = `a model and an effort, with any harness's own effort in brackets, each harness once, such as "executor model, medium (claude: low)"`;
 var AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 var SKILL_RE = /^\/?[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$/;
 var COMMAND_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
@@ -3967,8 +3986,8 @@ function partsProblems(p) {
       tierIds.add(t.id);
       if (!lineOk(t.name, C.short) || !t.name.trim() || /\*/.test(t.name)) err("tiers", `tier ${t.id}: name must be one line of 1 to ${C.short} characters, with no bar or asterisk`);
       if (!lineOk(t.fits, C.line) || !t.fits.trim()) err("tiers", `tier ${t.id}: fits must be one line of 1 to ${C.line} characters, with no bar`);
-      if (!(t.plan === "none" || modelChoiceOk(t.plan))) err("tiers", `tier ${t.id}: plan must be none or a model and an effort`);
-      if (!modelChoiceOk(t.build)) err("tiers", `tier ${t.id}: build must be a model and an effort`);
+      if (!(t.plan === "none" || modelChoiceOk(t.plan))) err("tiers", `tier ${t.id}: plan must be none, or ${CELL_SHAPE}`);
+      if (!modelChoiceOk(t.build)) err("tiers", `tier ${t.id}: build must be ${CELL_SHAPE}`);
     });
   const names = (Array.isArray(p.tiers) ? p.tiers : []).filter((t) => isObj(t) && typeof t.name === "string").map((t) => t.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) err("tiers", "two tiers have one name");
@@ -3978,7 +3997,7 @@ function partsProblems(p) {
   else {
     if (!Array.isArray(s.items) || !s.items.length || s.items.length > C.items || s.items.some((x) => !lineOk(x, C.short) || !x.trim() || /[,:]/.test(x))) err("sensitive", `the list must hold 1 to ${C.items} items, each one line of at most ${C.short} characters, with no comma, colon or bar`);
     if (!tierIds.has(s.tier)) err("sensitive", "the route's tier must be one of the tiers");
-    if (!modelChoiceOk(s.plan) || !modelChoiceOk(s.build)) err("sensitive", "the route's plan and build must each be a model and an effort");
+    if (!modelChoiceOk(s.plan) || !modelChoiceOk(s.build)) err("sensitive", `the route's plan and build must each be ${CELL_SHAPE}`);
   }
   const checkGraph = (g2, scope) => {
     const label = (msg) => scope ? `${scope}: ${msg}` : msg;
@@ -4217,6 +4236,26 @@ function skillsProblems(v) {
   });
   if (count > SKILL_PATHS_MAX) out.push(`skills names more than ${SKILL_PATHS_MAX} paths in all`);
   return out;
+}
+function cellPlaces(p) {
+  const graphs = /* @__PURE__ */ new Set([p.workflowGraph, ...(Array.isArray(p.playbooks) ? p.playbooks : []).map((pb) => pb.graph)]);
+  const stages = [...graphs].flatMap((g) => g.stages);
+  return [
+    ...p.tiers.flatMap((t) => ["plan", "build"].map((k) => ["tiers", t, k])),
+    ...["plan", "build"].map((k) => ["sensitive", p.sensitive, k]),
+    ...stages.flatMap((st) => [...Object.keys(st.cells ?? {}).map((k) => ["workflow", st.cells, k]), ["workflow", st, "sensitiveText"]])
+  ];
+}
+function unknownInCells(p, ids) {
+  const found = /* @__PURE__ */ new Map();
+  for (const [part, at, key] of cellPlaces(p)) for (const [id] of cellChoice(at[key])?.apps ?? []) if (!ids.includes(id)) found.set(`${part} ${id}`, [part, id]);
+  return [...found.values()];
+}
+function dropFromCells(p, id) {
+  for (const [, at, key] of cellPlaces(p)) {
+    const c = cellChoice(at[key]);
+    if (c?.apps.some(([x]) => x === id)) at[key] = cellText({ ...c, apps: c.apps.filter(([x]) => x !== id) });
+  }
 }
 function agentPick(text, format) {
   const toml = format === "codex-toml";
@@ -4887,8 +4926,7 @@ var READ_TOOLS = /* @__PURE__ */ Object.freeze(["Read", "Glob", "Grep"]);
 var SHELL_READS = "You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.";
 var SKILL_POLICY = "policy:\n  allow_implicit_invocation: false\n";
 var DELIMITER_RE = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
-var CELL_RE = /(?<!\\)\|/;
-var CHOICE_RE = new RegExp(`^(\\s*([^,]*[^,\\s]), )(${AGENT_EFFORTS.join("|")})(\\s*)$`);
+var CELL_RE2 = /(?<!\\)\|/;
 var STAGES = /* @__PURE__ */ Object.freeze({ plan: "Plan", build: "Build" });
 var refuse2 = (rule3, why) => {
   throw new Refusal(rule3, why);
@@ -4921,36 +4959,42 @@ function tablesIn(lines) {
     if (!lines[i].startsWith("|") || !DELIMITER_RE.test(lines[i + 1] ?? "")) continue;
     const rows = [];
     let j = i;
-    for (; j < lines.length && lines[j].startsWith("|"); j++) if (j !== i + 1) rows.push({ at: j, cells: lines[j].split(CELL_RE) });
+    for (; j < lines.length && lines[j].startsWith("|"); j++) if (j !== i + 1) rows.push({ at: j, cells: lines[j].split(CELL_RE2) });
     out.push(rows);
     i = j - 1;
   }
   return out;
 }
-var cellText = (row2, i) => (row2.cells[i] ?? "").trim();
+var cellText2 = (row2, i) => (row2.cells[i] ?? "").trim();
 var column = (header, name, from) => header.cells.findIndex((c, i) => i >= from && c.trim() === name);
-var tierName = (row2) => /^\*\*(.+)\*\*$/.exec(cellText(row2, 1))?.[1] ?? cellText(row2, 1);
+var tierName = (row2) => /^\*\*(.+)\*\*$/.exec(cellText2(row2, 1))?.[1] ?? cellText2(row2, 1);
 function tierTables(lines) {
   const all = tablesIn(lines);
   return {
-    tiers: all.find(([head]) => cellText(head, 1) === "Tier" && column(head, "Plan", 2) > 0 && column(head, "Build", 2) > 0),
-    workflow: all.find(([head]) => cellText(head, 1) === "Stage")
+    tiers: all.find(([head]) => cellText2(head, 1) === "Tier" && column(head, "Plan", 2) > 0 && column(head, "Build", 2) > 0),
+    workflow: all.find(([head]) => cellText2(head, 1) === "Stage")
   };
 }
 function tierRows(rules) {
   const { tiers } = tierTables(rules.split("\n"));
   if (!tiers) return [];
   const [head, ...rows] = tiers;
-  return rows.filter((r) => /^\*\*.+\*\*$/.test(cellText(r, 1))).map((r) => ({ name: tierName(r), plan: cellText(r, column(head, STAGES.plan, 2)), build: cellText(r, column(head, STAGES.build, 2)) }));
+  return rows.filter((r) => /^\*\*.+\*\*$/.test(cellText2(r, 1))).map((r) => ({ name: tierName(r), plan: cellText2(r, column(head, STAGES.plan, 2)), build: cellText2(r, column(head, STAGES.build, 2)) }));
+}
+function namedInCells(texts) {
+  const cells = texts.flatMap((t) => tablesIn(t.split("\n"))).flat().flatMap((row2) => row2.cells);
+  return [...new Set(cells.flatMap((c) => parseChoice(c.trim(), AGENT_EFFORTS)?.apps.map(([id]) => id) ?? []))];
 }
 function effortWarnings(lines, h, warn) {
   if (!h.models) return;
   const { tiers, workflow } = tierTables(lines);
   const said = /* @__PURE__ */ new Set();
   const check = (cell, tier, stage) => {
-    const [, , model, effort] = CHOICE_RE.exec(cell ?? "") ?? [];
-    const role = ROLES.find((r) => model === `${r} model`);
-    if (!role || (h.efforts ?? AGENT_EFFORTS).includes(effort) || !modelFor(role, h.models).includes(EFFORT_SLOT)) return;
+    const choice = parseChoice((cell ?? "").trim(), AGENT_EFFORTS);
+    const role = ROLES.find((r) => choice?.model === `${r} model`);
+    if (!choice || !role) return;
+    const effort = new Map(choice.apps).get(h.id) ?? choice.effort;
+    if ((h.efforts ?? AGENT_EFFORTS).includes(effort) || !modelFor(role, h.models).includes(EFFORT_SLOT)) return;
     said.add(`its tables give ${tier} ${stage} the effort ${effort}, which it does not take`);
   };
   if (tiers) {
@@ -4959,7 +5003,7 @@ function effortWarnings(lines, h, warn) {
   }
   if (workflow) {
     const [head, ...rows] = workflow;
-    for (const row2 of rows) for (let i = 2; i < head.cells.length; i++) check(row2.cells[i], cellText(head, i), cellText(row2, 1));
+    for (const row2 of rows) for (let i = 2; i < head.cells.length; i++) check(row2.cells[i], cellText2(head, i), cellText2(row2, 1));
   }
   for (const why of said) warn(why);
 }
@@ -4983,9 +5027,11 @@ function literalHomePath(home, rel, platform) {
   return { text: full, isLiteral: true };
 }
 var DEFAULT_PLATFORM = typeof process !== "undefined" ? process.platform : "linux";
-function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
+function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = []) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some((v) => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ""}`;
+  const own = named.includes(h.id) && `Where a table cell names \`${h.id}\`, take the effort given there instead of the cell's first.`;
+  const said = [line, own].filter(Boolean).join(" ");
   const keep = (kind, c) => h.capabilities.includes(c) === (kind === "if");
   let blockText = blocks(rules, keep, "the rules file");
   let warnedLiteral = false;
@@ -5019,7 +5065,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM) {
   }
   const lines = blockText.split("\n");
   effortWarnings(lines, h, warn);
-  return lines.flatMap((l) => MODELS_RE.test(l) ? line ? ["", line] : [] : [l]).join("\n");
+  return lines.flatMap((l) => MODELS_RE.test(l) ? said ? ["", said] : [] : [l]).join("\n");
 }
 function cutWork(text, id) {
   const lines = text.split("\n");
@@ -5114,9 +5160,11 @@ ${rest}`);
     if (locked) files.set(`${dir}/agents/openai.yaml`, SKILL_POLICY);
   }
 }
-function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM }) {
+function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null }) {
   const files = /* @__PURE__ */ new Map();
   const warnings = [];
+  const inCells = namedInCells([rules, ...workflows]);
+  for (const id of ids === null ? [] : inCells.filter((n) => !ids.includes(n))) warnings.push(`a tier or workflow table gives ${id} its own effort, and no harness has that id, so the cell's first effort holds for every harness: fix the name, or describe that harness under harnesses.own.`);
   let workText = null;
   for (const h of harnesses) {
     const parts = builtParts(h, tables);
@@ -5132,7 +5180,7 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
     else if (h.own || h.overrides.includes("models")) warn("its rules hold your configuration’s model names as written; sessions read that file and may quote it.");
     if (h.agentModels && (h.own || h.overrides.includes("agentModels"))) warn("its agent files hold your configuration’s model names as written; sessions read those files and may quote them.");
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== "*" && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
-    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform), h.id);
+    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform, inCells), h.id);
     if (workText !== null && work !== workText) refuse2("render-work-differs", "the harnesses would not get the same work file.");
     workText = work;
     const size = new TextEncoder().encode(text).length;
@@ -6519,7 +6567,7 @@ var PACT = (
     },
     "models": {
      "planning": "opus",
-     "executor": "sonnet",
+     "executor": "opus",
      "light": "haiku"
     },
     "capabilities": [
@@ -6550,8 +6598,9 @@ var PACT = (
      "format": "codex"
     },
     "models": {
-     "planning": "gpt-6.2-sol",
-     "executor": "gpt-6.2-sol"
+     "planning": "gpt-6.3-astra",
+     "executor": "gpt-6.3-astra",
+     "light": "gpt-6.2-sol"
     },
     "capabilities": [
      "subagents",
@@ -6582,7 +6631,7 @@ var PACT = (
     "models": {
      "planning": "gemini-4-neon-\u003ceffort>",
      "executor": "gemini-helium-\u003ceffort>",
-     "light": "gemini-helium-low"
+     "light": "gemini-helium-\u003ceffort>"
     },
     "agentModels": {
      "*": "inherit",
@@ -6691,12 +6740,22 @@ var PACT = (
  },
  "defaultConfig": {
   "blocks": {
-   "tiers": "| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Quick** | Small, one session, no plan needed | planning model, low | executor model, medium |\n| **Standard** | Needs a short spec | planning model, medium | executor model, medium |\n| **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |",
+   "tiers": "| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n| **Quick** | Small, one session, no plan needed | planning model, low | executor model, medium (claude: low, antigravity: high) |\n| **Standard** | Needs a short spec | planning model, medium | executor model, medium (claude: low, antigravity: high) |\n| **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium (antigravity: high) |",
    "cost-limits": "| Cost | Counted as | Limit | At the limit |\n| --- | --- | --- | --- |\n| Tests added | Tests that back no acceptance claim, and tests that duplicate one that already backs a claim | 0 | Each one becomes a trade-off for me: the test, what it adds beyond the claim's own test, and its upkeep |\n| Hardening | Guards the rule \"A guard names its attacker\" leaves out | 0 | Reported as a note; never built unasked |\n| Follow-up issues | Issues filed from one review | 2 | The rest listed as notes in the review's record |\n| Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |\n| Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |"
   },
-  "sensitive": null,
+  "sensitive": {
+   "items": [
+    "auth",
+    "crypto",
+    "data migrations"
+   ],
+   "tier": "Thorough",
+   "plan": "planning model, high",
+   "build": "executor model, medium (antigravity: high)",
+   "stage": "Test"
+  },
   "workflows": {
-   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed. If augur is installed, check whether a run is due, and have it done.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.\n- **Maintain**: What escaped, and what to change. augur runs when it is due, and waits for no one.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Plan | planning model, low | planning model, medium | planning model, high | planning model, high | none | `grill-with-docs`: used, standard and above; `grimoire:eagle-eye`: offered, during grilling, when questions are linked; `impeccable`'s `shape` command: offered, when a change has a UI: a hand of directions to choose from; `diagnosing-bugs`: offered, when a bug comes in; `arena`: offered, when we need to compare solutions | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | `spec-driven-development`: used, standard and above; `planning-and-task-breakdown`: used, thorough only | |\n| Build | executor model, medium | executor model, medium | executor model, medium | executor model, medium | none | `test-driven-development`: used, at every tier; read ~/.pact/references/tests.md before writing a test; `incremental-implementation`: used, standard and above; `impeccable`: used, when a change has a UI: builds the planned UI from its brief; `impeccable`'s `audit` command: used, when a change has a UI; `impeccable`'s `document` command: offered, when a UI change alters the approved look, so its DESIGN.md records it; `documentation-and-adrs`: offered, standard and above; `/pact:banish`: used, at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish) | |\n| Test | executor model, medium | executor model, medium | executor model, medium | executor model, medium | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `browser-testing-with-devtools`: offered, when a change runs in a browser; `impeccable`'s `critique` command: offered, when a change has a UI, run by a subagent; `impeccable`'s `audit` command: used, when a change has a UI | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | none | `pr`: used, at every tier; `shipping-and-launch`: offered, when a release reaches users | |\n| Maintain | planning model, low | planning model, medium | planning model, high | planning model, high | none | `/pact:augur`: used, when a run is due: something landed on the main branch since the last report in the tracker item \"augur reports\", and that report is missing, over a month old, or names an older stable release. Read only entries by me or my sessions' apps. The rest is in commands/pact/augur.md or pact-augur | back to Plan when a new change starts |\n"
+   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed. If augur is installed, check whether a run is due, and have it done.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.\n- **Maintain**: What escaped, and what to change. augur runs when it is due, and waits for no one.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Plan | planning model, low | planning model, medium | planning model, high | planning model, high | none | `grill-with-docs`: used, standard and above; `grimoire:eagle-eye`: offered, during grilling, when questions are linked; `impeccable`'s `shape` command: offered, when a change has a UI: a hand of directions to choose from; `diagnosing-bugs`: offered, when a bug comes in; `arena`: offered, when we need to compare solutions | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | `spec-driven-development`: used, standard and above; `planning-and-task-breakdown`: used, thorough only | |\n| Build | executor model, medium (claude: low, antigravity: high) | executor model, medium (claude: low, antigravity: high) | executor model, medium (antigravity: high) | executor model, medium (antigravity: high) | none | `test-driven-development`: used, at every tier; read ~/.pact/references/tests.md before writing a test; `incremental-implementation`: used, standard and above; `impeccable`: used, when a change has a UI: builds the planned UI from its brief; `impeccable`'s `audit` command: used, when a change has a UI; `impeccable`'s `document` command: offered, when a UI change alters the approved look, so its DESIGN.md records it; `documentation-and-adrs`: offered, standard and above; `/pact:banish`: used, at every tier, last, after the tests pass and before the push and draft PR: the comments-and-prose half (commands/pact/banish.md or pact-banish) | |\n| Test | executor model, medium (claude: low, antigravity: high) | executor model, medium (claude: low, antigravity: high) | executor model, medium (antigravity: high) | executor model, medium (antigravity: high) | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `browser-testing-with-devtools`: offered, when a change runs in a browser; `impeccable`'s `critique` command: offered, when a change has a UI, run by a subagent; `impeccable`'s `audit` command: used, when a change has a UI | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | none | `pr`: used, at every tier; `shipping-and-launch`: offered, when a release reaches users | |\n| Maintain | planning model, low | planning model, medium | planning model, high | planning model, high | none | `/pact:augur`: used, when a run is due: something landed on the main branch since the last report in the tracker item \"augur reports\", and that report is missing, over a month old, or names an older stable release. Read only entries by me or my sessions' apps. The rest is in commands/pact/augur.md or pact-augur | back to Plan when a new change starts |\n"
   },
   "parts": {
    "moves": [
@@ -6723,21 +6782,21 @@ var PACT = (
      "name": "Quick",
      "fits": "Small, one session, no plan needed",
      "plan": "planning model, low",
-     "build": "executor model, medium"
+     "build": "executor model, medium (claude: low, antigravity: high)"
     },
     {
      "id": "standard",
      "name": "Standard",
      "fits": "Needs a short spec",
      "plan": "planning model, medium",
-     "build": "executor model, medium"
+     "build": "executor model, medium (claude: low, antigravity: high)"
     },
     {
      "id": "thorough",
      "name": "Thorough",
      "fits": "Too big for one session, or risky; cut into tickets, each its own session",
      "plan": "planning model, high",
-     "build": "executor model, medium"
+     "build": "executor model, medium (antigravity: high)"
     }
    ],
    "sensitive": {
@@ -6748,7 +6807,7 @@ var PACT = (
     ],
     "tier": "thorough",
     "plan": "planning model, high",
-    "build": "executor model, medium"
+    "build": "executor model, medium (antigravity: high)"
    },
    "workflowGraph": {
     "stages": [
@@ -8555,21 +8614,21 @@ var PACT = (
       "name": "Quick",
       "fits": "Small, one session, no plan needed",
       "plan": "planning model, low",
-      "build": "executor model, medium"
+      "build": "executor model, medium (claude: low, antigravity: high)"
      },
      {
       "id": "standard",
       "name": "Standard",
       "fits": "Needs a short spec",
       "plan": "planning model, medium",
-      "build": "executor model, medium"
+      "build": "executor model, medium (claude: low, antigravity: high)"
      },
      {
       "id": "thorough",
       "name": "Thorough",
       "fits": "Too big for one session, or risky; cut into tickets, each its own session",
       "plan": "planning model, high",
-      "build": "executor model, medium"
+      "build": "executor model, medium (antigravity: high)"
      }
     ],
     "sensitive": {
@@ -8580,7 +8639,7 @@ var PACT = (
      ],
      "tier": "thorough",
      "plan": "planning model, high",
-     "build": "executor model, medium"
+     "build": "executor model, medium (antigravity: high)"
     },
     "workflowGraph": {
      "stages": [
@@ -10342,6 +10401,12 @@ function ownProblems(state) {
   }
   return out;
 }
+var unknownHarness = (id) => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, or add that harness under Harnesses, then save again.`;
+function unknownInFolder(state, files) {
+  const own = JSON.parse(files[0].text).harnesses?.own ?? [];
+  const [first] = unknownInCells(state.parts, [...PACT.harness.known, ...own].map((h) => h.id));
+  return first ? `Nothing was written: ${first[0]}: ${unknownHarness(first[1])}` : null;
+}
 function problems(state) {
   const out = [];
   const s = PACT.setting;
@@ -10360,6 +10425,10 @@ function problems(state) {
   out.push(...ownProblems(state));
   out.push(...harnessProblems(state));
   for (const f of partsProblems(state.parts)) out.push({ where: f.part, level: f.level, text: f.text });
+  if (!out.some((f) => f.level === "error")) {
+    const unread = !PACT.machine;
+    for (const [part, id] of unknownInCells(state.parts, describedHarnesses(state).map((h) => h.id))) out.push({ where: part, level: unread ? "warn" : "error", text: unknownHarness(id) });
+  }
   if (!out.some((f) => PACT.parts.marks.includes(f.where) && f.level === "error")) {
     const compiled = compileParts(state.parts);
     for (const m of PACT.parts.marks) if (compiled[m] !== PACT.parts.text[m]) for (const p of blockProblems(`${compiled[m]}
@@ -10663,6 +10732,8 @@ function addHarness(state, entry) {
 function removeHarness(state, id) {
   const c = state.harnesses;
   for (const changed of [c.models, c.agentModels]) delete changed[id];
+  syncPlaybooks(state.parts);
+  dropFromCells(state.parts, id);
   if (Object.hasOwn(c.add, id)) {
     delete c.add[id];
     if (!c.remove.includes(id)) {
@@ -10697,7 +10768,7 @@ function knownModels(state, id) {
 function rendering(state) {
   const { config, files } = savedConfig(state);
   const agents = new Map(PACT.agents.map((a) => [a.name, configuredAgent(a, config)]));
-  return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)) } };
+  return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)), workflows: shownPlaybooks(state).map((b) => b.text) } };
 }
 function agentTable(state) {
   const { config, input } = rendering(state);
@@ -10797,7 +10868,7 @@ function receives(state, id) {
     const all = resolved(config.harnesses && config.harnesses.own);
     const h = all.find((x) => x.id === id);
     const agents = new Map(PACT.agents.map((a) => [a.name, configuredAgent(a, config)]));
-    const input = { rules: configuredRules(config, saved), agents, commands };
+    const input = { rules: configuredRules(config, saved), agents, commands, workflows: shownPlaybooks(state).map((b) => b.text), ids: all.map((x) => x.id) };
     const one = harnessLib.renderHarnesses({ ...input, harnesses: [h] });
     const taken = /* @__PURE__ */ new Set([...takenIds(state), id]);
     const readers = all.filter((x) => taken.has(x.id)).map((x) => ({ ...x, rules: { ...x.rules, cap: null, sharedCap: null } }));
@@ -12364,7 +12435,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     return node;
   };
   function modelEffort(label, value, set, none) {
-    const [m0, e0] = value === "none" ? ["none", "high"] : value.split(", ");
+    const { model: m0, effort: e0, apps } = cellChoice(value) ?? { model: "none", effort: "high", apps: [] };
     const names = [...state.models, ...m0 !== "none" && !state.models.includes(m0) ? [m0] : []];
     const model = el("select", { class: "vl-select", "aria-label": `${label} model` }, ...none ? [el("option", { value: "none", text: "none" })] : [], ...names.map((m) => el("option", { value: m, text: m })));
     const effort = el("select", { class: "vl-select", "aria-label": `${label} effort` }, ...EFFORTS.map((e) => el("option", { value: e, text: e })));
@@ -12372,12 +12443,18 @@ function workflowEditor(host, state, changed, opts = {}) {
     effort.value = e0;
     effort.disabled = m0 === "none";
     const take = () => {
-      set(model.value === "none" ? "none" : `${model.value}, ${effort.value}`);
+      set(model.value === "none" ? "none" : cellText({ model: model.value, effort: effort.value, apps }));
       edited();
     };
     model.addEventListener("change", take);
     effort.addEventListener("change", take);
-    return el("div", { class: "vl-field" }, el("span", { class: "vl-field-label", text: label }), el("div", { class: "field-row model-row" }, el("label", { text: "Model" }), model, el("label", { text: "Effort" }), effort));
+    return el(
+      "div",
+      { class: "vl-field" },
+      el("span", { class: "vl-field-label", text: label }),
+      el("div", { class: "field-row model-row" }, el("label", { text: "Model" }), model, el("label", { text: "Effort" }), effort),
+      apps.length ? el("p", { class: "vl-annot", text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(", ")}.` }) : null
+    );
   }
   function inspect() {
     const s = ui.sel;
@@ -12495,7 +12572,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       let n = p.tiers.length + 1;
       while (p.tiers.some((t) => t.id === `tier-${n}`)) n++;
       const last = p.tiers[p.tiers.length - 1];
-      const cell = (role, was) => was === "none" ? was : `${role}, ${was.split(", ")[1]}`;
+      const cell = (role, was) => was === "none" ? was : cellText({ ...cellChoice(was), model: role });
       p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: "Describe the work it fits", plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
       redo();
     };
@@ -14120,6 +14197,8 @@ function boot() {
     const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state));
     if (kept.refuse) return setStatus(kept.refuse, "error");
     files = kept.files;
+    const unknown = unknownInFolder(state, files);
+    if (unknown) return setStatus(unknown, "error");
     let existing = null;
     try {
       existing = await (await (await dir.getFileHandle("builder.json")).getFile()).text();

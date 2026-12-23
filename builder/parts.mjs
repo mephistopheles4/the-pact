@@ -30,7 +30,7 @@
 // sensitive part has no mark there: it is the paragraph every workflow with
 // the route carries (PACT-374).
 
-import { SENSITIVE_OWN, fillSensitive, listJoin, sensitiveParagraph, wrap } from '../gate/shared.mjs';
+import { SENSITIVE_OWN, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gate/shared.mjs';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -58,11 +58,15 @@ export function modelOk(m) {
   return typeof m === 'string' && (MODEL_NAMES.includes(m) || MODEL_RE.test(m));
 }
 
-/** Whether `v` is "<model>, <effort>", as a tier or the route takes it. */
-export function modelChoiceOk(v) {
-  const m = typeof v === 'string' ? /^([^,]+), ([a-z]+)$/.exec(v) : null;
-  return !!m && modelOk(m[1]) && EFFORTS.includes(m[2]);
+/** A tier's or the route's cell taken apart, { model, effort, apps }, or null for any other text; `cellText` writes it back. */
+export function cellChoice(v) {
+  const c = parseChoice(v, EFFORTS);
+  return c && modelOk(c.model) ? c : null;
 }
+export const cellText = choiceText;
+
+/** Whether `v` is "<model>, <effort>", as a tier or the route takes it, with any harness's own effort in brackets (PACT-376). */
+export const modelChoiceOk = v => cellChoice(v) !== null;
 
 /** An agent's model line for a Models-list entry: a role's one word, a Claude Code short name in lower case, anything else as typed. */
 export function agentModelOf(name) {
@@ -690,6 +694,7 @@ export function compileParts(p) {
 // ------------------------------------------------------------ the builder's checks
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const CELL_SHAPE = 'a model and an effort, with any harness\'s own effort in brackets, each harness once, such as "executor model, medium (claude: low)"';
 const AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // A skill or a command, as the builder file's own lists name them: a command may lead with a /.
 const SKILL_RE = /^\/?[A-Za-z0-9][A-Za-z0-9:._-]{0,79}$/;
@@ -733,8 +738,8 @@ export function partsProblems(p) {
       tierIds.add(t.id);
       if (!lineOk(t.name, C.short) || !t.name.trim() || /\*/.test(t.name)) err('tiers', `tier ${t.id}: name must be one line of 1 to ${C.short} characters, with no bar or asterisk`);
       if (!lineOk(t.fits, C.line) || !t.fits.trim()) err('tiers', `tier ${t.id}: fits must be one line of 1 to ${C.line} characters, with no bar`);
-      if (!(t.plan === 'none' || modelChoiceOk(t.plan))) err('tiers', `tier ${t.id}: plan must be none or a model and an effort`);
-      if (!modelChoiceOk(t.build)) err('tiers', `tier ${t.id}: build must be a model and an effort`);
+      if (!(t.plan === 'none' || modelChoiceOk(t.plan))) err('tiers', `tier ${t.id}: plan must be none, or ${CELL_SHAPE}`);
+      if (!modelChoiceOk(t.build)) err('tiers', `tier ${t.id}: build must be ${CELL_SHAPE}`);
     });
   const names = (Array.isArray(p.tiers) ? p.tiers : []).filter(t => isObj(t) && typeof t.name === 'string').map(t => t.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) err('tiers', 'two tiers have one name');
@@ -746,7 +751,7 @@ export function partsProblems(p) {
   else {
     if (!Array.isArray(s.items) || !s.items.length || s.items.length > C.items || s.items.some(x => !lineOk(x, C.short) || !x.trim() || /[,:]/.test(x))) err('sensitive', `the list must hold 1 to ${C.items} items, each one line of at most ${C.short} characters, with no comma, colon or bar`);
     if (!tierIds.has(s.tier)) err('sensitive', "the route's tier must be one of the tiers");
-    if (!modelChoiceOk(s.plan) || !modelChoiceOk(s.build)) err('sensitive', "the route's plan and build must each be a model and an effort");
+    if (!modelChoiceOk(s.plan) || !modelChoiceOk(s.build)) err('sensitive', `the route's plan and build must each be ${CELL_SHAPE}`);
   }
 
   const checkGraph = (g, scope) => {
@@ -1057,6 +1062,32 @@ export function skillsProblems(v) {
 // ------------------------------------------------------------ across harnesses
 // The page's Across-harnesses section and the overview page `build.mjs --overview` writes read the same
 // columns from the installer's renderer, handed in as `lib`, so neither works a value out itself.
+
+/** Every place in the parts that may hold a model and an effort, as [part, the object that holds it, its key]. */
+function cellPlaces(p) {
+  const graphs = new Set([p.workflowGraph, ...(Array.isArray(p.playbooks) ? p.playbooks : []).map(pb => pb.graph)]);
+  const stages = [...graphs].flatMap(g => g.stages);
+  return [
+    ...p.tiers.flatMap(t => ['plan', 'build'].map(k => ['tiers', t, k])),
+    ...['plan', 'build'].map(k => ['sensitive', p.sensitive, k]),
+    ...stages.flatMap(st => [...Object.keys(st.cells ?? {}).map(k => ['workflow', st.cells, k]), ['workflow', st, 'sensitiveText']]),
+  ];
+}
+
+/** Each harness the cells of checked parts give an effort of its own that `ids` does not hold, as [part, id], each pair once (PACT-376). */
+export function unknownInCells(p, ids) {
+  const found = new Map();
+  for (const [part, at, key] of cellPlaces(p)) for (const [id] of cellChoice(at[key])?.apps ?? []) if (!ids.includes(id)) found.set(`${part} ${id}`, [part, id]);
+  return [...found.values()];
+}
+
+/** Take the harness `id` out of every cell: it is described no more, so no cell may name it. */
+export function dropFromCells(p, id) {
+  for (const [, at, key] of cellPlaces(p)) {
+    const c = cellChoice(at[key]);
+    if (c?.apps.some(([x]) => x === id)) at[key] = cellText({ ...c, apps: c.apps.filter(([x]) => x !== id) });
+  }
+}
 
 /** The model and effort an agent file the renderer wrote names, each null when it names none. */
 export function agentPick(text, format) {

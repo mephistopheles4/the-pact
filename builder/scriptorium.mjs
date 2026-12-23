@@ -52,9 +52,9 @@ const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA)
 
 import {
   COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
-  acrossColumn, acrossRows, agentModelOf, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropRetired,
+  acrossColumn, acrossRows, agentModelOf, cellChoice, cellText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
   enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, reconcileTiers, rosterPairs,
-  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, upgradeParts, wireSkill,
+  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
 import * as described from '../gate/harnesses.mjs';
 import * as rendered from '../gate/harness-render.mjs';
@@ -230,6 +230,16 @@ function ownProblems(state) {
   return out;
 }
 
+/** What is said of a cell that gives a harness nobody described its own effort. */
+const unknownHarness = id => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, or add that harness under Harnesses, then save again.`;
+
+/** Why the configuration a folder save writes can't stand, or null: a cell naming a harness that is neither known nor among that configuration's own. */
+function unknownInFolder(state, files) {
+  const own = JSON.parse(files[0].text).harnesses?.own ?? [];
+  const [first] = unknownInCells(state.parts, [...PACT.harness.known, ...own].map(h => h.id));
+  return first ? `Nothing was written: ${first[0]}: ${unknownHarness(first[1])}` : null;
+}
+
 /** Everything the page finds: [{ where, level: 'error' | 'warn', text }]. Errors stop a save. */
 function problems(state) {
   const out = [];
@@ -251,6 +261,11 @@ function problems(state) {
   out.push(...harnessProblems(state));
   // The parts: the builder's own checks, then each changed part's text against the block rules.
   for (const f of partsProblems(state.parts)) out.push({ where: f.part, level: f.level, text: f.text });
+  if (!out.some(f => f.level === 'error')) {
+    // Without this machine's configuration the page can't know the person's own harnesses; a save into the folder checks them there.
+    const unread = !PACT.machine;
+    for (const [part, id] of unknownInCells(state.parts, describedHarnesses(state).map(h => h.id))) out.push({ where: part, level: unread ? 'warn' : 'error', text: unknownHarness(id) });
+  }
   if (!out.some(f => PACT.parts.marks.includes(f.where) && f.level === 'error')) {
     const compiled = compileParts(state.parts);
     for (const m of PACT.parts.marks) if (compiled[m] !== PACT.parts.text[m]) for (const p of blockProblems(`${compiled[m]}\n`)) out.push({ where: m, level: 'error', text: p });
@@ -675,6 +690,9 @@ function addHarness(state, entry) {
 function removeHarness(state, id) {
   const c = state.harnesses;
   for (const changed of [c.models, c.agentModels]) delete changed[id];
+  // The syncing gives the default playbook the canvas's own graph, so one pass reaches every cell.
+  syncPlaybooks(state.parts);
+  dropFromCells(state.parts, id);
   if (Object.hasOwn(c.add, id)) {
     delete c.add[id];
     if (!c.remove.includes(id)) {
@@ -719,7 +737,7 @@ function knownModels(state, id) {
 function rendering(state) {
   const { config, files } = savedConfig(state);
   const agents = new Map(PACT.agents.map(a => [a.name, configuredAgent(a, config)]));
-  return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)) } };
+  return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)), workflows: shownPlaybooks(state).map(b => b.text) } };
 }
 
 /**
@@ -845,7 +863,7 @@ function receives(state, id) {
     const all = resolved(config.harnesses && config.harnesses.own);
     const h = all.find(x => x.id === id);
     const agents = new Map(PACT.agents.map(a => [a.name, configuredAgent(a, config)]));
-    const input = { rules: configuredRules(config, saved), agents, commands };
+    const input = { rules: configuredRules(config, saved), agents, commands, workflows: shownPlaybooks(state).map(b => b.text), ids: all.map(x => x.id) };
     const one = harnessLib.renderHarnesses({ ...input, harnesses: [h] });
     // The skills folder is one for every harness that reads it, so it renders for all of them that take the install.
     const taken = new Set([...takenIds(state), id]);
@@ -2580,7 +2598,8 @@ function workflowEditor(host, state, changed, opts = {}) {
   };
   /** A model and its effort as two dropdowns, as the agents take them; `none` adds "none" for a tier with no plan. */
   function modelEffort(label, value, set, none) {
-    const [m0, e0] = value === 'none' ? ['none', 'high'] : value.split(', ');
+    // A harness's own effort, in the cell's brackets, stays as it is whatever is picked here (PACT-376).
+    const { model: m0, effort: e0, apps } = cellChoice(value) ?? { model: 'none', effort: 'high', apps: [] };
     const names = [...state.models, ...(m0 !== 'none' && !state.models.includes(m0) ? [m0] : [])];
     const model = el('select', { class: 'vl-select', 'aria-label': `${label} model` }, ...(none ? [el('option', { value: 'none', text: 'none' })] : []), ...names.map(m => el('option', { value: m, text: m })));
     const effort = el('select', { class: 'vl-select', 'aria-label': `${label} effort` }, ...EFFORTS.map(e => el('option', { value: e, text: e })));
@@ -2588,12 +2607,13 @@ function workflowEditor(host, state, changed, opts = {}) {
     effort.value = e0;
     effort.disabled = m0 === 'none';
     const take = () => {
-      set(model.value === 'none' ? 'none' : `${model.value}, ${effort.value}`);
+      set(model.value === 'none' ? 'none' : cellText({ model: model.value, effort: effort.value, apps }));
       edited();
     };
     model.addEventListener('change', take);
     effort.addEventListener('change', take);
-    return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), el('div', { class: 'field-row model-row' }, el('label', { text: 'Model' }), model, el('label', { text: 'Effort' }), effort));
+    return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), el('div', { class: 'field-row model-row' }, el('label', { text: 'Model' }), model, el('label', { text: 'Effort' }), effort),
+      apps.length ? el('p', { class: 'vl-annot', text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(', ')}.` }) : null);
   }
 
   function inspect() {
@@ -2716,7 +2736,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       while (p.tiers.some(t => t.id === `tier-${n}`)) n++;
       const last = p.tiers[p.tiers.length - 1];
       // A new cell takes its stage's role, at the last tier's effort.
-      const cell = (role, was) => (was === 'none' ? was : `${role}, ${was.split(', ')[1]}`);
+      const cell = (role, was) => (was === 'none' ? was : cellText({ ...cellChoice(was), model: role }));
       p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
       redo();
     };
@@ -4388,6 +4408,8 @@ function boot() {
     const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state));
     if (kept.refuse) return setStatus(kept.refuse, 'error');
     files = kept.files;
+    const unknown = unknownInFolder(state, files);
+    if (unknown) return setStatus(unknown, 'error');
     // The four parts' keys go into the folder's builder.json, so a rebuilt page reloads them (#262, D9).
     let existing = null;
     try {

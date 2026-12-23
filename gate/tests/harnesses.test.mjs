@@ -26,7 +26,7 @@ function rule(fn) {
 }
 const OWN = Object.freeze({ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/RULES.md' }, agents: { dir: '~/.mine/agents', format: 'claude-md' } });
 
-// #PACT-366 C1, ADR 0220: known harness descriptions set each role's model and Antigravity's agent aliases.
+// PACT-376, ADR 0226: known harness descriptions set each role's model and Antigravity's agent aliases.
 test('known.json describes claude, codex and antigravity exactly as tabled here', () => {
   const list = resolve();
   assert.deepEqual(list.map(x => x.id), ['claude', 'codex', 'antigravity']);
@@ -37,18 +37,18 @@ test('known.json describes claude, codex and antigravity exactly as tabled here'
   assert.deepEqual(claude.commands, { dir: '.claude/commands' });
   assert.equal(claude.skills, null);
   assert.deepEqual(claude.hooks, { file: '.claude/settings.json', format: 'claude' });
-  assert.deepEqual(claude.models, { planning: 'opus', executor: 'sonnet', light: 'haiku' });
+  assert.deepEqual(claude.models, { planning: 'opus', executor: 'opus', light: 'haiku' });
   // #PACT-122 #PACT-119 C9
   assert.deepEqual(claude.capabilities, ['subagents', 'tool-limits', 'cleaner', 'archive', 'native-rules', 'settings-env']);
   assert.equal(claude.defaultInstall, true);
   const codex = byId(list, 'codex');
   assert.deepEqual([codex.detect, codex.rules, codex.agents, codex.skills, codex.hooks], ['.codex', { path: '.codex/AGENTS.md', cap: null, sharedCap: null }, { dir: '.codex/agents', format: 'codex-toml' }, { dir: '.agents/skills' }, { file: '.codex/hooks.json', format: 'codex' }]);
-  assert.deepEqual(codex.models, { planning: 'gpt-6.2-sol', executor: 'gpt-6.2-sol', light: null });
+  assert.deepEqual(codex.models, { planning: 'gpt-6.3-astra', executor: 'gpt-6.3-astra', light: 'gpt-6.2-sol' });
   assert.deepEqual(codex.capabilities, ['subagents', 'cleaner', 'hook-trust', 'explicit-skills']);
   assert.equal(codex.commands, null);
   const anti = byId(list, 'antigravity');
   assert.deepEqual([anti.detect, anti.rules, anti.agents, anti.skills, anti.hooks], ['.gemini/config', { path: '.gemini/AGENTS.md', cap: 24000, sharedCap: null }, { dir: '.gemini/config/agents', format: 'antigravity-md' }, { dir: '.gemini/config/skills' }, { file: '.gemini/config/hooks.json', format: 'antigravity' }]);
-  assert.deepEqual(anti.models, { planning: 'gemini-4-neon-<effort>', executor: 'gemini-helium-<effort>', light: 'gemini-helium-low' });
+  assert.deepEqual(anti.models, { planning: 'gemini-4-neon-<effort>', executor: 'gemini-helium-<effort>', light: 'gemini-helium-<effort>' });
   // Lenses inherit the active session model and scout stays on flash; the other harnesses follow their roles.
   assert.deepEqual(anti.agentModels, { '*': 'inherit', scout: 'flash' });
   assert.deepEqual([claude.agentModels, codex.agentModels], [null, null]);

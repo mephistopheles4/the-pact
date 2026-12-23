@@ -7,7 +7,7 @@
     "agents": { "dir": "~/.claude/agents", "format": "claude-md" },
     "commands": { "dir": "~/.claude/commands" },
     "hooks": { "file": "~/.claude/settings.json", "format": "claude" },
-    "models": { "planning": "opus", "executor": "sonnet", "light": "haiku" },
+    "models": { "planning": "opus", "executor": "opus", "light": "haiku" },
     "capabilities": ["subagents", "tool-limits", "cleaner", "archive", "native-rules", "settings-env"]
   },
   {
@@ -18,7 +18,7 @@
     "agents": { "dir": "~/.codex/agents", "format": "codex-toml" },
     "skills": { "dir": "~/.agents/skills" },
     "hooks": { "file": "~/.codex/hooks.json", "format": "codex" },
-    "models": { "planning": "gpt-6.2-sol", "executor": "gpt-6.2-sol" },
+    "models": { "planning": "gpt-6.3-astra", "executor": "gpt-6.3-astra", "light": "gpt-6.2-sol" },
     "capabilities": ["subagents", "cleaner", "hook-trust", "explicit-skills"]
   },
   {
@@ -29,7 +29,7 @@
     "agents": { "dir": "~/.gemini/config/agents", "format": "antigravity-md" },
     "skills": { "dir": "~/.gemini/config/skills" },
     "hooks": { "file": "~/.gemini/config/hooks.json", "format": "antigravity" },
-    "models": { "planning": "gemini-4-neon-<effort>", "executor": "gemini-helium-<effort>", "light": "gemini-helium-low" },
+    "models": { "planning": "gemini-4-neon-<effort>", "executor": "gemini-helium-<effort>", "light": "gemini-helium-<effort>" },
     "agentModels": { "*": "inherit", "scout": "flash" },
     "efforts": ["low", "medium", "high", "xhigh"],
     "capabilities": ["subagents", "tool-limits", "cleaner", "hook-ask", "explicit-skills", "skill-copies"]

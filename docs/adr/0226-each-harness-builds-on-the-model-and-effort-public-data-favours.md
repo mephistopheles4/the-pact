@@ -1,0 +1,42 @@
+# Each harness builds on the model and effort public data favours
+
+PACT-376. Amends [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): its Claude Code and Codex models, its Antigravity `light` model and its one Build effort for every harness no longer hold.
+
+## Decision
+
+- **Models.** Claude Code plans and builds on `opus`, with `haiku` as `light`. Codex plans and builds on `gpt-6.3-astra`, with `gpt-6.2-sol` as `light`. Antigravity plans on `gemini-4-neon-<effort>` and uses `gemini-helium-<effort>` for the executor and `light`.
+- **A cell may give one harness its own effort,** in brackets by harness id: `executor model, medium (claude: low, antigravity: high)`. A harness it doesn't name takes the first effort.
+- **Default Build efforts.** Claude Code builds Quick and Standard at `low`, and Thorough and the sensitive route at `medium`. Codex builds at `medium` and Antigravity at `high`, in every tier.
+- **A harness a table names gets one sentence** after its models line, telling the session to take the effort in the brackets.
+- **An unknown name is refused where the harnesses are known:** in the `sensitive` key, and when the page saves into a folder. The builder warns, because a builder file doesn't say which harnesses the person described. The dry run warns for a table saved as text, which the pact doesn't refuse for its words.
+- **Only tier and route cells take brackets.** An agent file keeps one effort for every harness. The page keeps the brackets a cell has but has no control to edit them; PACT-384 adds one.
+
+## Why
+
+The owner chose to follow SotAnalysis, a public comparison, instead of running more trials of our own. These are its figures as read on 2026-12-22. They are its estimates, with wide margins, and the cost is relative to the first row of each harness.
+
+| Harness | Model and effort | Score | Cost |
+| --- | --- | --- | --- |
+| Claude Code | Sonnet 5.6, medium | 55.3 | 1x |
+| Claude Code | Sonnet 5.6, high | 59.9 | 2x |
+| Claude Code | **Opus 5.6, low** | 62.8 | 1.7x |
+| Claude Code | Opus 5.6, medium | 63.6 | 1.8x |
+| Codex | Sol, medium | 56.5 | 1x |
+| Codex | **Astra, medium** | 62.0 | 1.1x |
+| Antigravity | Helium, medium | 43.1 | 1x |
+| Antigravity | **Helium, high** | 53.9 | 2.6x |
+| Antigravity | Neon, medium | 57.0 | 4.2x |
+
+Our own two trials are small, and they agree on Opus at low effort:
+
+- **PACT-135** (2026-11-29, Opus 5.5 at low against Sonnet 5.5 at medium, four items): quality was about even, and Opus cost 18% less and took about a third less time. On the hard sensitive item it left claims without a test that could fail.
+- **PACT-365** (one ticket, Opus 5.6 at low against Sonnet 5.6 at high): both had the same review result, and Opus used 8 to 16% less of the subscription. It ended early, when the owner chose the public data. One ticket is a hint, and it covers no Thorough or sensitive work.
+
+Thorough and the sensitive route build at `medium` on Claude Code because of the item PACT-135 left under-tested.
+
+## What it costs
+
+- Astra and Opus cost more a run than the models they replace, and Helium at high costs 2.6 times Helium at medium, by the same estimates.
+- On Claude Code and Codex one model plans, builds and runs the lenses, so a blind spot of that model has fewer chances to be caught.
+- Grimoire reads the tier table to start sessions. A version that doesn't know the brackets can't read the default table, so update Grimoire to 0.328.0 or later before installing this.
+- The default configuration now sets the `sensitive` key, because the route's Build cell differs from the pact's own text. The dry run says so.

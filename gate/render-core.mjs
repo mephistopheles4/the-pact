@@ -49,6 +49,7 @@
 //     "skills": [ { "repo": <owner/name>, "commit": <40 hex>, "paths": [ <folder>, ... ] } ],
 //     "sensitive": { "items": [ <label>, ... ], "tier": <tier name>, "plan": <model, effort>,
 //                    "build": <model, effort>, "stage": <stage name, optional> },
+//                    plan and build may give one harness its own effort in brackets (PACT-376): "executor model, medium (claude: low)";
 //     "harnesses": { "install": [ <harness id>, ... ], "own": [ <harness description>, ... ] },
 //     "base": "default" }
 // The harnesses key changes nothing in the rules file: the
@@ -221,9 +222,9 @@
 // No switch turns a check off. Node 20 or later, ESM.
 
 import { createHash } from 'node:crypto';
-import { closeSync, constants, lstatSync, openSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, routeTableAt, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, parseChoice, routeTableAt, scanText } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 
@@ -873,9 +874,10 @@ function checkEdits(edits, fail) {
  * The checked configuration from its bytes: { values, edits }, values as
  * [[setting, value], ...] in the order SETTINGS lists them, or null after
  * recording every refusal. Keys are compared exactly against hard-coded
- * lists, so no key such as "__proto__" means anything.
+ * lists, so no key such as "__proto__" means anything. `source` is the source
+ * rules file, which the pact's list of known harnesses stands beside.
  */
-function checkConfig(buf, report, shown = CONFIG_SHOWN) {
+function checkConfig(buf, report, shown = CONFIG_SHOWN, source = null) {
   const fail = (rule, reason) => report.fail(rule, shown, null, reason);
   if (scanText(buf, shown, report) === null) return null;
   let doc;
@@ -949,7 +951,11 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   }
   let sensitive = null;
   if (Object.hasOwn(doc, 'sensitive')) {
-    sensitive = checkSensitive(doc.sensitive, fail);
+    const own = isObject(doc.harnesses) && Array.isArray(doc.harnesses.own) ? doc.harnesses.own.flatMap(h => (isObject(h) ? [h.id] : [])) : [];
+    sensitive = checkSensitive(doc.sensitive, fail, () => {
+      const known = knownIds(source);
+      return known && [...known, ...own];
+    });
     if (sensitive === null) ok = false;
     const e = edits && edits.find(x => x.mark === 'sensitive' && x.op !== 'add-after');
     if (e) {
@@ -993,8 +999,26 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN) {
   return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows, sensitive, base, keys } : null;
 }
 
-/** The sensitive key (PACT-155), checked against the same limits as the builder's page: the key's value, or null after recording every refusal. */
-function checkSensitive(v, fail) {
+/**
+ * The ids in harnesses/known.json, which stands beside the source rules file's folder. Null with no source or no such
+ * file: a project render has none, and the install refuses a commit without one in its own words.
+ */
+function knownIds(source) {
+  if (source === null) return null;
+  try {
+    const known = JSON.parse(readFileSync(join(dirname(source), '..', 'harnesses', 'known.json'), 'utf8'));
+    return known.map(h => h.id);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The sensitive key (PACT-155), checked against the same limits as the builder's page: the key's value, or null
+ * after recording every refusal. `ids` gives the harnesses a bracket may name (PACT-376), or null when
+ * there is no list to check against; it is read only when a bracket names one.
+ */
+function checkSensitive(v, fail, ids) {
   if (!isObject(v) || Object.keys(v).some(k => !SENSITIVE_KEYS.includes(k))) {
     fail('config-sensitive', 'sensitive must be an object of items, tier, plan, build and, if you like, stage');
     return null;
@@ -1006,12 +1030,18 @@ function checkSensitive(v, fail) {
   };
   const line = x => typeof x === 'string' && x.length <= SENSITIVE_TEXT_MAX && x.trim() !== '' && !/[\n\r|]/.test(x);
   const choice = x => {
-    const m = typeof x === 'string' ? /^([^,]+), ([a-z]+)$/.exec(x) : null;
-    return m !== null && (/^(?:planning|executor|light) model$/.test(m[1]) || AGENT_MODEL_RE.test(m[1])) && AGENT_EFFORTS.includes(m[2]);
+    const c = parseChoice(x, AGENT_EFFORTS);
+    return c !== null && (/^(?:planning|executor|light) model$/.test(c.model) || AGENT_MODEL_RE.test(c.model)) ? c : null;
   };
   if (!Array.isArray(v.items) || !v.items.length || v.items.length > SENSITIVE_ITEMS_MAX || v.items.some(x => !line(x) || /[,:]/.test(x))) bad(`sensitive items must list 1 to ${SENSITIVE_ITEMS_MAX} labels, each one line of at most ${SENSITIVE_TEXT_MAX} characters, with no comma, colon or bar`);
   if (!line(v.tier) || v.tier.includes('*')) bad(`sensitive tier must be a tier's name, one line of at most ${SENSITIVE_TEXT_MAX} characters, with no bar or asterisk`);
-  if (!choice(v.plan) || !choice(v.build)) bad('sensitive plan and build must each be a model and an effort, such as "planning model, high"');
+  const cells = [choice(v.plan), choice(v.build)];
+  if (cells.includes(null)) bad('sensitive plan and build must each be a model and an effort, such as "planning model, high", with any harness\'s own effort in brackets, each harness once, such as "executor model, medium (claude: low)"');
+  const named = cells.flatMap(c => (c ? c.apps.map(([id]) => id) : []));
+  if (named.length) {
+    const known = ids();
+    if (known !== null && named.some(id => !known.includes(id))) bad('sensitive plan or build names a harness in brackets that is neither one the pact knows (harnesses/known.json) nor one of your own (harnesses.own): fix the name, or describe that harness');
+  }
   if (Object.hasOwn(v, 'stage') && !line(v.stage)) bad(`sensitive stage must be a stage's name, one line of at most ${SENSITIVE_TEXT_MAX} characters, with no bar`);
   return ok ? v : null;
 }
@@ -1700,14 +1730,14 @@ function runProject(out, home, projectFolder, report) {
 const DEFAULT_BLOCKS_WHERE = Object.freeze({ rel: DEFAULT_BLOCKS_REL, shown: DEFAULT_BLOCKS_SHOWN, names: ['the default blocks folder'] });
 
 /** The pact's default configuration file in `defaultDir`, read and checked: { buf, checked }, or null after recording a refusal. */
-function readDefaultConfig(defaultDir, report) {
+function readDefaultConfig(defaultDir, report, source) {
   const r = readUnder(defaultDir, DEFAULT_CONFIG_REL, DEFAULT_CONFIG_NAMES, { cap: CONFIG_MAX, shownFile: DEFAULT_CONFIG_SHOWN, rule: 'default-config', size: { rule: 'config-size', reason: 'larger than 64 KiB' }, rootLabel: "the pact's default configuration folder" }, report);
   if (r === null) return null;
   if (r === MISSING) {
     report.fail('default-config', DEFAULT_CONFIG_SHOWN, null, "the pact's default configuration is missing");
     return null;
   }
-  const checked = checkConfig(r.buf, report, DEFAULT_CONFIG_SHOWN);
+  const checked = checkConfig(r.buf, report, DEFAULT_CONFIG_SHOWN, source);
   return checked === null ? null : { buf: r.buf, checked };
 }
 
@@ -1719,8 +1749,8 @@ function readDefaultConfig(defaultDir, report) {
  * for the sensitive part, replace all the default's for it, whatever the op;
  * the person's workflow wins for its id.
  */
-function readBase(defaultDir, user, report) {
-  const d = readDefaultConfig(defaultDir, report);
+function readBase(defaultDir, user, report, source) {
+  const d = readDefaultConfig(defaultDir, report, source);
   if (d === null) return null;
   if (d.checked.keys.some(k => !BASE_KEYS.includes(k))) {
     report.fail('default-config', DEFAULT_CONFIG_SHOWN, null, 'a key that is not schema, sensitive, edits or workflows, so the default cannot be a base');
@@ -1743,9 +1773,9 @@ function readBase(defaultDir, user, report) {
  * default. Read quietly: a default that can't be read names none, and never
  * fails a render that doesn't take it as its base.
  */
-function sameAsDefault(defaultDir, edits) {
+function sameAsDefault(defaultDir, edits, source) {
   const quiet = new Report();
-  const d = readDefaultConfig(defaultDir, quiet);
+  const d = readDefaultConfig(defaultDir, quiet, source);
   if (d === null) return [];
   const blocks = readBlocks(defaultDir, d.checked.edits.filter(e => e.op === 'replace'), quiet, DEFAULT_BLOCKS_WHERE);
   if (blocks === null) return [];
@@ -1815,7 +1845,7 @@ function run(argv, report) {
   let shippedChanged = [];
   if (config === NONE) head.push('CONFIG none');
   else {
-    const checked = checkConfig(config.buf, report, shown);
+    const checked = checkConfig(config.buf, report, shown, source);
     if (checked === null) return;
     const { values, retired } = checked;
     // A base (PACT-169) needs the default beside the person's file: a home install's render reads it.
@@ -1825,7 +1855,7 @@ function run(argv, report) {
         report.fail('config-base', CONFIG_SHOWN, null, "base names the pact's default configuration, and this render was given no default folder to read: take base out of config.json, or run the install, which passes it");
         return;
       }
-      base = readBase(defaultDir, checked, report);
+      base = readBase(defaultDir, checked, report, source);
       if (base === null) return;
     }
     const own = readBlocks(blocksRoot, checked.edits, report, blocksWhere);
@@ -1855,7 +1885,7 @@ function run(argv, report) {
       if (shipped === null) return;
       shippedChanged = shipped.map(filled).filter(w => w.renderedHash !== w.blockHash);
     }
-    const same = kind === 'user' && defaultDir !== null ? sameAsDefault(defaultDir, edits) : [];
+    const same = kind === 'user' && defaultDir !== null ? sameAsDefault(defaultDir, edits, source) : [];
     // An agent file is read only when a setting names its agent.
     agents = checked.agents.map(a => renderAgent(source, a, report));
     if (agents.some(a => a === null)) return;

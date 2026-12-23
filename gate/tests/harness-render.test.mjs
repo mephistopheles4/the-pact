@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
+import { choiceText, parseChoice } from '../shared.mjs';
 import { runCore } from './gate-run.mjs';
 import { realAgents } from './payload.mjs';
 import { REPO, agent, assertPasses, lowestRulesCap, moduleResult, underRulesCap, withoutOpenMarks } from './text.mjs';
@@ -444,6 +445,37 @@ test('a table cell at an effort the harness does not take warns, naming the tier
   assert.deepEqual(tiered(h('slot', { ...SLOTTED, efforts: null }), rules).warnings.filter(l => l.includes('effort')), []);
 });
 
+// PACT-376: a cell's brackets give one harness its own effort.
+test('PACT-376: only a harness a tier or workflow cell names gains the sentence on it, and a name no harness has warns', () => {
+  const own = id => `Where a table cell names \`${id}\`, take the effort given there instead of the cell's first.`;
+  const cell = 'executor model, high (claude: low, slot: medium, gone: low)';
+  const rules = RULES.replace('tiers', `| Tier | Build |\n| --- | --- |\n| **Quick** | ${cell} |`);
+  const ids = ['claude', 'codex', 'slot'];
+  const harnesses = [CLAUDE, CODEX, h('slot', { models: null })];
+  const inTiers = render(harnesses, { rules, ids });
+  assert.match(rulesOf(inTiers, 'claude'), new RegExp(`the light model \`haiku\`\\. ${own('claude').replaceAll('.', '\\.')}$`, 'm'));
+  assert.doesNotMatch(rulesOf(inTiers, 'codex'), /Where a table cell names/);
+  assert.ok(rulesOf(inTiers, 'slot').includes(`\n${own('slot')}\n`), 'a harness with no models still learns of its cell');
+  const unknown = r => r.warnings.filter(l => l.includes('no harness has that id'));
+  assert.deepEqual(unknown(inTiers).map(l => l.split(',')[0]), ['a tier or workflow table gives gone its own effort']);
+  const inWorkflow = render([CLAUDE], { workflows: [`| Stage | Quick |\n| --- | --- |\n| Build | ${cell} |\n`], ids: [...ids, 'gone'] });
+  assert.ok(rulesOf(inWorkflow, 'claude').includes(own('claude')));
+  assert.deepEqual(unknown(inWorkflow), []);
+});
+
+test('PACT-376: the warning on an effort a harness does not take reads the harness\'s own effort', () => {
+  const rules = effort => TIERED.replace('| Build | executor model, low |', `| Build | executor model, ${effort} |`);
+  const warned = effort => tiered(h('slot', SLOTTED), rules(effort)).warnings.filter(l => l.includes('does not take'));
+  assert.deepEqual(warned('max (slot: high)'), []);
+  assert.deepEqual(warned('high (slot: max)'), ['slot: its tables give Quick Build the effort max, which it does not take']);
+});
+
+test('PACT-376: a cell reads back as written, and a bad one is no choice', () => {
+  const efforts = ['low', 'medium', 'high'];
+  for (const text of ['executor model, medium', 'my-model, low (claude: high)', 'executor model, medium (claude: low, my-own: high)']) assert.equal(choiceText(parseChoice(text, efforts)), text);
+  for (const bad of ['executor model', 'executor model, medium (claude: fast)', 'executor model, medium (claude: low, claude: high)', 'executor model, medium (claude: low', 'executor model, medium ()', 'executor model, medium (Claude: low)']) assert.equal(parseChoice(bad, efforts), null, bad);
+});
+
 // PACT-111 C1.
 test('an agentModels key naming no pact agent warns', () => {
   const w = render([h('mine', { agentModels: { '*': 'a', scout: 'b', 'data-lense': 'c' } })]).warnings.filter(l => l.includes('agentModels'));
@@ -454,7 +486,7 @@ test('an agentModels key naming no pact agent warns', () => {
 test('Codex’s agent files, rendered from its known description, keep their bytes', () => {
   const r = render([known('codex')]);
   const off = '\n\n[features]\napps = false\nplugins = false\nmemories = false\nrequest_permissions_tool = false\n';
-  assert.equal(file(r, 'rendered/codex/agents/data-lens.toml'), `name = "data-lens"\ndescription = "Reads for leaks. Not for \\"style\\"."\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "high"\ndeveloper_instructions = '''\n${SHELL_READS}\n\n# data-lens\n\nRead.\n'''${off}`);
+  assert.equal(file(r, 'rendered/codex/agents/data-lens.toml'), `name = "data-lens"\ndescription = "Reads for leaks. Not for \\"style\\"."\nmodel = "gpt-6.3-astra"\nmodel_reasoning_effort = "high"\ndeveloper_instructions = '''\n${SHELL_READS}\n\n# data-lens\n\nRead.\n'''${off}`);
   assert.equal(file(r, 'rendered/codex/agents/scout.toml'), `name = "scout"\ndescription = "Searches."\nmodel = "gpt-6.2-sol"\nmodel_reasoning_effort = "medium"\ndeveloper_instructions = '''\n${SHELL_READS}\n\n# scout\n'''${off}`);
 });
 

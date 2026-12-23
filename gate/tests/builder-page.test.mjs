@@ -702,6 +702,8 @@ test('bad parts: no tiers or seven, an id twice, a skip, an offer or a route at 
   assert.match(bad(p => (p.workflowGraph.offers[0].tiers = ['gone'])), /offer design-spec-pair: tiers, a list of the tiers/);
   assert.match(bad(p => (p.workflowGraph.offers[1].tiers = ['quick'])), /offer design-security-pair: tiers, a list of the tiers, only and always with when "tiers"/);
   assert.match(bad(p => (p.sensitive.tier = 'gone')), /the route's tier must be one of the tiers/);
+  // PACT-376: a harness named twice in a cell's brackets.
+  assert.match(bad(p => (p.tiers[0].build = 'executor model, medium (claude: low, claude: high)')), /tier quick: build must be a model and an effort, with any harness's own effort in brackets, each harness once/);
 });
 
 // #262 C23: the builder's qualities checks, each with a bad case.
@@ -875,7 +877,7 @@ test('a builder file\'s parts load into its page; the page saves only the parts 
   const files = vm.runInContext(`${pageScript(page)}\n;JSON.stringify(buildFiles(initialState()))`, vm.createContext({}));
   const saved = JSON.parse(files);
   assert.deepEqual(saved.map(f => f.path), ['config.json'], 'no block file');
-  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' } });
+  assert.deepEqual(JSON.parse(saved[0].text), { schema: 1, base: 'default', sensitive: { items: ['auth', 'payments'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium (antigravity: high)', stage: 'Test' } });
   // The plain pact text changes no part against itself.
   const plain = compileParts(L.initialState().parts);
   assert.deepEqual(L.PACT.parts.marks.filter(m => plain[m] !== L.PACT.parts.text[m]), []);
@@ -2083,6 +2085,52 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
   const harnessed = await save(fakeFolder({ 'config.json': '{"schema":1,"harnesses":{"install":["codex","old"]}}' }), untickCodex);
   assert.deepEqual(JSON.parse(harnessed['config.json']).harnesses, { install: ['old'] });
 });
+// PACT-376: a cell's brackets survive the page, and a name only the folder could explain is checked against the folder.
+test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its effort is changed, and saves; an unknown name refuses the save', async t => {
+  const boot = (build, held) => {
+    const written = {};
+    const folder = {
+      name: '.pact',
+      async getFileHandle(name, opts = {}) {
+        if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
+        return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => ({ write: async text => { written[name] = text; }, close: async () => {} }) };
+      },
+      async getDirectoryHandle() { return folder; },
+    };
+    const tiers = copyParts(DEFAULT_PARTS).tiers;
+    tiers[0].build = build;
+    const file = builderFile(t, { ...GOOD, tiers });
+    const checked = checkBuilder(REPO, file);
+    assert.deepEqual(checked.refusals, []);
+    return { P: bootPage({ picker: true, folder, page: buildPage(REPO, PAGE, file) }), written, findings: checked.findings.filter(f => f.startsWith('tiers: ')) };
+  };
+  const save = async P => {
+    P.button(P.ids.actions, 'Export').click();
+    const before = P.ids.output.text;
+    P.button(P.ids.output, 'Save to a folder').click();
+    await until(() => P.ids.output.text !== before, 'the save ends');
+  };
+  const known = boot('executor model, medium (claude: low, antigravity: high)', {});
+  assert.deepEqual(known.findings, []);
+  openSettings(known.P);
+  const effort = known.P.find(known.P.ids.settings, n => n.attrs['aria-label'] === 'Build effort')[0];
+  assert.equal(effort.value, 'medium');
+  effort.value = 'high';
+  effort.listeners.change.forEach(f => f({}));
+  await save(known.P);
+  assert.equal(JSON.parse(known.written['builder.json']).tiers[0].build, 'executor model, high (claude: low, antigravity: high)');
+
+  const mine = 'executor model, medium (mine: low)';
+  const unknown = boot(mine, {});
+  assert.deepEqual(unknown.findings, ['tiers: a cell gives mine its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)']);
+  await save(unknown.P);
+  assert.deepEqual(unknown.written, {});
+  assert.match(unknown.P.ids.output.text, /Nothing was written: tiers: a cell gives mine its own effort, and no harness has that id\. NEXT: fix the name/);
+  const described = boot(mine, { 'config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }] } }) });
+  await save(described.P);
+  assert.equal(JSON.parse(described.written['builder.json']).tiers[0].build, mine);
+});
+
 // #482 C9: the auto-compact window, a slider beside the usage limits, on at 400000 by default.
 test('the auto-compact window starts on at 400000, saves nothing at the default, its value when set and 0 when Off, and refuses what the renderer refuses', () => {
   assert.deepEqual(L.PACT.compact, { name: 'auto-compact-window', min: 100000, max: 1000000, step: 10000, off: 0, def: 400000 });
