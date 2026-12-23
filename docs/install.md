@@ -1297,7 +1297,7 @@ share used, the line and the reset. It never stops a turn
   - *Claude Code* needs 2.1.273 or later. It runs in safe mode, which leaves out
     your hooks, plugins, skills and MCP servers, though an organization's managed
     settings still apply. It keeps no transcript. The program is the one your
-    session runs, else the one in `~/.local/bin`, else the one on your `PATH`.
+    session runs (the desktop app brings its own), else the one in `~/.local/bin`, else the one on your `PATH`.
   - *Antigravity* needs `agy` 1.5.28 or later: the CLI's, or the copy its IDE
     extension puts in `~/.gemini/bin`. The app alone brings none. `agy` answers
     for the account it is signed in to, which may not be the app's.

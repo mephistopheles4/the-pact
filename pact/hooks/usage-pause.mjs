@@ -232,12 +232,11 @@ function runWrapped(command, stdin) {
  * The harnesses with a usage command: where its program can be, the first
  * version with the command (an older one could take it for a prompt), its
  * arguments, and its answer as figures.
- * @type {Record<string, { places: (win: boolean) => (string | undefined)[], file: string, version: RegExp, since: number[], args: string[], read: (out: string) => Figures | null }>}
+ * @type {Record<string, { places: (win: boolean) => string[], file: string, version: RegExp, since: number[], args: string[], read: (out: string) => Figures | null }>}
  */
 const COMMANDS = {
   claude: {
-    // The session's own program first: the desktop app and the IDE extension bring one.
-    places: () => [process.env.CLAUDE_CODE_EXECPATH, join(homedir(), '.local', 'bin', 'claude')],
+    places: () => [join(homedir(), '.local', 'bin', 'claude')],
     file: 'claude',
     version: /^(\d+)\.(\d+)\.(\d+) \(Claude Code\)/,
     since: [2, 1, 273],
@@ -279,8 +278,30 @@ function programs(harness) {
   const { places, file } = COMMANDS[harness];
   const win = process.platform === 'win32';
   const onPath = (process.env.PATH ?? '').split(delimiter).map(d => join(d, file));
-  const all = [...places(win), ...onPath].filter(p => p !== undefined && isAbsolute(p)).map(p => (win && !/\.exe$/i.test(/** @type {string} */ (p)) ? `${p}.exe` : /** @type {string} */ (p)));
+  const all = [...places(win), ...onPath].filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p));
   return [...new Set(all)].filter(p => statSync(p, { throwIfNoEntry: false })?.isFile());
+}
+
+/** The Claude Code process this hook runs for: the desktop app and the IDE extension bring a program of their own, in no fixed place. */
+const claudePid = () => (/^[1-9][0-9]{0,9}$/.test(process.env.CLAUDE_PID ?? '') ? Number(process.env.CLAUDE_PID) : null);
+
+/**
+ * The full path of the program a process runs; null when the system doesn't say.
+ * @param {number} pid
+ * @returns {string | null}
+ */
+export function programOf(pid) {
+  /** @param {string} exe @param {string[]} args */
+  const ask = (exe, args) => spawnSync(exe, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, killSignal: 'SIGKILL', windowsHide: true }).stdout ?? '';
+  try {
+    let path;
+    if (process.platform === 'linux') path = realpathSync(`/proc/${pid}/exe`);
+    else if (process.platform === 'darwin') path = /^n(\/.*)$/m.exec(ask('/usr/sbin/lsof', ['-a', '-p', String(pid), '-d', 'txt', '-Fn']))?.[1];
+    else path = ask(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-Process -Id ${pid}).Path`]).trim();
+    return path && isAbsolute(path) ? path : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -292,7 +313,7 @@ function programs(harness) {
  * @param {number} every
  */
 function startRefresh(harness, t, every) {
-  if (programs(harness).length === 0) return;
+  if (programs(harness).length === 0 && (harness !== 'claude' || claudePid() === null)) return;
   const dir = join(USAGE_DIR, 'refresh');
   mkdirSync(dir, { recursive: true });
   const earlier = readdirSync(dir).filter(f => f.startsWith(`${harness}-`)).map(f => join(dir, f));
@@ -315,7 +336,9 @@ function refresh(harness) {
   const end = Date.now() + REFRESH_LIMIT * 1000;
   // Without what ties a program to the Claude Code session around it; how the user signs in stays.
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE_CODE_(CHILD|MESSAGING|SESSION|SDK|EMIT)/.test(k))), [REFRESH_MARK]: '1' };
-  for (const exe of programs(harness)) {
+  const pid = harness === 'claude' ? claudePid() : null;
+  const running = pid === null ? null : programOf(pid);
+  for (const exe of new Set([...(running === null ? [] : [running]), ...programs(harness)])) {
     /** @param {string[]} a */
     const ask = a => {
       const left = end - Date.now();

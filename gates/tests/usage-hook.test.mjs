@@ -10,18 +10,21 @@
 //                        run as a hook: past a line on a fresh snapshot, tells
 //                        the session once per window and session
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { programOf } from '../../pact/hooks/usage-pause.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
+import { until } from './wait.mjs';
 
 const SOURCE = join(REPO, 'pact', 'hooks', 'usage-pause.mjs');
 const NOW = () => Math.floor(Date.now() / 1000);
 
 function setup(t) {
-  const h = tempDir(t, 'pact-usage-home-');
+  // Windows removes no folder a background check still runs in.
+  const h = tempDir({ after: remove => t.after(() => until(() => (remove(), true), 'the background check to end')) }, 'pact-usage-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'usage-pause.mjs');
   cpSync(SOURCE, script);
@@ -33,7 +36,7 @@ function run(ctx, args, input) {
   // No program but the test's own: the hook would start the real one.
   const real = d => ['agy', 'claude'].some(p => existsSync(join(d, p + EXE)));
   const kept = Object.entries(process.env).filter(([k]) => !/^(CLAUDE|PACT_USAGE|PATH$)/i.test(k));
-  const env = { ...Object.fromEntries(kept), HOME: ctx.h, USERPROFILE: ctx.h, LOCALAPPDATA: join(ctx.h, 'local'), PATH: ctx.path ?? (process.env.PATH ?? '').split(delimiter).filter(d => !real(d)).join(delimiter), ...ctx.env };
+  const env = { ...Object.fromEntries(kept), HOME: ctx.h, USERPROFILE: ctx.h, LOCALAPPDATA: join(ctx.h, 'local'), PATH: [...(ctx.path ? [ctx.path] : []), ...(process.env.PATH ?? '').split(delimiter).filter(d => !real(d))].join(delimiter), ...ctx.env };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [ctx.script, ...args], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, cwd: ctx.cwd });
   return { code: r.status, out: r.stdout, err: r.stderr };
@@ -302,14 +305,14 @@ test('PACT-364 C3: a subagent, a session with no line set, or one with figures f
 // ---------------------------------------------------------------- the harnesses' own usage commands (PACT-364)
 
 // A stand-in for a harness's program: it answers --version from the file
-// `version` beside it, and any other call from `answer`, after `delay` seconds,
-// once it has noted the call in `calls`. Windows starts only a real .exe
+// `version` beside it, and any other call from `answer`, once it has noted the
+// call in `calls` and no file `hold` is left there. Windows starts only a real .exe
 // without a shell, so there it is built with the compiler Windows carries.
 const STUB_SH = `#!/bin/sh
 d=$(dirname "$0")
 if [ "$1" = --version ]; then cat "$d/version"; exit; fi
 echo "mark=$PACT_USAGE_REFRESH session=$CLAUDE_CODE_SESSION_ID config=$CLAUDE_CONFIG_DIR $*" >> "$d/calls"
-sleep "$(cat "$d/delay")"
+while [ -e "$d/hold" ]; do sleep 0.1; done
 cat "$d/answer"
 `;
 const STUB_CS = `using System; using System.IO; using System.Threading;
@@ -317,7 +320,7 @@ class P { static void Main(string[] a) {
   string d = AppDomain.CurrentDomain.BaseDirectory; Func<string, string> e = Environment.GetEnvironmentVariable;
   if (a[0] == "--version") { Console.Write(File.ReadAllText(d + "version")); return; }
   File.AppendAllText(d + "calls", "mark=" + e("PACT_USAGE_REFRESH") + " session=" + e("CLAUDE_CODE_SESSION_ID") + " config=" + e("CLAUDE_CONFIG_DIR") + " " + string.Join(" ", a) + "\\n");
-  Thread.Sleep(int.Parse(File.ReadAllText(d + "delay")) * 1000);
+  while (File.Exists(d + "hold")) Thread.Sleep(50);
   Console.Write(File.ReadAllText(d + "answer"));
 } }`;
 let built;
@@ -358,12 +361,6 @@ const APPS = {
     none: JSON.stringify({ type: 'assistant', message: { content: 'Current week (all models): 96% used' }, usage_report: { rate_limits: { limits: null } } }),
     places: {
       'its installer puts it': ctx => join(ctx.h, '.local', 'bin', 'claude'),
-      // On macOS and Linux that program is named for its version.
-      'the running session has it': ctx => {
-        const p = join(ctx.h, 'app', '2.1.354');
-        ctx.env = { CLAUDE_CODE_EXECPATH: p + EXE };
-        return p;
-      },
     },
   },
 };
@@ -373,19 +370,14 @@ for (const app of Object.values(APPS)) {
     return join(ctx.path, app.file);
   };
 }
-function plant(ctx, name, { answer = APPS[name].answer(96, 50), version = APPS[name].version, delay = 0, place = 'its installer puts it' } = {}) {
+function plant(ctx, name, { answer = APPS[name].answer(96, 50), version = APPS[name].version, place = 'its installer puts it' } = {}) {
   const p = APPS[name].places[place](ctx);
   const at = dirname(p);
-  mkdirSync(at, { recursive: true });
+  for (const d of [at, ctx.dir]) mkdirSync(d, { recursive: true });
   if (EXE) copyFileSync(stubExe(), p + EXE);
   else writeFileSync(p, STUB_SH, { mode: 0o755 });
-  for (const [f, text] of Object.entries({ answer, version, delay: String(delay) })) writeFileSync(join(at, f), text);
+  for (const [f, text] of Object.entries({ answer, version })) writeFileSync(join(at, f), text);
   return () => (existsSync(join(at, 'calls')) ? readFileSync(join(at, 'calls'), 'utf8').trim().split('\n') : []);
-}
-/** Waits for the background run to do `what`, up to 20 seconds. */
-async function until(what) {
-  for (let i = 0; i < 200 && !what(); i++) await new Promise(r => setTimeout(r, 100));
-  assert.ok(what(), 'the background run did not finish');
 }
 const written = (ctx, name) => existsSync(join(ctx.dir, `${name}.json`));
 const slots = ctx => (existsSync(join(ctx.dir, 'refresh')) ? readdirSync(join(ctx.dir, 'refresh')) : []);
@@ -395,10 +387,9 @@ for (const [name, app] of Object.entries(APPS)) {
     test(`PACT-364 C4: with no figures, ${name}'s own usage command is run from where ${place}, and the next event hears a passed line`, async t => {
       const ctx = setup(t);
       const calls = plant(ctx, name, { place });
-      // Unset on macOS and Linux reads as empty in the stand-in, as on Windows.
       ctx.env = { ...ctx.env, CLAUDE_CODE_SESSION_ID: 'outer', CLAUDE_CONFIG_DIR: 'kept' };
       assert.deepEqual(run(ctx, WEEKLY, app.input('u')), QUIET);
-      await until(() => written(ctx, name));
+      await until(() => written(ctx, name), "the background check's figures");
       assert.deepEqual(calls(), [`mark=1 session= config=kept ${app.call}`]);
       const s = snap(ctx, name);
       assert.deepEqual([s.weekly.used_pct, s.five_hour.used_pct], [96, 50]);
@@ -410,10 +401,13 @@ for (const [name, app] of Object.entries(APPS)) {
 
   test(`PACT-364 C5: the hook does not wait for ${name}'s command, and sessions side by side start it once`, async t => {
     const ctx = setup(t);
-    const calls = plant(ctx, name, { delay: 6 });
+    const calls = plant(ctx, name);
+    const hold = join(dirname(app.places['its installer puts it'](ctx)), 'hold');
+    writeFileSync(hold, '');
     for (const id of ['a', 'b', 'c']) assert.deepEqual(run(ctx, WEEKLY, app.input(id)), QUIET);
     assert.equal(written(ctx, name), false, 'three hooks ended before the command did');
-    await until(() => written(ctx, name));
+    rmSync(hold);
+    await until(() => written(ctx, name), "the background check's figures");
     assert.equal(calls().length, 1);
   });
 
@@ -471,6 +465,28 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.deepEqual(slots(ctx), []);
   });
 }
+
+test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
+  assert.equal(realpathSync(programOf(process.pid)), realpathSync(process.execPath));
+  assert.equal(programOf(2 ** 31 - 2), null);
+});
+
+// Only on Windows is the stand-in the program its process runs; elsewhere that is the shell.
+test("PACT-364 C10: with claude in no usual place, the running session's own program is asked", { skip: !EXE && 'the stand-in is a shell script here' }, async t => {
+  const ctx = setup(t);
+  ctx.path = join(ctx.h, 'apart');
+  const calls = plant(ctx, 'claude', { place: 'the PATH has it' });
+  const at = ctx.path;
+  ctx.path = undefined;
+  writeFileSync(join(at, 'hold'), '');
+  const session = spawn(join(at, `claude${EXE}`), ['session'], { stdio: 'ignore' });
+  await until(() => calls().length === 1, 'the running session');
+  ctx.env = { CLAUDE_PID: String(session.pid) };
+  run(ctx, WEEKLY, PTU('u'));
+  await until(() => calls().length === 2, 'the background check');
+  rmSync(join(at, 'hold'));
+  await until(() => written(ctx, 'claude'), "the background check's figures");
+});
 
 test("PACT-364 C9: one app's check never holds off the other's, Codex has none, and with no line set nothing starts", t => {
   const ctx = setup(t);
