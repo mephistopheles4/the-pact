@@ -196,8 +196,7 @@ list and never change it. A gate test holds it.
 
 - `gate/install.mjs` takes `--release`, `--fetch`, `--home`, `--apply`,
   `--commit` and `--rendered-hash`.
-- `builder/build.mjs` takes `--builder`, and `examples/pact-config/builder.json`
-  exists.
+- `gate/launch-builder.mjs` takes `--fetch` and `--home`, and runs the builder.
 - A dry run ends in `RESULT: pass`, and an apply in `RESULT: pass` or
   `RESULT: refused`.
 - The question is asked only when the dry run's last lines are the

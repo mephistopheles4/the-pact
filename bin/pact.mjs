@@ -10,7 +10,7 @@
 // asks once (naming the warning count, SECURITY DEFAULTS when present, and
 // agent-identity when on), and on y or yes applies that exact reviewed commit
 // and rendered hash. --fetch is passed to
-// the dry run only, never to apply. Node's built-ins and git only. git is
+// the dry run or the clone's builder, never to apply. Node's built-ins and git only. git is
 // found by walking PATH's full entries, never by bare name and never in a
 // package folder npx put on PATH, and runs from the home folder, so a git
 // planted in the folder npx ran from never runs.
@@ -18,8 +18,7 @@
 // This file is published to npm once and changes rarely, so every later release
 // must keep what an old copy relies on; a release may add to it, never change it:
 // gate/install.mjs takes --release, --fetch, --home, --apply, --commit and
-// --rendered-hash; builder/build.mjs takes --builder, and
-// examples/pact-config/builder.json exists; a dry run ends in `RESULT: pass`, an
+// --rendered-hash; gate/launch-builder.mjs takes --fetch and --home; a dry run ends in `RESULT: pass`, an
 // apply in `RESULT: pass` or `RESULT: refused`; and the question is asked only
 // on the lines planInteractiveApply reads, so any other output stays a dry run.
 import { spawnSync } from 'node:child_process';
@@ -58,6 +57,7 @@ export const NEXT_FOR = Object.freeze({
   'bootstrap-choice': 'NEXT: run the command again with --default or --builder.',
   'home-path': 'NEXT: give --home the full path of a folder that exists on this machine, and run the command again.',
   'home-work-tree': 'NEXT: give --home a folder outside any repository, and run the command again.',
+  'release-builder': 'NEXT: run the command again with --builder and a later release, or with --default.',
   'release-head': AGAIN,
   'release-clone': 'NEXT: check that GitHub answers and the folder ~/.pact/source may be written, then run the command again.',
   'release-list': 'NEXT: check that GitHub answers, then run the command again.',
@@ -299,10 +299,9 @@ export async function main({
     const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[((await promptUser(CHOICE_PROMPT)) ?? '').trim()] ?? noChoice();
     // Scriptorium before any install. The builder writes the page under the home folder it runs with.
     if (choice === 'builder') {
-      const own = join(home, '.pact', 'builder.json');
-      const file = existsSync(own) ? own : join(clone, 'examples', 'pact-config', 'builder.json');
-      const forHome = opts.home === null ? run : { ...run, HOME: home, USERPROFILE: home };
-      const b = spawnSync(process.execPath, [join(clone, 'builder', 'build.mjs'), '--builder', file], { cwd: home, env: forHome, stdio, windowsHide: true, shell: false });
+      const builder = join(clone, 'gate', 'launch-builder.mjs');
+      if (!existsSync(builder)) refuse('release-builder', `${release.tag} is older than this command's Scriptorium choice.`);
+      const b = spawnSync(process.execPath, [builder, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', home])], { cwd: home, env: run, stdio, windowsHide: true, shell: false });
       if (b.stdout) say(String(b.stdout).trimEnd());
       if (b.status !== 0) return 1;
       say('Nothing is installed yet. Open the page named above in a browser, save from it into your .pact folder, then run this command again, with the same --home if you gave one, and choose 1 or pass --default: it shows the dry run of what you saved.');

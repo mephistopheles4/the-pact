@@ -515,6 +515,17 @@ export function nextForRun(rule, { release, home }) {
   return `NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the command again with --fetch, from your home folder: npx @mephistopheles4/the-pact@${release.slice(1)} --default --fetch${home === null ? '' : ` --home '${home}'`}`;
 }
 
+/**
+ * The NEXT line for a package refusal on the launcher's Scriptorium choice
+ * (gate/launch-builder.mjs): the person ran the launcher, not an install's dry run.
+ * @param {string} rule @returns {string}
+ */
+export function nextForBuilder(rule) {
+  if (rule === 'deps-not-cached') return "NEXT: npm's cache lacks a package the builder needs. Read the registry line above; if it is the registry you mean to fetch from, run the same command again with --builder and --fetch.";
+  if (rule === 'deps-busy') return 'NEXT: close every other run of this command, and any program that has a file under ~/.pact/source open, then run the same command again.';
+  return (nextFor(rule) ?? FAILED_NEXT).replace(/run the dry run again(?:: node gate\/install\.mjs)?/g, 'run the same command again');
+}
+
 /** The NEXT line for a failure that is no refusal of the install's own: the install's code failed while it ran. */
 export const FAILED_NEXT = 'NEXT: run the dry run again; if it fails the same way, stop and tell the owner.';
 
