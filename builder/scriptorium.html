@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-WWXunGZbBvW86WCpv7dk0tOLGr93zlDn+8Kgt9CMJFE='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-KgSeTGu0lCy8XGXY8RoQ8fkNw3ECLgthOc4mSL7ARxg='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -10965,7 +10965,7 @@ function receives(state, id) {
 var DOWNLOAD_NOTE = "Unless you set the commands under Settings, a downloaded config.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands. Unless you set the tools under Settings, a downloaded config.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools. A downloaded config.json never reads yours under Harnesses either: its harnesses key, there only when you change a harness, holds your changes over what this page knew, so merge it with yours, or the next install picks its harnesses without your entries.";
 var OPT_COMMANDS = /* @__PURE__ */ Object.freeze([
   { name: "help", defaultOn: true, what: "Orientation: active pact commands, active workflows, Scriptorium and file locations, and how to edit or create workflows in chat." },
-  { name: "scry", defaultOn: true, what: '"What needs me right now?": asks two questions: what happened since we last spoke? What do you need from me?' },
+  { name: "scry", defaultOn: true, what: '"What needs me right now?": asks the agent two questions: what happened since we last spoke? What do you need from me?' },
   { name: "finis", defaultOn: true, what: `"We're done, archive this session": checks for anything outstanding and archives the session if there is none.` },
   { name: "decipher", defaultOn: true, what: '"Explain that in plain language": restates the last technical explanation or diff without jargon.' },
   { name: "trace", defaultOn: true, what: '"Why is it like this?": read-only explanation of why a choice, code path, or design exists and what alternatives were weighed.' },

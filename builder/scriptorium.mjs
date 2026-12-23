@@ -913,7 +913,7 @@ const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded 
 // /pact:scriptorium is not among them: every install puts it in place with the builder kit.
 const OPT_COMMANDS = Object.freeze([
   { name: 'help', defaultOn: true, what: 'Orientation: active pact commands, active workflows, Scriptorium and file locations, and how to edit or create workflows in chat.' },
-  { name: 'scry', defaultOn: true, what: '"What needs me right now?": asks two questions: what happened since we last spoke? What do you need from me?' },
+  { name: 'scry', defaultOn: true, what: '"What needs me right now?": asks the agent two questions: what happened since we last spoke? What do you need from me?' },
   { name: 'finis', defaultOn: true, what: '"We\'re done, archive this session": checks for anything outstanding and archives the session if there is none.' },
   { name: 'decipher', defaultOn: true, what: '"Explain that in plain language": restates the last technical explanation or diff without jargon.' },
   { name: 'trace', defaultOn: true, what: '"Why is it like this?": read-only explanation of why a choice, code path, or design exists and what alternatives were weighed.' },

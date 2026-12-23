@@ -502,21 +502,21 @@ test('the dry run: a retired checkpoint-stops draws the WARN in the spec\'s word
   const warns = b => b.filter(l => l.includes('checkpoint-stops'));
   const asDefault = text => text.replace(`CONFIG user ${U}`, `CONFIG default ${U}`).replace(`DIGEST ${D}`, `DIGEST ${digestOf(`default ${U}\nblock a.md ${H('e')}\n`)}`);
   const withRetired = (text, word) => text.replace('RESULT', `RETIRED-SETTING checkpoint-stops ${word}\nRESULT`);
-  assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'true')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for. Take the key out.']);
+  assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'true')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out.']);
   assert.deepEqual(warns(core.configBlock(parse(withRetired(renderBase().in, 'false')), H('a'), null)), ['  WARN: the user configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
-  assert.deepEqual(warns(core.configBlock(parse(asDefault(withRetired(renderBase().in, 'true'))), H('a'), null)), ["  WARN: the pact's default configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for. Take the key out."]);
+  assert.deepEqual(warns(core.configBlock(parse(asDefault(withRetired(renderBase().in, 'true'))), H('a'), null)), ["  WARN: the pact's default configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out."]);
   // PACT-375: a retired setup-offer says what it did, not what checkpoints do.
   assert.ok(core.configBlock(parse(withRetired(renderBase().in, 'true').replace('checkpoint-stops', 'setup-offer')), H('a'), null).includes('  WARN: the user configuration sets setup-offer, which the pact retired: sessions no longer offer project setup. Take the key out.'));
   const proj = word => core.parseProjectRenderLines(withRetired(projRenderBase().in, word).split('\n'), sha256);
-  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('true'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for. Take the key out.']);
+  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('true'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out.']);
   assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, proj('false'))), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing. Take the key out.']);
   // Only the key in the file: the WARN adds the remove-the-file sentence.
   const only = core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', 'RETIRED-SETTING checkpoint-stops true').split('\n'), sha256);
-  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, only)), ["  WARN: the project configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for. Take the key out. It is the file's only setting, so remove the file."]);
+  assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, only)), ["  WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out. It is the file's only setting, so remove the file."]);
   // A file that holds the key and a qualities or a cost-limits list, but no value line, is not "only the key": the sentence stays off.
   for (const other of ['QUALITIES 3', 'COST-LIMITS 2']) {
     const beside = core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', `RETIRED-SETTING checkpoint-stops true\n${other}`).split('\n'), sha256);
-    assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, beside)), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for. Take the key out.'], other);
+    assert.deepEqual(warns(core.projectBlock({ kind: 'new' }, beside)), ['  WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for. Take the key out.'], other);
   }
 });
 

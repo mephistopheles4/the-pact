@@ -208,7 +208,7 @@ test('S13: a shipped preset\'s saved configuration holds no settings key for che
 
 // #564 C3, S7.2a: a user file that still sets the key, either value, installs as without it, with the WARN.
 test('S13: a configuration that still sets checkpoint-stops dry-runs to the retired-key WARN, and installs rules that never name the key', async t => {
-  const words = { true: 'the rules file says what a session waits for', false: 'false changes nothing' };
+  const words = { true: 'the setting has no effect, and the rules file says what a session waits for', false: 'false changes nothing' };
   for (const value of ['true', 'false']) {
     const repo = sharedRepo();
     const h = home(t);
@@ -233,6 +233,9 @@ test('S13: the default configuration\'s dry run shows no checkpoint-stops line, 
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.doesNotMatch(dry.stdout, /checkpoint-stops/, dry.out);
+  const block = dry.stdout.split(/^Configuration:\r?\n/m)[1]?.split(/^\S/m)[0] ?? '';
+  assert.match(block, /the pact's default/, 'the block was found');
+  assert.doesNotMatch(block, /NOTE:/, block);
   const r = await applyBoundInProcess(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.ok(!readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8').includes('checkpoint-stops'), 'the notice names no such value');
@@ -255,7 +258,7 @@ test('S13: a project with checkpoint-stops true or false dry-runs to the project
   const yes = await project('true', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": true}}\n');
   assert.equal(yes.code, 0, yes.out);
   assert.match(yes.stdout, /^render\| RETIRED-SETTING checkpoint-stops true\r?$/m, yes.out);
-  assert.match(yes.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired: the rules file says what a session waits for\. Take the key out\.\r?$/m, yes.out);
+  assert.match(yes.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired: the setting has no effect, and the rules file says what a session waits for\. Take the key out\.\r?$/m, yes.out);
   const no = await project('false', '{"schema": 1, "settings": {"usage-pause": 60, "checkpoint-stops": false}}\n');
   assert.equal(no.code, 0, no.out);
   assert.match(no.stdout, /^ {2}WARN: the project configuration sets checkpoint-stops, which the pact retired; false changes nothing\. Take the key out\.\r?$/m, no.out);

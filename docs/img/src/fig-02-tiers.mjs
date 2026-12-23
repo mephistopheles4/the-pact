@@ -60,7 +60,7 @@ y += tableH + 24;
 
 // Sensitive work.
 const floorH = 22 + FLOOR.length * 21 + 6 + ROUTE.length * 20 + 14;
-els.push(...notched({ x: LEFT, y, w: CONTENT_W, h: floorH, text: 'Sensitive work · when I choose it', stroke: 'caution', sw: 2, color: 'caution', wash: 'washCaution' }));
+els.push(...notched({ x: LEFT, y, w: CONTENT_W, h: floorH, text: 'Sensitive work · a checkpoint', stroke: 'caution', sw: 2, color: 'caution', wash: 'washCaution' }));
 const f = block({ top: y + 22, x: LEFT + 16, size: 14, lh: 21, lines: FLOOR, max: CONTENT_W - 32 });
 els.push(f.el);
 els.push(block({ top: y + 22 + f.height + 6, x: LEFT + 16, size: 13, lh: 20, color: 'ink80', lines: ROUTE, max: CONTENT_W - 32 }).el);
