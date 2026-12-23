@@ -1,0 +1,32 @@
+# Throwaway probe for PACT-364, never merged: does a mod in ~/.claude/skills load and write the usage figures on each OS? No secret, no login; the API is a local fake.
+name: probe-364
+on:
+  push:
+    branches: [worktree-usage-build-364-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+        version: ['2.1.354', 'latest']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: |
+          mkdir ../cc && npm install --prefix ../cc --no-audit --no-fund @anthropic-ai/claude-code@${{ matrix.version }}
+          BIN=$(node -e "const r=require('path').resolve,d=r('../cc/node_modules/@anthropic-ai/claude-code');console.log(r(d,require(d+'/package.json').bin.claude))")
+          "$BIN" --version
+          node probe-364/probe3.mjs "$BIN" "$(node -p 'process.cwd()')"
