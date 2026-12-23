@@ -8,9 +8,8 @@ An earlier option read the figures Grimoire's desktop plugin saves. The owner tu
 
 ## What was seen
 
-- **On Windows, macOS and Linux, in CI** (Claude Code 2.1.354 and 2.1.357, a local stand-in for the API, no login): Claude Code loaded the plugin from the skills folder of a fresh home with no prompt, and the mod wrote the figures, in `-p` and in the way the desktop app starts a session.
+- **On Windows, macOS and Linux, in CI** (Claude Code 2.1.354 and 2.1.357, a local stand-in for the API, no login): the pact's installer put the mod in a fresh home, Claude Code loaded it with no prompt, the mod wrote the figures, and the model was told of a passed line on its first tool result. All of it in `-p` and in the way the desktop app starts a session.
 - **On the owner's Windows PC, signed in:** one short session wrote the real weekly figure.
-- **Mid-turn:** with the pact's hook in place, the model was told of a passed line on the first tool result of the first turn.
 - **Not run:** the desktop app's own window, VS Code, background sessions, and a signed-in session on macOS or Linux.
 
 ## What it doesn't reach

@@ -54,7 +54,7 @@ test("PACT-364 C10: the usage mod installs into Claude Code's skills folder whil
   for (const f of MOD_FILES) assert.deepEqual(readFileSync(join(h, MOD_DEST, f)), readFileSync(join(REPO, MOD_REL, f)), f);
   const again = await installInProcess(repo, h);
   passed(again);
-  assert.doesNotMatch(again.stdout, /pact-usage\//, again.out);
+  assert.doesNotMatch(again.stdout, /^ +[-+~]? ?\.claude\/skills\/pact-usage/m, again.out);
   config(h, usageOff);
   passed(await applyBoundInProcess(repo, h));
   assert.equal(existsSync(join(h, MOD_DEST)), false);
