@@ -444,7 +444,7 @@ test('the renderer lines: the pact\'s default parses with its skill paths, and t
 });
 
 // The bound hash of two or more harnesses is no one file's, and its line says so.
-test('the configuration block: the hash line names the harnesses it covers once there are two, and one harness too', () => {
+test('the configuration block: the hash line names every harness it covers, one or more', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const asDefault = text => text.replace(`CONFIG user ${U}`, `CONFIG default ${U}`).replace(`DIGEST ${D}`, `DIGEST ${digestOf(`default ${U}\nblock a.md ${H('e')}\n`)}`);
   const hashLines = b => b.filter(l => l.includes(H('9')));

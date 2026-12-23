@@ -109,7 +109,7 @@ sample as printed, in a fenced code block, in chat only, so no name's marks can
 restyle it, give a record only the result line's counts, never the tags or the
 blocks, and run `remove --yes` with tags from that show run (from the output or
 its list file), `--recoverable` or not, as a checkpoint; with an override tag,
-a third line, a checkpoint, says who may pass it.
+a third line, a step kept for the owner, says who may pass it.
 
 ## What it keeps
 

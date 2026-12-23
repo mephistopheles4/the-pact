@@ -80,10 +80,19 @@ function waitProblems(texts) {
   });
 }
 
+const ROUTED = ['work.md', 'review.md', 'posting.md'];
+
+/** The rows of the rules file's "Where to go next" table. */
+function table(texts) {
+  const after = texts.get('rules.md').split('## Where to go next')[1] ?? '';
+  return after.split('\n## ')[0].split('\n').filter(l => l.startsWith('|')).join('\n');
+}
+
 test('every text a session reads is reachable from the rules file, and every pact file named exists', t => {
   for (const { id, texts } of sessionTexts(t)) {
     assert.ok(texts.size > 10, `${id}: the texts were found`);
     assert.deepEqual(routeProblems(texts, realAgents()), [], id);
+    for (const n of ROUTED) assert.ok(table(texts).includes(`~/.pact/${n}`), `${id}: the table names ${n}`);
   }
 });
 

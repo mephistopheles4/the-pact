@@ -109,7 +109,7 @@ test('PACT-152 C4: past the weekly line on Claude Code, the session hears it onc
   assert.equal(c.hookEventName, 'UserPromptSubmit');
   assert.match(c.additionalContext, /weekly usage is at 96% used, past the pact's pause line of 95%/);
   assert.match(c.additionalContext, /resets at \d{4}-\d\d-\d\dT/);
-  assert.match(c.additionalContext, /The call to cut or stop work over usage is the owner's/);
+  assert.match(c.additionalContext, /the owner hears the figure/);
   assert.deepEqual(run(ctx, ['hook', '--weekly', '95'], PTU('s-1')), QUIET, 'once per window and session');
   assert.match(run(ctx, ['hook', '--weekly', '95'], PTU('s-2')).out, /"hookEventName":"PostToolUse"/, 'another session hears it too');
   assert.deepEqual(readdirSync(ctx.cwd), []);

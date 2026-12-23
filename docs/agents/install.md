@@ -52,7 +52,7 @@ how every session in every repo behaves. So:
   commit. The dry run prints the whole apply command; run it as printed.
 - **The script confirms the hashes.** After `--apply` it re-hashes every live
   file against the bytes it checked and installed: the rendered bytes for the
-  rules file, and the repo copy for every other file. It exits non-zero on a
+  rules file and the work file, and the repo copy for every other file. It exits non-zero on a
   mismatch. Check that it exited zero.
 - **Read a backup by its manifest only.** Each apply backs up what it replaces
   into `~/.pact/backups/`, and a backup can hold a copy of
@@ -84,7 +84,7 @@ how every session in every repo behaves. So:
   `~/.pact/blocks/` (examples:
   [`examples/pact-config/blocks/`](../../examples/pact-config/blocks/)).
   The installer reads them, never writes, deletes or lists them, and renders
-  them into the rules file. The dry run's Configuration block shows each
+  them into the rules file and the work file. The dry run's Configuration block shows each
   file's hash and whether it changed since the last install, the configuration
   digest, the full rendered hash, and one warning per value set and per part
   edited. When a configuration applies, `--apply` needs that full rendered hash
@@ -237,7 +237,7 @@ how every session in every repo behaves. So:
   other flag.
 - **Review output.** To read what a configuration does before installing it,
   add `--review-folder <full path>`. Once every check for the run has passed, the
-  script writes `rendered-rules.txt` and `config.diff` (the change from the
+  script writes `rendered-rules.txt`, `rendered-work.txt` and `config.diff` (the change from the
   no-configuration render) there. The folder must be new or empty, and outside
   the `.claude` and `.pact` folders of your home and any folder named
   `.claude`. Without the option, a dry

@@ -72,7 +72,7 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 | Standard | Needs a short spec | planning model, medium | executor model, medium |
 | Thorough | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
 
-**Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels and the same route. The sensitive route: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, as a checkpoint. If I don't, the security pair is offered once more at Test in Software Delivery on a list match.
+**Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels and the same route. The sensitive route: thorough, planned on the planning model at high and built on the executor model at medium, with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, as a checkpoint. If the route isn't taken, the security pair is offered once more at Test in Software Delivery on a list match.
 
 **Models.** The planning model plans. The executor model builds, and the planning model builds quick work. The sensitive route is planned on the planning model at high effort and built on the executor model at medium. In Claude Code the planning model is Opus, the executor model is Sonnet and the light model is Haiku.
 
@@ -98,7 +98,7 @@ Each pair is offered with a one-line why, and I say yes or no; a review runs at 
 
 </details>
 
-The rules file also lists the qualities that matter in my work, each with how it is measured and the lenses that check it; a lens checks the rows it is handed against their measures, and a project may list its own. A Cost limits part says what the work may spend to reach them, such as tests added or follow-up issues; each quality names the costs it answers to, and a cost holds back the lenses of the qualities that name it; a cost no quality names, such as Lens pairs, limits the review itself.
+The work file also lists the qualities that matter in my work, each with how it is measured and the lenses that check it; a lens checks the rows it is handed against their measures, and a project may list its own. A Cost limits part says what the work may spend to reach them, such as tests added or follow-up issues; each quality names the costs it answers to, and a cost holds back the lenses of the qualities that name it; a cost no quality names, such as Lens pairs, limits the review itself.
 
 Their reports go into the work's record word for word. The agent sorts the findings and acts on its recommendation for each, and I can reverse any of them. Whether the work is done is my call.
 

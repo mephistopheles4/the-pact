@@ -400,7 +400,7 @@ test('the rules are cut at the work line into each harness’s rules file and on
   for (const id of ['claude', 'codex']) assert.doesNotMatch(rulesOf(r, id), /the work text|pact:work/);
   refuses(() => render([CLAUDE], { rules: 'no line\n' }), 'render-work');
   refuses(() => render([CLAUDE], { rules: '<!-- pact:work -->\n<!-- pact:work -->\n' }), 'render-work');
-  refuses(() => render([CLAUDE, CODEX], { rules: 'a\n<!-- pact:work -->\n<!-- pact:if cleaner -->\nb\n<!-- pact:end -->\n' }), 'render-work');
+  refuses(() => render([CLAUDE, CODEX], { rules: 'a\n<!-- pact:work -->\n<!-- pact:if cleaner -->\nb\n<!-- pact:end -->\n' }), 'render-work-differs');
 });
 
 const SLOTTED = { models: { planning: 'neon-<effort>', executor: 'hydro-<effort>', light: 'tiny' }, efforts: ['low', 'medium', 'high', 'xhigh'] };

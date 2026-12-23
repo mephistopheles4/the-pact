@@ -122,7 +122,7 @@ test('C17: one apply writes every harness in the list, records and backs up each
   // C7, C10, C29: an own harness that names no models gets no models line, one with no subagents gets the separate-session line,
   // and one that can't hold an agent to its tools gets the scout's tree check.
   const mine = read(h, '.mine/RULES.md');
-  // PACT-382: the capability branches the work file's lens rules had are sentences in it, which every harness reads.
+  // PACT-382: the work file is one text for every harness, so it says what to do where a capability is missing.
   assert.match(read(h, '.pact/work.md').replace(/\s+/g, ' '), /where it has no subagents, run each lens in its own session/);
   assert.equal(mine, read(h, '.claude/CLAUDE.md').replace(/\nHere the planning model is [^\n]*\n/, ''));
   const files = record(h).files;

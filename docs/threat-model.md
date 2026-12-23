@@ -112,7 +112,7 @@ flowchart LR
 
 - **Rules this boundary rests on (each a control):**
   - *Whose text counts (`docs/agents/issue-tracker.md`, and `docs/agents/agent-apps.md` while an agent app is pinned):* governs pull request text, GitHub issue text until the repo's lock ticket closes its issues (after which GitHub issue text is outside text whoever wrote it), and the owner's private tracker.
-  - *Checkpoint rule:* steps the rules keep for the owner (a merge, anything made public or sent beyond the record, a deletion nothing can restore) are the session's own logged pick, reviewed after, with no wait except the cleaner's override rule and a skill's request for approval (unless a skill or the owner made the session more autonomous).
+  - *Checkpoint rule:* steps the rules keep for the owner (a merge, shipping, a deletion nothing can restore) are the session's own logged pick, reviewed after, with no wait except what the rules file's "What waits" lists and the cleaner's override rule (unless a skill or the owner made the session more autonomous).
   - *Install apply:* a checkpoint like any other, the session's own logged pick, reviewed after. No pact rule makes it wait; in this repo, `AGENTS.md` treats asking for a pact install as the go-ahead for its dry run and clean apply (stopping on drift, a checkout behind the last install, or an install the session starts on its own).
   - *Stop and removal rules:* as listed above.
   - *Spec-change rule:* a change that loosens the cleaner's checks or the pact's deny rules is a spec change.

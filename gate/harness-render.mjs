@@ -346,7 +346,7 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== '*' && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
 
     const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform), h.id);
-    if (workText !== null && work !== workText) refuse('render-work', 'the harnesses would not get the same work file.');
+    if (workText !== null && work !== workText) refuse('render-work-differs', 'the harnesses would not get the same work file.');
     workText = work;
     const size = new TextEncoder().encode(text).length;
     const { cap, sharedCap } = h.rules;

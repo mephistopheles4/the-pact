@@ -104,7 +104,7 @@ const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 // An owner stage: the agent's part, said once for every table cell.
 const OWNER_CELL = 'you prepare and carry it out';
-// Publish says what gets prepared, and nothing about confirming it.
+// Publish names what gets prepared; the rules say nothing about confirming a post.
 const PUBLISH_CELL = 'final copy, visual and time to post';
 
 const DEFAULT_WORKFLOW_GRAPH = {

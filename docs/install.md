@@ -589,9 +589,9 @@ parts:
   they limit the review itself, Hardening at 0 included, so no lens builds a
   guard that the rule "A guard names its attacker" leaves out.
   The `sensitive` key counts as an edit to that part. The line names the parts you edit and says whether your configuration
-  changed since the last install. Read those parts in the rendered rules file,
+  changed since the last install. Read those parts in the rendered rules file and work file,
   and the sensitive-work list and the other workflow changes in
-  `config.diff` (`--review-folder` writes both out), before you install. Only your home
+  `config.diff` (`--review-folder` writes all three out), before you install. Only your home
   configuration may edit them; a project's `.claude/pact-config.json` may
   edit no part. A project may hold its own `qualities` list, which takes the
   place of yours in that repo, and with it its own `costLimits` list, which
@@ -742,7 +742,7 @@ It looks like this in PowerShell:
 $env:NODE_OPTIONS = $null; node gate/install.mjs --apply --commit <commit> --rendered-hash <hash>
 ```
 
-The `--rendered-hash` binds the apply to the rules file the dry run showed,
+The `--rendered-hash` binds the apply to the rules file and work file the dry run showed,
 yours or the pact's default; every apply line the dry run prints carries it, and a project install's binds its project rules file. The `--commit`
 is the commit the dry run checked: if your clone moved on since, the apply
 refuses, so run the dry run again. `--apply` also refuses on drift or a
