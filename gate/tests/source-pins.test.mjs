@@ -112,7 +112,7 @@ function publicProblems(texts) {
 // #PACT-386 C3
 test('source pin: no public text words a checkpoint as a wait', () => {
   const texts = publicTexts();
-  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gate/install-core.mjs', 'pact/hooks/usage-pause.mjs', 'docs/img/fig-03-lenses.svg']) assert.ok(texts.has(p), `${p} is read`);
+  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gate/install-core.mjs', 'pact/hooks/usage-pause.mjs', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
   assert.deepEqual(publicProblems(texts), []);
 });
 
@@ -123,6 +123,7 @@ test('bad case: each old sentence put back in its public text is named, with the
     ['gate/install-core.mjs', "NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).", 'checkpoints never wait'],
     ['README.md', 'the human decides at every seam', 'decides at every seam'],
     ['README.md', 'past that another pair waits as a trade-off for me', 'waits as'],
+    ['README.md', '<img alt="Sensitive work, when I choose it">', 'when I choose it'],
     ['builder/scriptorium.mjs', 'gives the session figure before anything expensive and waits above this line', 'waits above'],
     ['site/src/pages/tools.astro', 'it doesn’t <em>wait</em> for you', 'doesn’t wait for you'],
     ['site/src/pages/tiers.astro', 'A match never forces the route. You take it or not.', 'You take it or not'],
@@ -131,6 +132,7 @@ test('bad case: each old sentence put back in its public text is named, with the
   ];
   for (const [path, sentence, phrase] of old) {
     const texts = publicTexts();
+    assert.ok(texts.has(path), `${path} is read`);
     texts.set(path, `${texts.get(path)}\n${sentence}\n`);
     assert.deepEqual(publicProblems(texts), [`${path} says "${phrase}": match ${WAIT_RULE}, or cut it; ${ADD}`]);
   }
