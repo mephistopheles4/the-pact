@@ -18,7 +18,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 ## Running the gate's tests
 
 - **The pact's packages first.** The gate imports packages from `pact/deps`, so the runner refuses until `pact/deps/node_modules` is installed from the lockfile as it stands: run `npm ci --prefix pact/deps --ignore-scripts --no-bin-links` at the repo root once per worktree, and again after the lockfile changes. Athanor's image does this itself, offline, from a cache it fills when it is built ([Athanor](#athanor)).
-- **The tiers.** Run them through [`gate/tests/run.mjs`](../../gate/tests/run.mjs), from the repo root, with `NODE_OPTIONS` cleared in the shell first, as for the install script.
+- **The tiers.** Run them through [`gates/tests/run.mjs`](../../gates/tests/run.mjs), from the repo root, with `NODE_OPTIONS` cleared in the shell first, as for the install script.
   - **`full`** runs every top-level test file. This is "the full suite".
   - **`fast`** runs every test file that doesn't run the install script. The
     runner finds the install tier from each file's imports on every run.
@@ -43,14 +43,14 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
       `pact/rules.md`, is read by nearly every test. A fixture edit, or a
       deleted or renamed test file, is named by the copy list's entry for the
       tests folder, so every install test runs. So is an edit to
-      `gate/tests/run.mjs`, which a comment in the copy list names. For such
+      `gates/tests/run.mjs`, which a comment in the copy list names. For such
       a change, check the pick with `--list` first, and run it once rather
       than after every edit.
 
   All three cap the run at four test files at once, which keeps it from
   starving other sessions. Never run the suite without the cap.
 - **Node.** Run the tests on Node 24 or later. The install needs it too. The Linux run in a container is in
-  [`gate/tests/fixtures/linux/`](../../gate/tests/fixtures/linux/) and runs
+  [`gates/tests/fixtures/linux/`](../../gates/tests/fixtures/linux/) and runs
   `full` on Node 24. CI's `gate-node26` runs the dry run and `full` on
   Node 26, on Linux; it is not one of the three jobs Test evidence names.
 - **`changed` runs through athanor.** The hook refuses a host run
@@ -110,13 +110,13 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 test runner, runs the suite in a fresh, offline Linux container on any
 Docker host, Windows included. A run waits for one of athanor's
 machine-wide slots (2 by default) before it starts. The slots count athanor
-runs only, never a host run of `gate/tests/run.mjs`.
+runs only, never a host run of `gates/tests/run.mjs`.
 
 - **Run it** from the repo root: `athanor run` runs the `test` command,
   athanor's default name, which is `full`; `athanor run fast` runs `fast`;
   `athanor run changed` runs `changed`, with its base carried.
   One file or any single command runs too, so iterate there, not on the
-  host: `athanor run -- bash /usr/local/bin/pact-with-deps node --test gate/tests/<file>.test.mjs`, which installs the pact's packages first; Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
+  host: `athanor run -- bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>.test.mjs`, which installs the pact's packages first; Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
   commands.
 - **It needs athanor 0.2.0 or later,** the first to carry a command's
   `base`, which `changed` needs. An older copy stops with exit 125, saying
@@ -128,7 +128,7 @@ runs only, never a host run of `gate/tests/run.mjs`.
   `pass`.** athanor prints one line of its own after the runner's result
   line, so the result line is the last but one.
 - **The image is the Linux run's** in
-  [`gate/tests/fixtures/linux/`](../../gate/tests/fixtures/linux/): Node 24
+  [`gates/tests/fixtures/linux/`](../../gates/tests/fixtures/linux/): Node 24
   pinned by digest, git,
   `secret-tool`, gnome-keyring and dbus, no PowerShell, and a user that isn't
   root. athanor
@@ -168,7 +168,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 `send_command_input` call in Antigravity, each with a 15 s timeout.
 
 - **What it refuses:** a host `fast`, `full` or `changed` run of the runner, and
-  a direct `node --test` that names `gate/tests` (a file, a glob or the folder),
+  a direct `node --test` that names `gates/tests` (a file, a glob or the folder),
   bare or behind `env`, `mise x|exec --` or `npx`. Its refusal is fixed text that
   names `athanor run fast`, `athanor run`, `athanor run changed` and the fallback. Commands it doesn't
   match pass silently: it is a nudge, not a control.
@@ -176,13 +176,13 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **What it passes, silently:** `--list`, which runs nothing; a `fast` or
   `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
   runner rejects the flag there), and a `node --test` run with it as a word
-  after the files; `athanor run -- node --test gate/tests/<file>`; every other
+  after the files; `athanor run -- node --test gates/tests/<file>`; every other
   command; non-typing `manage_task` actions (`list`, `status`, `kill`); and
   everything while athanor is missing, a shim dangles, or the probe fails or
   hangs. A bare `node --test` is out of its reach, as it is out of the runner's
   cap, and so is a run wrapped in `bash -c`, `pwsh -Command`, `nohup` or
   `exec`, a script run directly without `--test`, or started from inside
-  `gate/tests/`.
+  `gates/tests/`.
 - **The fallback:** `--host-fallback='<reason>'`, in the `=` form only, on
   `fast` and `full`. Use it for any run when athanor can't run: no Docker, a copy older than
   0.2.0, or a run that ends 124, 125 or 137. The probe can't tell those from a working athanor,
@@ -211,7 +211,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   on the next guarded call of every session open in that folder, before the
   permission check. So every change to `.agents/`, `.claude/settings.json`, or
   `.claude/hooks/` is read closely.
-- **Why the command in `.agents/hooks.json` looks as it does.** JSON can't hold a comment, so the reason is here. Antigravity runs the command under `cmd /c` on Windows, from `.agents/`, and elsewhere perhaps under `sh -c` from the repo root. So the command finds the script from wherever it starts, and its `-e` text holds no whitespace and no `$`, backtick, backslash, `%`, `!`, `<` or `|`, which one of those shells could change. Keep both when you edit it, and change the copy in [`athanor-guard.test.mjs`](../../gate/tests/athanor-guard.test.mjs) too.
+- **Why the command in `.agents/hooks.json` looks as it does.** JSON can't hold a comment, so the reason is here. Antigravity runs the command under `cmd /c` on Windows, from `.agents/`, and elsewhere perhaps under `sh -c` from the repo root. So the command finds the script from wherever it starts, and its `-e` text holds no whitespace and no `$`, backtick, backslash, `%`, `!`, `<` or `|`, which one of those shells could change. Keep both when you edit it, and change the copy in [`athanor-guard.test.mjs`](../../gates/tests/athanor-guard.test.mjs) too.
 - **Keys stay out.** `.gitignore` ignores every `settings.json` and
   `settings.local.json` but `.claude/settings.json` (held to `hooks` alone by a
   gate test), and every `hooks.json` and `hooks.local.json` but
@@ -226,68 +226,68 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The type check
 
-`typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `typecheck/tsconfig.page.json`, and compares its complaints with `typecheck/baseline.json`, which holds how many each file has of each error code. The baseline is empty, `{}`, so any complaint fails the check. It writes nothing, and no script is built.
+`gates/typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `gates/typecheck/tsconfig.page.json`, and compares its complaints with `gates/typecheck/baseline.json`, which holds how many each file has of each error code. The baseline is empty, `{}`, so any complaint fails the check. It writes nothing, and no script is built.
 
-- **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
+- **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `gates/typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
 
 - **Run it** from the repo root, on the host, since athanor is offline:
 
   ```sh
-  npm ci --prefix typecheck --ignore-scripts --no-audit --no-fund
-  node typecheck/check.mjs
+  npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+  node gates/typecheck/check.mjs
   ```
 
-  The first line is needed once in a worktree. It passes when it exits 0 and its last line is `typecheck: pass`.
+  The first line is needed once in a worktree, and fetches the packages of all three checks, listed in `gates/package.json`. It passes when it exits 0 and its last line is `typecheck: pass`.
 - **A complaint:** fix it, with a JSDoc type where TypeScript can't tell, or a cast, `/** @type {T} */ (value)`, where it reads a value wrongly. It prints every complaint of that kind in the file. Raising a count by hand, `@ts-ignore` and `@ts-nocheck` loosen the check: name each in the pull request, with why.
 - **The page script's types** that name another module, as `import('./build.mjs')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
-- **What it doesn't see:** `gate/tests/`, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
-- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix typecheck --ignore-scripts`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `typecheck/`. If GitHub opens a security update for `typecheck/` anyway, handle it the same way. `npm audit signatures --prefix typecheck` checks the packages against npm's signatures.
+- **What it doesn't see:** `gates/tests/`, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
+- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `gates/package.json`. If GitHub opens a security update for `gates/package.json` anyway, handle it the same way. `npm audit signatures --prefix gates` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
-- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `typecheck/node_modules/`, `mdlint/node_modules/`, `eslint/node_modules/` and `pact/deps/node_modules/` first.
+- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `gates/node_modules/` and `pact/deps/node_modules/` first.
 
 ## The Markdown lint
 
-CI's `gate` job runs `docs/toc.mjs --check` after the suite, then the type check, then [`mdlint/check.mjs`](../../mdlint/check.mjs) last, so the linter's packages can fake no step but its own. The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
+CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/mdlint/check.mjs`](../../gates/mdlint/check.mjs). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
 
 - **Run it** from the repo root, on the host, as with the type check:
 
   ```sh
-  npm ci --prefix mdlint --ignore-scripts --no-bin-links --no-audit --no-fund
-  node mdlint/check.mjs
+  npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+  node gates/mdlint/check.mjs
   node docs/toc.mjs --check
   ```
 
-  The first line is needed once in a worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
+  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
 - **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
-- **The canary.** Each run first lints `mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
-- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
-- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix mdlint --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `mdlint/`.
+- **The canary.** Each run first lints `gates/mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
+- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
+- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `gates/package.json`.
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`eslint/check.mjs`](../../eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`eslint/eslint.config.mjs`](../../eslint/eslint.config.mjs) sets them, over `gate/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gate/tests/wait.mjs` may name a timer, and `gate/tests/source-pins.test.mjs` may read shipped code.
+CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mjs` may read shipped code.
 
 - **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
 
   ```sh
-  npm ci --prefix eslint --ignore-scripts --no-bin-links --no-audit --no-fund
-  node eslint/check.mjs
+  npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+  node gates/eslint/check.mjs
   ```
 
-  It passes when it exits 0 and its last line is `eslint: pass`.
-- **The canary.** Each run first lints `eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
+  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `eslint: pass`.
+- **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
 - **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
-- **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix eslint --ignore-scripts --no-bin-links --before <date 14 days ago>`.
+- **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.
 
 ## The audit gate
 
-CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `typecheck`, `mdlint`, `eslint`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.
 - **It also runs once a week on `main`,** and by hand, as [`audit-weekly.yml`](../../.github/workflows/audit-weekly.yml). When that run ends as anything but a success, it opens a GitHub issue assigned to the owner that links the run and names no package or advisory, unless one it opened is still open. Close the issue once the audit passes, or a later failure opens none.
-- **Run it** with `node gate/audit.mjs`; it ends with `RESULT: pass` or `RESULT: fail`.
+- **Run it** with `node gates/audit.mjs`; it ends with `RESULT: pass` or `RESULT: fail`.
 
 ## Writing a gate test
 
@@ -323,11 +323,11 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   set of rows its own `base`, `run` and `rows`. No guard checks the loop
   or the row shape: the review reads each new loop and row.
 - **How a case runs the module.** In-process, through its core: call
-  `runCore` from [`gate/tests/gate-run.mjs`](../../gate/tests/gate-run.mjs), or
+  `runCore` from [`gates/tests/gate-run.mjs`](../../gates/tests/gate-run.mjs), or
   `renderStage` and `runSeamA`, which use it. Keep a case a child run when it
   varies the environment, plants a copy of the module, or runs under a test
   preload. A test file or helper never imports a fault fixture, the contained
-  driver, or any other code under `gate/tests/fixtures/`;
+  driver, or any other code under `gates/tests/fixtures/`;
   hand a fixture to a child as its `--import` or main script.
 - **A case runs the install** only when the install script itself decides it,
   or for a happy path.
@@ -354,13 +354,13 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
   reference, [`pact/references/tests.md`](../../pact/references/tests.md)
   (`~/.pact/references/tests.md` once installed); this section keeps this
   repo's own specifics.
-  Name a timer only in `gate/tests/wait.mjs`; its `until(check, what)` takes no
+  Name a timer only in `gates/tests/wait.mjs`; its `until(check, what)` takes no
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
   [The test-hygiene lint](#the-test-hygiene-lint) refuses a timer, a
   stopwatch, a clock compared, a spawn or test timeout under 60 s, a local copy
   of `until`, `untilEnded` or `comes`, or shipped code read as text and
   matched where it is read, anywhere else. A copy that must agree with its source goes in
-  `gate/tests/source-pins.test.mjs`, with a `// Pin:` reason the owner
+  `gates/tests/source-pins.test.mjs`, with a `// Pin:` reason the owner
   approves; review holds each pin to its reason. The lint does not read
   program text a test writes for a child process.
   Instead of a time, in this order:
@@ -380,11 +380,11 @@ CI's `audit` job runs [`gate/audit.mjs`](../../gate/audit.mjs): `npm audit` over
 
   A test checks what the code does, never how its source is worded: it does
   not read shipped code as text to match it.
-- **A test that skips on Windows or macOS** goes, by file and name, into `gate/tests/windows-skips.txt` or `gate/tests/macos-skips.txt`. The job fails on a skip its list lacks, and on a listed skip that ran.
+- **A test that skips on Windows or macOS** goes, by file and name, into `gates/tests/windows-skips.txt` or `gates/tests/macos-skips.txt`. The job fails on a skip its list lacks, and on a listed skip that ran.
 - **Cutting an install case.** Cut an end-to-end install case only when an
   in-process row already checks its decision, and name that row on the issue.
   Keep at least one end-to-end case that drives each of the
-  install runner's checks (in `gate/install-run.mjs`) to refuse.
+  install runner's checks (in `gates/install-run.mjs`) to refuse.
 - **A test names what it backs.** The rules in this bullet and the three below
   apply to a test a change adds or edits; they are not a sweep of
   the tests already there. Each such test names one of:

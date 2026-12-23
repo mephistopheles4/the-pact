@@ -125,7 +125,7 @@ With no `--model`, the first of the others that the base holds is read. With non
 
 ### How it scores
 
-Each entry gets two questions: does it name the attacker's step, and does it accept the harm where it happens? The entry's score is the lower answer. Each out-of-scope paragraph gets one question. The highest score decides, and a hint names at most three entries. [`coverage.test.mjs`](../gate/tests/coverage.test.mjs) holds the rule and the questions.
+Each entry gets two questions: does it name the attacker's step, and does it accept the harm where it happens? The entry's score is the lower answer. Each out-of-scope paragraph gets one question. The highest score decides, and a hint names at most three entries. [`coverage.test.mjs`](../gates/tests/coverage.test.mjs) holds the rule and the questions.
 
 That is up to three requests, after up to a minute's wait for Clef to start, and the first that fails ends the run. The tool waits 60 s for each answer. A local Clef on a CPU [can take up to 3 minutes](clef.md#commands), so there the hint can end `unavailable (timeout)`.
 

@@ -16,8 +16,8 @@
 // That object has two sources, and they never mix:
 //
 //   - The pact itself, always from this clone: its parts and locked clauses
-//     (pact/rules.md), the renderer's lists (gate/render-core.mjs) and the
-//     fixed blocks (gate/shared.mjs), both read as text, never run as
+//     (pact/rules.md), the renderer's lists (gates/render-core.mjs) and the
+//     fixed blocks (gates/shared.mjs), both read as text, never run as
 //     modules, and the pact's agents (pact/agents/). A builder file cannot
 //     change any of it.
 //   - A builder file (schema below): the person's own parts, models, skills,
@@ -61,11 +61,11 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, PACT_COMMANDS, RECORD_REL, Refusal, parseRecord } from '../gate/install-core.mjs';
-import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gate/harnesses.mjs';
-import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gate/shared.mjs';
-import { readStrictJson } from '../gate/strict-json.mjs';
+import { CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, PACT_COMMANDS, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mjs';
+import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mjs';
+import { renderHarnesses, tierRows } from '../gates/harness-render.mjs';
+import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gates/shared.mjs';
+import { readStrictJson } from '../gates/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 import { GH_FORM } from '../pact/guard/github-commands.mjs';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
@@ -124,7 +124,8 @@ function markMarkup(root) {
 const DATA_SLOT = '__pact_data__';
 // The page script's inputs: the kit's folders, and the files outside them
 // it may take, which import nothing (PACT-320; decision 428, on PACT-320; PACT-378).
-const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
+// A package is never one, though CI's checks fetch theirs to gates/node_modules (PACT-395).
+const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gates/', 'harnesses/']);
 const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
 
 /** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
@@ -210,7 +211,7 @@ export function pageCode(root, text) {
       throw new PageRefused(`builder: builder/scriptorium.mjs would not bundle: ${bundleError(root, e.errors[0])}`);
     }
   });
-  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && !PAGE_INPUT_DIRS.some(d => k.startsWith(d)));
+  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && (k.split('/').includes('node_modules') || !PAGE_INPUT_DIRS.some(d => k.startsWith(d))));
   if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...PAGE_INPUT_FILES].join(', ')} in the root`);
   if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
   const code = r.outputFiles[0].text;
@@ -288,70 +289,70 @@ const fail = msg => {
   throw new Error(`builder: ${msg}`);
 };
 
-/** A quoted list declared in a gate file's text, such as OPEN_MARKS in gate/render-core.mjs. */
-function listFrom(src, name, file = 'gate/render-core.mjs') {
+/** A quoted list declared in a gate file's text, such as OPEN_MARKS in gates/render-core.mjs. */
+function listFrom(src, name, file = 'gates/render-core.mjs') {
   const m = new RegExp(`const ${name} = Object\\.freeze\\(\\[([^\\]]*)\\]\\)`).exec(src);
   if (!m) fail(`${file} no longer declares ${name} as a frozen list`);
   return [...m[1].matchAll(/'([^']*)'/g)].map(x => x[1]);
 }
 
 /**
- * An open mark's older names, each to the mark it became, from MARK_ALIASES in gate/render-core.mjs's text (PACT-287
+ * An open mark's older names, each to the mark it became, from MARK_ALIASES in gates/render-core.mjs's text (PACT-287
  * S3.D13): a rules file or a fill that names the older mark reads as the newer.
  * @returns {Record<string, string>}
  */
 function aliasesFrom(src) {
   const m = /const MARK_ALIASES = Object\.freeze\(\{([^}]*)\}\)/.exec(src);
-  if (!m) fail('gate/render-core.mjs no longer declares MARK_ALIASES as a frozen object');
+  if (!m) fail('gates/render-core.mjs no longer declares MARK_ALIASES as a frozen object');
   return Object.fromEntries([...m[1].matchAll(/'([^']*)': '([^']*)'/g)].map(x => [x[1], x[2]]));
 }
 
 /**
- * The usage-pause setting's range, default and off value (false, #501), read from gate/render-core.mjs's text.
+ * The usage-pause setting's range, default and off value (false, #501), read from gates/render-core.mjs's text.
  * @returns {{ name: string, min: number, max: number, def: number, off: boolean, text?: string }}
  */
 function settingFrom(renderSrc) {
   const m = /\['usage-pause', Object\.freeze\(\{ mark: 'usage-pause', min: (\d+), max: (\d+), def: (\d+), off: false,/.exec(renderSrc);
-  if (!m) fail('gate/render-core.mjs no longer declares the usage-pause setting in the expected form');
+  if (!m) fail('gates/render-core.mjs no longer declares the usage-pause setting in the expected form');
   return { name: 'usage-pause', min: Number(m[1]), max: Number(m[2]), def: Number(m[3]), off: false };
 }
 
-/** The session limit's range (#142): a setting with no default, read from gate/render-core.mjs's text. */
+/** The session limit's range (#142): a setting with no default, read from gates/render-core.mjs's text. */
 function sessionFrom(renderSrc) {
   const m = /\['usage-pause-session', Object\.freeze\(\{ mark: 'usage-pause-session', min: (\d+), max: (\d+), def: null,/.exec(renderSrc);
-  if (!m) fail('gate/render-core.mjs no longer declares the usage-pause-session setting in the expected form');
+  if (!m) fail('gates/render-core.mjs no longer declares the usage-pause-session setting in the expected form');
   return { name: 'usage-pause-session', min: Number(m[1]), max: Number(m[2]) };
 }
 
-/** The auto-compact window's range, step, off value and default (#482), read from gate/render-core.mjs's text. */
+/** The auto-compact window's range, step, off value and default (#482), read from gates/render-core.mjs's text. */
 function compactFrom(renderSrc) {
   const m = /\['auto-compact-window', Object\.freeze\(\{ mark: null, min: (\d+), max: (\d+), step: (\d+), off: (\d+), def: (\d+),/.exec(renderSrc);
-  if (!m) fail('gate/render-core.mjs no longer declares the auto-compact-window setting in the expected form');
+  if (!m) fail('gates/render-core.mjs no longer declares the auto-compact-window setting in the expected form');
   return { name: 'auto-compact-window', min: Number(m[1]), max: Number(m[2]), step: Number(m[3]), off: Number(m[4]), def: Number(m[5]) };
 }
 
-/** A switch's name and default (agent-identity #603), read from gate/render-core.mjs's text. */
+/** A switch's name and default (agent-identity #603), read from gates/render-core.mjs's text. */
 function switchFrom(renderSrc, name) {
   const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'switch', mark: null, def: (true|false),`).exec(renderSrc);
-  if (!m) fail(`gate/render-core.mjs no longer declares the ${name} setting in the expected form`);
+  if (!m) fail(`gates/render-core.mjs no longer declares the ${name} setting in the expected form`);
   return { name: m[1], def: m[2] === 'true' };
 }
 
-/** The password-manager choice: its name, choices, default and each choice's label, read from gate/render-core.mjs's text. */
+/** The password-manager choice: its name, choices, default and each choice's label, read from gates/render-core.mjs's text. */
 function choiceFrom(renderSrc, name) {
   const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'choice', choices: Object\\.freeze\\(\\[((?:'[a-z0-9-]+'(?:, )?)+)\\]\\), mark: null, def: '([a-z0-9-]+)',`).exec(renderSrc);
   const l = /const MANAGER_LABELS = Object\.freeze\(\{ ([^}]*) \}\);/.exec(renderSrc);
-  if (!m || !l) fail(`gate/render-core.mjs no longer declares the ${name} setting in the expected form`);
+  if (!m || !l) fail(`gates/render-core.mjs no longer declares the ${name} setting in the expected form`);
   const labels = Object.fromEntries([...l[1].matchAll(/'([a-z0-9-]+)': '([^']+)'/g)].map(x => [x[1], x[2]]));
   const choices = [...m[2].matchAll(/'([a-z0-9-]+)'/g)].map(x => x[1]);
-  if (choices.some(c => !labels[c]) || !choices.includes(m[3])) fail(`gate/render-core.mjs gives the ${name} setting a choice with no label`);
+  if (choices.some(c => !labels[c]) || !choices.includes(m[3])) fail(`gates/render-core.mjs gives the ${name} setting a choice with no label`);
   return { name: m[1], choices, def: m[3], labels };
 }
 
-/** The settings the pact retired (#564), read from RETIRED_SETTINGS in gate/render-core.mjs's text. */
+/** The settings the pact retired (#564), read from RETIRED_SETTINGS in gates/render-core.mjs's text. */
 function retiredSettingsFrom(renderSrc) {
   const m = /const RETIRED_SETTINGS = Object\.freeze\(\[((?:'[a-z-]+'(?:, )?)+)\]\);/.exec(renderSrc);
-  if (!m) fail('gate/render-core.mjs no longer declares RETIRED_SETTINGS in the expected form');
+  if (!m) fail('gates/render-core.mjs no longer declares RETIRED_SETTINGS in the expected form');
   return [...m[1].matchAll(/'([a-z-]+)'/g)].map(x => x[1]);
 }
 
@@ -386,12 +387,12 @@ function parseSource(src) {
 
 const codeSpans = text => [...text.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
 
-/** The quoted lines of a template in gate/render-core.mjs's text, a setting's number shown as `number` and the gh form filled in. */
+/** The quoted lines of a template in gates/render-core.mjs's text, a setting's number shown as `number` and the gh form filled in. */
 function templateLines(renderSrc, re, name, number = 'N') {
   const body = re.exec(renderSrc)?.[1];
-  if (!body) fail(`gate/render-core.mjs no longer declares ${name} in the expected form`);
+  if (!body) fail(`gates/render-core.mjs no longer declares ${name} in the expected form`);
   const fills = { n: number, GH_FORM };
-  for (const [, slot] of body.matchAll(/\$\{([^}]*)\}/g)) if (!Object.hasOwn(fills, slot)) fail(`gate/render-core.mjs's ${name} holds \${${slot}}, which the page can't fill\nNEXT: add the name to fills in builder/build.mjs's templateLines, or take it out of the template, then run the builder again.`);
+  for (const [, slot] of body.matchAll(/\$\{([^}]*)\}/g)) if (!Object.hasOwn(fills, slot)) fail(`gates/render-core.mjs's ${name} holds \${${slot}}, which the page can't fill\nNEXT: add the name to fills in builder/build.mjs's templateLines, or take it out of the template, then run the builder again.`);
   // A string may hold an escaped quote (signet\'s), which stays in its string and reads as the quote.
   return [...body.matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\\(.)/g, '$1').replaceAll('${n}', number).replaceAll('${GH_FORM}', GH_FORM));
 }
@@ -450,7 +451,7 @@ const knownHarnesses = root => parseKnown(readFileSync(join(root, ...KNOWN_REL.s
 /**
  * What the page needs to say what each harness receives: the
  * descriptions, the pact's command files, the rules source and its open marks,
- * and the lines a configuration adds to it, read from gate/render-core.mjs.
+ * and the lines a configuration adds to it, read from gates/render-core.mjs.
  */
 function harnessData(root, src, renderSrc) {
   const tool = mark => templateLines(renderSrc, new RegExp(`mark: '${mark}',\\s*template: Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`), mark);
@@ -564,10 +565,10 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
 /** The pact's half of the page data, always from the clone at `root`: the parts, locked clauses, the usage setting and the pact's agents. */
 export function pactData(root) {
   const src = readFileSync(rulesPath(root), 'utf8');
-  const renderSrc = readFileSync(join(root, 'gate', 'render-core.mjs'), 'utf8');
+  const renderSrc = readFileSync(join(root, 'gates', 'render-core.mjs'), 'utf8');
   const open = listFrom(renderSrc, 'OPEN_MARKS');
   const editable = listFrom(renderSrc, 'EDITABLE');
-  const gated = listFrom(readFileSync(join(root, 'gate', 'shared.mjs'), 'utf8'), 'PINNED', 'gate/shared.mjs');
+  const gated = listFrom(readFileSync(join(root, 'gates', 'shared.mjs'), 'utf8'), 'PINNED', 'gates/shared.mjs');
   const agentFiles = readdirSync(join(root, 'pact', 'agents'))
     .filter(f => f.endsWith('.md'))
     .sort();
@@ -890,7 +891,7 @@ function renderThrough(root, items, makeCase, kindLabel) {
       const { cfg, blocks } = makeCase(item);
       writeFileSync(join(home, '.pact', 'config.json'), `${JSON.stringify(cfg)}\n`);
       for (const [name, content] of blocks) writeFileSync(join(home, '.pact', 'blocks', name), content);
-      const r = spawnSync(process.execPath, [join(root, 'gate', 'render.mjs'), rulesPath(root), dest, home], { encoding: 'utf8', env });
+      const r = spawnSync(process.execPath, [join(root, 'gates', 'render.mjs'), rulesPath(root), dest, home], { encoding: 'utf8', env });
       if (r.status !== 0) {
         const fails = (r.stdout || '').split('\n').filter(l => l.startsWith('FAIL '));
         out.push(`${item.id}: the installer's renderer refuses the compiled ${kindLabel}${fails.length ? ` (${fails.join('; ')})` : ''}`);
@@ -918,7 +919,7 @@ function agentClassesThroughRenderer(root, agents) {
     mkdirSync(join(home, '.pact'), { recursive: true });
     const set = Object.fromEntries(agents.map(a => [a.name, { model: a.model === 'opus' ? 'sonnet' : 'opus' }]));
     writeFileSync(join(home, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, agents: set })}\n`);
-    const r = spawnSync(process.execPath, [join(root, 'gate', 'render.mjs'), rulesPath(root), dest, home], { encoding: 'utf8', env });
+    const r = spawnSync(process.execPath, [join(root, 'gates', 'render.mjs'), rulesPath(root), dest, home], { encoding: 'utf8', env });
     if (r.status !== 0) fail(`the installer's renderer refuses to set the configurable agents (${(r.stdout || '').split('\n').filter(l => l.startsWith('FAIL ')).join('; ')})`);
     const out = {};
     for (const m of (r.stdout || '').matchAll(/^AGENT ([a-z-]+) \S+ \S+ [0-9a-f]{64} (plain|security-set) override (local|egress)$/gm)) out[m[1]] = { security: m[2] === 'security-set', egress: m[3] === 'egress' };
@@ -1082,7 +1083,7 @@ export function overviewData(root, home = homedir()) {
   delete env.NODE_OPTIONS;
   const out = mkdtempSync(join(tmpdir(), 'scriptorium-overview-'));
   try {
-    const r = spawnSync(process.execPath, [join(root, 'gate', 'render.mjs'), rulesPath(root), out, home, join(root, ...DEFAULT_CONFIG_DIR.split('/'))], { encoding: 'utf8', env });
+    const r = spawnSync(process.execPath, [join(root, 'gates', 'render.mjs'), rulesPath(root), out, home, join(root, ...DEFAULT_CONFIG_DIR.split('/'))], { encoding: 'utf8', env });
     if (r.status !== 0) {
       const fails = (r.stdout || '').split('\n').filter(l => l.startsWith('FAIL '));
       return { refusals: fails.length ? fails : ["the installer's renderer could not run"] };

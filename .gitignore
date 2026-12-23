@@ -22,7 +22,7 @@ private/
 # Handover notes belong in ~/.claude/handover/, never in a repo
 .claude/handover/
 
-# Packages fetched by npm ci (pact/deps/, typecheck/, mdlint/, eslint/)
+# Packages fetched by npm ci (pact/deps/, gates/)
 node_modules/
 
 # The website's build output (site/)

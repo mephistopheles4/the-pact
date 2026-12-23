@@ -12,7 +12,7 @@
 // A host `changed` run is refused too (#550) and has no fallback: the runner
 // rejects the flag on `changed`. `athanor run changed` runs it in the
 // container, with `origin/main` carried as its base (PACT-171).
-// A direct `node --test` over files under gate/tests is refused the same way
+// A direct `node --test` over files under gates/tests is refused the same way
 // (PACT-54), also behind `mise x --` and `npx`; the fallback is one more word
 // after the files. A bare `node --test` is out of reach (ADR 0104).
 // Ported from grimoire's agent check guard (grimoire issue 377).
@@ -187,24 +187,24 @@ function segmentsOf(command, bash) {
 const WRAPPERS = new Set(['&', 'time', 'call']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const NODE = /^node(?:\.exe)?$/i;
-const RUNNER = /(?:^|\/)gate\/tests\/run\.mjs$/i;
+const RUNNER = /(?:^|\/)gates\/tests\/run\.mjs$/i;
 const GUARDED = new Set(['fast', 'full', 'changed']);
 // node's options that take their value as the next word, and those that run
 // code of their own in place of a script.
 const VALUED = new Set(['-r', '--require', '--import', '--loader', '--experimental-loader', '-C', '--conditions', '--test-reporter', '--test-reporter-destination', '--test-name-pattern', '--test-skip-pattern']);
 const EVAL = new Set(['-e', '--eval', '-p', '--print']);
 // A direct run of the gate's tests: node's own `--test`, with a word that names
-// `gate/tests` as whole path parts, in either slash, a glob or a file under it.
-const TEST_DIR = /(?:^|\/)gate\/tests(?:\/|$)/i;
+// `gates/tests` as whole path parts, in either slash, a glob or a file under it.
+const TEST_DIR = /(?:^|\/)gates\/tests(?:\/|$)/i;
 const MISE = /^mise(?:\.exe)?$/i;
 const NPX = /^npx(?:\.cmd|\.exe)?$/i;
 const base = t => t.replace(/\\/g, '/').split('/').pop();
 
 // What one segment is: not a guarded host run, a guarded host run, or one
 // with a named fallback. A guarded run is node on a path ending in
-// gate/tests/run.mjs as whole path parts, in either slash, with the tier fast
+// gates/tests/run.mjs as whole path parts, in either slash, with the tier fast
 // full or changed after it and no --list; or node with its own `--test` option
-// and a word that names gate/tests (PACT-54). The runner takes the flag in its
+// and a word that names gates/tests (PACT-54). The runner takes the flag in its
 // = form only, so the space form frees nothing, and it rejects the flag on
 // changed, so a named fallback frees only fast and full. `node --test` takes
 // the flag as one more word after the files, and a bare `node --test` stays out

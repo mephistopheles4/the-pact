@@ -120,7 +120,7 @@ Their reports go into the work's record word for word. The agent sorts the findi
 | `pact/commands/` | The pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses): `/pact:scriptorium` is always on, ten defaults (`help`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`, `winnow`, `augur`) install unless listed in `commandsOff`, and `/pact:make-it-so` is opt-in via `commands` |
 | `pact/hooks/` | The auto-compact hook, installed by default (turn it off with `auto-compact-window` set to `0`): it asks a session to keep a hand-off file and puts it back after compaction. It needs Claude Code 2.1.318 or later |
 | `pact/tools/` | The pact tools, off unless you list them: today the poster, which posts free text to GitHub, edits what a session posted, and reads it back, and the cleaner, which removes leftover worktrees and their branches: each removal is a checkpoint |
-| `gate/` | The install gate: the pact checks itself before it installs |
+| `gates/` | The install gate: the pact checks itself before it installs |
 | `harnesses/` | What the install knows about each harness: Claude Code, Codex and Antigravity |
 | `builder/` | `scriptorium.html`, a page for building a configuration without writing JSON, and its presets; it installs with `/pact:scriptorium` (`pact-scriptorium`) |
 
@@ -139,7 +139,7 @@ It asks which configuration you want, clones the newest release, does a dry run,
 To install from a clone instead, run the install script from the repo root. With no switch it is a dry run: it shows what it would change, and installs nothing until you pass `--apply`.
 
 ```sh
-node gate/install.mjs
+node gates/install.mjs
 ```
 
 The pact's own files go into `~/.pact`, and the rules, agents and commands into `~/.claude`. Where it finds Codex or Antigravity, the install writes their rules and agents, and puts the commands into their skills folders as links, or as copies for Antigravity. While a rule is on, the install also adds the guard's hook to each.

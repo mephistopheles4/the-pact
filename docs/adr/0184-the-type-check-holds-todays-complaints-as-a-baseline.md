@@ -1,5 +1,7 @@
 # The type check holds today's complaints as a baseline
 
+Where its packages live, and its place as the last check, are superseded by [ADR 0229](0229-gates-holds-the-gate-and-the-three-checks.md): the check is in `gates/typecheck/`, its packages in `gates/package.json`. The rest stands.
+
 TypeScript checks the repo's scripts as they are, with nothing renamed, edited or built (PACT-153, step 1). `typecheck/check.mjs` counts its complaints by file and error code and compares them with `typecheck/baseline.json`. Any difference fails, and the check runs last in CI's `gate` job.
 
 ## Why

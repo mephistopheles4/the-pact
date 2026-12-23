@@ -3,7 +3,7 @@
   "exclude": [
     "docs/log/",
     "docs/adr/",
-    "gate/tests/fixtures/",
+    "gates/tests/fixtures/",
     "pact/rules.md",
     "pact/agents/",
     "pact/commands/",
