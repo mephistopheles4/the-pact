@@ -6,9 +6,11 @@
 // paths, it does so without regard to case, except the hook key (#482), which
 // folds case on Windows only.
 //
-// Nothing here runs on import. Imports ../pact/guard/env-glob.mjs only.
+// Nothing here runs on import. Imports ../pact/guard/env-glob.mjs and
+// ../pact/guard/github-commands.mjs only.
 
 import { envGlob } from '../pact/guard/env-glob.mjs';
+import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GIT_NETWORK, ghGrantStart, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mjs';
 
 export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
 // Retired lens names (#302), warned about and never deleted: the render warns when a block or a project qualities list names one, and the plan says so when a live agent file is named for one. Not RETIRED below, the old builders a first install does delete. A test holds this equal to the renderer's list; the builder page keeps a third copy in builder/parts.mjs.
@@ -85,8 +87,7 @@ const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which r
 const WHY_OP = 'A session reaches 1Password only through signet, which runs op as the agent\'s service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
 // The command a session runs gh with while agent-identity is on: gh-app-auth mints the app's token for that one call.
-const GH_APP_WRITE = 'gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>';
-const WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_APP_WRITE}.`;
+const WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_FORM}.`;
 const WHY_GH_EXTENSION = 'gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh\'s extensions to the owner; the install keeps gh-app-auth pinned.';
 const WHY_GH_ALIAS = 'A gh alias runs any command under a gh name, past the rows that read gh. NEXT: run the command itself; gh\'s aliases are the owner\'s.';
 /** @type {readonly GuardRule[]} */
@@ -126,13 +127,13 @@ export const GUARD_RULES = Object.freeze([
   rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
-    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
+    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`),
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
   // bump against a session steered by outside text, as the two rows above are (ADR 0175).
   rule('signet-keyring', 'deny', 'signet', 'contains', ['.pact', '@napi-rs', 'keyring'],
     'The installed keyring package reaches signet\'s tokens, which a session never reaches. NEXT: use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   rule('identity-keyring', 'deny', 'agent-identity', 'contains', ['.pact', '@napi-rs', 'keyring'],
-    `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`),
+    `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`),
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
   // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
   // prefixes, and meets `git -c`, `git clone -c` or `--config`, and a `git config` write on one, a section removed or
@@ -151,13 +152,13 @@ export const GUARD_RULES = Object.freeze([
   identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH*'],
     'Setting or clearing a GIT_CONFIG, askpass or GIT_SSH variable, or GIT_SSL_NO_VERIFY, could take git off the app or off its checks. NEXT: run git with the environment the install wrote.'),
   identityRow('identity-gh-env-set', 'envSet', ['GH_CONFIG_DIR', 'GH_HOST', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
-    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
+    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.`),
   identityRow('identity-app-env', 'envSet', ['GH_APP_*'],
-    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`),
+    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.`),
   identityRow('identity-app-key', 'contains', ['gh-app-auth:'],
-    `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_APP_WRITE}; gh-app-auth reads the key itself.`, { anyCase: true }),
+    `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_FORM}; gh-app-auth reads the key itself.`, { anyCase: true }),
   identityRow('identity-app-folder', 'contains', ['extensions', 'gh-app-auth'],
-    `gh-app-auth's extension folder holds its program and config, which a session never reads or runs by path. NEXT: run gh as ${GH_APP_WRITE}, or gh app-auth list.`, { anyCase: true }),
+    `gh-app-auth's extension folder holds its program and config, which a session never reads or runs by path. NEXT: run gh as ${GH_FORM}, or gh app-auth list.`, { anyCase: true }),
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { program: 'gh', anyCase: true, wordEnd: true })),
   // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).
@@ -3166,8 +3167,6 @@ export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh
 
 /** Codex's rules file the identity step writes: Codex runs what it allows outside its sandbox, with no prompt. */
 export const CODEX_IDENTITY_RULES_REL = '.codex/rules/pact-identity.rules';
-/** git's subcommands that reach GitHub with the app's token, the only git that runs outside each sandbox. */
-export const IDENTITY_GIT_NETWORK = Object.freeze(['fetch', 'pull', 'push']);
 /**
  * The text of Codex's rules file under agent-identity. Inside Codex's sandbox, gh can't reach gh-app-auth (on Windows
  * the sandbox has a data folder of its own) and git's credential helper can't either, so `gh app-auth exec --repo …`
@@ -3179,7 +3178,7 @@ export const IDENTITY_GIT_NETWORK = Object.freeze(['fetch', 'pull', 'push']);
  * owner's included; a rule whose pattern gives a full path still matches that path.
  */
 export function codexIdentityRulesText() {
-  const list = IDENTITY_GIT_NETWORK.map(w => `"${w}"`).join(', ');
+  const quoted = (/** @type {readonly string[]} */ words) => words.map(w => `"${w}"`).join(', ');
   return [
     '# Written by the pact\'s install while agent-identity is on, and removed when it goes off. Edits here are lost.',
     '# Codex runs a command these rules allow outside its sandbox, with no prompt: the app\'s gh form, and git\'s',
@@ -3188,14 +3187,14 @@ export function codexIdentityRulesText() {
     'host_executable(name = "git", paths = [])',
     'host_executable(name = "gh", paths = [])',
     'prefix_rule(',
-    '    pattern = ["gh", "app-auth", "exec", "--repo"],',
+    `    pattern = [${quoted(CODEX_GH_PREFIX)}],`,
     '    decision = "allow",',
     '    justification = "The app\'s gh form needs gh-app-auth, which Codex\'s sandbox can\'t reach.",',
-    '    match = ["gh app-auth exec --repo github.com/owner/repo -- gh pr view 1"],',
+    `    match = ["${CODEX_GH_MATCH}"],`,
     '    not_match = ["gh api user", "gh app-auth list"],',
     ')',
     'prefix_rule(',
-    `    pattern = ["git", [${list}]],`,
+    `    pattern = ["git", [${quoted(GIT_NETWORK)}]],`,
     '    decision = "allow",',
     '    justification = "git\'s credential helper is gh-app-auth, which Codex\'s sandbox can\'t reach; the agent gitconfig makes these the app\'s.",',
     '    match = ["git push origin main", "git fetch origin", "git pull"],',
@@ -3243,7 +3242,6 @@ export const ANTIGRAVITY_READ_KEY = 'sandbox.read_file';
 export const isAntigravityReadEntry = e => e.path === ANTIGRAVITY_CONFIG_REL && e.key === ANTIGRAVITY_READ_KEY;
 /** The Windows AppContainer SID granted read-only/traverse ACLs for Antigravity's terminal sandbox (PACT-351 S2). */
 export const APP_CONTAINER_SID = '*S-1-15-2-1';
-const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const GRANT_PREFIX = 'command(regex:^';
 const GRANT_OLD_PREFIX = 'command(unsandboxed(regex:^';
 // PowerShell reads U+2018-U+201B and U+201C-U+201F as quotes too, while POSIX shells do not;
@@ -3261,12 +3259,10 @@ const GRANT_ARG_BODY = `(?:${GRANT_SAFE_UNQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_UNQUO
 const GRANT_TAIL_BODY = `(?:${GRANT_NO_PAREN}+|${GRANT_ARG_BODY})`;
 const GRANT_TAIL = `${GRANT_TAIL_BODY}$)`;
 const GRANT_OLD_TAIL = `${GRANT_TAIL_BODY}$))`;
-const GRANT_GH = `${GRANT_PREFIX}gh app-auth exec --repo github\\.com/`;
-const GRANT_OLD_GH = `${GRANT_OLD_PREFIX}gh app-auth exec --repo github\\.com/`;
-const GRANT_GIT = `${GRANT_PREFIX}git -c "include\\.path=`;
-const GRANT_OLD_GIT = `${GRANT_OLD_PREFIX}git -c "include\\.path=`;
-const GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?$)`;
-const GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?$))`;
+const GRANT_GIT_TAIL = `(?:${GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?$)`;
+const GRANT_OLD_GIT_TAIL = `(?:${GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?$))`;
+// How an install knows the grants it wrote, older ones too. Written by hand on purpose: they stay as they are when a form
+// in github-commands.mjs changes, so the grants an older install wrote are still replaced (PACT-378).
 const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
 const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
 const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs\s/;
@@ -3277,13 +3273,12 @@ const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*
  * @param {string} owner @param {string | null} gitconfigLiteral @param {{ legacy?: boolean }} [opts]
  */
 export function antigravityIdentityGrants(owner, gitconfigLiteral, { legacy = false } = {}) {
-  const ghPre = legacy ? GRANT_OLD_GH : GRANT_GH;
-  const gitPre = legacy ? GRANT_OLD_GIT : GRANT_GIT;
+  const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
   const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
   const gitTail = legacy ? GRANT_OLD_GIT_TAIL : GRANT_GIT_TAIL;
   return [
-    `${ghPre}${reEscape(owner)}/[A-Za-z0-9._-]+ (?:--|"--") gh ${tail}`,
-    ...(gitconfigLiteral ? [`${gitPre}${reEscape(gitconfigLiteral)}" ${gitTail}`] : []),
+    `${pre}${ghGrantStart(owner)}${tail}`,
+    ...(gitconfigLiteral ? [`${pre}${gitGrantStart(gitconfigLiteral)}${gitTail}`] : []),
   ];
 }
 /**
@@ -3293,7 +3288,7 @@ export function antigravityIdentityGrants(owner, gitconfigLiteral, { legacy = fa
 export function antigravityPosterGrant(posterLiteral, { legacy = false } = {}) {
   const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
   const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
-  return posterLiteral ? [`${pre}node ${reEscape(posterLiteral)} ${tail}`] : [];
+  return posterLiteral ? [`${pre}${posterGrantStart(posterLiteral)}${tail}`] : [];
 }
 /**
  * Whether a grant is the pact's to replace under agent-identity: one of its identity grants (current `command(regex:...)`
