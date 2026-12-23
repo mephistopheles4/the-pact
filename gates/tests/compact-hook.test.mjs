@@ -369,7 +369,7 @@ test('#482: the default window is one number in the renderer and the install, an
   assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff', 'usage-pause', 'run']);
   assert.deepEqual([...seamPactHooks], [...core.PACT_HOOKS], 'the gate checks the same pact hooks the install writes');
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
-  assert.deepEqual(Object.keys(overlay.hooks), [...core.HOOK_EVENTS]);
+  assert.deepEqual(Object.keys(overlay.hooks), ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
   assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });
 

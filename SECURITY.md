@@ -24,8 +24,7 @@ and which issues are open. Read it before you report.
 - **Claude Code, Anthropic's models, GitHub, and plugins or skills from
   elsewhere** are outside the pact. Report a hole in one of them to its maker.
 - **grimoire,** the owner's separate skill collection, is outside the pact
-  too, with one exception. The copy of its check script pinned in
-  `gates/grimoire/` runs at every install, so a hole in that copy belongs here.
+  too.
 
 ## Supported version
 

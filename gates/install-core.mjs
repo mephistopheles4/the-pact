@@ -49,7 +49,6 @@ export const WORKFLOWS_DEST = '.pact/workflows/';
 // Lens references (PACT-330).
 export const REFERENCES_DEST = '.pact/references/';
 export const HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
-export const HOOK_EVENTS = Object.freeze(['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
 /** The script every hook entry starts (PACT-361). */
 export const RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
 const RUN_SCRIPT_TOKEN = '__PACT_RUN_SCRIPT__';
@@ -243,7 +242,6 @@ export const KIT_RULES_REL = 'pact/rules.source.md';
 export const KIT_EXTRA = Object.freeze(['docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json']);
 // The command that brings the kit. It installs whenever its file is in the commit (#262: the builder is part of the pact).
 export const KIT_COMMAND = 'scriptorium';
-export const INSTALL_FILES = Object.freeze(['gates/install.mjs', 'gates/install-run.mjs', 'gates/install-core.mjs', 'gates/install-io.mjs']);
 export const RULES_REL = 'pact/rules.md';
 // Where the install writes each harness's render in the stage; isStaged takes no commit's file there.
 export const RENDERED_REL = 'rendered/';
@@ -2747,8 +2745,6 @@ const recordedGroup = value => readSettings(JSON.stringify({ group: value }))?.g
 
 /** The key an entry of the record carries for a guard hook. */
 export const guardKey = format => `guard.${format}`;
-/** The guard format a record entry holds, or null when it is not a guard hook's. */
-export const guardFormatOf = entry => GUARD_FORMATS.find(f => entry.key === guardKey(f)) ?? null;
 /** The hook key a record entry holds, guard or usage, or null when it is not a hooks file's. */
 export const hookKeyOf = (/** @type {{ key: string }} */ entry) => (Object.hasOwn(HOOK_SHAPES, entry.key) ? entry.key : null);
 
@@ -3629,12 +3625,6 @@ export function identityPin(text) {
   return { owner: { login: pin.owner.login, id: pin.owner.id }, apps: Object.fromEntries(Object.entries(pin.apps).map(([p, a]) => [p, { app_id: a.app_id, slug: a.slug, bot_login: a.bot_login, bot_id: a.bot_id }])) };
 }
 
-/** A provider's app entry in github.json's text, claude's by default, or null when the file is not the pin's exact shape or holds no such app. */
-export function identityPinApp(text, provider = 'claude') {
-  const pin = identityPin(text);
-  return pin && Object.hasOwn(pin.apps, provider) ? pin.apps[provider] : null;
-}
-
 /**
  * github.json's next text with one provider's app pinned (PACT-287 S3.D6), the other providers kept, or a refusal
  * ({ rule, why }) when the file already pins another owner.
@@ -3808,18 +3798,6 @@ export function githubRewritesFromGit(text) {
     const nl = e.indexOf('\n');
     if (nl < 0) continue;
     if (/^url\..*\.(?:push)?insteadof$/i.test(e.slice(0, nl)) && /github\.com/i.test(e.slice(nl + 1))) n += 1;
-  }
-  return n;
-}
-/** The same count over one gitconfig file's text. */
-export function githubRewrites(text) {
-  let section = '';
-  let n = 0;
-  for (const l of text.split(/\r?\n/)) {
-    const h = /^\s*\[\s*([^\]\s"]+)/.exec(l);
-    if (h) section = h[1].toLowerCase();
-    const kv = /^\s*(?:\[[^\]]*\]\s*)?(insteadof|pushinsteadof)\s*=\s*(.*)$/i.exec(l);
-    if (section === 'url' && kv && /github\.com/i.test(kv[2])) n += 1;
   }
   return n;
 }

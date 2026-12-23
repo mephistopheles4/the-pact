@@ -109,9 +109,9 @@ test('PACT-287 claim 4: with an included file that sets author.name and commit.g
 });
 
 test('PACT-287 claim 4: a rewrite of a github.com address in a file the global config includes is counted, never shown', { skip: realGit === null && 'no git on PATH' }, t => {
-  assert.equal(core.githubRewrites('[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n'), 1);
-  assert.equal(core.githubRewrites('[url "ssh://git@github.com/"]\n\tpushInsteadOf = https://GitHub.com/\n'), 1);
-  assert.equal(core.githubRewrites('[url "git@example.org:"]\n\tinsteadOf = https://example.org/\n[alias]\n\tinsteadOf = github.com\n'), 0);
+  assert.equal(core.githubRewritesFromGit('url.git@github.com:.insteadof\nhttps://github.com/\0'), 1);
+  assert.equal(core.githubRewritesFromGit('url.ssh://git@github.com/.pushinsteadof\nhttps://GitHub.com/\0'), 1);
+  assert.equal(core.githubRewritesFromGit('url.git@example.org:.insteadof\nhttps://example.org/\0alias.insteadof\ngithub.com\0'), 0);
   const home = tempDir(t, 'pact-id-rewrite-');
   const global = join(home, '.gitconfig');
   writeFileSync(join(home, 'more.gitconfig'), '[url "git@github.com:"]\n\tinsteadOf = https://github.com/\n[url "git@example.org:"]\n\tinsteadOf = https://example.org/\n');
@@ -119,8 +119,6 @@ test('PACT-287 claim 4: a rewrite of a github.com address in a file the global c
   const read = () => git(home, global, 'config', '-z', '--global', '--includes', '--get-regexp', '^url\\..*\\.(push)?insteadof$');
   const r = read();
   assert.equal(core.githubRewritesFromGit(r.stdout), 1, r.stderr);
-  // Bad case: the file's own text shows none; git's read finds the included one.
-  assert.equal(core.githubRewrites(readFileSync(global, 'utf8')), 0);
   writeFileSync(global, '');
   assert.equal(core.githubRewritesFromGit(read().stdout), 0);
 });
