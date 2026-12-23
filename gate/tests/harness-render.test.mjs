@@ -154,9 +154,9 @@ test('C5: a codex-toml agent maps role and effort, drops tools, and every agent 
   refuses(() => render([CODEX], { agents: new Map([['scout', SCOUT.replace('# scout', "a ''' b")]]) }), 'agent-toml');
 });
 
-test('C5: an antigravity-md agent maps its tools, drops effort, and warns on each tool it has no name for', () => {
+test('C5: an antigravity-md agent maps its tools, drops its model role and effort, and warns on each tool it has no name for', () => {
   const r = render([ANTI]);
-  assert.equal(file(r, 'rendered/antigravity/agents/data-lens.md'), agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'model: pro', 'tools: [view_file, find_by_name, grep_search]', 'inheritMcp: false'], '# data-lens\n\nRead.\n'));
+  assert.equal(file(r, 'rendered/antigravity/agents/data-lens.md'), agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'tools: [view_file, find_by_name, grep_search]', 'inheritMcp: false'], '# data-lens\n\nRead.\n'));
   assert.match(r.warnings.join('\n'), /^antigravity: data-lens loses the tool WebFetch/m);
 });
 
@@ -205,7 +205,7 @@ test("C5, PACT-348: each of the pact's agents renders for Antigravity, with a sh
     for (const read of ['view_file', 'find_by_name', 'grep_search']) assert.ok(tools.includes(read), `${name} ${read}`);
     const wantsShell = /^tools:.*\bBash\b/m.test(source) || (!/^tools:/m.test(source) && /^disallowedTools:/m.test(source) && !/^disallowedTools:.*\bBash\b/m.test(source));
     assert.equal(tools.includes('run_command'), wantsShell, name);
-    assert.match(out, /^model: (?:pro|flash)$/m, name);
+    assert.doesNotMatch(out, /^model:/m, name);
     const cut = name !== 'behaviour-lens';
     assert.equal(/^---\n[^]*?^inheritMcp: false$[^]*?^---$/m.test(out), cut, `${name} inheritMcp`);
   }
@@ -476,6 +476,63 @@ test('PACT-376: a cell reads back as written, and a bad one is no choice', () =>
   const efforts = ['low', 'medium', 'high'];
   for (const text of ['executor model, medium', 'my-model, low (claude: high)', 'executor model, medium (claude: low, my-own: high)']) assert.equal(choiceText(parseChoice(text, efforts)), text);
   for (const bad of ['executor model', 'executor model, medium (claude: fast)', 'executor model, medium (claude: low, claude: high)', 'executor model, medium (claude: low', 'executor model, medium ()', 'executor model, medium (Claude: low)']) assert.equal(parseChoice(bad, efforts), null, bad);
+});
+
+const realAgentTexts = () => new Map(Object.entries(realAgents()).map(([path, text]) => [path.slice('pact/agents/'.length, -'.md'.length), text.replaceAll('\r\n', '\n')]));
+/** The line of a harness's rules that names its agents' models, or null. */
+const agentsLine = (r, id = 'antigravity') => /^When you start an agent, .*$/m.exec(file(r, `rendered/${id}/rules.md`))?.[0] ?? null;
+
+// PACT-384 C8.
+test('PACT-384 C8: Antigravity’s agent files name no model, and one line after its models line names every agent’s model and effort', () => {
+  const agents = realAgentTexts();
+  const at = over => render([known('claude'), known('codex'), known('antigravity')], { agents: new Map([...agents, ...over]), tables: undefined });
+  const r = at([]);
+  for (const name of agents.keys()) assert.doesNotMatch(file(r, `rendered/antigravity/agents/${name}.md`), /^model:/m, name);
+  assert.match(file(r, 'rendered/antigravity/rules.md'), /^Here the planning model is .*\n\nWhen you start an agent, /m);
+  assert.equal(agentsLine(r), 'When you start an agent, set its Model: `Gemini Neon (Medium)` for `adversarial-lens` and `data-lens`, `Gemini Helium (Low)` for `scout`, and `Gemini Neon (Low)` for any other pact agent.');
+  assert.deepEqual([agentsLine(r, 'claude'), agentsLine(r, 'codex')], [null, null]);
+  assert.deepEqual(r.warnings.filter(l => l.includes('session’s model')), []);
+  // An agent's own setting shows, its effort clamped to one Antigravity takes.
+  const changed = at([['scout', agents.get('scout').replace('model: light', 'model: planning').replace('effort: low', 'effort: max')]]);
+  assert.match(agentsLine(changed), /, `Gemini Neon \(XHigh\)` for `scout`, and /);
+  assert.equal(file(changed, 'rendered/work.md'), file(r, 'rendered/work.md'));
+});
+
+// PACT-384 C8.
+test('PACT-384 C8: an agent the line cannot name is given no model by it, and every other one is named in full', () => {
+  const three = new Map(['a', 'b', 'c'].map(n => [n, SCOUT.replace('name: scout', `name: ${n}`)]));
+  const anti = over => ({ ...known('antigravity'), ...over });
+  const full = 'When you start an agent, set its Model: `Gemini Helium (Medium)` for `b` and `c`.';
+  // Its own model in this harness.
+  const own = render([anti({ agentModels: { a: 'flash' } })], { agents: three });
+  assert.equal(agentsLine(own), full);
+  assert.match(file(own, 'rendered/antigravity/agents/a.md'), /^model: flash$/m);
+  // A plain model name in every harness.
+  const plain = render([anti()], { agents: new Map([...three, ['a', three.get('a').replace('model: light', 'model: my-model')]]) });
+  assert.equal(agentsLine(plain), full);
+  assert.match(file(plain, 'rendered/antigravity/agents/a.md'), /^model: my-model$/m);
+  // A model with no display name: the dry run says so, and never prints the model.
+  const unnamed = render([anti({ models: { planning: 'acct-model', executor: 'e', light: 'gemini-helium-<effort>' } })], { agents: new Map([...three, ['a', three.get('a').replace('model: light', 'model: planning')]]) });
+  assert.equal(agentsLine(unnamed), full);
+  assert.doesNotMatch(file(unnamed, 'rendered/antigravity/agents/a.md'), /^model:/m);
+  assert.deepEqual(unnamed.warnings.filter(l => l.includes('session’s model')), ['antigravity: agentModelNames holds no name for the model of a, so its rules name none there and it runs on the session’s model']);
+  assert.doesNotMatch(unnamed.warnings.join('\n'), /acct-model/);
+  // Every agent left out: no line at all.
+  assert.equal(agentsLine(render([anti({ agentModels: { '*': 'inherit' } })], { agents: three })), null);
+});
+
+// PACT-384 C8.
+test('PACT-384 C8: the largest group comes last, on a tie the first agent’s, and one group covers every agent', () => {
+  const each = efforts => new Map(Object.entries(efforts).map(([n, e]) => [n, SCOUT.replace('name: scout', `name: ${n}`).replace('effort: medium', `effort: ${e}`)]));
+  const line = efforts => agentsLine(render([known('antigravity')], { agents: each(efforts) }));
+  assert.equal(line({ d: 'high', c: 'high', b: 'low', a: 'low' }), 'When you start an agent, set its Model: `Gemini Helium (High)` for `c` and `d`, and `Gemini Helium (Low)` for any other pact agent.');
+  assert.equal(line({ a: 'low', b: 'low' }), 'When you start an agent, set its Model: `Gemini Helium (Low)` for every pact agent.');
+});
+
+// PACT-384 C8.
+test('PACT-384 C8: names from the configuration warn that sessions may quote them', () => {
+  const w = render([{ ...known('antigravity'), overrides: ['agentModelNames'] }]).warnings.filter(l => l.includes('may quote'));
+  assert.deepEqual(w, ['antigravity: its rules hold your configuration’s model names as written; sessions read that file and may quote it.']);
 });
 
 // PACT-111 C1.

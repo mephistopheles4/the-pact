@@ -30,7 +30,23 @@
     "skills": { "dir": "~/.gemini/config/skills" },
     "hooks": { "file": "~/.gemini/config/hooks.json", "format": "antigravity" },
     "models": { "planning": "gemini-4-neon-<effort>", "executor": "gemini-helium-<effort>", "light": "gemini-helium-<effort>" },
-    "agentModels": { "*": "inherit", "scout": "flash" },
+    "agentModelNames": {
+      "gemini-4-neon-low": "Gemini Neon (Low)",
+      "gemini-4-neon-medium": "Gemini Neon (Medium)",
+      "gemini-4-neon-high": "Gemini Neon (High)",
+      "gemini-4-neon-xhigh": "Gemini Neon (XHigh)",
+      "gemini-helium-low": "Gemini Helium (Low)",
+      "gemini-helium-medium": "Gemini Helium (Medium)",
+      "gemini-helium-high": "Gemini Helium (High)",
+      "gemini-helium-xhigh": "Gemini Helium (XHigh)",
+      "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)",
+      "gemini-4-hydrogen-medium": "Gemini Hydrogen (Medium)",
+      "gemini-4-hydrogen-high": "Gemini Hydrogen (High)",
+      "gemini-4-hydrogen-xhigh": "Gemini Hydrogen (XHigh)",
+      "gemini-4-carbon-low": "Gemini Carbon (Low)",
+      "gemini-4-carbon-medium": "Gemini Carbon (Medium)",
+      "gemini-4-carbon-high": "Gemini Carbon (High)"
+    },
     "efforts": ["low", "medium", "high", "xhigh"],
     "capabilities": ["subagents", "tool-limits", "cleaner", "hook-ask", "explicit-skills", "skill-copies"]
   }

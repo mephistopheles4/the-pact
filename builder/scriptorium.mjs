@@ -53,7 +53,7 @@ const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA)
 import {
   COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
   acrossColumn, acrossRows, agentModelOf, cellChoice, choiceText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
-  enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, reconcileTiers, rosterPairs,
+  enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
 import * as described from '../gate/harnesses.mjs';
@@ -775,9 +775,9 @@ function agentTable(state) {
         files: Boolean(h.agents),
         refusal: now.refusal,
         locked: mine ? 'your own agent file' : fixed ? 'set by the configuration' : null,
-        model: mine ? fileModel(ownFile(state, name), {}).model : (fixed ?? written?.model ?? null),
+        model: mine ? fileModel(ownFile(state, name), {}).model : (fixed ?? (written?.dropped ? pickText(written)[0] : (written?.model ?? null))),
         effort: written?.effort ?? null,
-        dropped: h.agents?.format === 'antigravity-md',
+        dropped: Boolean(written?.dropped && written.model !== null),
         own: Object.hasOwn(own, name) ? own[name] : null,
         fallback: unset.agents?.[name]?.model ?? null,
         roles,
@@ -785,6 +785,14 @@ function agentTable(state) {
     }),
   }));
   return { columns: columns.map(({ id, name }) => ({ id, name })), rows };
+}
+
+/** The agents one harness's rules can't name a model for, since the model their role names has no display name there. */
+function unnamedAgents(state, id) {
+  const { config, input } = rendering(state);
+  const h = resolved(config.harnesses?.own).find(x => x.id === id);
+  if (h.agents?.format !== 'antigravity-md' || !h.models) return [];
+  return Object.entries(acrossColumn(harnessLib, input, h).agents || {}).filter(([, a]) => a.dropped && a.model === null).map(([name]) => name);
 }
 
 /** A column per harness, known and own, detected or not: what the install would write for it. */
@@ -4147,13 +4155,20 @@ function boot() {
     );
   }
 
-  /** What a harness's agent files don't take from the page's agent settings or the three models. */
+  /** What a harness's agents don't take from the page's agent settings or the three models. */
   function agentNotes(row) {
     const h = describedHarnesses(state).find(x => x.id === row.id);
+    let unnamed = [];
+    try {
+      unnamed = unnamedAgents(state, row.id);
+    } catch (e) {
+      // The sections below say why the install would stop.
+      if (!(e instanceof harnessLib.Refusal)) throw e;
+    }
     const each = Object.entries((h && h.agentModels) || {}).map(([name, model]) => `${name === '*' ? 'every other agent' : name} ${model}`);
     return [
       each.length ? `Its agent files name their model per agent: ${each.join(', ')}. That wins over a role an agent’s settings pick; the three models here set its rules’ models line.` : null,
-      h && h.agents && h.agents.format === 'antigravity-md' ? 'Antigravity has no effort setting for an agent, so each agent’s effort is dropped there.' : null,
+      unnamed.length ? `${row.name} has no name for the model of ${unnamed.join(', ')}, so ${unnamed.length > 1 ? 'they run' : 'it runs'} on the session’s model there.` : null,
     ].filter(Boolean);
   }
 
@@ -4309,7 +4324,7 @@ function boot() {
   function agentSection() {
     const { columns, rows } = agentTable(state);
     return [
-      el('p', { class: 'vl-annot', text: 'The model each agent file names in each harness, as the install would write it. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either.' }),
+      el('p', { class: 'vl-annot', text: 'The model each agent takes in each harness, as the install would write it: in the agent’s file, or for Antigravity in its rules, which tell a session what to name when it starts the agent. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either.' }),
       ...columns.map((c, i) => (rows[0].cells[i].refusal ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: `${c.name}: the install would stop: ${rows[0].cells[i].refusal}` }) : null)),
       agentWhy ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: agentWhy }) : null,
       harnessTable('Agent models', ['Agent', ...columns.map(c => c.name)],rows.map(r => [r.agent, ...r.cells.map((c, i) => agentCell(r.agent, c, columns[i].name))])),

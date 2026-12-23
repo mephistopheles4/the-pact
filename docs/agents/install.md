@@ -234,6 +234,8 @@ how every session in every repo behaves. So:
   harness's own entry, and "as the default says" removes only that key. An agent
   your configuration gives a model outright is shown locked in every harness.
   Antigravity's lists also offer `inherit`, `pro`, `flash` and `flash_lite`.
+  With none of these set, an Antigravity cell shows the model and effort its
+  rules name for the agent, or "the session's model" when they name none.
 - **The table alone.** `node builder/build.mjs --overview <file>` writes the
   across-harnesses table, from the home configuration or the pact's default one,
   to a new page outside any repo. It holds no path, installs nothing and takes no

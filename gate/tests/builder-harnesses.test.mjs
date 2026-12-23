@@ -22,7 +22,7 @@ const plain = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document; what they return is cloned into this realm. */
 function logic(page = PAGE) {
-  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels'];
+  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels', 'unnamedAgents'];
   const got = vm.runInContext(`${scriptOf(page)}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   // A state stays the page realm's object, so each setter changes it in place.
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, typeof v !== 'function' ? plain(v) : k === 'initialState' || k === 'startState' ? v : (...a) => plain(v(...a))]));
@@ -486,7 +486,7 @@ test('PACT-111 C9: one agent’s model for one harness writes only that harness�
 test('PACT-111 C9: the cells show what the install would write, and choosing the default removes only that key', () => {
   const s = L.startState();
   const lens = () => cellOf(s, 'data-lens', 'antigravity');
-  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['inherit', true, 'inherit', null]);
+  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['Gemini Neon (Medium)', false, 'Gemini Neon (Medium)', null]);
   assert.deepEqual([cellOf(s, 'scout', 'claude').model, cellOf(s, 'scout', 'claude').effort], ['haiku', 'low']);
   assert.equal(L.addHarness(s, { ...OWN, agentModels: { '*': 'every' } }), null);
   L.setAgentModel(s, 'mine', 'scout', 'one');
@@ -494,7 +494,7 @@ test('PACT-111 C9: the cells show what the install would write, and choosing the
   L.removeHarness(s, 'mine');
   L.setAgentModel(s, 'antigravity', 'data-lens', 'flash');
   L.setAgentModel(s, 'antigravity', 'scout', 'pro');
-  assert.deepEqual([lens().model, lens().own, lens().fallback], ['flash', 'flash', 'inherit']);
+  assert.deepEqual([lens().model, lens().dropped, lens().own, lens().fallback], ['flash', true, 'flash', 'Gemini Neon (Medium)']);
   L.setAgentModel(s, 'antigravity', 'data-lens', null);
   assert.deepEqual(own(s), [{ id: 'antigravity', agentModels: { scout: 'pro' } }]);
 });
@@ -580,14 +580,21 @@ function readColumn(rendered, id) {
   const table = lines.slice(lines.findIndex(l => /^\| Tier \|/.test(l)) + 2);
   const tiers = table.slice(0, table.findIndex(l => !l.startsWith('|'))).map(l => l.split('|').map(c => c.trim())).map(c => [c[1].replaceAll('*', ''), c.at(-3), c.at(-2)]);
   const agents = {};
+  // PACT-384 C8: Antigravity's rules name its agents' models; `rest` is the group its line ends with.
+  const named = /^When you start an agent, set its Model: (.*)\.$/.exec(lines.find(l => l.startsWith('When you start an agent, ')) ?? '')?.[1] ?? '';
+  const groups = named.split(/, (?:and )?(?=`[^`]+` for )/).map(g => g.split(' for ')).filter(g => g.length === 2);
+  const byAgent = new Map(groups.flatMap(([model, who]) => [...who.matchAll(/`([^`]+)`/g)].map(w => [w[1], model.replaceAll('`', '')])));
+  const rest = /`([^`]+)` for any other pact agent$/.exec(named)?.[1];
   for (const [rel, text] of rendered) {
     const m = new RegExp(`^rendered/${id}/agents/(.+)\\.(md|toml)$`).exec(rel);
     if (!m) continue;
     const head = m[2] === 'toml' ? text.split('developer_instructions')[0] : text.split('\n---\n')[0];
     const model = (m[2] === 'toml' ? /^model = "(.*)"$/m : /^model: (.*)$/m).exec(head)?.[1] ?? 'no model';
     const effort = (m[2] === 'toml' ? /^model_reasoning_effort = "(.*)"$/m : /^effort: (.*)$/m).exec(head)?.[1];
-    if (id === 'antigravity') assert.equal(effort, undefined, `${rel} writes no effort`);
-    agents[m[1]] = `${model}, ${id === 'antigravity' ? 'effort dropped' : (effort ?? 'no effort')}`;
+    if (id === 'antigravity') {
+      assert.deepEqual([model, effort], ['no model', undefined], `${rel} writes no model and no effort`);
+      agents[m[1]] = byAgent.get(m[1]) ?? rest;
+    } else agents[m[1]] = `${model}, ${effort ?? 'no effort'}`;
   }
   return { line: lines.find(l => l.startsWith('Here the planning model is ')), tiers, agents };
 }
@@ -614,7 +621,21 @@ test('PACT-111 C10: the Across-harnesses section shows for each harness what the
   assert.deepEqual(table.heads.map(h => h.id), KNOWN.map(h => h.id));
   holdsColumns(table, installerRenders(t, s).rendered);
   assert.deepEqual(byLabel(table)['Standard, Build'], { claude: 'executor model, medium', codex: 'executor model, medium', antigravity: 'executor model, medium' });
-  assert.equal(byLabel(table)['data-lens'].antigravity, 'inherit, effort dropped');
+  assert.equal(byLabel(table)['data-lens'].antigravity, 'Gemini Neon (Medium)');
+});
+
+// PACT-384 C8.
+test('PACT-384 C8: an Antigravity agent its rules cannot name shows its own model or the session’s, and the page says which', () => {
+  const s = L.initialState();
+  assert.deepEqual(L.unnamedAgents(s, 'antigravity'), []);
+  L.setAgentModel(s, 'antigravity', 'scout', 'flash');
+  L.setHarnessModel(s, 'antigravity', 'planning', 'other-model');
+  const rows = byLabel(L.acrossTable(L.across(s)));
+  assert.equal(rows.scout.antigravity, 'flash, effort dropped');
+  assert.equal(rows['data-lens'].antigravity, 'the session’s model');
+  assert.equal(cellOf(s, 'data-lens', 'antigravity').model, 'the session’s model');
+  assert.deepEqual(L.unnamedAgents(s, 'antigravity'), L.PACT.agents.map(a => a.name).filter(n => n !== 'scout'));
+  assert.deepEqual(L.unnamedAgents(s, 'claude'), []);
 });
 
 const unescaped = s => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
@@ -651,7 +672,7 @@ test('PACT-111 C10: --overview writes the home configuration’s across table al
   const rows = byLabel(table);
   assert.equal(rows['Tiny, Build'].claude, 'planning model, max');
   assert.equal(rows['Standard, Build'].codex, 'executor model, medium');
-  assert.equal(rows['data-lens'].antigravity, 'inherit, effort dropped');
+  assert.equal(rows['data-lens'].antigravity, 'Gemini Neon (Medium)');
   assert.deepEqual(table.rows, L.acrossTable(L.across(m.state)).rows);
   holdsColumns(table, installerRenders(t, m.state).rendered);
   for (const piece of [m.home, m.home.replaceAll('\\', '/'), 'user-home', '~/', '.mine', 'RULES.md', 'My harness']) assert.ok(!html.includes(piece), piece);

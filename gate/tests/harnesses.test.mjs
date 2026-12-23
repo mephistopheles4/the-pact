@@ -26,7 +26,7 @@ function rule(fn) {
 }
 const OWN = Object.freeze({ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/RULES.md' }, agents: { dir: '~/.mine/agents', format: 'claude-md' } });
 
-// PACT-376, ADR 0226: known harness descriptions set each role's model and Antigravity's agent aliases.
+// PACT-376, ADR 0226: known harness descriptions set each role's model, and PACT-384, ADR 0227: Antigravity's display names.
 test('known.json describes claude, codex and antigravity exactly as tabled here', () => {
   const list = resolve();
   assert.deepEqual(list.map(x => x.id), ['claude', 'codex', 'antigravity']);
@@ -49,9 +49,11 @@ test('known.json describes claude, codex and antigravity exactly as tabled here'
   const anti = byId(list, 'antigravity');
   assert.deepEqual([anti.detect, anti.rules, anti.agents, anti.skills, anti.hooks], ['.gemini/config', { path: '.gemini/AGENTS.md', cap: 24000, sharedCap: null }, { dir: '.gemini/config/agents', format: 'antigravity-md' }, { dir: '.gemini/config/skills' }, { file: '.gemini/config/hooks.json', format: 'antigravity' }]);
   assert.deepEqual(anti.models, { planning: 'gemini-4-neon-<effort>', executor: 'gemini-helium-<effort>', light: 'gemini-helium-<effort>' });
-  // Lenses inherit the active session model and scout stays on flash; the other harnesses follow their roles.
-  assert.deepEqual(anti.agentModels, { '*': 'inherit', scout: 'flash' });
-  assert.deepEqual([claude.agentModels, codex.agentModels], [null, null]);
+  assert.deepEqual(list.map(x => x.agentModels), [null, null, null]);
+  const names = (id, name, efforts) => efforts.map(e => [`${id}-${e.toLowerCase()}`, `${name} (${e})`]);
+  const four = ['Low', 'Medium', 'High', 'XHigh'];
+  assert.deepEqual(anti.agentModelNames, Object.fromEntries([...names('gemini-4-neon', 'Gemini Neon', four), ...names('gemini-helium', 'Gemini Helium', four), ...names('gemini-4-hydrogen', 'Gemini Hydrogen', four), ...names('gemini-4-carbon', 'Gemini Carbon', four.slice(0, 3))]));
+  assert.deepEqual([claude.agentModelNames, codex.agentModelNames], [null, null]);
   assert.deepEqual(anti.capabilities, ['subagents', 'tool-limits', 'cleaner', 'hook-ask', 'explicit-skills', 'skill-copies']);
 });
 
@@ -63,16 +65,12 @@ test('an own harness is described from the pact\'s formats, its paths turned hom
   assert.equal(mine.hooks, null);
 });
 
-// C2, C4, #PACT-135: own agentModels merges key by key over known defaults and refuses invalid shapes.
-test('an own entry’s models leave the model per agent as it is, and its agentModels goes over it name by name; a bad entry refuses', () => {
-  const models = { planning: 'p', executor: 'e' };
+// C2, C4, PACT-384 C8.
+test('an own entry’s agentModels stand as given, and its agentModelNames go over the known ones name by name; a bad entry refuses', () => {
   const anti = entry => byId(resolve([{ id: 'antigravity', ...entry }]), 'antigravity');
-  // Antigravity's agent files take a tier alias, never a session's model.
-  assert.deepEqual(anti({ models }).agentModels, { '*': 'inherit', scout: 'flash' });
-  // Every agent it doesn't name keeps the known tier.
-  assert.deepEqual(anti({ agentModels: { 'data-lens': 's' } }).agentModels, { '*': 'inherit', scout: 'flash', 'data-lens': 's' });
-  // `*` is a name too: each agent it names keeps its model until the own entry names it.
-  assert.deepEqual(anti({ agentModels: { '*': 'a' } }).agentModels, { '*': 'a', scout: 'flash' });
+  assert.deepEqual(anti({ agentModels: { '*': 'a', scout: 's' } }).agentModels, { '*': 'a', scout: 's' });
+  const known = anti({}).agentModelNames;
+  assert.deepEqual(anti({ agentModelNames: { 'my-model': 'My Model', 'gemini-helium-low': 'Helium' } }).agentModelNames, { ...known, 'my-model': 'My Model', 'gemini-helium-low': 'Helium' });
   for (const bad of [{ scout: 'two words' }, { 'no such name!': 'a' }, ['a']]) assert.throws(() => anti({ agentModels: bad }), e => e.rule === 'harness-shape');
 });
 
@@ -104,6 +102,13 @@ test('bad case: an efforts or <effort> model outside its shape refuses', () => {
   for (const fields of bad) assert.equal(rule(() => resolve([{ ...OWN, ...fields }])), 'harness-shape', JSON.stringify(fields));
 });
 
+// PACT-384 C8.
+test('bad case: an agentModelNames outside its shape refuses', () => {
+  const bad = [['a'], 'a', { 'two words': 'A' }, { 'a-<effort>': 'A' }, { a: '' }, { a: ' ' }, { a: 1 }, { a: 'A\nB' }, { a: 'A `B`' }, { a: 'x'.repeat(129) }];
+  for (const agentModelNames of bad) assert.equal(rule(() => resolve([{ ...OWN, agentModelNames }])), 'harness-shape', JSON.stringify(agentModelNames));
+  assert.equal(rule(() => resolve([{ ...OWN, agentModelNames: { a: 'x'.repeat(128) } }])), null);
+});
+
 /** The agent names a known.json text names a model for that no agent file has. */
 const unknownAgents = text => {
   const names = Object.keys(realAgents()).map(p => p.slice('pact/agents/'.length, -'.md'.length));
@@ -117,9 +122,9 @@ test('every agent known.json names a model for is one of pact/agents/', () => {
 
 // PACT-111 C1.
 test('bad case: a known.json with a misspelt agent name is seen', () => {
-  const misspelt = KNOWN_TEXT.replace('"scout": "flash"', '"scoutt": "flash"');
-  assert.notEqual(misspelt, KNOWN_TEXT);
-  assert.deepEqual(unknownAgents(misspelt), ['scoutt']);
+  const known = JSON.parse(KNOWN_TEXT);
+  known[0].agentModels = { '*': 'a', scout: 'a', scoutt: 'a' };
+  assert.deepEqual(unknownAgents(JSON.stringify(known)), ['scoutt']);
 });
 
 test('an own entry with a known id overrides it field by field and names each field', () => {

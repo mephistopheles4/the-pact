@@ -1098,8 +1098,15 @@ export function agentPick(text, format) {
     return found === undefined ? null : toml ? JSON.parse(found) : found.trim();
   };
   if (toml) return { model: read('model', ' = (".*")$'), effort: read('model_reasoning_effort', ' = (".*")$'), dropped: false };
-  // Antigravity has no effort for an agent, so the renderer drops the line.
+  // An Antigravity agent file has no effort, so the renderer drops the line.
   return { model: read('model', ': (.*)$'), effort: read('effort', ': (.*)$'), dropped: format === 'antigravity-md' };
+}
+
+/** What the page and the overview say of an agent: its model, then its effort unless the model's name holds it or the session decides both. */
+export function pickText(a) {
+  if (a.inRules) return [a.model];
+  if (a.dropped) return a.model === null ? ['the session’s model'] : [a.model, 'effort dropped'];
+  return [a.model ?? 'no model', a.effort ?? 'no effort'];
 }
 
 /**
@@ -1109,15 +1116,21 @@ export function agentPick(text, format) {
  */
 export function acrossColumn(lib, input, h) {
   let files;
+  let named;
   try {
-    files = lib.renderHarnesses({ ...input, harnesses: [h] }).files;
+    ({ files, named } = lib.renderHarnesses({ ...input, harnesses: [h] }));
   } catch (e) {
     if (!(e instanceof lib.Refusal)) throw e;
     return { id: h.id, refusal: e.why, modelsLine: null, tiers: [], agents: null };
   }
   const rules = files.get(`rendered/${h.id}/rules.md`);
   const prefix = `rendered/${h.id}/agents/`;
-  const made = [...files].filter(([rel]) => rel.startsWith(prefix)).map(([rel, text]) => [rel.slice(prefix.length).replace(/\.(md|toml)$/, ''), agentPick(text, h.agents.format)]);
+  // A model the rules give an agent carries its effort in its name; every other agent's is in its file.
+  const inRules = named.get(h.id);
+  const made = [...files].filter(([rel]) => rel.startsWith(prefix)).map(([rel, text]) => {
+    const name = rel.slice(prefix.length).replace(/\.(md|toml)$/, '');
+    return [name, inRules?.has(name) ? { model: inRules.get(name), effort: null, dropped: false, inRules: true } : agentPick(text, h.agents.format)];
+  });
   return {
     id: h.id,
     refusal: null,
@@ -1133,8 +1146,7 @@ export function acrossRows(columns, names) {
   const tiers = [...new Set(columns.flatMap(c => c.tiers.map(t => t.name)))];
   const agentText = (c, name) => {
     const a = c.agents?.[name];
-    if (!a) return 'no agent file';
-    return `${a.model ?? 'no model'}, ${a.dropped ? 'effort dropped' : (a.effort ?? 'no effort')}`;
+    return a ? pickText(a).join(', ') : 'no agent file';
   };
   return [
     { label: 'Models line', cells: columns.map(c => (c.refusal ? `The install would stop: ${c.refusal}` : (c.modelsLine ?? 'no models line'))) },
