@@ -11,7 +11,8 @@
 // rendered/<harness>/agents/<file>, rendered/<harness>/commands/<name>.md, and
 // rendered/skills/<name>/, one folder every harness with skills reads.
 //
-// Nothing here runs on import. Imports install-core.mjs, harnesses.mjs and shared.mjs only.
+// Nothing here runs on import. Imports install-core.mjs, harnesses.mjs,
+// shared.mjs and ../pact/guard/github-commands.mjs only.
 
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mjs';
 import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';

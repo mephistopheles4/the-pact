@@ -1543,7 +1543,7 @@ const TAUGHT_ARGS = {
   poster: ['pull-request --post <scratch>/p.json'],
 };
 /**
- * S7's table: where each harness's command is taught, and whether an allow rule of its own runs it with no prompt.
+ * Where each harness's command is taught, and whether an allow rule of its own runs it with no prompt.
  * `plain` is git as it is, which the rules teach in words. A rule added later changes its row here.
  */
 const TAUGHT_ROWS = [
@@ -1574,8 +1574,9 @@ test('PACT-378 C2, C3: each taught command works alone on each harness, and a ch
   const guarded = ['claude', ...core.GUARD_FORMATS];
   assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');
 
-  // A home whose path needs no quotes, so the poster is taught as its grant matches it.
+  // A home whose path needs no quotes, so the poster is taught as its grant matches it (PACT-390 is the other case).
   const at = identityHome(t, { name: 'plainhome' });
+  assert.match(slash(at.home), /^[\w./:~-]+$/, 'this test needs a temp folder whose path needs no quotes');
   const src = tempDir(t, 'pact-taught-');
   writeTree(src, { 'home/.pact/config.json': JSON.stringify({ schema: 1, tools: ['poster'], settings: { 'agent-identity': true } }) });
   mkdirSync(join(src, 'out'));
@@ -1591,16 +1592,18 @@ test('PACT-378 C2, C3: each taught command works alone on each harness, and a ch
   // Both of Antigravity's files: the current grants and the ones its config file still takes.
   const grants = [false, true].map(legacy => [...core.antigravityIdentityGrants('some-owner', at.gitconfig('antigravity'), { legacy }), ...core.antigravityPosterGrant(posterPath, { legacy })].map(grantRe));
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
+  assert.deepEqual(overlay.permissions?.allow ?? [], [], 'the settings overlay now has allow rules: match them in `allows.claude`');
   const allows = {
-    claude: () => (overlay.permissions?.allow ?? []).length > 0,
+    claude: () => false,
     codex: (_, tokens) => codexAllows(core.codexIdentityRulesText(), tokens),
     antigravity: command => grants.every(set => set.some(re => re.test(command))),
   };
 
   const wrong = [];
   for (const { harness, id, from, rule } of TAUGHT_ROWS) {
-    const text = { rules: files.get(`rendered/${harness}/rules.md`), posting, plain: '`git <args>`' }[from];
+    const text = { rules: files.get(`rendered/${harness}/rules.md`), posting, plain: files.get(`rendered/${harness}/rules.md`) }[from];
     const taught = from === 'plain' ? ['git'] : [...text.matchAll(TAUGHT_SPAN[id])].map(m => m[1]);
+    if (from === 'plain') assert.deepEqual([...text.matchAll(TAUGHT_SPAN[id])].map(m => m[1]), [], `${harness} ${id}: its rules now teach a form of their own`);
     assert.ok(taught.length > 0, `${harness} ${id}: its source teaches no command`);
     for (const shell of ['bash', 'powershell']) {
       const forms = from === 'posting' ? taught.filter(f => f.includes('$HOME') === (shell === 'powershell')) : taught;

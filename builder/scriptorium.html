@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-RCGQ9k625jejWQePFUmVrjLXIC6H8J9e7uwlScF/+m0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-NHCp7FbJWr0d9W7+DV+bpW5ejjhSVSyDnGx+6v1D+8s='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4316,8 +4316,8 @@ __export(harnesses_exports, {
 
 // pact/guard/github-commands.mjs
 var GH_EXEC = /* @__PURE__ */ Object.freeze(["gh", "app-auth", "exec", "--repo"]);
-var GH_HOST = "github.com/";
-var GH_REPO = "[A-Za-z0-9._-]+";
+var REPO_PREFIX = "github.com/";
+var REPO_NAME_PATTERN = "[A-Za-z0-9._-]+";
 var DASHES = "--";
 var reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
@@ -4328,12 +4328,12 @@ var TAUGHT = /* @__PURE__ */ Object.freeze([
   /* @__PURE__ */ Object.freeze({ id: "gh", name: GH_EXEC.slice(0, 3).join(" ") }),
   /* @__PURE__ */ Object.freeze({ id: "git", name: `git ${GIT_NETWORK.join("/")}` })
 ]);
-var GH_FORM = `${GH_EXEC.join(" ")} ${GH_HOST}<owner>/<repo> "${DASHES}" gh <args>`;
+var GH_FORM = `${GH_EXEC.join(" ")} ${REPO_PREFIX}<owner>/<repo> "${DASHES}" gh <args>`;
 var gitStart = (path) => `git -c "${INCLUDE_FORM}${path}"`;
 var gitForm = (path) => `${gitStart(path)} <args>`;
 var posterCommand = (path) => `node ${path}`;
-var GH_REPO_RE = new RegExp(`^${reEscape(GH_HOST)}[A-Za-z0-9-]+/${GH_REPO}$`);
-var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${GH_HOST}owner/repo ${DASHES} gh pr view 1`;
+var GH_REPO_RE = new RegExp(`^${reEscape(REPO_PREFIX)}[A-Za-z0-9-]+/${REPO_NAME_PATTERN}$`);
+var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${REPO_PREFIX}owner/repo ${DASHES} gh pr view 1`;
 
 // gate/install-core.mjs
 var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);

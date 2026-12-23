@@ -8,8 +8,8 @@
 /** @typedef {'poster' | 'gh' | 'git'} TaughtId */
 
 const GH_EXEC = Object.freeze(['gh', 'app-auth', 'exec', '--repo']);
-const GH_HOST = 'github.com/';
-const GH_REPO = '[A-Za-z0-9._-]+';
+const REPO_PREFIX = 'github.com/';
+const REPO_NAME_PATTERN = '[A-Za-z0-9._-]+';
 const DASHES = '--';
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -32,7 +32,7 @@ export const TAUGHT = Object.freeze([
 // ------------------------------------------------------------ as text
 
 /** The form gh runs as: gh-app-auth mints the app's token for that one call. Its `--` is quoted, or Codex on Windows can't match it to its rule (PACT-309). */
-export const GH_FORM = `${GH_EXEC.join(' ')} ${GH_HOST}<owner>/<repo> "${DASHES}" gh <args>`;
+export const GH_FORM = `${GH_EXEC.join(' ')} ${REPO_PREFIX}<owner>/<repo> "${DASHES}" gh <args>`;
 const gitStart = (/** @type {string} */ path) => `git -c "${INCLUDE_FORM}${path}"`;
 /** The form git runs as in Antigravity, `path` being the agent gitconfig's. */
 export const gitForm = (/** @type {string} */ path) => `${gitStart(path)} <args>`;
@@ -41,7 +41,7 @@ export const posterCommand = (/** @type {string} */ path) => `node ${path}`;
 
 // ------------------------------------------------------------ as the guard matches them
 
-const GH_REPO_RE = new RegExp(`^${reEscape(GH_HOST)}[A-Za-z0-9-]+/${GH_REPO}$`);
+const GH_REPO_RE = new RegExp(`^${reEscape(REPO_PREFIX)}[A-Za-z0-9-]+/${REPO_NAME_PATTERN}$`);
 /**
  * Whether the words after gh are its form: app-auth exec with `--repo github.com/<owner>/<repo>`, then `--` and gh.
  * @param {string[]} words @param {(word: string) => string} programName
@@ -55,7 +55,7 @@ export function isGhForm(words, programName) {
 // ------------------------------------------------------------ as an allow rule's pattern
 
 /** The start of Antigravity's gh grant, up to gh's own arguments. It takes the `--` bare too. */
-export const ghGrantStart = (/** @type {string} */ owner) => `${reEscape(`${GH_EXEC.join(' ')} ${GH_HOST}${owner}`)}/${GH_REPO} (?:${DASHES}|"${DASHES}") gh `;
+export const ghGrantStart = (/** @type {string} */ owner) => `${reEscape(`${GH_EXEC.join(' ')} ${REPO_PREFIX}${owner}`)}/${REPO_NAME_PATTERN} (?:${DASHES}|"${DASHES}") gh `;
 /** The start of Antigravity's git grant, up to the subcommand. */
 export const gitGrantStart = (/** @type {string} */ path) => `${reEscape(gitStart(path))} `;
 /** The start of Antigravity's poster grant, up to its arguments. */
@@ -63,4 +63,4 @@ export const posterGrantStart = (/** @type {string} */ path) => `${reEscape(post
 
 /** The words of Codex's gh prefix rule, and the command its rules file gives as one the rule matches. */
 export const CODEX_GH_PREFIX = GH_EXEC;
-export const CODEX_GH_MATCH = `${GH_EXEC.join(' ')} ${GH_HOST}owner/repo ${DASHES} gh pr view 1`;
+export const CODEX_GH_MATCH = `${GH_EXEC.join(' ')} ${REPO_PREFIX}owner/repo ${DASHES} gh pr view 1`;

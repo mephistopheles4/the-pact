@@ -4253,7 +4253,7 @@ const tomlKeySegs = key => key.keys.map((/** @type {any} */ k) => (k.type === 'T
  * The TOML parsers, loaded through the pact's one loader only when Codex's plan runs (PACT-315 D6), so the builder kit
  * and the renderers, which import this file, never load them: smol-toml, which decides whether the file is TOML, as
  * the guard reads it, and toml-eslint-parser, whose syntax tree gives each statement's lines, which parsed values
- * don't hold and the plan needs to edit the file in place. Null when either won't load. This file imports nothing:
+ * don't hold and the plan needs to edit the file in place. Null when either won't load. This file imports no package:
  * the loader comes in through Node's require, by path from here.
  * @returns {{ parse: (text: string) => unknown, parseTOML: (text: string, options: object) => any } | null}
  */

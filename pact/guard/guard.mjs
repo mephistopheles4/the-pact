@@ -2519,8 +2519,8 @@ function nodeScriptBase(tokens, at) {
  * @typedef {{ tokens: string[], at: number, prog: string, include: boolean }} Segment
  */
 /**
- * PACT-246, PACT-369: Antigravity's single-command allow rules reject compound operators, so a taught command in a
- * compound call is denied with a NEXT: nudge. How a segment is known to run each one.
+ * For each taught command, whether a segment runs it. Antigravity's single-command allow rules reject compound
+ * operators, so a taught command in a compound call is denied with a NEXT: nudge (PACT-246, PACT-369).
  * @type {Readonly<Record<import('./github-commands.mjs').TaughtId, (seg: Segment) => boolean>>}
  */
 const RUNS_TAUGHT = Object.freeze({

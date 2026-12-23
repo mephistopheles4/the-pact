@@ -391,7 +391,7 @@ function templateLines(renderSrc, re, name, number = 'N') {
   const body = re.exec(renderSrc)?.[1];
   if (!body) fail(`gate/render-core.mjs no longer declares ${name} in the expected form`);
   const fills = { n: number, GH_FORM };
-  for (const [, slot] of body.matchAll(/\$\{([^}]*)\}/g)) if (!Object.hasOwn(fills, slot)) fail(`gate/render-core.mjs's ${name} holds \${${slot}}, which the page can't fill`);
+  for (const [, slot] of body.matchAll(/\$\{([^}]*)\}/g)) if (!Object.hasOwn(fills, slot)) fail(`gate/render-core.mjs's ${name} holds \${${slot}}, which the page can't fill\nNEXT: add the name to fills in builder/build.mjs's templateLines, or take it out of the template, then run the builder again.`);
   // A string may hold an escaped quote (signet\'s), which stays in its string and reads as the quote.
   return [...body.matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\\(.)/g, '$1').replaceAll('${n}', number).replaceAll('${GH_FORM}', GH_FORM));
 }
