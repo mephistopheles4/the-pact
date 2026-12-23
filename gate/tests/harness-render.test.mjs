@@ -490,7 +490,7 @@ test('PACT-384 C8: Antigravity’s agent files name no model, and one line after
   const r = at([]);
   for (const name of agents.keys()) assert.doesNotMatch(file(r, `rendered/antigravity/agents/${name}.md`), /^model:/m, name);
   assert.match(file(r, 'rendered/antigravity/rules.md'), /^Here the planning model is .*\n\nWhen you start an agent, /m);
-  assert.equal(agentsLine(r), 'When you start an agent, set its Model: `Gemini Neon (Medium)` for `adversarial-lens` and `data-lens`, `Gemini Helium (Low)` for `scout`, and `Gemini Neon (Low)` for any other pact agent.');
+  assert.equal(agentsLine(r), 'When you start an agent, set its Model: `Gemini Neon (High)` for `adversarial-lens` and `data-lens`, `Gemini Helium (Low)` for `scout`, and `Gemini Neon (Medium)` for any other pact agent.');
   assert.deepEqual([agentsLine(r, 'claude'), agentsLine(r, 'codex')], [null, null]);
   assert.deepEqual(r.warnings.filter(l => l.includes('session’s model')), []);
   // An agent's own setting shows, its effort clamped to one Antigravity takes.
