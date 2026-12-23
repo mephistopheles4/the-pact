@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // The release bootstrap, which npx fetches and runs:
-//   pact [--default | --builder] [--fetch] [--home <path>] [--release vX.Y.Z]
+//   pact [--default | --builder] [--fetch] [--home <path>] [--release vX.Y.Z | --main]
 // It takes the highest stable tag vX.Y.Z, by number, or with --release exactly
-// the stable tag named, clones it under
+// the stable tag named, or with --main the newest commit on main, clones it under
 // ~/.pact/source/<commit>, checks the clone's head, and runs the clone's
 // install as a dry run, or, on the builder choice, only the clone's builder,
-// which writes Scriptorium to ~/.pact/scriptorium.html. On a home release dry
+// which writes Scriptorium to ~/.pact/scriptorium.html. On a home dry
 // run in an interactive terminal whose fixed Prompt: line reports ready, it
 // asks once (naming the warning count, SECURITY DEFAULTS when present, and
 // agent-identity when on), and on y or yes applies that exact reviewed commit
@@ -13,7 +13,8 @@
 // the dry run or the clone's builder, never to apply. Node's built-ins and git only. git is
 // found by walking PATH's full entries, never by bare name and never in a
 // package folder npx put on PATH, and runs from the home folder, so a git
-// planted in the folder npx ran from never runs.
+// planted in the folder npx ran from never runs. With --main it runs the clone's
+// install as a checkout, with no --release, and says that main is untested.
 //
 // This file is published to npm once and changes rarely, so every later release
 // must keep what an old copy relies on; a release may add to it, never change it:
@@ -21,6 +22,8 @@
 // --rendered-hash; gate/launch-builder.mjs takes --fetch and --home; a dry run ends in `RESULT: pass`, an
 // apply in `RESULT: pass` or `RESULT: refused`; and the question is asked only
 // on the lines planInteractiveApply reads, so any other output stays a dry run.
+// For --main, gate/install.mjs without --release is a checkout's install, whose
+// dry run prints the Prompt: line and an apply line that names no release.
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -35,6 +38,9 @@ const STABLE_TAG = /^v([1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 const TAG_LINE = /^([0-9a-f]{40})\trefs\/tags\/(v[1-9]\d{0,8}\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8}))(\^\{\})?$/;
 const PROMPT_READY_RE = /^Prompt: ready \(warnings: (0|[1-9]\d*), security-defaults: (yes|no), identity: (yes|no)\)$/;
 const APPLY_LINE_RE = /\s--release (v[1-9]\d{0,8}\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})) --apply --commit ([0-9a-f]{40})(?: --rendered-hash ([0-9a-f]{64}))?$/;
+// What a checkout's dry run prints: no --release.
+const MAIN_APPLY_LINE_RE = /\snode gate\/install\.mjs(?: --home '[^']*')? --apply --commit ([0-9a-f]{40})(?: --rendered-hash ([0-9a-f]{64}))?$/;
+const MAIN_LINE = /^([0-9a-f]{40})\trefs\/heads\/main$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const WIN = process.platform === 'win32';
 
@@ -65,16 +71,18 @@ export const NEXT_FOR = Object.freeze({
 });
 
 function parseArgs(argv) {
-  const out = { choice: null, fetch: false, home: null, release: null };
-  const usage = () => refuse('bootstrap-args', 'the command takes --default or --builder, --fetch, --home <path>, and --release v<major>.<minor>.<patch>, each once. --channel, --apply, --yes and -y are refused.');
+  const out = { choice: null, fetch: false, home: null, release: null, main: false };
+  const usage = () => refuse('bootstrap-args', 'the command takes --default or --builder, --fetch, --home <path>, and --release v<major>.<minor>.<patch> or --main, each once. --channel, --apply, --yes and -y are refused.');
   for (let i = 0; i < argv.length; i += 1) {
     const w = argv[i];
     if ((w === '--default' || w === '--builder') && out.choice === null) out.choice = w.slice(2);
     else if (w === '--fetch' && !out.fetch) out.fetch = true;
+    else if (w === '--main' && !out.main) out.main = true;
     else if (w === '--home' && out.home === null && i + 1 < argv.length) out.home = argv[(i += 1)];
     else if (w === '--release' && out.release === null && i + 1 < argv.length && STABLE_TAG.test(argv[i + 1])) out.release = argv[(i += 1)];
     else usage();
   }
+  if (out.main && out.release !== null) usage();
   return out;
 }
 
@@ -129,6 +137,15 @@ export function pickRelease(listing, { release }) {
   return tag !== undefined && found.has(tag) ? { tag, commit: found.get(tag) } : null;
 }
 
+/** The commit main stands at among `ls-remote` lines, by the branch's exact name, or null. */
+export function pickMain(listing) {
+  for (const line of listing.split('\n')) {
+    const m = MAIN_LINE.exec(line.replace(/\r$/, ''));
+    if (m) return m[1];
+  }
+  return null;
+}
+
 /**
  * Splits stdout into non-empty lines with trailing CR removed.
  * @param {string} stdout
@@ -143,9 +160,10 @@ const nonEmptyLines = stdout =>
 /**
  * Decides whether a passing dry run is eligible for the interactive TTY apply
  * prompt. Fails closed unless the exact 4-line tail, fixed Prompt: ready line,
- * cross-checks, and Linux D-Bus prerequisite all pass.
+ * cross-checks, and Linux D-Bus prerequisite all pass. A null tag is main,
+ * whose apply line names no release; each kind declines the other's line.
  * @param {string} stdout
- * @param {{ tag: string, commit: string }} release
+ * @param {{ tag: string | null, commit: string }} release
  * @param {{ platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv }} [opts]
  * @returns {{ eligible: true, renderedHash: string | null, warnings: number, securityDefaults: boolean, identity: boolean } | { eligible: false }}
  */
@@ -153,8 +171,10 @@ export function planInteractiveApply(stdout, release, { platform = process.platf
   const lines = nonEmptyLines(stdout);
   if (lines.length < 4) return { eligible: false };
   if (lines[lines.length - 1] !== 'RESULT: pass') return { eligible: false };
-  const applyMatch = APPLY_LINE_RE.exec(lines[lines.length - 2]);
-  if (!applyMatch || applyMatch[1] !== release.tag || applyMatch[2] !== release.commit) return { eligible: false };
+  const line = lines[lines.length - 2];
+  const [, tag, commit, hash] = APPLY_LINE_RE.exec(line) ?? [];
+  const [, mainCommit, mainHash] = MAIN_APPLY_LINE_RE.exec(line) ?? [];
+  if (release.tag === null ? mainCommit !== release.commit : tag !== release.tag || commit !== release.commit) return { eligible: false };
   if (lines[lines.length - 3] !== "Dry run only. After the owner's go-ahead, run:") return { eligible: false };
   const promptMatch = PROMPT_READY_RE.exec(lines[lines.length - 4]);
   if (!promptMatch) return { eligible: false };
@@ -168,7 +188,7 @@ export function planInteractiveApply(stdout, release, { platform = process.platf
   if (identity && platform === 'linux' && !env.DBUS_SESSION_BUS_ADDRESS) return { eligible: false };
   return {
     eligible: true,
-    renderedHash: applyMatch[3] ?? null,
+    renderedHash: (release.tag === null ? mainHash : hash) ?? null,
     warnings: Number(promptMatch[1]),
     securityDefaults: promptMatch[2] === 'yes',
     identity,
@@ -177,7 +197,7 @@ export function planInteractiveApply(stdout, release, { platform = process.platf
 
 /**
  * Formats the one-shot interactive apply confirmation question.
- * @param {{ tag: string, commit: string }} release
+ * @param {{ tag: string | null, commit: string }} release
  * @param {{ warnings: number, securityDefaults: boolean, identity: boolean }} plan
  * @returns {string}
  */
@@ -186,9 +206,10 @@ function applyPromptText(release, plan) {
   if (plan.warnings > 0) parts.push(`${plan.warnings} warning${plan.warnings === 1 ? '' : 's'} shown above${plan.securityDefaults ? ', including SECURITY DEFAULTS' : ''}`);
   if (plan.identity) parts.push('apply also runs the agent-identity step using your gh login');
   const note = parts.join('; ');
+  const what = release.tag === null ? 'untested main' : `release ${release.tag}`;
   return note
-    ? `Apply release ${release.tag} (commit ${release.commit}) now? (${note}.) Type y or yes to apply (anything else keeps this a dry run): `
-    : `Apply release ${release.tag} (commit ${release.commit}) now? Type y or yes to apply (anything else keeps this a dry run): `;
+    ? `Apply ${what} (commit ${release.commit}) now? (${note}.) Type y or yes to apply (anything else keeps this a dry run): `
+    : `Apply ${what} (commit ${release.commit}) now? Type y or yes to apply (anything else keeps this a dry run): `;
 }
 
 /** The clones this bootstrap made, oldest first, as the list beside them holds them. */
@@ -201,7 +222,10 @@ function readList(file) {
   }
 }
 
-/** The release's clone under the home folder, made if it is missing, with its head checked, and older clones of its own deleted. */
+/**
+ * The release's or main's clone under the home folder, made if it is missing, with its head checked, and older clones of its own deleted.
+ * A release's holds one commit. Main's holds the whole history, since the install looks there for the last install's commit.
+ */
 function cloneRelease(git, home, url, { tag, commit }) {
   const source = join(home, '.pact', 'source');
   mkdirSync(source, { recursive: true });
@@ -210,24 +234,28 @@ function cloneRelease(git, home, url, { tag, commit }) {
     const r = git(['--git-dir', join(dir, '.git'), 'rev-parse', '--verify', 'HEAD']);
     return r.status === 0 && r.stdout.trim() === commit;
   };
+  const ref = tag ?? 'main';
   const wrongHead = dir => {
     rmSync(dir, { recursive: true, force: true });
-    refuse('release-head', `the clone's head is not the commit ${tag} names; the clone was deleted. Run the command again.`);
+    refuse('release-head', `the clone's head is not the commit ${ref} names; the clone was deleted. Run the command again.`);
   };
   const list = readList(join(source, 'clones.json'));
   let mine = list.includes(commit);
-  if (existsSync(dest)) {
-    if (!headIs(dest)) wrongHead(dest);
-  } else {
+  const there = existsSync(dest);
+  if (there && !headIs(dest)) wrongHead(dest);
+  // The plain command may have left a one-commit clone of the commit main is at now.
+  const cutDown = there && tag === null && git(['--git-dir', join(dest, '.git'), 'rev-parse', '--is-shallow-repository']).stdout?.trim() !== 'false';
+  if (!there || cutDown) {
     // Cloned beside its place and moved in once checked, so a stopped run leaves no half clone under the commit's name.
     const part = `${dest}.part`;
     rmSync(part, { recursive: true, force: true });
-    const r = git(['clone', '--quiet', '--depth', '1', '--branch', tag, '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '--', url, part]);
+    const r = git(['clone', '--quiet', ...(tag === null ? ['--single-branch'] : ['--depth', '1']), '--branch', ref, '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '--', url, part]);
     if (r.status !== 0) {
       rmSync(part, { recursive: true, force: true });
-      refuse('release-clone', `the release ${tag} could not be cloned.`);
+      refuse('release-clone', `${tag === null ? 'main' : `the release ${tag}`} could not be cloned.`);
     }
     if (!headIs(part)) wrongHead(part);
+    if (cutDown) rmSync(dest, { recursive: true, force: true });
     renameSync(part, dest);
     mine = true;
   }
@@ -290,27 +318,38 @@ export async function main({
     const gitPath = findGit(run.PATH);
     const git = args => spawnSync(gitPath, ['-c', 'core.fsmonitor=false', ...args], { cwd: home, env: { ...run, GIT_TERMINAL_PROMPT: '0' }, encoding: 'utf8', timeout: LIMIT_MS, maxBuffer: 1 << 26, windowsHide: true, shell: false });
     if (opts.home !== null && git(['rev-parse', '--is-inside-work-tree']).stdout?.trim() === 'true') refuse('home-work-tree', '--home is inside a git work tree; give a folder outside any repository.');
-    const listed = git(['ls-remote', '--tags', url]);
-    if (listed.status !== 0) refuse('release-list', "the pact's release tags could not be read.");
-    const release = pickRelease(listed.stdout, { release: opts.release });
-    if (!release) refuse('release-none', `the repository holds no release tag ${opts.release ?? 'vX.Y.Z'}.`);
-    say(`Release: ${release.tag} (commit ${release.commit})`);
+    let release;
+    if (opts.main) {
+      const listed = git(['ls-remote', url, 'refs/heads/main']);
+      const commit = listed.status === 0 ? pickMain(listed.stdout) : null;
+      if (commit === null) refuse('release-list', "the pact's main branch could not be read.");
+      release = { tag: null, commit };
+      say(`Main: commit ${commit}. This is untested main, not a release: its checks may have failed or still be running.`);
+    } else {
+      const listed = git(['ls-remote', '--tags', url]);
+      if (listed.status !== 0) refuse('release-list', "the pact's release tags could not be read.");
+      release = pickRelease(listed.stdout, { release: opts.release });
+      if (!release) refuse('release-none', `the repository holds no release tag ${opts.release ?? 'vX.Y.Z'}.`);
+      say(`Release: ${release.tag} (commit ${release.commit})`);
+    }
+    const name = release.tag ?? 'main';
+    const releaseArgs = release.tag === null ? [] : ['--release', release.tag];
     const clone = cloneRelease(git, home, url, release);
     const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[((await promptUser(CHOICE_PROMPT)) ?? '').trim()] ?? noChoice();
     // Scriptorium before any install. The builder writes the page under the home folder it runs with.
     if (choice === 'builder') {
       const builder = join(clone, 'gate', 'launch-builder.mjs');
-      if (!existsSync(builder)) refuse('release-builder', `${release.tag} is older than this command's Scriptorium choice.`);
+      if (!existsSync(builder)) refuse('release-builder', `${name} does not hold the file this command's Scriptorium choice runs.`);
       const b = spawnSync(process.execPath, [builder, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', home])], { cwd: home, env: run, stdio, windowsHide: true, shell: false });
       if (b.stdout) say(String(b.stdout).trimEnd());
       if (b.status !== 0) return 1;
-      say('Nothing is installed yet. Open the page named above in a browser, save from it into your .pact folder, then run this command again, with the same --home if you gave one, and choose 1 or pass --default: it shows the dry run of what you saved.');
+      say('Nothing is installed yet. Open the page named above in a browser, save from it into your .pact folder, then run this command again, with the same --home and --main if you gave them, and choose 1 or pass --default: it shows the dry run of what you saved.');
       return 0;
     }
     // The default is only the dry run's input: the install keeps an existing ~/.pact/config.json and uses it.
     // Omit timeout so gate/install.mjs owns its own CHECKS DONE timer.
-    say(`Running dry run for ${release.tag}; this can take a few minutes...`);
-    const dryArgs = [join(clone, 'gate', 'install.mjs'), '--release', release.tag, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', opts.home])];
+    say(`Running dry run for ${name}; this can take a few minutes...`);
+    const dryArgs = [join(clone, 'gate', 'install.mjs'), ...releaseArgs, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', opts.home])];
     const dry = spawnSync(process.execPath, dryArgs, { cwd: home, env: run, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 24, windowsHide: true, shell: false });
     relayStdout(dry.stdout, say);
     const dryLines = nonEmptyLines(dry.stdout);
@@ -323,20 +362,26 @@ export async function main({
       return 1;
     }
     if (dryLines[dryLines.length - 1] !== 'RESULT: pass') return 1;
-    if (!tty) return 0;
-    const plan = planInteractiveApply(dry.stdout, release, { platform: process.platform, env: run });
-    if (!plan.eligible) return 0;
+    const plan = tty ? planInteractiveApply(dry.stdout, release, { platform: process.platform, env: run }) : null;
+    // A checkout's apply line runs from its own folder.
+    const sayFolder = () => {
+      if (release.tag === null && !dryLines.includes('Nothing to do.')) say(`The apply line above runs from this folder: ${clone}`);
+    };
+    if (!plan?.eligible) {
+      sayFolder();
+      return 0;
+    }
     const answer = await promptUser(applyPromptText(release, plan));
     if (typeof answer !== 'string' || !/^(?:y|yes)$/i.test(answer.trim())) {
       say('Dry run only. Nothing was changed.');
+      sayFolder();
       return 0;
     }
     // Pinned offline apply: always omits --fetch and never runs through a shell or overriding timeout.
-    say(`Applying ${release.tag} (commit ${release.commit}); this can take a few minutes...`);
+    say(`Applying ${name} (commit ${release.commit}); this can take a few minutes...`);
     const applyArgs = [
       join(clone, 'gate', 'install.mjs'),
-      '--release',
-      release.tag,
+      ...releaseArgs,
       '--apply',
       '--commit',
       release.commit,

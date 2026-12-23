@@ -691,7 +691,7 @@ export function parseReachable(bytes, commit) {
 }
 
 /**
- * The fixed machine-readable line a home release dry run prints right before the
+ * The fixed machine-readable line a home dry run prints right before the
  * "Dry run only." footer, so the bootstrap knows whether to offer an
  * interactive TTY apply prompt without scraping human-readable warning text.
  * @param {{ stops: string[], warnings: number, securityDefaults: boolean, identity: boolean }} info

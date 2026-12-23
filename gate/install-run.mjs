@@ -899,20 +899,18 @@ async function main() {
 
   if (!opts.apply) {
     await writeReview();
-    if (opts.release !== null) {
-      const stops = [
-        ...(drift.length > 0 ? ['drift'] : []),
-        ...(behind !== null ? ['behind'] : []),
-        ...(unrecorded.length > 0 ? ['unrecorded'] : []),
-        ...(run.dirty > 0 ? ['dirty'] : []),
-        ...(settingsRel !== null && liveSettings === null ? ['settings'] : []),
-        ...(folder.link ? ['backups-link'] : []),
-        ...(folder.staging.length > 0 ? ['backups-staging'] : []),
-        ...(ghProviders.length > 0 && findProgram('gh', ctx.env, process.platform) === null ? ['identity-gh'] : []),
-        ...(nothing ? ['nothing'] : []),
-      ];
-      say(core.dryRunPromptLine({ stops, warnings: warnCount, securityDefaults: securityLine !== null, identity: ghProviders.length > 0 }));
-    }
+    const stops = [
+      ...(drift.length > 0 ? ['drift'] : []),
+      ...(behind !== null ? ['behind'] : []),
+      ...(unrecorded.length > 0 ? ['unrecorded'] : []),
+      ...(run.dirty > 0 ? ['dirty'] : []),
+      ...(settingsRel !== null && liveSettings === null ? ['settings'] : []),
+      ...(folder.link ? ['backups-link'] : []),
+      ...(folder.staging.length > 0 ? ['backups-staging'] : []),
+      ...(ghProviders.length > 0 && findProgram('gh', ctx.env, process.platform) === null ? ['identity-gh'] : []),
+      ...(nothing ? ['nothing'] : []),
+    ];
+    say(core.dryRunPromptLine({ stops, warnings: warnCount, securityDefaults: securityLine !== null, identity: ghProviders.length > 0 }));
     say("Dry run only. After the owner's go-ahead, run:");
     say(`  ${core.applyLine(opts.paths, commit, configApplies ? boundHash : null, process.platform, releaseFrom())}`);
     say('RESULT: pass');

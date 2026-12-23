@@ -5,7 +5,7 @@ of its launcher to npm. A release is a `vX.Y.Z` tag with its GitHub release;
 merging to `main` publishes neither. Merging the release pull request makes a
 draft of the release, and nothing goes out until you publish it. npm carries only the
 [launcher](install.md#install-from-a-release), `bin/pact.mjs`, which clones the
-newest release from GitHub, so a normal release never touches npm.
+newest release, or `main` with `--main`, from GitHub, so a normal release never touches npm.
 
 No session runs `npm publish`, `git tag`, `gh release create`,
 `gh release edit` or a tag deletion. Each is your step.
@@ -128,9 +128,10 @@ gh release create vX.Y.Z -R mephistopheles4/the-pact --target <full commit id> -
 
 ## The first npm publish
 
-`v1.1.0` is out on GitHub. Do the rest in one sitting.
+It waits for the first release whose launcher takes `--main`. `v1.1.0` has no
+`--main`, so it is out on GitHub only.
 
-First:
+Do it all in one sitting. Before you publish that release:
 
 1. Check that your GitHub account signs in with a passkey or security key, and
    that you keep its recovery codes offline.
@@ -145,15 +146,19 @@ First:
 
 Then, in this order:
 
-1. [Publish the launcher to npm](#publish-the-launcher), once.
-2. Right after, on npmjs.com, open the package's settings and set
+1. Publish the release, as in [each release](#each-release).
+2. [Publish the launcher to npm](#publish-the-launcher), once.
+3. Right after, on npmjs.com, open the package's settings and set
    **Publishing access** to **Require two-factor authentication and disallow
    tokens**.
-3. Make a folder that holds only an empty `.claude` folder; with no harness
+4. Make a folder that holds only an empty `.claude` folder; with no harness
    folder there is nothing to install, so no question. From an empty folder,
    in a terminal, check
-   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: the
-   newest release's dry run, then the question. Answer no.
+   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: that
+   release's dry run, then the question. Answer no. Run it once more with
+   `--main` added: it says that main is untested, then asks. Answer no.
+5. Have a session take the "It works once the launcher is on npm" sentence out
+   of [the install how-to](install.md#install-from-a-release).
 
 ## Publish the launcher
 
@@ -203,6 +208,9 @@ list and never change it. A gate test holds it.
   `Prompt: ready` line, the go-ahead line, the apply line and `RESULT: pass`,
   with a passed check, a clean tree and `Drift: 0` above them. Other output
   stays a dry run.
+- For `--main`: without `--release`, `gate/install.mjs` runs as a checkout. Its
+  dry run prints the `Prompt:` line too, and an apply line that starts
+  `node gate/install.mjs` and names no release.
 
 ## If a bad release is out
 
