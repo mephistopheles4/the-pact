@@ -22,7 +22,7 @@ It needs Node 24.22 or a later 24.
 - **Visits** are counted with Plausible, through `src/scripts/analytics.js`. It counts page views, how long a page was read and how far it was scrolled, and copies of the clone command as `Copy Install Command`. Only `pact.aymandiab.com` sends anything. The domain, and a goal with that name, have to exist in the Plausible account.
 - **Vellum** is copied into `vendor/vellum/`, whose README names the commit.
 - **`public/_headers`** holds response headers in Cloudflare's format.
-- **A package** is added or updated only to a version at least 14 days old, with `npm install --ignore-scripts --before=<date>`. `ws` is held at a fixed version in `overrides` because the one `cf` asks for has a known flaw. Drop it when `cf` asks for 8.23.0 or later.
+- **A package** is added or updated only to a version at least 14 days old, with `npm install --ignore-scripts --before=<date>`. `ws` is held at a fixed version in `overrides` because the one `cf` asks for has a known flaw. Drop it when `cf` asks for 8.23.0 or later. `css-select` is held at 7.0.0 because the 6 that `svgo` asks for brings a `domutils` with a known flaw. Drop it when `svgo` asks for 7 or later.
 
 ## Deploying
 
