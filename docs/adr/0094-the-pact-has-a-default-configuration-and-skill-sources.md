@@ -18,7 +18,7 @@ Since #183 (T4a), a home install with no `~/.claude/pact/config.json` no longer 
 A `skills` entry pins a repo by commit, and a pin is only as good as the read behind it: no signature or advisory feed backs one. Before a commit in a `skills` list changes:
 
 - **Where it comes from.** Confirm that the new commit is reachable from the repo's own default branch or a tag, not only through a fork.
-- **The diff.** Read `git diff <old> <new> -- <each listed path>` in full, and check that each listed path exists at the new commit. The record names anything that adds a script, a hook, a fetch, a link or a send of session data to any host.
+- **The diff.** Read `git diff <old> <new> -- <each listed path>` in full, and check that each listed path exists at the new commit. The record names anything that adds a script, a hook, a fetch, a link or a send of session data to any host. A repo or path new to the list has no old commit: read its `SKILL.md` and scripts in full.
 - **Stop and ask** on a link, or on a `.claude-plugin/` entry, in a listed skill.
 - **A send goes to the owner first.** The owner approves each send of session data to an outside host before the new pin is committed.
 
@@ -30,9 +30,9 @@ A `skills` entry pins a repo by commit, and a pin is only as good as the read be
 
 ## What stays
 
-- The cloud copy is unchanged by T4a: `cloud-sessions/gen.mjs` still renders with no configuration. ADR 0038's "no configuration in the cloud" is superseded when T4b moves the cloud to the fetched install.
+- The cloud copy is unchanged by T4a: `cloud-sessions/gen.mjs` still renders with no configuration. T4b, which was to move the cloud to a fetched install, never shipped, and the cloud setup is retired ([ADR 0191](0191-the-cloud-setup-is-retired-for-now.md)).
 - The default's `skills` entry names the six skills' folders in `addyosmani/agent-skills` at `aeac41d4d005999432bb7312f7ff06383a91d59d`. The owner approved the pin and its sends in chat on 2026-10-19 (the spec's D13), the registry audit commands two of the skills suggest included. In T4a nothing fetches them.
 
 ## How this was decided
 
-- **2026-10-19** on #183: spec revision 7 signed off by the owner (comment 6259891767), D2 to D4, D12 and D13, with the default applying installer-wide (D3). Built on the sensitive route. Amends in part [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md). Superseded ADR 0038 in part once T4b shipped; extended ADR 0091's bump procedure, whose reads are under "Before a pin moves".
+- **2026-10-19** on #183: spec revision 7 signed off by the owner (comment 6259891767), D2 to D4, D12 and D13, with the default applying installer-wide (D3). Built on the sensitive route. Amends in part [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md). It would have replaced ADR 0038 in part once T4b shipped, which it never did. It extended ADR 0091's bump procedure, whose reads are under "Before a pin moves".

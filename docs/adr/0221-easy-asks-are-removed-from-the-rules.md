@@ -17,7 +17,7 @@ A skill's request for approval holds because a user running the pact with a skil
 ## What was weighed
 
 - **Keeping a shorter `Easy asks` list.** Not taken: the rules file is for any kind of work, and pact-maintenance rules belong in this repo's docs, not in the global payload.
-- **Rewriting `Easy asks` as general tests.** Not taken: ADR 0212 already showed open tests let risky steps through, and `Checkpoints` already handles pact decisions.
+- **Rewriting `Easy asks` as general tests.** Not taken: three open tests were tried first, and they let in steps that switch off a guard, send off the machine or trust a clone's configuration ([log](../log/2026-11-28-easy-asks.md)). And `Checkpoints` already handles pact decisions.
 
 ## How this was decided
 

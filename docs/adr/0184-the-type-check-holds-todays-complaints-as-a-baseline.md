@@ -1,8 +1,6 @@
 # The type check holds today's complaints as a baseline
 
-Where its packages live, and its place as the last check, are superseded by [ADR 0229](0229-gates-holds-the-gate-and-the-three-checks.md): the check is in `gates/typecheck/`, its packages in `gates/package.json`. The rest stands.
-
-TypeScript checks the repo's scripts as they are, with nothing renamed, edited or built (PACT-153, step 1). `typecheck/check.mjs` counts its complaints by file and error code and compares them with `typecheck/baseline.json`. Any difference fails, and the check runs last in CI's `gate` job.
+TypeScript checks the repo's scripts as they are, with nothing renamed, edited or built (PACT-153, step 1). `gates/typecheck/check.mjs` counts its complaints by file and error code and compares them with `gates/typecheck/baseline.json`. Any difference fails. The check runs in CI's `gate` job, after the suite.
 
 ## Why
 
@@ -13,8 +11,8 @@ TypeScript checks the repo's scripts as they are, with nothing renamed, edited o
 
 - **Counts, and a lower one fails too.** So a fixed complaint can't come back unseen. `--lower` never raises a count; a raise is an edit a reviewer sees.
 - **`noImplicitAny` is on, and its own complaints are skipped by code.** Without the option, TypeScript lets any property be read from a plain object in a JavaScript file, so a removed one passed when planted. With it come about 3,400 complaints that a type isn't written down, which is the later steps' work.
-- **The packages live in `typecheck/`,** pinned by hash. The root `package.json` is what `npx` reads, and a gate test keeps it free of dependencies.
-- **In the `gate` job, last.** That job is already required, so the ruleset doesn't change, and no fetched package is on disk while the dry run and the suite run.
+- **The packages live in `gates/package.json`,** which the two linters share, pinned by hash in one lock file ([ADR 0229](0229-gates-holds-the-gate-and-the-three-checks.md)). The root `package.json` is what `npx` reads, and a gate test keeps it free of dependencies.
+- **In the `gate` job, after the suite.** That job is already required, so the ruleset doesn't change, and no fetched package is on disk while the dry run and the suite run.
 
 ## What it costs
 
@@ -27,5 +25,9 @@ TypeScript checks the repo's scripts as they are, with nothing renamed, edited o
 
 - **Messages in place of counts.** They carry long inferred types that change with unrelated edits.
 - **`@ts-check` file by file.** Most files would stay unchecked, and each needs an edit.
-- **A check of `gate/tests/`.** It has about 800 complaints more, mostly stand-in objects that leave fields out on purpose, and CI runs those files anyway.
+- **A check of `gates/tests/`.** It has about 800 complaints more, mostly stand-in objects that leave fields out on purpose, and CI runs those files anyway.
 - **A job of its own.** It would need the owner to change the ruleset before it was required.
+
+## How this was decided
+
+- **2026-12-23.** PACT-401: the check's folder, its packages' place and its step in the job are written as PACT-395 left them.

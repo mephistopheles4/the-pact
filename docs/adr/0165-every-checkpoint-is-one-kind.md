@@ -18,7 +18,8 @@ ADRs 0155, 0157 and 0158 sorted the owner's waits into hard stops and checkpoint
 
 - **A saved `checkpoint-stops` is ignored with a warning, never refused.** Every preset had set it, so a refusal would have failed every install from a saved preset. A value other than `true` or `false` is refused.
 - **The Scriptorium save keeps the previous file** beside the new one, as `builder.json.bak`, because the save is a checkpoint and must be easy to undo.
-- **A spoken yes counts like a typed one.** Voice mode is meant to be hands-free. Nothing reliably tells the owner's voice from words that only look like theirs, and a spoken yes in a transcript is no easier to check than a typed one. What helps is the record: a post states the intent, the quote and its source, so a misread can be looked into afterwards.
+- **A spoken yes counts like a typed one.** Voice mode is meant to be hands-free. Nothing reliably tells the owner's voice from words that only look like theirs, and a spoken yes in a transcript is no easier to check than a typed one. What helps is the record: a post states the intent, the quote and its source, so a misread can be looked into afterwards. "A skill I typed" and "a typed skill's lenses" stay as they are: they name a command the harness can tell from one the model ran.
+- **A checkpoint that moves deletions to a trash** was not built: no trash is named on every platform.
 
 ## The owner's words
 

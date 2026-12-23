@@ -1,6 +1,6 @@
 # The threat model holds accepted threat classes
 
-The threat model, `docs/threat-model.md`, is a scope line, eight accepted threat classes of one line each, and open issues. It has no per-path entries, labels, dates, sources or scores. A finding that fits a class needs nothing, though a session may still fix one in passing if it's cheap. A finding that fits none comes to the owner as a new class, and only a merge the owner confirms in chat adds or widens one. A change that removes a control, or changes the threat model's scope, still comes to the owner. The sensitive-list check, the per-entry rules and the periodic revision are gone. This replaces ADR 0130, which kept each risk's own entry under nine classes, and the rule on accepted risks in ADR 0129's table of reasons.
+The threat model, `docs/threat-model.md`, keeps its accepted risks as threat classes, one entry each, and not as an entry per attack path. It opens with the boundaries ([ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)), and ends with the scope, the classes and the open gaps. A finding that fits a class needs nothing, though a session may still fix one in passing if it's cheap. A finding that fits none comes to the owner as a checkpoint, and so does a change that removes a control, or changes the scope or a class. The sensitive-list check, the per-entry rules and the periodic revision are gone. This replaces ADR 0130, which kept each risk's own entry under nine classes, and the rule on accepted risks in ADR 0129's table of reasons.
 
 ## Why
 
@@ -16,5 +16,9 @@ The owner's words: "i think if something fits the accepted threat classes then w
 - A hole inside a class draws no report, so a cheap fix can go unseen, and the security bar no longer reaches it.
 - The session decides what fits a class, and nothing checks that.
 - The fold accepts paths no entry named, in every project with a threat model.
-- Only the owner's merge adds a class. A session no longer records a risk on its own judgment.
+- A new or wider class is a checkpoint, so the session logs it as its own pick and the owner weighs in after.
 - Entry detail and history stay in git, at the commit before this change. Dated ADRs and logs keep their R-citations as written.
+
+## How this was decided
+
+- **2026-12-23.** PACT-401: the page described the threat model of the day it was written. It now says what the page holds today, and that a new class is a checkpoint, as the threat-model guide's step 5 has it.

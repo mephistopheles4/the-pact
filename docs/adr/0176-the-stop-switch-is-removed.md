@@ -15,7 +15,7 @@ The `session-stop-deny` setting goes, with no stand-in (PACT-116). Replaces ADR 
 - The cleaner still stops a finished background session in a worktree it removes, so one ask clears both (PACT-80):
   - **Finished is the status file's word.** Kind `bg`, status `idle`, an 8-hex `jobId` that opens the `sessionId`, a positive whole `pid`, and a file named `<pid>.json`. Anything else is live.
   - **Tied to the folder.** A stop is offered only for one finished session whose pid is the one in the worktree's own lock, `claude session <folder> (pid <n>)`, and whose `jobId` and `sessionId` no other status file carries. Otherwise the worktree stays in use.
-  - **The order.** `remove` leaves a worktree git would refuse, reads the session again, runs `claude stop <jobId>` by absolute path with no shell, waits up to 15 s for the folder and the pid to let go, then removes.
+  - **The order.** On a yes, `remove` leaves a worktree git would refuse, reads the session again, runs `claude stop <jobId>` by absolute path with no shell, waits up to 15 s for the folder and the pid to let go, then removes.
   - **No `claude` on an absolute `PATH` entry** means no stop.
 
 ## Why the stop is tied to the folder

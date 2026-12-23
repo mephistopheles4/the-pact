@@ -29,6 +29,8 @@ PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; AD
 - **Check the pin against GitHub on each post.** The install checks the app, its owner, its events and its installation; the state check holds the config's digest; the poster checks the repo's owner by id. A call per post added little to those.
 - **Run `git` in the caller's folder to learn which repo a write goes to.** It runs config the repo controls.
 - **Deny rules in the harness's settings, with no hook.** They can't scope by repo, name the way out, or read the pin.
+- **A shell-profile line that sets Antigravity's environment.** The install would write the owner's shell profiles, and a sandboxed command can't read the PowerShell profile.
+- **Refuse every write in Codex and Antigravity until an app is pinned.** An install shouldn't wait until each provider has an app, so those two keep the owner's login until theirs is set up.
 
 ## What it costs
 

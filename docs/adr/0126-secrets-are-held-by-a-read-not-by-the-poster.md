@@ -11,7 +11,7 @@ A session reads what it posts, and each commit it pushes where others can read i
 
 ## Why
 
-Rules on secrets once stood in the lens files, the review procedure and the poster, and they cost more than they caught: too much friction, and an agent treated almost everything as personal. So they went, all of them (#441). In the owner's words: "that's exactly why we have the security lenses on data routes so yeah cut it and leave the lenses do their job."
+Rules on secrets once stood in the lens files, the review procedure and the poster, and they cost more than they caught: too much friction, and an agent treated almost everything as personal. So they went (#441), but for the poster's two narrow refusals. In the owner's words: "that's exactly why we have the security lenses on data routes so yeah cut it and leave the lenses do their job."
 
 The read came back, because nothing else looks at a session's own words before they reach a public tracker. It came back as one read, not as a list of shapes.
 

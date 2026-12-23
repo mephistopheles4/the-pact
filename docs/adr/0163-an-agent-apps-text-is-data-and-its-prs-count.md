@@ -2,7 +2,7 @@
 
 Amended by [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md) (`PACT-287`, 2026-12-18): an app is pinned when it has an entry in `~/.pact/github.json` and its provider's gh-app-auth config is in place, and a session counts it when `gh app-auth list` names it.
 
-#605 (T4 of #599). Constrains whose-text-counts in [`docs/agents/issue-tracker.md`](../agents/issue-tracker.md) and the merge hard stop in `claude/CLAUDE.md`; ADR 0162 is the switch that makes an app pinned.
+#605 (T4 of #599). Constrains whose-text-counts in [`docs/agents/issue-tracker.md`](../agents/issue-tracker.md) and the merge hard stop in `claude/CLAUDE.md`; the `agent-identity` switch, now under [ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md), is what pins an app.
 
 ## Decision
 
