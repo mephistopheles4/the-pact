@@ -104,8 +104,18 @@ harness's capabilities were last verified, and against what evidence.
   empty list removes everything the pact installed.
 - **Models.** An entry under `harnesses.own` with a known id may set `models`,
   the three its rules name, and `agentModels`, a model per agent, `*` for the
-  rest, laid over the known ones. Antigravity's agents take their model from
-  `agentModels`, unless an agent's file or setting names a model outright.
+  rest. An agent's file or setting that names a model outright wins over both.
+- **Antigravity's agents** hold no model line unless you give one a model of its
+  own, because Antigravity ignores the model a session names for an agent whose
+  file has one. Its rules tell the
+  session instead, in one line after the models line, which model and effort to
+  name when it starts each agent. The line uses Antigravity's display names,
+  from `agentModelNames`. An agent whose model has no name there is left out of
+  the line and runs on the session's model, and the dry run says so. An agent
+  with its own `agentModels` value, or a model named outright, keeps it in its
+  file and is left out too. An own harness in Antigravity's agent format that
+  names `models` works the same way.
+- **Models named outright.**
   A model your agents or tables name outright, such as `opus`, is written as it
   is in every harness, and the dry run warns for each other harness that may not
   have it. In a table it warns only for a Claude name written like `Opus` or as
@@ -139,7 +149,8 @@ harness's capabilities were last verified, and against what evidence.
     (`ToolSearch`, `mcp__*`) are omitted without warning because Antigravity
     subagents inherit configured MCP servers via `call_mcp_tool`. Any other tool
     it has no name for is dropped with a warning. The effort line is dropped
-    too, without one.
+    too, without one, and so is a model line that names a role: "Antigravity's
+    agents" above says where its model goes.
 - **Your own harness** goes under `harnesses.own`, as a description with the
   fields [below](#a-harness-description). It gets the
   cleaner's line in its rules only when it lists `cleaner` in `capabilities`.
@@ -160,6 +171,7 @@ harness's capabilities were last verified, and against what evidence.
 | `hooks` | `file`, a `.json` file, and `format`: `claude`, `codex` or `antigravity` |
 | `models` | `planning`, `executor` and an optional `light`, each one word; `<effort>` may appear once in it |
 | `agentModels` | a model per agent name, `*` for the rest; never with `<effort>` |
+| `agentModelNames` | for a harness in Antigravity's agent format, the display name of each model an agent may take: the model as one word, its `<effort>` filled in, and a name of one line, at most 128 characters, with no backtick |
 | `efforts` | some of `low`, `medium`, `high`, `xhigh`, `max`, in that order; all five when absent |
 | `defaultInstall` | `false` keeps a detected harness out until the list names it |
 | `capabilities` | what the install may rely on, below |
@@ -167,8 +179,8 @@ harness's capabilities were last verified, and against what evidence.
 A harness of your own needs `id`, `name`, `detect` and `rules`. Every path is `~/…` or
 a full path under your home folder, outside `~/.pact`, any git work tree and any
 secret store. An entry with a known id replaces that harness's fields one by one,
-and the dry run warns with each field's name. `agentModels` goes over the known
-one name by name, and `efforts` replaces the list whole.
+and the dry run warns with each field's name. `agentModels` and
+`agentModelNames` go over the known ones name by name, and `efforts` replaces the list whole.
 
 | Capability | What it means |
 | --- | --- |
@@ -1398,6 +1410,10 @@ and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re
 To go back to a release, 1.1.0 or later, you need no checkout and none of the
 four commit checks below: [run that release](#roll-back-to-a-release). The
 rest of this section is for rolling back to a commit.
+
+**To a commit before Antigravity's agents were named in its rules (PACT-384).**
+An older installer refuses an entry under `harnesses.own` that holds
+`agentModelNames`. Take that field out of `~/.pact/config.json` first.
 
 **To a commit before the pact's packages (PACT-290).** An older installer
 knows nothing of `~/.pact/deps` and leaves it. Delete that folder by hand

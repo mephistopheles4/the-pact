@@ -18,6 +18,7 @@ const MODEL_RE = /^\S{1,128}$/;
 // A model name in `models` may hold this once: the agent or the tier table gives the effort.
 export const EFFORT_SLOT = '<effort>';
 const NAME_MAX = 64;
+const MODEL_NAME_MAX = 128;
 const CAP_MAX = 16 * 1024 * 1024;
 
 // Each part's keys: its path key, and the others.
@@ -29,7 +30,7 @@ const PARTS = Object.freeze({
   commands: { path: 'dir', more: [] },
   hooks: { path: 'file', more: ['format'], formats: HOOK_FORMATS, ext: '.json' },
 });
-const FIELDS = Object.freeze(['id', 'name', 'detect', ...Object.keys(PARTS), 'models', 'agentModels', 'efforts', 'defaultInstall', 'capabilities']);
+const FIELDS = Object.freeze(['id', 'name', 'detect', ...Object.keys(PARTS), 'models', 'agentModels', 'agentModelNames', 'efforts', 'defaultInstall', 'capabilities']);
 // An agent's name in agentModels; `*` stands for every agent the entry doesn't name.
 const AGENT_KEY_RE = /^(?:\*|[a-z][a-z0-9-]{0,63})$/;
 
@@ -71,7 +72,7 @@ const effortList = v => Array.isArray(v) && v.length > 0 && v.every(e => AGENT_E
 /**
  * One entry's given fields, checked and with paths made home-relative.
  * `ctx.inWorkTree` null skips the work-tree check.
- * @returns {Partial<Record<'name' | 'detect' | 'rules' | 'agents' | 'skills' | 'commands' | 'hooks' | 'models' | 'agentModels' | 'efforts' | 'defaultInstall' | 'capabilities', any>>}
+ * @returns {Partial<Record<'name' | 'detect' | 'rules' | 'agents' | 'skills' | 'commands' | 'hooks' | 'models' | 'agentModels' | 'agentModelNames' | 'efforts' | 'defaultInstall' | 'capabilities', any>>}
  */
 function checkFields(entry, id, ctx) {
   const out = {};
@@ -121,6 +122,13 @@ function checkFields(entry, id, ctx) {
     if (!ok) refuse('harness-shape', `${shown} agentModels is not an agent name or * for each model, each one word without ${EFFORT_SLOT}.`);
     out.agentModels = { ...a };
   }
+  if (Object.hasOwn(entry, 'agentModelNames')) {
+    const n = entry.agentModelNames;
+    // A name goes into the rules between backticks, on one line.
+    const ok = isObject(n) && Object.entries(n).every(([k, v]) => MODEL_RE.test(k) && !k.includes(EFFORT_SLOT) && typeof v === 'string' && v.trim() !== '' && v.length <= MODEL_NAME_MAX && formatPlain(v) === v && !v.includes('`'));
+    if (!ok) refuse('harness-shape', `${shown} agentModelNames is not a name for each model: the model one word without ${EFFORT_SLOT}, the name one line of at most ${MODEL_NAME_MAX} characters with no backtick.`);
+    out.agentModelNames = { ...n };
+  }
   if (Object.hasOwn(entry, 'efforts')) {
     if (!effortList(entry.efforts)) refuse('harness-shape', `${shown} efforts is not a list from ${AGENT_EFFORTS.join(', ')}, each once and in that order.`);
     out.efforts = [...entry.efforts];
@@ -137,7 +145,7 @@ function checkFields(entry, id, ctx) {
   return out;
 }
 
-const EMPTY = Object.freeze({ rules: null, agents: null, skills: null, commands: null, hooks: null, models: null, agentModels: null, efforts: null, defaultInstall: true, capabilities: [] });
+const EMPTY = Object.freeze({ rules: null, agents: null, skills: null, commands: null, hooks: null, models: null, agentModels: null, agentModelNames: null, efforts: null, defaultInstall: true, capabilities: [] });
 
 /** The commit's known.json as a list of raw entries; a file the install cannot read refuses. */
 export function parseKnown(text) {
@@ -199,9 +207,9 @@ export function resolveHarnesses({ known, own = [], home, platform, inWorkTree }
     if (!entry) return described;
     mine.delete(base.id);
     const given = checkFields(entry, base.id, { home, platform, inWorkTree });
-    // An agent their entry doesn’t name keeps its known model: an Antigravity agent file takes a tier, never a session’s model.
-    const agentModels = given.agentModels ? { ...described.agentModels, ...given.agentModels } : described.agentModels;
-    return { ...described, ...given, agentModels, id: base.id, overrides: Object.keys(given) };
+    // Both maps go over the known ones name by name, so an entry need not repeat them.
+    const over = key => (given[key] ? { ...described[key], ...given[key] } : described[key]);
+    return { ...described, ...given, agentModels: over('agentModels'), agentModelNames: over('agentModelNames'), id: base.id, overrides: Object.keys(given) };
   });
   for (const [id, entry] of mine) {
     const given = checkFields(entry, id, { home, platform, inWorkTree });

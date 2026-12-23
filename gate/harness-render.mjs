@@ -168,7 +168,7 @@ export function literalHomePath(home, rel, platform) {
 
 const DEFAULT_PLATFORM = typeof process !== 'undefined' ? process.platform : 'linux';
 
-function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = []) {
+function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = [], agentsLine = null) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some(v => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ''}`;
   const own = named.includes(h.id) && `Where a table cell names \`${h.id}\`, take the effort given there instead of the cell's first.`;
@@ -211,7 +211,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, name
   }
   const lines = blockText.split('\n');
   effortWarnings(lines, h, warn);
-  return lines.flatMap(l => (MODELS_RE.test(l) ? (said ? ['', said] : []) : [l])).join('\n');
+  return lines.flatMap(l => (MODELS_RE.test(l) ? [said, agentsLine].flatMap(t => (t ? ['', t] : [])) : [l])).join('\n');
 }
 
 /** A harness's rules, cut at the work line into its rules file and the work file. */
@@ -291,8 +291,8 @@ export function clampEffort(effort, allowed) {
   return [...allowed].reverse().find(e => AGENT_EFFORTS.indexOf(e) <= idx) ?? allowed[0];
 }
 
-/** One agent in a harness's format, as [file name, text, the model it names]. */
-function agentFor(name, text, h, tables, warn) {
+/** The model one agent takes in a harness, null for none, and whether it comes from the role its file names. */
+function agentModel(name, text, h, warn) {
   const { values } = frontmatter(text, `the agent ${name}`);
   const asked = values.get('model');
   // The harness's own model for this agent, over the one its role names; a model the source names stays.
@@ -307,10 +307,46 @@ function agentFor(name, text, h, tables, warn) {
     if (taken !== effort) warn(`agent ${name} asks for effort ${effort}, which ${h.id} does not take; clamped to ${taken}`);
     model = model.replace(EFFORT_SLOT, taken);
   }
+  return { model, byRole: own === undefined && ROLES.includes(asked) };
+}
+
+/** One agent in a harness's format, as [file name, text]. */
+function agentFor(name, text, h, { model, byRole }, tables, warn) {
   const { format } = h.agents;
-  if (format === 'codex-toml') return [`${name}.toml`, codexAgent(name, text, model), model];
-  if (format === 'antigravity-md') return [`${name}.md`, antigravityAgent(name, text, model, tables[format], warn), model];
-  return [`${name}.md`, claudeAgent(text, model), model];
+  if (format === 'codex-toml') return [`${name}.toml`, codexAgent(name, text, model)];
+  // With any model in the file, Antigravity ignores the one a session names (PACT-384), so a role's model goes in the rules alone.
+  if (format === 'antigravity-md') return [`${name}.md`, antigravityAgent(name, text, byRole ? null : model, tables[format], warn)];
+  return [`${name}.md`, claudeAgent(text, model)];
+}
+
+/**
+ * The display name of each agent's model in a harness whose sessions name it when they start the agent, by agent, or
+ * null for a harness whose agent files name it. An agent whose file still names a model, or whose model has no display
+ * name, is left out.
+ */
+function sessionNamed(models, h, warn) {
+  if (h.agents.format !== 'antigravity-md' || !h.models) return null;
+  const byRole = [...models].filter(([, m]) => m.byRole);
+  const hasName = ([, { model }]) => Object.hasOwn(h.agentModelNames ?? {}, model);
+  const unnamed = byRole.filter(a => !hasName(a)).map(([name]) => name);
+  // The model can be the configuration's own, so it is never printed here.
+  if (unnamed.length) warn(`agentModelNames holds no name for the model of ${unnamed.join(', ')}, so its rules name none there and ${unnamed.length > 1 ? 'they run' : 'it runs'} on the session’s model`);
+  return new Map(byRole.filter(hasName).map(([name, { model }]) => [name, h.agentModelNames[model]]));
+}
+
+/** The rules' line telling a session which model to name for each agent, grouped by model, the largest group last; null when it would name none. */
+function agentsLineFor(names, count) {
+  if (!names?.size) return null;
+  const groups = new Map();
+  for (const name of [...names.keys()].sort()) groups.set(names.get(name), [...(groups.get(names.get(name)) ?? []), `\`${name}\``]);
+  // The first of the largest groups: they stand in the order of their first agent's name.
+  const [last, lastAgents] = [...groups].reduce((a, b) => (b[1].length > a[1].length ? b : a));
+  groups.delete(last);
+  const list = agents => (agents.length > 1 ? `${agents.slice(0, -1).join(', ')} and ${agents.at(-1)}` : agents[0]);
+  // An agent left out is given no model, so "any other" may not stand for it.
+  const rest = names.size < count ? list(lastAgents) : groups.size ? 'any other pact agent' : 'every pact agent';
+  const parts = [...[...groups].map(([model, agents]) => `\`${model}\` for ${list(agents)}`), `\`${last}\` for ${rest}`];
+  return `When you start an agent, set its Model: ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}` : parts[0]}.`;
 }
 
 /** Every command as a skill, once: the folder has a capability only when every harness that reads it has it. */
@@ -333,11 +369,14 @@ function skills(commands, readers, files) {
  * `rules`, `agents` and `commands` are the configured texts, the latter two by
  * name; `tables` the tool names per agent format. `workflows` is the workflow
  * files' texts, whose tables may give a harness its own effort as the rules'
- * may, and `ids` every harness described, or null to check no name.
+ * may, and `ids` every harness described, or null to check no name. `named` is
+ * the agents' model names a harness's rules hold, by harness and agent, for a
+ * harness whose agent files hold none.
  */
 export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null }) {
   const files = new Map();
   const warnings = [];
+  const inRules = new Map();
   const inCells = namedInCells([rules, ...workflows]);
   for (const id of ids === null ? [] : inCells.filter(n => !ids.includes(n))) warnings.push(`a tier or workflow table gives ${id} its own effort, and no harness has that id, so the cell's first effort holds for every harness: fix the name, or describe that harness under harnesses.own.`);
   let workText = null;
@@ -353,12 +392,15 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
     };
     if (!h.models) warn(`it names no models, so its rules hold no models line${h.agentModels ? '.' : ' and its agents no model'}`);
     // A configured name can hold a provider account or project, so it is never printed here.
-    else if (h.own || h.overrides.includes('models')) warn('its rules hold your configuration’s model names as written; sessions read that file and may quote it.');
+    else if (h.own || ['models', 'agentModelNames'].some(k => h.overrides.includes(k))) warn('its rules hold your configuration’s model names as written; sessions read that file and may quote it.');
     if (h.agentModels && (h.own || h.overrides.includes('agentModels'))) warn('its agent files hold your configuration’s model names as written; sessions read those files and may quote them.');
 
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== '*' && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
 
-    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform, inCells), h.id);
+    const models = new Map(parts.agents ? [...agents].map(([name, source]) => [name, agentModel(name, source, h, warn)]) : []);
+    const names = parts.agents ? sessionNamed(models, h, warn) : null;
+    if (names) inRules.set(h.id, names);
+    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform, inCells, agentsLineFor(names, agents.size)), h.id);
     if (workText !== null && work !== workText) refuse('render-work-differs', 'the harnesses would not get the same work file.');
     workText = work;
     const size = new TextEncoder().encode(text).length;
@@ -372,7 +414,8 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
 
     if (parts.agents) {
       for (const [name, source] of agents) {
-        const [file, out, model] = agentFor(name, source, h, tables, warn);
+        const { model } = models.get(name);
+        const [file, out] = agentFor(name, source, h, models.get(name), tables, warn);
         files.set(`${root}/agents/${file}`, out);
         const asked = frontmatter(source, `the agent ${name}`).values.get('model');
         if (model !== null && !ROLES.includes(asked)) named(`${h.agents.dir}/${file}`, [model]);
@@ -383,5 +426,5 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
   if (workText !== null) files.set(WORK_RENDER, workText);
   const readers = harnesses.filter(h => builtParts(h, tables).skills);
   if (readers.length) skills(commands, readers, files);
-  return { files, warnings };
+  return { files, warnings, named: inRules };
 }

@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-xw5fp1jM/q8SCxxBjoPONkoKprEQ6SVp8tYn7pOnntU='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-6cLG3S4etG82ss5wyYPGO3Ln9D0MndHjxwnBw1X4sz8='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4266,17 +4266,27 @@ function agentPick(text, format) {
   if (toml) return { model: read("model", ' = (".*")$'), effort: read("model_reasoning_effort", ' = (".*")$'), dropped: false };
   return { model: read("model", ": (.*)$"), effort: read("effort", ": (.*)$"), dropped: format === "antigravity-md" };
 }
+function pickText(a) {
+  if (a.inRules) return [a.model];
+  if (a.dropped) return a.model === null ? ["the session’s model"] : [a.model, "effort dropped"];
+  return [a.model ?? "no model", a.effort ?? "no effort"];
+}
 function acrossColumn(lib, input, h) {
   let files;
+  let named;
   try {
-    files = lib.renderHarnesses({ ...input, harnesses: [h] }).files;
+    ({ files, named } = lib.renderHarnesses({ ...input, harnesses: [h] }));
   } catch (e) {
     if (!(e instanceof lib.Refusal)) throw e;
     return { id: h.id, refusal: e.why, modelsLine: null, tiers: [], agents: null };
   }
   const rules = files.get(`rendered/${h.id}/rules.md`);
   const prefix = `rendered/${h.id}/agents/`;
-  const made = [...files].filter(([rel]) => rel.startsWith(prefix)).map(([rel, text]) => [rel.slice(prefix.length).replace(/\.(md|toml)$/, ""), agentPick(text, h.agents.format)]);
+  const inRules = named.get(h.id);
+  const made = [...files].filter(([rel]) => rel.startsWith(prefix)).map(([rel, text]) => {
+    const name = rel.slice(prefix.length).replace(/\.(md|toml)$/, "");
+    return [name, inRules?.has(name) ? { model: inRules.get(name), effort: null, dropped: false, inRules: true } : agentPick(text, h.agents.format)];
+  });
   return {
     id: h.id,
     refusal: null,
@@ -4290,8 +4300,7 @@ function acrossRows(columns, names) {
   const tiers = [...new Set(columns.flatMap((c) => c.tiers.map((t) => t.name)))];
   const agentText = (c, name) => {
     const a = c.agents?.[name];
-    if (!a) return "no agent file";
-    return `${a.model ?? "no model"}, ${a.dropped ? "effort dropped" : a.effort ?? "no effort"}`;
+    return a ? pickText(a).join(", ") : "no agent file";
   };
   return [
     { label: "Models line", cells: columns.map((c) => c.refusal ? `The install would stop: ${c.refusal}` : c.modelsLine ?? "no models line") },
@@ -4729,6 +4738,7 @@ var SEGMENT_RE = /^\.?[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$/;
 var MODEL_RE2 = /^\S{1,128}$/;
 var EFFORT_SLOT = "<effort>";
 var NAME_MAX = 64;
+var MODEL_NAME_MAX = 128;
 var CAP_MAX = 16 * 1024 * 1024;
 var PARTS = /* @__PURE__ */ Object.freeze({
   rules: { path: "path", more: ["cap", "sharedCap"], ext: ".md" },
@@ -4737,7 +4747,7 @@ var PARTS = /* @__PURE__ */ Object.freeze({
   commands: { path: "dir", more: [] },
   hooks: { path: "file", more: ["format"], formats: HOOK_FORMATS, ext: ".json" }
 });
-var FIELDS = /* @__PURE__ */ Object.freeze(["id", "name", "detect", ...Object.keys(PARTS), "models", "agentModels", "efforts", "defaultInstall", "capabilities"]);
+var FIELDS = /* @__PURE__ */ Object.freeze(["id", "name", "detect", ...Object.keys(PARTS), "models", "agentModels", "agentModelNames", "efforts", "defaultInstall", "capabilities"]);
 var AGENT_KEY_RE = /^(?:\*|[a-z][a-z0-9-]{0,63})$/;
 var refuse = (rule3, why) => {
   throw new Refusal(rule3, why);
@@ -4811,6 +4821,12 @@ function checkFields(entry, id, ctx) {
     if (!ok) refuse("harness-shape", `${shown} agentModels is not an agent name or * for each model, each one word without ${EFFORT_SLOT}.`);
     out.agentModels = { ...a };
   }
+  if (Object.hasOwn(entry, "agentModelNames")) {
+    const n = entry.agentModelNames;
+    const ok = isObject(n) && Object.entries(n).every(([k, v]) => MODEL_RE2.test(k) && !k.includes(EFFORT_SLOT) && typeof v === "string" && v.trim() !== "" && v.length <= MODEL_NAME_MAX && formatPlain(v) === v && !v.includes("`"));
+    if (!ok) refuse("harness-shape", `${shown} agentModelNames is not a name for each model: the model one word without ${EFFORT_SLOT}, the name one line of at most ${MODEL_NAME_MAX} characters with no backtick.`);
+    out.agentModelNames = { ...n };
+  }
   if (Object.hasOwn(entry, "efforts")) {
     if (!effortList(entry.efforts)) refuse("harness-shape", `${shown} efforts is not a list from ${AGENT_EFFORTS.join(", ")}, each once and in that order.`);
     out.efforts = [...entry.efforts];
@@ -4826,7 +4842,7 @@ function checkFields(entry, id, ctx) {
   }
   return out;
 }
-var EMPTY = /* @__PURE__ */ Object.freeze({ rules: null, agents: null, skills: null, commands: null, hooks: null, models: null, agentModels: null, efforts: null, defaultInstall: true, capabilities: [] });
+var EMPTY = /* @__PURE__ */ Object.freeze({ rules: null, agents: null, skills: null, commands: null, hooks: null, models: null, agentModels: null, agentModelNames: null, efforts: null, defaultInstall: true, capabilities: [] });
 function parseKnown(text) {
   let doc;
   try {
@@ -4872,8 +4888,8 @@ function resolveHarnesses({ known, own = [], home, platform, inWorkTree }) {
     if (!entry) return described;
     mine.delete(base.id);
     const given = checkFields(entry, base.id, { home, platform, inWorkTree });
-    const agentModels = given.agentModels ? { ...described.agentModels, ...given.agentModels } : described.agentModels;
-    return { ...described, ...given, agentModels, id: base.id, overrides: Object.keys(given) };
+    const over = (key) => given[key] ? { ...described[key], ...given[key] } : described[key];
+    return { ...described, ...given, agentModels: over("agentModels"), agentModelNames: over("agentModelNames"), id: base.id, overrides: Object.keys(given) };
   });
   for (const [id, entry] of mine) {
     const given = checkFields(entry, id, { home, platform, inWorkTree });
@@ -5027,7 +5043,7 @@ function literalHomePath(home, rel, platform) {
   return { text: full, isLiteral: true };
 }
 var DEFAULT_PLATFORM = typeof process !== "undefined" ? process.platform : "linux";
-function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = []) {
+function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = [], agentsLine = null) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some((v) => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ""}`;
   const own = named.includes(h.id) && `Where a table cell names \`${h.id}\`, take the effort given there instead of the cell's first.`;
@@ -5065,7 +5081,7 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, name
   }
   const lines = blockText.split("\n");
   effortWarnings(lines, h, warn);
-  return lines.flatMap((l) => MODELS_RE.test(l) ? said ? ["", said] : [] : [l]).join("\n");
+  return lines.flatMap((l) => MODELS_RE.test(l) ? [said, agentsLine].flatMap((t) => t ? ["", t] : []) : [l]).join("\n");
 }
 function cutWork(text, id) {
   const lines = text.split("\n");
@@ -5127,7 +5143,7 @@ function clampEffort(effort, allowed) {
   if (allowed.includes(effort)) return effort;
   return [...allowed].reverse().find((e) => AGENT_EFFORTS.indexOf(e) <= idx) ?? allowed[0];
 }
-function agentFor(name, text, h, tables, warn) {
+function agentModel(name, text, h, warn) {
   const { values } = frontmatter(text, `the agent ${name}`);
   const asked = values.get("model");
   const own = ROLES.includes(asked) && h.agentModels ? Object.hasOwn(h.agentModels, name) ? h.agentModels[name] : h.agentModels["*"] : void 0;
@@ -5140,10 +5156,32 @@ function agentFor(name, text, h, tables, warn) {
     if (taken !== effort) warn(`agent ${name} asks for effort ${effort}, which ${h.id} does not take; clamped to ${taken}`);
     model = model.replace(EFFORT_SLOT, taken);
   }
+  return { model, byRole: own === void 0 && ROLES.includes(asked) };
+}
+function agentFor(name, text, h, { model, byRole }, tables, warn) {
   const { format } = h.agents;
-  if (format === "codex-toml") return [`${name}.toml`, codexAgent(name, text, model), model];
-  if (format === "antigravity-md") return [`${name}.md`, antigravityAgent(name, text, model, tables[format], warn), model];
-  return [`${name}.md`, claudeAgent(text, model), model];
+  if (format === "codex-toml") return [`${name}.toml`, codexAgent(name, text, model)];
+  if (format === "antigravity-md") return [`${name}.md`, antigravityAgent(name, text, byRole ? null : model, tables[format], warn)];
+  return [`${name}.md`, claudeAgent(text, model)];
+}
+function sessionNamed(models, h, warn) {
+  if (h.agents.format !== "antigravity-md" || !h.models) return null;
+  const byRole = [...models].filter(([, m]) => m.byRole);
+  const hasName = ([, { model }]) => Object.hasOwn(h.agentModelNames ?? {}, model);
+  const unnamed = byRole.filter((a) => !hasName(a)).map(([name]) => name);
+  if (unnamed.length) warn(`agentModelNames holds no name for the model of ${unnamed.join(", ")}, so its rules name none there and ${unnamed.length > 1 ? "they run" : "it runs"} on the session’s model`);
+  return new Map(byRole.filter(hasName).map(([name, { model }]) => [name, h.agentModelNames[model]]));
+}
+function agentsLineFor(names, count) {
+  if (!names?.size) return null;
+  const groups = /* @__PURE__ */ new Map();
+  for (const name of [...names.keys()].sort()) groups.set(names.get(name), [...groups.get(names.get(name)) ?? [], `\`${name}\``]);
+  const [last, lastAgents] = [...groups].reduce((a, b) => b[1].length > a[1].length ? b : a);
+  groups.delete(last);
+  const list = (agents) => agents.length > 1 ? `${agents.slice(0, -1).join(", ")} and ${agents.at(-1)}` : agents[0];
+  const rest = names.size < count ? list(lastAgents) : groups.size ? "any other pact agent" : "every pact agent";
+  const parts = [...[...groups].map(([model, agents]) => `\`${model}\` for ${list(agents)}`), `\`${last}\` for ${rest}`];
+  return `When you start an agent, set its Model: ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts[0]}.`;
 }
 function skills(commands, readers, files) {
   const keep = (kind, c) => readers.every((h) => h.capabilities.includes(c)) === (kind === "if");
@@ -5163,6 +5201,7 @@ ${rest}`);
 function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null }) {
   const files = /* @__PURE__ */ new Map();
   const warnings = [];
+  const inRules = /* @__PURE__ */ new Map();
   const inCells = namedInCells([rules, ...workflows]);
   for (const id of ids === null ? [] : inCells.filter((n) => !ids.includes(n))) warnings.push(`a tier or workflow table gives ${id} its own effort, and no harness has that id, so the cell's first effort holds for every harness: fix the name, or describe that harness under harnesses.own.`);
   let workText = null;
@@ -5177,10 +5216,13 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
       for (const m of new Set(found)) if (!own.includes(m.toLowerCase())) warnings.push(`\`${path}\` names model \`${m}\`, which ${h.name} may not have`);
     };
     if (!h.models) warn(`it names no models, so its rules hold no models line${h.agentModels ? "." : " and its agents no model"}`);
-    else if (h.own || h.overrides.includes("models")) warn("its rules hold your configuration’s model names as written; sessions read that file and may quote it.");
+    else if (h.own || ["models", "agentModelNames"].some((k) => h.overrides.includes(k))) warn("its rules hold your configuration’s model names as written; sessions read that file and may quote it.");
     if (h.agentModels && (h.own || h.overrides.includes("agentModels"))) warn("its agent files hold your configuration’s model names as written; sessions read those files and may quote them.");
     for (const k of Object.keys(h.agentModels ?? {})) if (k !== "*" && !agents.has(k)) warn(`agentModels names ${k}, which is no agent of the pact`);
-    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform, inCells), h.id);
+    const models = new Map(parts.agents ? [...agents].map(([name, source]) => [name, agentModel(name, source, h, warn)]) : []);
+    const names = parts.agents ? sessionNamed(models, h, warn) : null;
+    if (names) inRules.set(h.id, names);
+    const { rules: text, work } = cutWork(rulesFor(rules, h, warn, home, platform, inCells, agentsLineFor(names, agents.size)), h.id);
     if (workText !== null && work !== workText) refuse2("render-work-differs", "the harnesses would not get the same work file.");
     workText = work;
     const size = new TextEncoder().encode(text).length;
@@ -5193,7 +5235,8 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
     named("~/.pact/work.md", work.match(MODEL_NAME_RE) ?? []);
     if (parts.agents) {
       for (const [name, source] of agents) {
-        const [file, out, model] = agentFor(name, source, h, tables, warn);
+        const { model } = models.get(name);
+        const [file, out] = agentFor(name, source, h, models.get(name), tables, warn);
         files.set(`${root}/agents/${file}`, out);
         const asked = frontmatter(source, `the agent ${name}`).values.get("model");
         if (model !== null && !ROLES.includes(asked)) named(`${h.agents.dir}/${file}`, [model]);
@@ -5204,7 +5247,7 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
   if (workText !== null) files.set(WORK_RENDER, workText);
   const readers = harnesses.filter((h) => builtParts(h, tables).skills);
   if (readers.length) skills(commands, readers, files);
-  return { files, warnings };
+  return { files, warnings, named: inRules };
 }
 
 // builder/scriptorium.mjs
@@ -6633,9 +6676,22 @@ var PACT = (
      "executor": "gemini-helium-\u003ceffort>",
      "light": "gemini-helium-\u003ceffort>"
     },
-    "agentModels": {
-     "*": "inherit",
-     "scout": "flash"
+    "agentModelNames": {
+     "gemini-4-neon-low": "Gemini Neon (Low)",
+     "gemini-4-neon-medium": "Gemini Neon (Medium)",
+     "gemini-4-neon-high": "Gemini Neon (High)",
+     "gemini-4-neon-xhigh": "Gemini Neon (XHigh)",
+     "gemini-helium-low": "Gemini Helium (Low)",
+     "gemini-helium-medium": "Gemini Helium (Medium)",
+     "gemini-helium-high": "Gemini Helium (High)",
+     "gemini-helium-xhigh": "Gemini Helium (XHigh)",
+     "gemini-4-hydrogen-low": "Gemini Hydrogen (Low)",
+     "gemini-4-hydrogen-medium": "Gemini Hydrogen (Medium)",
+     "gemini-4-hydrogen-high": "Gemini Hydrogen (High)",
+     "gemini-4-hydrogen-xhigh": "Gemini Hydrogen (XHigh)",
+     "gemini-4-carbon-low": "Gemini Carbon (Low)",
+     "gemini-4-carbon-medium": "Gemini Carbon (Medium)",
+     "gemini-4-carbon-high": "Gemini Carbon (High)"
     },
     "efforts": [
      "low",
@@ -10770,6 +10826,7 @@ function rendering(state) {
   const agents = new Map(PACT.agents.map((a) => [a.name, configuredAgent(a, config)]));
   return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)), workflows: shownPlaybooks(state).map((b) => b.text) } };
 }
+var shownModel = (pick) => pick?.dropped ? pickText(pick)[0] : pick?.model ?? null;
 function agentTable(state) {
   const { config, input } = rendering(state);
   const entries = config.harnesses?.own || [];
@@ -10787,7 +10844,7 @@ function agentTable(state) {
       const mine = id === "claude" && Object.hasOwn(state.own, name);
       const written = now.agents?.[name];
       const effort = (state.agents[name] || {}).effort;
-      const roles = !h.models ? [] : ROLES2.flatMap((role) => {
+      const roles = !h.models || h.agents?.format === "antigravity-md" ? [] : ROLES2.flatMap((role) => {
         const model = role === "light" && h.models.light || h.models[role === "light" ? "executor" : role];
         if (!model.includes(harnessLib.EFFORT_SLOT)) return [{ role, model }];
         const taken = harnessLib.clampEffort(effort, h.efforts || PACT.agentChoices.efforts);
@@ -10798,16 +10855,22 @@ function agentTable(state) {
         files: Boolean(h.agents),
         refusal: now.refusal,
         locked: mine ? "your own agent file" : fixed ? "set by the configuration" : null,
-        model: mine ? fileModel(ownFile(state, name), {}).model : fixed ?? written?.model ?? null,
+        model: mine ? fileModel(ownFile(state, name), {}).model : fixed ?? shownModel(written),
         effort: written?.effort ?? null,
-        dropped: h.agents?.format === "antigravity-md",
+        dropped: Boolean(written?.dropped && written.model !== null),
         own: Object.hasOwn(own, name) ? own[name] : null,
-        fallback: unset.agents?.[name]?.model ?? null,
+        fallback: shownModel(unset.agents?.[name]),
         roles
       };
     })
   }));
   return { columns: columns.map(({ id, name }) => ({ id, name })), rows };
+}
+function unnamedAgents(state, id) {
+  const { config, input } = rendering(state);
+  const h = resolved(config.harnesses?.own).find((x) => x.id === id);
+  if (h.agents?.format !== "antigravity-md" || !h.models) return [];
+  return Object.entries(acrossColumn(harnessLib, input, h).agents || {}).filter(([, a]) => a.dropped && a.model === null).map(([name]) => name);
 }
 function across(state) {
   const { config, input } = rendering(state);
@@ -13940,10 +14003,16 @@ function boot() {
   }
   function agentNotes(row2) {
     const h = describedHarnesses(state).find((x) => x.id === row2.id);
+    let unnamed = [];
+    try {
+      unnamed = unnamedAgents(state, row2.id);
+    } catch (e) {
+      if (!(e instanceof harnessLib.Refusal)) throw e;
+    }
     const each = Object.entries(h && h.agentModels || {}).map(([name, model]) => `${name === "*" ? "every other agent" : name} ${model}`);
     return [
       each.length ? `Its agent files name their model per agent: ${each.join(", ")}. That wins over a role an agent’s settings pick; the three models here set its rules’ models line.` : null,
-      h && h.agents && h.agents.format === "antigravity-md" ? "Antigravity has no effort setting for an agent, so each agent’s effort is dropped there." : null
+      unnamed.length ? `${row2.name} has no name for the model of ${unnamed.join(", ")}, so ${unnamed.length > 1 ? "they run" : "it runs"} on the session’s model there.` : null
     ].filter(Boolean);
   }
   function draftEntry() {
@@ -14097,7 +14166,7 @@ function boot() {
   function agentSection() {
     const { columns, rows } = agentTable(state);
     return [
-      el("p", { class: "vl-annot", text: "The model each agent file names in each harness, as the install would write it. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either." }),
+      el("p", { class: "vl-annot", text: "The model each agent takes in each harness, as the install would write it: in the agent’s file, or for Antigravity in its rules, which tell a session what to name when it starts the agent. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either. Antigravity offers no role, because its agent files refuse a full model id." }),
       ...columns.map((c, i) => rows[0].cells[i].refusal ? el("p", { class: "vl-callout vl-callout--caution", role: "alert", text: `${c.name}: the install would stop: ${rows[0].cells[i].refusal}` }) : null),
       agentWhy ? el("p", { class: "vl-callout vl-callout--caution", role: "alert", text: agentWhy }) : null,
       harnessTable("Agent models", ["Agent", ...columns.map((c) => c.name)], rows.map((r) => [r.agent, ...r.cells.map((c, i) => agentCell(r.agent, c, columns[i].name))]))
