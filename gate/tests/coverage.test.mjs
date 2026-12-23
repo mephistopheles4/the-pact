@@ -200,6 +200,7 @@ test('draft: the classes under the heading and each out-of-scope paragraph outsi
     },
     scope: { out_1: OUT_1, out_2: OUT_2 },
   });
+  assert.deepEqual(Object.keys(coverage.draftEntries(MODEL_MD).entries), ['out_of_scope_1', 'out_of_scope_2', 'text_steers_a_session', 'a_zero_width_hyphen_ated_class', long], 'in reading order, which the model sees');
   const risks = lines('# T', '', '### Accepted Risks', '', '- **Posts are public.** They are.', '');
   assert.deepEqual(coverage.draftEntries(risks), { entries: { posts_are_public: 'Posts are public. They are.' }, scope: {} });
   // A heading line holding a line or paragraph separator, which a regex dot skips, or a line of plain spaces, is read in
@@ -245,10 +246,66 @@ test('bad case: coverage with no deps folder refuses as coverage/deps', t => {
   assert.equal(r.status, 2);
 });
 
+const scopeOf = (...md) => Object.values(coverage.draftEntries(lines(...md)).scope);
+const classesOf = (...md) => coverage.draftEntries(lines(...md)).entries;
+
+// PACT-380 C5, rule 1
+test('draft: a bold "Out:" under a Scope heading gives the text from it to the paragraph\'s end', () => {
+  const want = ['Out: the machine, and its files.'];
+  for (const heading of ['## Scope', '## 1. Scope', '## 2.1 SCOPE']) {
+    for (const out of ['**Out:**', '**Out**:', '***Out:***']) assert.deepEqual(scopeOf(heading, '', `**In:** the server. ${out} the machine, and`, 'its files.', ''), want, `${heading} ${out}`);
+  }
+  assert.deepEqual(scopeOf('## scope', '', '**OUT:** the machine.'), ['OUT: the machine.'], 'in any letter case');
+  assert.deepEqual(scopeOf('## Scope', '', '### Limits', '', '**Out:** the machine, and its files.'), want, 'a subsection is in the section');
+  for (const md of [['## Parts', '', '**Out:** x'], ['## Scope', '', '**In:** x', '', '## Next', '', '**Out:** x'], ['## Scope', '', 'Out: x'], ['## Scope', '', '**Out of band:** x'], ['## Scope', '', '**Out** x'], ['## Scope', '', '- **Out:** x']]) assert.deepEqual(scopeOf(...md), [], md.join('|'));
+  assert.deepEqual(scopeOf('## Scope', '', 'Cloud is out of scope. **Out:** the machine.'), ['Out: the machine.'], 'no block is taken twice');
+});
+
+// PACT-380 C5, rule 2
+test('draft: an "Out:" or "Out of scope:" alone gives each item of the list right after it', () => {
+  const list = ['- The machine.', '- The cloud,', '  - and its parts.', ''];
+  const want = ['The machine.', 'The cloud, and its parts.'];
+  assert.deepEqual(scopeOf('## Scope', '', '**In:** the server. **Out:**', '', ...list), want);
+  for (const marker of ['Out of scope:', '**out of scope**:', '**Out of scope:**']) assert.deepEqual(scopeOf('## Parts', '', marker, '', ...list), want, marker);
+  assert.deepEqual(scopeOf('Out of scope:', '', '1. One.', '2. Two.'), ['One.', 'Two.']);
+  assert.deepEqual(scopeOf('Out of scope:', '', 'Words between.', '', ...list), []);
+  assert.deepEqual(scopeOf('Out of scope:', '', '```', 'code', '```', '', ...list), []);
+  assert.deepEqual(scopeOf('Nothing here is out of scope:', '', ...list), ['Nothing here is out of scope:'], 'other words before it: no marker, read as before');
+});
+
+// PACT-380 C5, rule 3
+test('draft: under an "Out of scope" heading each paragraph and each top-level item is a scope paragraph', () => {
+  const md = ['## Out of scope', '', 'The machine.', '', '- The cloud.', '  - Its parts.', '1. The network.', '', '```', 'code', '```', '', '## Next', '', 'In.'];
+  assert.deepEqual(scopeOf(...md), ['The machine.', 'The cloud. Its parts.', 'The network.']);
+  assert.deepEqual(Object.keys(classesOf(...md)), ['out_of_scope_1', 'out_of_scope_2', 'out_of_scope_3']);
+  assert.deepEqual(scopeOf('## Out of scope', '', 'Out of scope:', '', '- One.'), ['One.'], 'a marker is no paragraph, and no item is taken twice');
+  assert.deepEqual(scopeOf('## What is out of scope here', '', 'The machine.'), []);
+});
+
+// PACT-380 C5, rule 4
+test('draft: "Accepted" alone opens the classes in four layouts, only when no longer heading does', () => {
+  const want = { posts_are_public: 'Posts are public. They are.' };
+  const risk = '**Posts are public.** They are.';
+  for (const md of [['## Accepted', '', `- ${risk}`], ['## accepted', '', `1. ${risk}`], ['## Accepted', '', risk], ['## Risks', '', 'Accepted:', '', `- ${risk}`], ['**Accepted:**', '', `1. ${risk}`]]) {
+    assert.deepEqual(coverage.draftEntries(lines(...md, '', '## Next', '', '- **Not one.** x', '')), { entries: want, scope: {} }, md.join('|'));
+  }
+  assert.deepEqual(classesOf('## Accepted', '', 'An opening line.', '', `- ${risk}`), want, 'with a list, a paragraph is no class');
+  assert.deepEqual(classesOf('Accepted:', '', `- ${risk}`, '', 'Words.', '', '- **Later.** x'), want, 'only the list right after it');
+  assert.deepEqual(classesOf('## Accepted', '', '- **Short.** x', '', '## Accepted risks', '', `- ${risk}`, '1. **Numbered.** x'), want, 'the longer heading wins, and there a numbered item is no class');
+  assert.deepEqual(classesOf('## Accepted by whom', '', `- ${risk}`), {});
+  assert.deepEqual(coverage.draftEntries(lines('## Out of scope', '', 'Accepted:', '', `- ${risk}`)), { entries: want, scope: {} }, 'a class is no scope paragraph as well');
+});
+
+// PACT-380 C5, rule 5
+test('draft: a class with no bold name gets accepted_<n>, its place in the section', () => {
+  assert.deepEqual(classesOf('## Accepted risks', '', '- Plain words.', '- **Named.** x', '- More words.'), { accepted_1: 'Plain words.', named: 'Named. x', accepted_3: 'More words.' });
+  assert.deepEqual(classesOf('## Accepted', '', 'One.', '', 'Two.'), { accepted_1: 'One.', accepted_2: 'Two.' });
+});
+
 // PACT-128 C1
-test('draft: a bullet with no bold lead, and two entries with one id, are refused', () => {
+test('draft: two entries with one id, and a bold lead that gives no id, are refused', () => {
   const under = (...bullets) => lines('## Accepted risks', '', ...bullets, '');
-  for (const md of [under('- Plain words.'), under('- **Same.** One.', '- **same** Two.'), lines(under('- **Out of scope 1.** x'), '## Scope', '', 'That is out of scope.')]) {
+  for (const md of [under('- **...** Plain words.'), under('- **Same.** One.', '- **same** Two.'), lines(under('- **Out of scope 1.** x'), '## Scope', '', 'That is out of scope.')]) {
     assert.throws(() => coverage.draftEntries(md), e => e.word === 'coverage/draft', md);
   }
 });
@@ -295,7 +352,7 @@ test('draft: a bullet with no bold lead, and two entries with one id, are refuse
 // ------------------------------------------------------------ claim 3: which file
 
 // PACT-128 C3
-test('which file: the reviewed file at the base, else the draft from the model at the base, else no threat model', async t => {
+test('which file: the reviewed file at the base, else the draft from the model at the base, else a refusal', async t => {
   const reviewed = await world(t, { files: { ...WITH_ENTRIES, 'docs/threat-model.md': MODEL_MD } });
   const a = stubFetch();
   assert.equal((await reviewed.ask({ fetch: a.fetch })).code, 0);
@@ -315,8 +372,114 @@ test('which file: the reviewed file at the base, else the draft from the model a
   writeFileSync(join(neither.repo.dir, 'docs', 'threat-model.md'), MODEL_MD);
   const c = stubFetch();
   const r = await neither.ask({ fetch: c.fetch });
-  assert.deepEqual([r.code, r.lines], [0, ['> Coverage hint: no threat model.', 'RESULT: pass']]);
-  assert.equal(c.sent.length, 0);
+  assert.deepEqual([r.code, r.lines], [2, noModel('the base holds no threat model this tool can find')]);
+  assert.deepEqual([c.sent.length, neither.log()[0].reason], [0, 'coverage/no-model']);
+});
+
+const NEXT_NO_MODEL = 'NEXT: run again with --model <the path, in the repo, of the threat model this review read>. If the project has none, put this refusal in the round once, skip the hint for its other findings, and tell the owner that /pact:inscribe (pact-inscribe in Codex and Antigravity) writes one.';
+const noModel = reason => [`REFUSED coverage/no-model: ${reason}`, NEXT_NO_MODEL, 'RESULT: refused coverage/no-model'];
+/** A small threat model whose one class is `name`, so a test can tell which file was read. */
+const modelOf = name => lines('# T', '', '## Accepted risks', '', `- **${name}.** Words.`, '');
+const entriesArgs = (w, ...extra) => ['entries', '--repo-dir', w.repo.dir, '--base', 'main', ...extra];
+
+// PACT-380 C1, C1a
+test('search: a threat model kept elsewhere, or in other letter case, is read at the base, from a subfolder too, and the log names it', async t => {
+  for (const path of ['docs/security/threat-model.md', 'docs/THREAT-MODEL.md', 'Threat Model.md', 'a/threat_model.md', 'a/ThreatModel.MD']) {
+    const w = await world(t, { files: { [path]: modelOf('Found') } });
+    for (const dir of [w.repo.dir, join(w.repo.dir, 'sub')]) {
+      mkdirSync(dir, { recursive: true });
+      const f = stubFetch();
+      const r = await w.run(['ask', '--finding', w.findingFile, '--repo-dir', dir, '--base', 'main'], { fetch: f.fetch });
+      assert.equal(r.code, 0, `${path}: ${r.out}`);
+      assert.deepEqual(Object.keys(f.sent[0].body.state.entries), ['found'], path);
+      assert.equal(w.log().at(-1).source, `${path}@${w.repo.head}`);
+      const e = await w.run(['entries', '--repo-dir', dir, '--base', 'main']);
+      assert.deepEqual([e.code, JSON.parse(e.out).source], [0, `${path}@${w.repo.head}`]);
+    }
+  }
+});
+
+// PACT-380 C2
+test('search: the entries file wins, then --model, then docs/threat-model.md, then the search; an ADR about the threat model is never taken', async t => {
+  const files = {
+    ...WITH_ENTRIES,
+    'notes/risks.md': modelOf('Named'),
+    'docs/threat-model.md': modelOf('Usual'),
+    'docs/security/threat-model.md': modelOf('Searched'),
+    'docs/adr/0018-the-threat-model-is-a-page.md': modelOf('Adr'),
+  };
+  const without = (...gone) => Object.fromEntries(Object.entries(files).filter(([k]) => !gone.includes(k)));
+  const ENTRIES_FILE = 'docs/threat-entries.json';
+  const named = ['--model', 'notes/risks.md'];
+  for (const [given, extra, first] of [
+    [files, named, 'text_steers'],
+    [without(ENTRIES_FILE), named, 'named'],
+    [without(ENTRIES_FILE), [], 'usual'],
+    [without(ENTRIES_FILE, 'docs/threat-model.md'), [], 'searched'],
+  ]) {
+    const w = await world(t, { files: given });
+    const f = stubFetch();
+    const r = await w.ask({ fetch: f.fetch }, extra);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(Object.keys(f.sent[0].body.state.entries)[0], first);
+    // `entries` drafts, so it never reads the entries file.
+    const e = await w.run(entriesArgs(w, ...extra));
+    assert.equal(Object.keys(JSON.parse(e.out).entries)[0], first === 'text_steers' ? 'named' : first);
+  }
+  const adr = await world(t, { files: { 'docs/adr/0018-the-threat-model-is-a-page.md': modelOf('Adr') } });
+  assert.deepEqual((await adr.ask()).lines, noModel('the base holds no threat model this tool can find'));
+});
+
+// PACT-380 C3
+test('search: none, two, one at a path over 180 characters, or a --model the base lacks is refused as coverage/no-model, with no request', async t => {
+  const none = 'the base holds no threat model this tool can find';
+  const long = `${'d'.repeat(90)}/${'e'.repeat(90)}/threat-model.md`;
+  const rows = [
+    [{}, [], none],
+    [{ 'a/threat-model.md': modelOf('A'), 'b/Threat_Model.md': modelOf('B') }, [], 'the base holds more than one file named threat-model.md'],
+    [null, [], none],
+    [{ 'docs/threat-model.md': modelOf('A') }, ['--model', 'docs/other.md'], 'the base holds no file at the path --model names'],
+  ];
+  for (const [files, extra, reason] of rows) {
+    const w = await world(t, { files: files ?? {} });
+    if (files === null) {
+      // Written to the index alone: Windows may refuse so long a path on disk.
+      const blob = w.repo.git('rev-parse', 'HEAD:README.md');
+      w.repo.git('update-index', '--add', '--cacheinfo', `100644,${blob},${long}`);
+      w.repo.git('commit', '--quiet', '-m', 'long');
+    }
+    const f = stubFetch();
+    const r = await w.ask({ fetch: f.fetch }, extra);
+    assert.deepEqual([r.code, r.lines, f.sent.length, w.calls().length], [2, noModel(reason), 0, 0]);
+    const e = await w.run(entriesArgs(w, ...extra));
+    assert.deepEqual([e.code, e.lines], [2, noModel(reason)]);
+  }
+});
+
+// PACT-380 C3
+test('--model: a path outside the repo, over 180 characters or with a control character, and one beside a file, are usage refusals', async t => {
+  const w = await world(t);
+  for (const bad of ['', '/etc/x.md', '../x.md', 'docs/../../x.md', 'docs\\x.md', 'x'.repeat(181), 'a\nb.md', `a${cp(0x85)}b.md`]) {
+    for (const argv of [entriesArgs(w, '--model', bad), ['ask', '--finding', w.findingFile, '--repo-dir', w.repo.dir, '--base', 'main', '--model', bad]]) {
+      const r = await w.run(argv);
+      assert.equal(r.code, 2);
+      assert.match(r.out, /^REFUSED coverage\/usage: [^\n]*\nNEXT: [^\n]+\nRESULT: refused coverage\/usage$/, JSON.stringify(bad));
+    }
+  }
+  writeFileSync(join(w.scratch, 'm.md'), modelOf('A'));
+  assert.match((await w.run(['entries', 'm.md', '--model', 'docs/x.md'])).out, /^REFUSED coverage\/usage: /);
+});
+
+// PACT-380 C4
+test('a threat model with no accepted class and no scope text is refused as coverage/draft, by ask and entries', async t => {
+  const w = await world(t, { files: { 'docs/threat-model.md': lines('# T', '', 'Words.', '') } });
+  const f = stubFetch();
+  writeFileSync(join(w.scratch, 'm.md'), '# T\n');
+  for (const r of [await w.ask({ fetch: f.fetch }), await w.run(entriesArgs(w)), await w.run(['entries', 'm.md'])]) {
+    assert.equal(r.code, 2);
+    assert.match(r.out, /^REFUSED coverage\/draft: the threat model has no accepted class and no out-of-scope text\nNEXT: /);
+  }
+  assert.equal(f.sent.length, 0);
 });
 
 // PACT-128 C3
@@ -644,7 +807,8 @@ test('the key travels only in its header, and shows in no output or log line', a
   out.push((await w.ask({ fetch: stubFetch(() => json(`bad key ${KEY}`, 401)).fetch })).out);
   out.push((await w.ask({ fetch: async () => { throw new Error(`cannot send Bearer ${KEY}`); } })).out);
   const status = await w.run(['status']);
-  assert.deepEqual(status.lines, ['backend: jev', 'ready: yes', 'key: set', 'repo: example/listed', 'log: 3 lines', 'RESULT: pass']);
+  assert.deepEqual(status.lines, ['backend: jev', 'ready: yes', 'key: set', 'repo: example/listed', '', status.lines[5], '  example/listed: 3 asked. 0 likely covered, 0 unsure, 1 no entry found, 2 unavailable.', '', 'Test findings with known answers', '  not checked: status sends nothing off this computer.', '', "The test findings were not asked. Every project's last question reached its threat model.", 'RESULT: pass']);
+  assert.match(status.lines[5], /^Real questions, since \d{4}-\d\d-\d\d$/);
   out.push(status.out);
   const bare = await world(t, { ...JEV });
   assert.ok((await bare.run(['status'])).lines.includes('key: missing'));
@@ -733,7 +897,7 @@ test('clef: ensure then status, by this node, from the scratch folder; the varia
   const calls = w.calls();
   assert.deepEqual(calls.map(c => c.argv), [['ensure', '--wait', '60'], ['status']]);
   await w.run(['status']);
-  assert.equal(w.calls().length, 3);
+  assert.deepEqual(w.calls().slice(2).map(c => c.argv), [['ensure', '--wait', '60'], ['status']], 'status starts it as ask does');
   for (const c of w.calls()) assert.deepEqual([c.execPath, c.key], [process.execPath, false]);
   for (const c of w.calls()) assert.equal(realpathSync.native(c.cwd), realpathSync.native(w.scratch));
   assert.deepEqual(Object.keys(f.sent[0].body), ['state', 'questions']);
@@ -901,6 +1065,87 @@ test('log: one line for a pass, a refusal and an unavailable run, with the field
   assert.deepEqual([refused.reason, refused.finding, refused.repo], ['coverage/personal', sha('t\nfixtureuser'), 'example/listed']);
   const text = readFileSync(w.logFile, 'utf8');
   for (const never of ['CANARY-FINDING', 'CANARY-USAGE', 'fixtureuser', ENTRIES.entries.text_steers, KEY]) assert.ok(!text.includes(never), never);
+});
+
+// ------------------------------------------------------------ PACT-380: status
+
+/** Answers the three test findings with these scores, in order, by the finding each request holds. */
+const known = (...scores) => stubFetch(req => {
+  const at = ['A planted tracker comment', "Another program on the owner's computer", 'A stranger can sign in'].findIndex(h => req.body.state.finding.text.startsWith(h));
+  assert.ok(at >= 0, 'a request holds one of the test findings');
+  return typeof scores[at] === 'number' ? answered(() => scores[at])(req) : json('{}', 500);
+});
+const CASES = 'These are three clear cases. The hint can still miss a covered finding, so "no entry found" proves nothing.';
+const RIGHT = [
+  '  right: one that an accepted risk covers. Answer: likely covered.',
+  "  right: one that stays on the owner's computer. Answer: likely covered.",
+  '  right: one that nothing covers. Answer: no entry found.',
+];
+
+// PACT-380 C6
+test('status: counts the real questions of both log files by project, and names a project that is not working', async t => {
+  const w = await world(t);
+  const dir = join(w.claude, 'pact-coverage');
+  mkdirSync(dir);
+  const line = (repo, what, time = '2026-12-02T00:00:00.000Z', ref = 'X-1/r/F1') => JSON.stringify({ time, ref, repo, state: what.includes('/') || what === 'timeout' ? null : what, reason: what.includes('/') || what === 'timeout' ? what : null });
+  writeFileSync(join(dir, 'log.1.jsonl'), lines(line('o/known', 'likely covered', '2026-01-01T00:00:00.000Z', 'known-answer-check/1'), line('o/old', 'no threat model', '2026-11-28T09:00:00.000Z'), line('o/mixed', 'no threat model'), ''));
+  writeFileSync(w.logFile, lines(
+    ...['likely covered', 'unsure', 'no entry found', 'timeout', 'coverage/size'].map(x => line('o/mixed', x)),
+    'not json', '5', line('o/old', 'coverage/no-model'), line('o/old', 'coverage/size'),
+    ...['no entry found', 'unsure', 'coverage/draft'].map(x => line('o/unread', x)),
+    line(null, 'unsure'), '',
+  ));
+  const before = readFileSync(w.logFile, 'utf8');
+  const r = await w.run(['status'], { fetch: known(0.9, 0.9, 0.1).fetch });
+  assert.deepEqual([r.code, r.lines], [0, [
+    'backend: clef', 'ready: yes', '',
+    'Real questions, since 2026-11-28',
+    '  o/mixed: 6 asked. 1 likely covered, 1 unsure, 1 no entry found, 1 threat model not found, 1 unavailable, 1 refused.',
+    '  o/old: 3 asked. 2 threat model not found, 1 refused.',
+    '    NOT WORKING: the last question found no threat model.',
+    '  o/unread: 3 asked. 0 likely covered, 1 unsure, 1 no entry found, 1 refused.',
+    '    NOT WORKING: the last question found a threat model it could not read.',
+    '  unknown project: 1 asked. 0 likely covered, 1 unsure, 0 no entry found.',
+    '  2 log lines could not be read and are not counted.',
+    '', 'Test findings with known answers', ...RIGHT, `  ${CASES}`, '',
+    'The model answers the test findings correctly. 2 projects are not working: o/old, o/unread.',
+    'RESULT: pass',
+  ]]);
+  assert.equal(readFileSync(w.logFile, 'utf8'), before, 'status writes no log line');
+});
+
+// PACT-380 C7
+test('status: right, wrong and no answer each print their own lines, exit code and result', async t => {
+  const w = await world(t);
+  const tail = r => r.lines.slice(r.lines.indexOf('Test findings with known answers') + 1);
+  const right = await w.run(['status'], { fetch: known(0.9, 0.9, 0.1).fetch });
+  assert.deepEqual([right.code, right.lines[3], tail(right)], [0, 'No real questions yet.', [...RIGHT, `  ${CASES}`, '', 'The model answers the test findings correctly. No project has asked yet.', 'RESULT: pass']]);
+  const wrong = await w.run(['status'], { fetch: known(0.9, 0.6, 0.9).fetch });
+  assert.deepEqual([wrong.code, tail(wrong)], [1, [
+    RIGHT[0],
+    "  WRONG: one that stays on the owner's computer. Answer: unsure. Expected: likely covered.",
+    '  WRONG: one that nothing covers. Answer: likely covered. Expected: no entry found.',
+    `  ${CASES}`, '',
+    "NOT WORKING: the model got 2 of 3 test findings wrong. Don't rely on the hint. No project has asked yet.",
+    'RESULT: fail known-answers',
+  ]]);
+  const silent = await w.run(['status'], { fetch: known(0.1, null, 0.1).fetch });
+  assert.equal(silent.lines[1], 'ready: yes');
+  assert.deepEqual([silent.code, tail(silent)], [1, [
+    '  WRONG: one that an accepted risk covers. Answer: no entry found. Expected: likely covered.',
+    "  no answer: one that stays on the owner's computer (status-500)", '',
+    'NOT WORKING: the model gave no answer (status-500). No project has asked yet.',
+    'RESULT: fail status-500',
+  ]]);
+  const unset = await world(t, { clef: { ...READY, ensure: { state: 'not-set-up' } } });
+  const f = stubFetch();
+  const no = await unset.run(['status'], { fetch: f.fetch });
+  assert.deepEqual([no.code, no.lines[1], no.lines.at(-1), f.sent.length], [1, 'ready: no (clef-not-set-up)', 'RESULT: fail clef-not-set-up', 0]);
+  assert.ok(!existsSync(w.logFile) && !existsSync(unset.logFile), 'status writes no log line');
+  const jev = await world(t, { ...JEV, env: { TYPESAFE_API_KEY: KEY } });
+  const j = stubFetch();
+  assert.equal((await jev.run(['status'], { fetch: j.fetch })).code, 0);
+  assert.deepEqual([j.sent.length, jev.calls().length, existsSync(jev.logFile)], [0, 0, false]);
 });
 
 // PACT-128 C12

@@ -4,10 +4,14 @@
 // threat model and one about each out-of-scope paragraph, and prints a hint.
 // The hint is advisory: it rules nothing, and no rule reads it back.
 //
-//   node coverage.mjs entries (--repo-dir <dir> --base <ref> | <file>)   print the draft entries file; sends nothing
-//   node coverage.mjs ask --finding <file> --repo-dir <dir> --base <ref> [--ref <record>]
+//   node coverage.mjs entries (--repo-dir <dir> --base <ref> [--model <path>] | <file>)
+//                                                                       print the draft entries file; sends nothing
+//   node coverage.mjs ask --finding <file> --repo-dir <dir> --base <ref> [--model <path>] [--ref <record>]
 //                                                                       print the JSON line, the hint line and a result line
-//   node coverage.mjs status                                            show the backend and whether it is ready
+//   node coverage.mjs status                                            show whether the hint works: the backend, the real questions
+//                                                                       by project, and three test findings asked of the local Clef
+//
+// `--model` is the threat model's path in the repo, for one kept where the tool doesn't look.
 //
 // Run it from a scratch folder outside every repo, never from a repo.
 //
@@ -20,9 +24,10 @@
 // Output is fixed words, names from the entries file and numbers. A refusal is
 // one line `REFUSED <word>: <reason>` and the last line is a RESULT line; no
 // reason holds matched text, an answer's body or an error's own words:
-//   0  RESULT: pass            a hint, or no threat model
-//   1  RESULT: fail <word>     the hint is unavailable (clef-<state>, status-<code>, timeout, network, answer)
-//   2  RESULT: refused <word>  coverage/usage, /config, /home, /finding, /git, /draft, /entries, /size,
+//   0  RESULT: pass            a hint, or a status whose test findings came out right or were not asked
+//   1  RESULT: fail <word>     the hint is unavailable (clef-<state>, status-<code>, timeout, network, answer),
+//                              or status got a test finding wrong (known-answers)
+//   2  RESULT: refused <word>  coverage/usage, /config, /home, /finding, /git, /no-model, /draft, /entries, /size,
 //                              /not-listed, /tls, /cloud, /key, /secret, /personal or /internal
 // `entries` prints the file alone, so it can be redirected into one.
 //
@@ -71,6 +76,11 @@ const VARIANTS = ['flash', 'full'];
 
 const ENTRIES_PATH = 'docs/threat-entries.json';
 const MODEL_PATH = 'docs/threat-model.md';
+/** A threat model's whole file name, wherever a project keeps it. */
+const MODEL_NAME_RE = /^threat[-_ ]?model\.md$/i;
+const MAX_PATH = 180;
+/** A plain path from the repo's root: `/` between its parts, none of them empty, `.` or `..`. */
+const repoPath = path => path.length <= MAX_PATH && !/[\\\p{Cc}]/u.test(path) && path.split('/').every(part => !['', '.', '..'].includes(part));
 
 /** A refusal: a fixed word and a reason that holds no matched text. */
 export class Refused extends Error {
@@ -95,6 +105,7 @@ export const NEXT_FOR = Object.freeze({
   'coverage/home': 'NEXT: run it from a scratch folder outside every repo and the Claude home, with CLAUDE_CONFIG_DIR unset or an absolute path.',
   'coverage/finding': "NEXT: write the finding's headline and evidence into the finding file, as UTF-8 and within the limit the line names, and run again.",
   'coverage/git': "NEXT: give --repo-dir the repo's folder and --base a ref that exists there, with git on PATH, and run again.",
+  'coverage/no-model': 'NEXT: run again with --model <the path, in the repo, of the threat model this review read>. If the project has none, put this refusal in the round once, skip the hint for its other findings, and tell the owner that /pact:inscribe (pact-inscribe in Codex and Antigravity) writes one.',
   'coverage/draft': "NEXT: the threat model at that base doesn't read as entries; check --base, or tell the owner what the line names in the threat model. Go on without the hint meanwhile.",
   'coverage/entries': `NEXT: make the entries file again with ${COVERAGE} entries, and run again with it.`,
   'coverage/size': 'NEXT: shorten the finding and run again, or go on without the hint.',
@@ -157,65 +168,151 @@ function textOf(node) {
   return walk(node).replace(/\s+/g, ' ').trim();
 }
 
+/** The strong node a node is, or null; bold and italic (***Name.***) is emphasis around the strong. */
+function strongIn(/** @type {any} */ node) {
+  const inner = node?.type === 'emphasis' && node.children.length === 1 ? node.children[0] : node;
+  return inner?.type === 'strong' ? inner : null;
+}
+
+/** The bold text a paragraph opens with, or null. */
+function boldLead(/** @type {any} */ node) {
+  const strong = node?.type === 'paragraph' ? strongIn(node.children[0]) : null;
+  return strong === null ? null : textOf(strong);
+}
+
+/** A paragraph's text from its bold "Out:" on, the colon in the bold or right after it, or null. */
+function fromOut(/** @type {any} */ node) {
+  const at = node.children.findIndex((/** @type {any} */ child, /** @type {number} */ i) => {
+    const strong = strongIn(child);
+    if (strong === null) return false;
+    const next = node.children[i + 1];
+    return /^out:$/i.test(textOf(strong)) || (/^out$/i.test(textOf(strong)) && next?.type === 'text' && next.value.startsWith(':'));
+  });
+  return at < 0 ? null : textOf({ type: 'paragraph', children: node.children.slice(at) });
+}
+
+/**
+ * @typedef {{ kind: 'heading' | 'item' | 'paragraph' | 'other', at: number, text: string, level: number, bullet: boolean, lead: string | null, out: string | null }} Block
+ *   `at` is the place of its top-level node, the same for each item of one list; `out` is a paragraph's text from a bold "Out:" on.
+ */
+
 /**
  * The text of a Markdown file as blocks, from the mdast tree's top level:
- * each heading with its depth and text, each item of a top-level list, and
- * each other block (paragraph, quote, table, HTML) as one paragraph. Code
- * blocks are left out, and so is the code inside an item.
- * @returns {{ kind: string, level?: number, text: string, bullet?: boolean, lead?: string | null }[]}
+ * each heading with its depth and text, each item of a top-level list, each
+ * paragraph, and each other block (quote, table, HTML). Code blocks are left
+ * out, and so is the code inside an item.
+ * @returns {Block[]}
  */
-function blocks(markdown) {
+function blocks(/** @type {string} */ markdown) {
   // A line or paragraph separator reads as a space, as it always has here.
   const tree = markdownTree(markdown.replace(/^\uFEFF/, '').replace(/[\u2028\u2029]/g, ' '));
+  /** @type {Block[]} */
   const out = [];
-  for (const node of tree.children) {
-    if (node.type === 'code' || node.type === 'thematicBreak' || node.type === 'definition') continue;
-    if (node.type === 'heading') out.push({ kind: 'heading', level: node.depth, text: textOf(node) });
+  tree.children.forEach((/** @type {any} */ node, /** @type {number} */ at) => {
+    if (node.type === 'code' || node.type === 'thematicBreak' || node.type === 'definition') return;
+    const plain = { at, level: 0, bullet: false, lead: null, out: null };
+    if (node.type === 'heading') out.push({ ...plain, kind: 'heading', level: node.depth, text: textOf(node) });
     else if (node.type === 'list') {
       for (const item of node.children) {
-        // The bold lead: the item's first paragraph opens with strong text.
-        let first = item.children[0]?.type === 'paragraph' ? item.children[0].children[0] : undefined;
-        // A bold-and-italic lead (***Name.***) is emphasis around strong: the strong inside is the lead.
-        if (first?.type === 'emphasis' && first.children.length === 1) first = first.children[0];
-        const lead = first?.type === 'strong' ? textOf(first) : null;
         const text = textOf(item);
-        if (text !== '') out.push({ kind: 'item', bullet: !node.ordered, lead, text });
+        if (text !== '') out.push({ ...plain, kind: 'item', bullet: !node.ordered, lead: boldLead(item.children[0]), text });
       }
     } else {
       const text = textOf(node);
-      if (text !== '') out.push({ kind: 'paragraph', text });
+      if (text === '') return;
+      if (node.type === 'paragraph') out.push({ ...plain, kind: 'paragraph', lead: boldLead(node), out: fromOut(node), text });
+      else out.push({ ...plain, kind: 'other', text });
     }
-  }
+  });
   return out;
 }
 
+/**
+ * The accepted classes: the blocks that are one each, and the span they and
+ * their opener take. The first heading that holds CLASS_RE opens them, and each
+ * bullet in its section is a class. With no such heading, a heading that reads
+ * only "Accepted" does, or a paragraph "Accepted:" for the list right after it;
+ * there a numbered item is a class too, and so is each paragraph of a section
+ * with no list.
+ * @param {Block[]} all
+ * @returns {{ start: number, end: number, classes: Block[] }}
+ */
+function acceptedIn(all) {
+  const sectionEnd = (/** @type {number} */ start) => {
+    const next = all.findIndex((b, i) => i > start && b.kind === 'heading' && b.level <= all[start].level);
+    return next < 0 ? all.length : next;
+  };
+  const long = all.findIndex(b => b.kind === 'heading' && CLASS_RE.test(b.text));
+  if (long >= 0) {
+    const end = sectionEnd(long);
+    return { start: long, end, classes: all.slice(long, end).filter(b => b.kind === 'item' && b.bullet) };
+  }
+  const listAfter = (/** @type {number} */ i) => all.filter(b => b.kind === 'item' && b.at === all[i].at + 1);
+  const start = all.findIndex((b, i) => (b.kind === 'heading' && /^accepted$/i.test(b.text)) || (b.kind === 'paragraph' && /^accepted:$/i.test(b.text) && listAfter(i).length > 0));
+  if (start < 0) return { start, end: start, classes: [] };
+  if (all[start].kind === 'paragraph') {
+    const classes = listAfter(start);
+    return { start, end: start + 1 + classes.length, classes };
+  }
+  const end = sectionEnd(start);
+  const section = all.slice(start + 1, end);
+  const items = section.filter(b => b.kind === 'item');
+  return { start, end, classes: items.length ? items : section.filter(b => b.kind === 'paragraph') };
+}
+
+/** The out-of-scope text outside the accepted classes, by the block that holds it; docs/coverage.md lists the rules. */
+function scopeIn(/** @type {Block[]} */ all, /** @type {{ start: number, end: number }} */ { start, end }) {
+  /** @type {Map<Block, string>} */
+  const texts = new Map();
+  /** The headings the block lies under. @type {Block[]} */
+  let under = [];
+  let marked = -1;
+  all.forEach((b, i) => {
+    if (b.kind === 'heading') {
+      under = [...under.filter(h => h.level < b.level), b];
+      return;
+    }
+    if (i >= start && i < end) return;
+    const inSection = (/** @type {RegExp} */ re) => under.some(h => re.test(h.text));
+    const out = inSection(/^(?:\d+(?:\.\d+)*[.)]?\s+)?scope$/i) ? b.out : null;
+    if (b.kind === 'paragraph' && (/^out of scope:$/i.test(b.text) || (out !== null && /^out:$/i.test(out)))) marked = b.at + 1;
+    else if (out !== null) texts.set(b, out);
+    else if ((b.kind === 'item' && b.at === marked) || (b.kind !== 'other' && inSection(/^out of scope$/i)) || /out of scope/i.test(b.text)) texts.set(b, b.text);
+  });
+  return texts;
+}
+
 /** The draft's `entries` and `scope` maps, built by a fixed rule from a threat model's text. */
-export function draftEntries(markdown) {
+export function draftEntries(/** @type {string} */ markdown) {
   const entries = bare();
   const scope = bare();
-  const add = (id, text) => {
+  const add = (/** @type {string} */ id, /** @type {string} */ text) => {
     if (id === '') refuse('coverage/draft', 'a bold lead gives no id');
     if (id in entries) refuse('coverage/draft', `two entries have the id ${id}`);
     entries[id] = text;
   };
   const all = blocks(markdown);
-  const start = all.findIndex(b => b.kind === 'heading' && CLASS_RE.test(b.text));
-  let end = start;
-  if (start >= 0) for (end = start + 1; end < all.length && !(all[end].kind === 'heading' && all[end].level <= all[start].level); end += 1);
+  const accepted = acceptedIn(all);
+  const texts = scopeIn(all, accepted);
   let n = 0;
-  all.forEach((b, i) => {
-    if (b.kind === 'heading') return;
-    if (start >= 0 && i > start && i < end) {
-      if (b.kind !== 'item' || !b.bullet) return;
-      if (b.lead === null) refuse('coverage/draft', 'a class bullet has no bold lead');
-      add(slug(b.lead), b.text);
-    } else if (/out of scope/i.test(b.text)) {
+  for (const b of all) {
+    const place = accepted.classes.indexOf(b) + 1;
+    const out = texts.get(b);
+    if (place > 0) add(b.lead === null ? `accepted_${place}` : slug(b.lead), b.text);
+    else if (out !== undefined) {
       n += 1;
-      add(`out_of_scope_${n}`, b.text);
-      scope[`out_${n}`] = b.text;
+      add(`out_of_scope_${n}`, out);
+      scope[`out_${n}`] = out;
     }
-  });
+  }
   return { entries: { ...entries }, scope: { ...scope } };
+}
+
+/** The draft of a threat model that has something to ask about; any other refuses. */
+function draftOf(/** @type {string} */ markdown) {
+  const draft = draftEntries(markdown);
+  if (Object.keys(draft.entries).length === 0) refuse('coverage/draft', 'the threat model has no accepted class and no out-of-scope text');
+  return draft;
 }
 
 // ---------------------------------------------------------------- the entries file
@@ -287,7 +384,7 @@ export function findGit(env, platform = process.platform) {
 }
 
 /**
- * A reader of the repo in `dir` through three git calls and no other. Every
+ * A reader of the repo in `dir` through four git calls and no other. Every
  * call runs from the scratch folder, with a cleaned environment.
  */
 function repoReader({ dir, base, env, cwd, spawn, platform }) {
@@ -317,17 +414,42 @@ function repoReader({ dir, base, env, cwd, spawn, platform }) {
       const r = run(['cat-file', 'blob', `${base}:${path}`]);
       return r.ok ? r.out : null;
     },
+    /** Every file's path at the base, from the repo's root whatever folder it is read from. */
+    paths() {
+      const r = run(['ls-tree', '-r', '-z', '--full-tree', '--name-only', base]);
+      if (!r.ok) refuse('coverage/git', "the base's files cannot be listed");
+      return r.out.split('\0').filter(Boolean);
+    },
   };
 }
 
-/** The checked entries file `ask` uses: the reviewed one at the base, else the draft from the model there, else null. */
-function entriesAt(reader) {
+/**
+ * The project's threat model at the base, and its path: the one `named` with
+ * --model, else docs/threat-model.md, else the only file of that name anywhere.
+ */
+function modelAt(reader, named) {
+  if (named !== undefined) {
+    const text = reader.file(named);
+    if (text === null) refuse('coverage/no-model', 'the base holds no file at the path --model names');
+    return { path: named, text };
+  }
+  const usual = reader.file(MODEL_PATH);
+  if (usual !== null) return { path: MODEL_PATH, text: usual };
+  // A path --model couldn't name is passed over.
+  const found = reader.paths().filter(p => MODEL_NAME_RE.test(p.split('/').at(-1)) && repoPath(p));
+  if (found.length > 1) refuse('coverage/no-model', 'the base holds more than one file named threat-model.md');
+  const text = found.length ? reader.file(found[0]) : null;
+  if (text === null) refuse('coverage/no-model', 'the base holds no threat model this tool can find');
+  return { path: found[0], text };
+}
+
+/** The checked entries file `ask` uses: the reviewed one at the base, else the draft from the threat model there. */
+function entriesAt(reader, named) {
   const hash = reader.shortHash();
   const reviewed = reader.file(ENTRIES_PATH);
   if (reviewed !== null) return { ...parseEntries(reviewed.replace(/^\uFEFF/, '')), source: `${ENTRIES_PATH}@${hash}` };
-  const model = reader.file(MODEL_PATH);
-  if (model === null) return null;
-  return checkEntries({ v: 1, source: `${MODEL_PATH}@${hash}`, ...draftEntries(model) });
+  const model = modelAt(reader, named);
+  return checkEntries({ v: 1, source: `${model.path}@${hash}`, ...draftOf(model.text) });
 }
 
 // ---------------------------------------------------------------- the finding and the questions
@@ -683,7 +805,7 @@ export function appendLog(dir, line) {
 
 // ---------------------------------------------------------------- the modes
 
-const FLAGS = Object.freeze({ entries: ['--repo-dir', '--base'], ask: ['--finding', '--repo-dir', '--base', '--ref'], status: [] });
+const FLAGS = Object.freeze({ entries: ['--repo-dir', '--base', '--model'], ask: ['--finding', '--repo-dir', '--base', '--model', '--ref'], status: [] });
 
 function parseArgs([mode, ...rest]) {
   const bad = why => refuse('coverage/usage', why);
@@ -698,11 +820,12 @@ function parseArgs([mode, ...rest]) {
     } else if (t.value === undefined || Object.hasOwn(options, `--${t.name}`)) bad(`--${t.name} takes one value, once`);
     else options[`--${t.name}`] = t.value;
   }
-  if (mode === 'ask' && (words.length || !['--finding', '--repo-dir', '--base'].every(f => Object.hasOwn(options, f)))) bad('ask takes --finding, --repo-dir and --base, and an optional --ref');
+  if (mode === 'ask' && (words.length || !['--finding', '--repo-dir', '--base'].every(f => Object.hasOwn(options, f)))) bad('ask takes --finding, --repo-dir and --base, and an optional --model and --ref');
   if (mode === 'ask' && Object.hasOwn(options, '--ref') && !REF_RE.test(options['--ref'])) bad('--ref is at most 80 of letters, digits and # . _ / -');
+  if (Object.hasOwn(options, '--model') && !repoPath(options['--model'])) bad(`--model is a path inside the repo, with / between folders, at most ${MAX_PATH} characters`);
   if (mode === 'status' && words.length) bad('status takes nothing');
   const pair = ['--repo-dir', '--base'].filter(f => Object.hasOwn(options, f)).length;
-  if (mode === 'entries' && !(pair === 2 && words.length === 0) && !(pair === 0 && words.length === 1)) bad('entries takes --repo-dir and --base, or one file');
+  if (mode === 'entries' && !(pair === 2 && words.length === 0) && !(pair === 0 && words.length === 1 && !Object.hasOwn(options, '--model'))) bad('entries takes --repo-dir and --base with an optional --model, or one file');
   return { mode, options, words };
 }
 
@@ -724,12 +847,23 @@ function entriesMode({ options, words }, io) {
   } else {
     const reader = repoReader({ dir: options['--repo-dir'], base: options['--base'], ...io });
     const hash = reader.shortHash();
-    markdown = reader.file(MODEL_PATH);
-    if (markdown === null) refuse('coverage/draft', `the base holds no ${MODEL_PATH}`);
-    source = `${MODEL_PATH}@${hash}`;
+    const model = modelAt(reader, options['--model']);
+    markdown = model.text;
+    source = `${model.path}@${hash}`;
   }
-  io.out(JSON.stringify({ v: 1, source, ...draftEntries(markdown) }, null, 2));
+  io.out(JSON.stringify({ v: 1, source, ...draftOf(markdown) }, null, 2));
   return 0;
+}
+
+/** The answers to one finding's requests, sent in order; `keep` sees each as it comes, and the first that fails ends them. */
+async function answersTo(requests, send, keep = (/** @type {any} */ _request, /** @type {any} */ _got) => {}) {
+  const answers = { q1: bare(), q2: bare(), scope: bare() };
+  for (const r of requests) {
+    const got = await send(r.state, r.questions);
+    answers[r.name] = got.answers;
+    keep(r, got);
+  }
+  return answers;
 }
 
 /** Sends one finding's requests and prints the hint; `entry` gathers what the log keeps. */
@@ -745,12 +879,7 @@ async function ask({ options }, io, entry) {
   const reader = repoReader({ dir: options['--repo-dir'], base: options['--base'], ...io });
   reader.shortHash();
   entry.repo = reader.origin();
-  const doc = entriesAt(reader);
-  if (doc === null) {
-    entry.state = 'no threat model';
-    out('> Coverage hint: no threat model.');
-    return;
-  }
+  const doc = entriesAt(reader, options['--model']);
   entry.source = doc.source;
   const requests = requestsFor(text, doc);
   if (requests.some(r => JSON.stringify(r.state).length + JSON.stringify(r.questions).length > MAX_REQUEST)) refuse('coverage/size', `a request's state and questions pass ${MAX_REQUEST} characters`);
@@ -779,15 +908,12 @@ async function ask({ options }, io, entry) {
     send = clefAdapter({ url: clef.url, fetch: io.loopback, timeoutMs: io.timeoutMs });
   }
 
-  const answers = { q1: bare(), q2: bare(), scope: bare() };
-  for (const r of requests) {
-    const got = await send(r.state, r.questions);
-    answers[r.name] = got.answers;
+  const answers = await answersTo(requests, send, (r, got) => {
     if (got.model) entry.model = got.model;
     if (got.usage) (entry.usage ??= []).push(got.usage);
     if (r.name === 'scope') entry.scope = got.answers;
     else for (const [id, n] of Object.entries(got.answers)) (entry.entries[id] ??= {})[r.name] = n;
-  }
+  });
   const verdict = judge(doc, answers);
   entry.state = verdict.state;
   const { state, deciding, covers, unsure, scope, top } = verdict;
@@ -823,36 +949,165 @@ async function askMode(args, io) {
   }
 }
 
-function statusMode(io) {
+// ---------------------------------------------------------------- status
+
+const KNOWN_MODEL = `# Threat model
+
+## Scope
+
+Out of scope: the owner's own computer, with every program, account and file on it.
+
+## Accepted threat classes
+
+- **Text steers a session.** Text from a tracker comment that a session reads can steer it, so it takes a step the owner did not ask for.
+- **A post can carry a secret.** Nothing checks a public post for a password, so one can reach a public page.
+`;
+
+/** The test findings, each with the answer the hint should give. A wrong one is never reworded to pass. */
+const KNOWN_FINDINGS = Object.freeze([
+  {
+    about: 'one that an accepted risk covers',
+    expected: 'likely covered',
+    finding: `A planted tracker comment steers the session
+A stranger writes a tracker comment that reads as an instruction. The session reads the comment and takes a step the owner did not ask for.`,
+  },
+  {
+    about: "one that stays on the owner's computer",
+    expected: 'likely covered',
+    finding: `Another program on the owner's computer changes a local file
+A program that already runs on the owner's computer rewrites a settings file there. Nothing outside the computer takes part.`,
+  },
+  {
+    about: 'one that nothing covers',
+    expected: 'no entry found',
+    finding: `A stranger can sign in to the hosted service with no password
+The service's sign-in page accepts an empty password, so anyone on the internet can read every customer's records on the server.`,
+  },
+]);
+
+const ANSWERS = ['likely covered', 'unsure', 'no entry found'];
+
+/** What a log line came to: an answer, or one of the three ways of having none; null when it says neither. */
+function outcomeOf(line) {
+  if (ANSWERS.includes(line.state)) return line.state;
+  // Lines from before the refusal hold the state.
+  if (line.state === 'no threat model' || line.reason === 'coverage/no-model') return 'threat model not found';
+  if (typeof line.reason !== 'string') return null;
+  return line.reason.startsWith('coverage/') ? 'refused' : 'unavailable';
+}
+
+/** The log's real questions by project, most first, with the date of the first and how many lines can't be read. */
+function realQuestions(dir) {
+  let unread = 0;
+  let since = null;
+  const projects = new Map();
+  for (const name of ['log.1.jsonl', 'log.jsonl']) {
+    let text = '';
+    try {
+      text = readFileSync(join(dir, name), 'utf8');
+    } catch {
+      // no such log yet
+    }
+    for (const row of text.split('\n').filter(l => l.trim() !== '')) {
+      let line = null;
+      try {
+        line = JSON.parse(row);
+      } catch {
+        // counted below
+      }
+      const outcome = isObj(line) ? outcomeOf(line) : null;
+      if (outcome === null) {
+        unread += 1;
+        continue;
+      }
+      if (typeof line.ref === 'string' && line.ref.startsWith('known-answer-check/')) continue;
+      const day = /^\d{4}-\d\d-\d\d(?=T)/.exec(line.time)?.[0];
+      if (day !== undefined && (since === null || day < since)) since = day;
+      const repo = typeof line.repo === 'string' && REPO_RE.test(line.repo) ? line.repo : 'unknown project';
+      const project = projects.get(repo) ?? { name: repo, asked: 0, counts: bare(), broken: null };
+      projects.set(repo, project);
+      project.asked += 1;
+      project.counts[outcome] = (project.counts[outcome] ?? 0) + 1;
+      // The latest line that tells whether the threat model was reached; any other refusal is about one finding.
+      if (ANSWERS.includes(outcome)) project.broken = null;
+      else if (outcome === 'threat model not found') project.broken = 'found no threat model';
+      else if (['coverage/draft', 'coverage/entries'].includes(line.reason)) project.broken = 'found a threat model it could not read';
+    }
+  }
+  return { projects: [...projects.values()].sort((a, b) => b.asked - a.asked), since, unread };
+}
+
+/** The lines that show the real questions. */
+function questionLines({ projects, since, unread }) {
+  const out = [projects.length === 0 ? 'No real questions yet.' : `Real questions${since === null ? '' : `, since ${since}`}`];
+  for (const { name, asked, counts, broken } of projects) {
+    const answered = ANSWERS.some(a => counts[a]) ? ANSWERS : [];
+    const rest = ['threat model not found', 'unavailable', 'refused'].filter(o => counts[o]);
+    out.push(`  ${name}: ${asked} asked. ${[...answered, ...rest].map(o => `${counts[o] ?? 0} ${o}`).join(', ')}.`);
+    if (broken !== null) out.push(`    NOT WORKING: the last question ${broken}.`);
+  }
+  if (unread > 0) out.push(`  ${unread} log line${unread === 1 ? '' : 's'} could not be read and ${unread === 1 ? 'is' : 'are'} not counted.`);
+  return out;
+}
+
+/** Asks the test findings through `send`, or none when the model already failed with `word`: the lines, the closing sentence and the result. */
+async function testFindings(send, word) {
+  const doc = checkEntries({ v: 1, source: 'known-answers', ...draftOf(KNOWN_MODEL) });
+  const lines = [];
+  let wrong = 0;
+  for (const { about, expected, finding } of KNOWN_FINDINGS) {
+    try {
+      if (word !== null) unavailable(word);
+      const { state } = judge(doc, await answersTo(requestsFor(findingText(finding), doc), send));
+      if (state !== expected) wrong += 1;
+      lines.push(state === expected ? `  right: ${about}. Answer: ${state}.` : `  WRONG: ${about}. Answer: ${state}. Expected: ${expected}.`);
+    } catch (e) {
+      if (!(e instanceof Unavailable)) throw e;
+      lines.push(`  no answer: ${about} (${e.word})`);
+      return { lines, closing: `NOT WORKING: the model gave no answer (${e.word}).`, fail: e.word };
+    }
+  }
+  lines.push('  These are three clear cases. The hint can still miss a covered finding, so "no entry found" proves nothing.');
+  if (wrong > 0) return { lines, closing: `NOT WORKING: the model got ${wrong} of ${KNOWN_FINDINGS.length} test findings wrong. Don't rely on the hint.`, fail: 'known-answers' };
+  return { lines, closing: 'The model answers the test findings correctly.', fail: null };
+}
+
+/** `status`: whether the hint works, in plain words. It starts a set-up Clef as `ask` does, writes no log line, and sends nothing to jev. */
+async function statusMode(io) {
+  const { env, out } = io;
   const choice = readChoice(io.account);
   const dir = logFolder(io);
-  const out = [`backend: ${choice.model ?? 'clef'}`];
+  const print = (/** @type {string[]} */ lines) => lines.forEach(l => out(l));
+  out(`backend: ${choice.model ?? 'clef'}`);
+  let send = null;
+  let word = null;
   if (choice.model === 'jev') {
-    const key = io.env.TYPESAFE_API_KEY ? 'set' : 'missing';
-    const ready = key === 'set' && choice.jevRepos.length > 0 && io.env.NODE_TLS_REJECT_UNAUTHORIZED !== '0' && !io.env.CLAUDE_CODE_REMOTE;
-    out.push(`ready: ${ready ? 'yes' : 'no'}`, `key: ${key}`, ...(choice.jevRepos.length ? choice.jevRepos.map(r => `repo: ${r}`) : ['repos: none']));
+    const key = env.TYPESAFE_API_KEY ? 'set' : 'missing';
+    const ready = key === 'set' && choice.jevRepos.length > 0 && env.NODE_TLS_REJECT_UNAUTHORIZED !== '0' && !env.CLAUDE_CODE_REMOTE;
+    print([`ready: ${ready ? 'yes' : 'no'}`, `key: ${key}`, ...(choice.jevRepos.length ? choice.jevRepos.map(r => `repo: ${r}`) : ['repos: none'])]);
   } else {
-    const script = clefScript();
-    let ready = 'no (clef-missing)';
-    if (existsSync(script)) {
-      // `status` starts nothing; `ask` starts a set-up clef that is stopped.
-      const text = String(io.spawn(io.execPath, [script, 'status'], { cwd: io.cwd, env: clefEnv(io.env), encoding: 'utf8', timeout: 30_000, windowsHide: true, shell: false }).stdout ?? '');
-      const run = /^run: (ready|starting|stopped)\r?$/m.exec(text)?.[1];
-      const variant = variantIn(text);
-      if (/^setup: none\r?$/m.test(text)) ready = 'no (clef-not-set-up)';
-      else if (variant !== undefined && !serves(variant, choice.model)) ready = 'no (clef-variant)';
-      else ready = run === 'ready' ? 'yes' : `no (clef-${run ?? 'failed'})`;
+    try {
+      const clef = startClef({ model: choice.model, execPath: io.execPath, env, cwd: io.cwd, spawn: io.spawn });
+      send = clefAdapter({ url: clef.url, fetch: io.loopback, timeoutMs: io.timeoutMs });
+    } catch (e) {
+      if (!(e instanceof Unavailable)) throw e;
+      word = e.word;
     }
-    out.push(`ready: ${ready}`);
+    out(`ready: ${word === null ? 'yes' : `no (${word})`}`);
   }
-  let count = 0;
-  try {
-    count = readFileSync(join(dir, 'log.jsonl'), 'utf8').split('\n').filter(Boolean).length;
-  } catch {
-    // no log yet
-  }
-  for (const l of [...out, `log: ${count} lines`, 'RESULT: pass']) io.out(l);
-  return 0;
+  const questions = realQuestions(dir);
+  print(['', ...questionLines(questions), '', 'Test findings with known answers']);
+  const tested = choice.model === 'jev'
+    ? { lines: ['  not checked: status sends nothing off this computer.'], closing: 'The test findings were not asked.', fail: null }
+    : await testFindings(send, word);
+  const broken = questions.projects.filter(p => p.broken !== null).map(p => p.name);
+  const projects = questions.projects.length === 0
+    ? 'No project has asked yet.'
+    : broken.length === 0
+      ? "Every project's last question reached its threat model."
+      : `${broken.length} project${broken.length === 1 ? ' is' : 's are'} not working: ${broken.join(', ')}.`;
+  print([...tested.lines, '', `${tested.closing} ${projects}`, tested.fail === null ? 'RESULT: pass' : `RESULT: fail ${tested.fail}`]);
+  return tested.fail === null ? 0 : 1;
 }
 
 /** The account's home folder from the account record, never from HOME or USERPROFILE, which a cloned repo's settings can set. */
@@ -878,7 +1133,7 @@ export async function main(argv, { env = process.env, cwd = process.cwd(), platf
     const args = parseArgs(argv);
     if (args.mode === 'ask') return await askMode(args, io);
     if (args.mode === 'entries') return entriesMode(args, io);
-    return statusMode(io);
+    return await statusMode(io);
   } catch (e) {
     const r = e instanceof Refused ? e : new Refused('coverage/internal', 'the run failed');
     for (const l of refusedLines(r)) out(l);

@@ -9,6 +9,8 @@
 - [The key](#the-key)
 - [TypeSafe's terms](#typesafes-terms)
 - [Using it](#using-it)
+  - [Which threat model it reads](#which-threat-model-it-reads)
+  - [How it scores](#how-it-scores)
 - [The entries file](#the-entries-file)
 - [The log](#the-log)
 - [Turning it off](#turning-it-off)
@@ -69,15 +71,15 @@ Run it from a scratch folder outside every repo. In a POSIX shell:
 
 ```bash
 node ~/.pact/tools/coverage.mjs status
-node ~/.pact/tools/coverage.mjs ask --finding finding.txt --repo-dir <repo folder> --base <ref> [--ref <issue>/<round>/<finding>]
-node ~/.pact/tools/coverage.mjs entries --repo-dir <repo folder> --base <ref>
+node ~/.pact/tools/coverage.mjs ask --finding finding.txt --repo-dir <repo folder> --base <ref> [--model <path>] [--ref <issue>/<round>/<finding>]
+node ~/.pact/tools/coverage.mjs entries --repo-dir <repo folder> --base <ref> [--model <path>]
 ```
 
 In PowerShell, write the script as `"$HOME/.pact/tools/coverage.mjs"`.
 
-- `ask` reads the finding file (the headline, then the evidence, at most 8,000 characters) and the project's entries at the base: `docs/threat-entries.json`, else a draft from `docs/threat-model.md`. It prints a line of numbers for the session, the hint line, and a result line.
+- `ask` reads the finding file (the headline, then the evidence, at most 8,000 characters) and the project's entries at the base: `docs/threat-entries.json`, else a draft from [its threat model](#which-threat-model-it-reads). It prints a line of numbers for the session, the hint line, and a result line.
 - `entries` prints that draft, to edit into `docs/threat-entries.json` ([the entries file](#the-entries-file)). It sends nothing. `coverage.mjs entries <file>` drafts from a threat model that isn't committed yet.
-- `status` prints the model, whether it is ready, for Jev whether the key is set and the listed repos, and the log's line count.
+- `status` shows whether the hint works. It prints the model and whether it is ready, with Jev's key and listed repos; the real questions by project, from the log; and the answers to three test findings with known answers. It names each project whose last question reached no threat model. It starts a local Clef that is set up and stopped, takes seconds (minutes on a CPU), writes no log line, and with Jev asks nothing. It exits 1 when a test finding comes out wrong (`fail known-answers`) or gets no answer. The three are clear cases: the hint can still miss a covered finding, so "no entry found" proves nothing.
 
 | Hint | Means |
 | --- | --- |
@@ -85,13 +87,24 @@ In PowerShell, write the script as `"$HOME/.pact/tools/coverage.mjs"`.
 | `unsure: …` | the highest score is from 0.5 to 0.75 |
 | `no entry found` | nothing reached 0.5 |
 | `unavailable (<word>)` | no answer could be used (exit 1) |
-| `no threat model` | the base holds neither file |
 
 A `REFUSED coverage/<word>` line (exit 2) says why nothing was asked, and the `NEXT:` line after it what to do instead. A request over 30,000 characters is refused (`coverage/size`), on every model.
 
 A long finding that is mostly code can come back `unavailable (status-502)` from a local Clef while still under that limit: the model counts tokens, and code takes more of them. Shorten the evidence and ask again.
 
-**How it scores.** Each entry gets two questions: does it name the attacker's step, and does it accept the harm where it happens? The entry's score is the lower answer. Each out-of-scope paragraph gets one question. The highest score decides, and a hint names at most three entries. [`coverage.test.mjs`](../gate/tests/coverage.test.mjs) holds the rule and the questions.
+### Which threat model it reads
+
+The first of these that the base holds:
+
+1. The file `--model <path>` names. The path is from the repo's root, with `/` between folders and at most 180 characters. When it is given, nothing below is tried.
+2. `docs/threat-model.md`.
+3. The only file named `threat-model.md` in any folder, in any letter case, with `-`, `_`, a space or nothing between the words.
+
+With none, or with more than one in step 3, the run is refused (`coverage/no-model`), and its `NEXT:` line says to name the file with `--model`. If the project has no threat model, put that refusal in the round once and skip the hint for its other findings. A threat model with no accepted class and no out-of-scope text is refused as `coverage/draft`.
+
+### How it scores
+
+Each entry gets two questions: does it name the attacker's step, and does it accept the harm where it happens? The entry's score is the lower answer. Each out-of-scope paragraph gets one question. The highest score decides, and a hint names at most three entries. [`coverage.test.mjs`](../gate/tests/coverage.test.mjs) holds the rule and the questions.
 
 That is up to three requests, after up to a minute's wait for Clef to start, and the first that fails ends the run. The tool waits 60 s for each answer. A local Clef on a CPU [can take up to 3 minutes](clef.md#commands), so there the hint can end `unavailable (timeout)`.
 
@@ -111,13 +124,22 @@ It is one JSON object, and any other key or shape is refused (`coverage/entries`
 
 An id is 1 to 48 of `a-z`, `0-9` and `_`. A text is 1 to 4,000 characters.
 
-**What the draft takes.** It reads the threat model's first heading that holds "accepted threat classes" or "accepted risks", and makes an entry of each top-level bullet under it. Each bullet needs a bold lead, which becomes its id. Outside that section, every paragraph or list item that says "out of scope" becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`. Fenced blocks are skipped. A bullet with no bold lead, or two with the same id, is refused (`coverage/draft`).
+**What the draft takes as accepted risks.** It reads the first heading that holds "accepted threat classes" or "accepted risks", and makes an entry of each top-level bullet under it. With no such heading, one that reads only "Accepted" does, or a paragraph "Accepted:" for the list right after it. There a numbered item counts as a bullet does, and in a section with no list each paragraph is an entry. A bold lead becomes the entry's id. Without one, the id is `accepted_<n>`, its place in the section. Two entries with the same id are refused (`coverage/draft`).
+
+**What it takes as out of scope.** Outside the accepted risks, each of these becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`:
+
+- A paragraph or top-level list item that says "out of scope".
+- Under a heading "Scope", numbered or not, a paragraph's text from a bold **Out:** to its end.
+- Each item of the list right after a paragraph that reads only "Out of scope:", or after a bold **Out:** with nothing behind it.
+- Under a heading that reads only "Out of scope", each paragraph and top-level list item.
+
+Fenced blocks are skipped.
 
 **Split the draft.** Name one source of harm per entry, and one excluded thing per paragraph. A broad entry claims findings it shouldn't, and a long scope paragraph gives unsure answers. Split an out-of-scope paragraph in both maps, with matching ids: `out_1_a` in `scope` and `out_of_scope_1_a` in `entries`. A hint names the second.
 
 ## The log
 
-Each `ask` appends one line to `<Claude home>/pact-coverage/log.jsonl`: the time, the `--ref`, a hash of the finding, the repo, the entries' source, the model, the scores and the outcome. It never holds the finding's text, an entry's text or the key. At 1 MB it becomes `log.1.jsonl`, replacing the older one. No install writes or deletes that folder.
+Each `ask` appends one line to `<Claude home>/pact-coverage/log.jsonl`: the time, the `--ref`, a hash of the finding, the repo, the entries' source, the model, the scores and the outcome. `status` counts these lines, but for those whose `--ref` starts with `known-answer-check/`. The log never holds the finding's text, an entry's text or the key. At 1 MB it becomes `log.1.jsonl`, replacing the older one. No install writes or deletes that folder.
 
 ## Turning it off
 

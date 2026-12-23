@@ -23,6 +23,7 @@ The owner asked for an advisory version now, because sessions keep proposing fix
 
 - **A wrong "likely covered" could lead the owner to wave a real finding through.** The hint says it is not a ruling and can say "unsure". How often it is confidently wrong is checked by hand at Test (the spec's claim 15), and a later change can measure it from the tool's local log.
 - **The draft leaves out the "Also accepted" lines,** so a finding only they cover can get "no entry found".
+- **The hint misses more than it claims.** On Grimoire's threat model, asked 28 findings with known answers, it missed 6 of 15 covered ones, was sure of 3, and claimed none of the 13 that nothing covers (PACT-380). One session wrote that small set, so it shows a direction and no rate.
 - **What went to TypeSafe can't be deleted request by request** ([its terms](../coverage.md#typesafes-terms)).
 
 ## Not taken
