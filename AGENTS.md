@@ -106,8 +106,9 @@ This section covers installing the pact itself, not other packages or tools.
   record it as out of scope. Where this machine can't run a combination, its
   test runs in CI; if neither can, the record says so.
 - Each family of checks a change adds or tightens in the gate's code (`gates/`
-  but its tests, `.github/workflows/`, `.github/dependabot.yml`) needs one bad
-  case it is seen to catch, not one per check: a family is the checks one
+  but its tests and CI's three checks, `.github/workflows/`,
+  `.github/dependabot.yml`) needs one bad case
+  it is seen to catch, not one per check: a family is the checks one
   function or one allow-list makes. Deleting or loosening a check, or changing a built-in
   default that bounds anything, is a spec change, and so is loosening the
   cleaner's checks or the pact's deny rules. The QA pair reads every change to

@@ -49,8 +49,8 @@ const NOT_STAGED = ['tests', 'eslint', 'mdlint', 'typecheck', 'node_modules', 'p
 export const gateCode = src => !NOT_STAGED.includes(src);
 
 /**
- * A copy of every file in the gate folder outside its tests, under
- * `<dest>/gate`, as the install stages it, with the pact's packages beside it
+ * A copy of the gate's own files, under
+ * `<dest>/gates`, as the install stages it, with the pact's packages beside it
  * in `<dest>/pact/deps` (PACT-290) and their loader at `<dest>/pact/deps-load.mjs`
  * (PACT-297), and the taught commands the renderer reads (PACT-378). Returns the copy's gate folder.
  */

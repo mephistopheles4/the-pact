@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The audit gate (PACT-290): known vulnerabilities in every npm lockfile in the
-// repo: pact/deps (what the pact runs), checks (the type checker and the two
+// repo: pact/deps (what the pact runs), gates (the type checker and the two
 // linters) and site (the website).
 //
 //   node gates/audit.mjs                     run npm audit over each lockfile and judge it

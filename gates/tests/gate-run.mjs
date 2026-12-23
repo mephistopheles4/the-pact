@@ -75,7 +75,7 @@ export function runCore(name, argv) {
   return runCheck(CORES[name], argv);
 }
 
-/** A stage for wrapper runs: every file in the gate folder outside its tests, under `<root>/gate`, as the install stages it. */
+/** A stage for wrapper runs: the gate's own files, under `<root>/gates`, as the install stages it. */
 export function stageGate(root) {
   mkdirSync(root, { recursive: true });
   cpSync(GATE, join(root, 'gates'), { recursive: true, filter: gateCode });

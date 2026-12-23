@@ -124,6 +124,7 @@ function markMarkup(root) {
 const DATA_SLOT = '__pact_data__';
 // The page script's inputs: the kit's folders, and the files outside them
 // it may take, which import nothing (PACT-320; decision 428, on PACT-320; PACT-378).
+// A package is never one, though CI's checks fetch theirs to gates/node_modules (PACT-395).
 const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gates/', 'harnesses/']);
 const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
 
@@ -210,7 +211,7 @@ export function pageCode(root, text) {
       throw new PageRefused(`builder: builder/scriptorium.mjs would not bundle: ${bundleError(root, e.errors[0])}`);
     }
   });
-  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && !PAGE_INPUT_DIRS.some(d => k.startsWith(d)));
+  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && (k.split('/').includes('node_modules') || !PAGE_INPUT_DIRS.some(d => k.startsWith(d))));
   if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...PAGE_INPUT_FILES].join(', ')} in the root`);
   if (Object.values(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
   const code = r.outputFiles[0].text;

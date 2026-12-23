@@ -7,7 +7,7 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { moduleMatch } from './gate-files.mjs';
+import { gateCode, moduleMatch } from './gate-files.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
 import { realHook, realOverlay, stage } from './payload.mjs';
 import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mjs';
@@ -49,12 +49,11 @@ function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-/** A copy of the gate (all but its tests), with `edit` applied, so a test can tamper with an allow-list. */
+/** A copy of the gate's own files, with `edit` applied, so a test can tamper with an allow-list. */
 function gateCopy(t, edit) {
   const root = tempDir(t);
   const g = join(root, 'gates');
-  const tests = join(GATE, 'tests');
-  cpSync(GATE, g, { recursive: true, filter: src => src !== tests });
+  cpSync(GATE, g, { recursive: true, filter: gateCode });
   // PACT-290: seam A loads yaml from pact/deps beside the gate.
   cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
   // PACT-297: through the one loader beside pact/deps.

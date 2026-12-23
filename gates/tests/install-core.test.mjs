@@ -3,6 +3,7 @@
 // base that passes. The rest are plain cases over the pure functions. Nothing
 // here installs; install-node.test.mjs runs the whole script.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -155,6 +156,14 @@ test('the commit tree: only the staged set is checked, and gates/tests is droppe
   const staged = core.parseTree(Buffer.from(treeBase().in));
   assert.deepEqual([...staged.keys()], ['AGENTS.md', 'pact/rules.md', 'gates/seam-a.mjs']);
   assert.ok(core.isStaged('pact/tools/poster.mjs') && !core.isStaged('claude/CLAUDE.md') && !core.isStaged('claude/tools/poster.mjs') && !core.isStaged('tools/poster.mjs') && !core.isStaged('docs/x.mjs') && !core.isStaged('gates/tests/a.mjs') && core.isStaged('gates/seam-a.mjs'));
+});
+
+// PACT-395: over the real tree, so a new folder in gates/ fails here until someone decides whether it ships.
+test("the install stages the gate's own files and nothing else git tracks in gates/", () => {
+  const tracked = execFileSync('git', ['ls-files', '-z', 'gates'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
+  const own = tracked.filter(p => /^gates\/([a-z-]+\.mjs|settings-allowlist\.json)$/.test(p));
+  assert.ok(own.length > 20 && own.length < tracked.length);
+  assert.deepEqual(tracked.filter(core.isStaged), own);
 });
 
 {

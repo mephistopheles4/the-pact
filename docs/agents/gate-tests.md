@@ -258,7 +258,7 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the pa
   node docs/toc.mjs --check
   ```
 
-  The first line is the type check's own fetch, needed once in a worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
+  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
 - **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
 - **The canary.** Each run first lints `gates/mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
 - **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
@@ -275,7 +275,7 @@ CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) af
   node gates/eslint/check.mjs
   ```
 
-  It passes when it exits 0 and its last line is `eslint: pass`.
+  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `eslint: pass`.
 - **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
 - **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
 - **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.

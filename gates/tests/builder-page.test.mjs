@@ -474,6 +474,17 @@ test("bad case: an input from outside the kit's folders is refused, naming it", 
   assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /took docs\/planted\/x\.mjs, which lies outside/.test(e.message));
 });
 
+// PACT-395: CI's checks fetch their packages to gates/node_modules, inside a folder the page may take from.
+test("bad case: a package from gates/node_modules in the page's script is refused, naming it", t => {
+  const root = buildRoot(t, r => {
+    mkdirSync(join(r, 'gates', 'node_modules', 'planted'), { recursive: true });
+    writeFileSync(join(r, 'gates', 'node_modules', 'planted', 'index.js'), 'export const x = globalThis.y;\n');
+    const p = join(r, 'gates', 'shared.mjs');
+    writeFileSync(p, `import { x } from 'planted';\nglobalThis.z = x;\n${readFileSync(p, 'utf8')}`);
+  });
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /took gates\/node_modules\/planted\/index\.js, which lies outside/.test(e.message));
+});
+
 test("bad case: a package.json above the modules that won't parse is refused, and none of its text is shown", t => {
   const secret = 'planted-text-9f3a';
   // The root sits one folder down, so the bad package.json is above it: outside the root.

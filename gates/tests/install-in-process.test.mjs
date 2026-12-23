@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, git, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mjs';
+import { isStaged } from '../install-core.mjs';
 import { REPO } from './text.mjs';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
@@ -123,6 +124,9 @@ test('C4: the harness\'s copy of the bootstrap\'s lists, filter and next steps m
   assert.ok(boot.includes(`const REFRESH_DROP = ${BOOT_REFRESH_DROP};`));
   const filter = /if \(!\((e\.rel === 'AGENTS\.md'.+)\)\) continue;/.exec(boot)[1].replaceAll('e.rel', 'rel');
   assert.ok(bootStaged.toString().includes(filter), `bootstrap filter: ${filter}`);
+  // PACT-395: and it stages what the core's filter does, over every file git tracks in gates/.
+  const tracked = git(REPO, 'ls-files', '-z', 'gates').split('\0').filter(Boolean);
+  assert.deepEqual(tracked.filter(bootStaged), tracked.filter(isStaged));
 });
 
 // PACT-326: the npm stand-in writes, for each package pact/deps/package.json names, a folder that loads it by name
