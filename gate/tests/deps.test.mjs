@@ -239,7 +239,7 @@ for (const [label, rule, { file, text, npm = {} }] of /** @type {[string, string
 
 test("PACT-396: on the launcher's Scriptorium choice, each package refusal's next step names the launcher's command, never the install's", () => {
   assert.match(core.nextForBuilder('deps-not-cached'), /--builder and --fetch\.$/);
-  for (const rule of ['deps-lock', 'deps-not-cached', 'deps-npm-missing', 'deps-npm-old', 'deps-npm-failed', 'deps-native', 'deps-tree']) {
+  for (const rule of ['deps-busy', 'deps-lock', 'deps-not-cached', 'deps-npm-missing', 'deps-npm-old', 'deps-npm-failed', 'deps-native', 'deps-tree']) {
     assert.match(core.nextForBuilder(rule), /^NEXT: .*run the same command again/, rule);
     assert.doesNotMatch(core.nextForBuilder(rule), /dry run|gate\/install\.mjs/, rule);
   }

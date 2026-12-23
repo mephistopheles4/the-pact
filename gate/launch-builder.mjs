@@ -22,12 +22,18 @@ const say = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
 
 const dir = join(ROOT, 'pact', 'deps');
 // An earlier run's packages: npm ci replaces them anyway, and a run that was stopped may have left half of them.
-rmSync(join(dir, 'node_modules'), { recursive: true, force: true });
+let packages;
+try {
+  rmSync(join(dir, 'node_modules'), { recursive: true, force: true });
+} catch {
+  packages = { rule: 'deps-busy', why: "the packages an earlier run left in the launcher's clone could not be deleted: a program holds a file there open." };
+}
 // The person's own environment, --home or not, so npm reads their cache and registry.
-const packages = installPackages({ dir, env: process.env, fetch: values.fetch, execPath: process.execPath, say });
+packages ??= installPackages({ dir, env: process.env, fetch: values.fetch, execPath: process.execPath, say });
 if ('rule' in packages) {
   say(`REFUSED: ${packages.why} [${packages.rule}]`);
   say(nextForBuilder(packages.rule));
+  say('RESULT: refused');
   process.exitCode = 1;
 } else {
   const own = join(home, '.pact', 'builder.json');

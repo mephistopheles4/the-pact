@@ -142,6 +142,6 @@ test('release install: --builder with an empty npm cache fetches nothing, refuse
   const dir = home(t);
   const got = await bootstrap(t, repo, dir, { choice: ['--builder'], env: { npm_config_cache: tempDir(t, 'pact-cache-') } });
   assert.equal(got.code, 1, got.out);
-  assert.match(got.out, /^REFUSED: .*\[deps-not-cached\]\nNEXT: .*--builder and --fetch\.$/m);
+  assert.match(got.out, /^REFUSED: .*\[deps-not-cached\]\nNEXT: .*--builder and --fetch\.\nRESULT: refused$/m);
   assert.equal(existsSync(join(dir, '.pact', 'scriptorium.html')), false);
 });
