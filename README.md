@@ -74,7 +74,7 @@ Not every change needs a spec. Each piece of work gets a tier (quick, standard o
 
 **Sensitive work · when I choose it.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels. The sensitive route: thorough, planned on the planning model at high and built on the executor model at medium (high in Antigravity), with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, as a checkpoint. If the route isn't taken, the security pair is offered once more at Test in Software Delivery on a list match.
 
-**Models.** The planning model plans and the executor model builds. A harness in brackets takes the effort given there; every other harness takes the cell's first. In Claude Code the planning and executor models are both Opus, and the light model is Haiku. In Codex both are `gpt-6.3-astra`, with `gpt-6.2-sol` as the light model. In Antigravity `gemini-4-neon` plans, and `gemini-helium` builds and is the light model.
+**Models.** The planning model plans and the executor model builds. Each harness builds at the effort beside its name; "any other" is for one you add. In Claude Code the planning and executor models are both Opus, and the light model is Haiku. In Codex both are `gpt-6.3-astra`, with `gpt-6.2-sol` as the light model. In Antigravity `gemini-4-neon` plans, and `gemini-helium` builds and is the light model.
 
 </details>
 
