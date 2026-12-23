@@ -276,14 +276,19 @@ how every session in every repo behaves. So:
 
 [Install from a release](../install.md#install-from-a-release) is how a person
 installs one, [release the pact](../releasing.md) is the owner's how-to, and
-[ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md) has
-the reasons.
+[ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md) and
+[ADR 0231](../adr/0231-a-release-waits-as-a-draft.md) have the reasons.
 
-- **A merge makes no release.** `release-please` keeps one release pull
-  request open; the owner merges it and publishes the GitHub release, which
-  creates the tag.
-- **A session never** runs `npm publish`, `git tag`, `gh release create`
-  or a tag deletion, and never moves the version in `package.json` or
+- **A merge publishes no release.** `release-please` keeps one release pull
+  request open. Once it is merged and the gate is green on the merge commit,
+  the workflow makes a draft release; the owner publishes it, which creates
+  the tag.
+- **Whoever merges the release pull request watches that run** and tells the
+  owner when the draft is there, with its full commit id, or when the run is
+  red ([when no draft appears](../releasing.md#when-no-draft-appears)). GitHub
+  sends no alert for a draft.
+- **A session never** runs `npm publish`, `git tag`, `gh release create`,
+  `gh release edit` or a tag deletion, and never moves the version in `package.json` or
   `.release-please-manifest.json`; `pr-title` refuses that move.
 - **The pull request title decides the version**
   ([how](../releasing.md#how-a-version-is-chosen)); write its shape as

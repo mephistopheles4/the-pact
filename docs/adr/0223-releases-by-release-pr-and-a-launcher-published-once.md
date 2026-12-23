@@ -1,6 +1,6 @@
 # Releases are release pull requests, and npm carries a launcher published once
 
-PACT-238. Supersedes [0208](0208-releases-are-tags-and-the-owner-makes-the-stable-ones.md). How it works today is in [Release the pact](../releasing.md) and [Install from a release](../install.md#install-from-a-release).
+PACT-238. Supersedes [0208](0208-releases-are-tags-and-the-owner-makes-the-stable-ones.md). Amended by [0231](0231-a-release-waits-as-a-draft.md): the workflow drafts the release once the gate is green. How it works today is in [Release the pact](../releasing.md) and [Install from a release](../install.md#install-from-a-release).
 
 ## Decision
 

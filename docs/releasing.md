@@ -2,19 +2,22 @@
 
 This how-to is the owner's: cutting a release of the pact, and the one publish
 of its launcher to npm. A release is a `vX.Y.Z` tag with its GitHub release;
-merging to `main` makes neither. npm carries only the
+merging to `main` publishes neither. Merging the release pull request makes a
+draft of the release, and nothing goes out until you publish it. npm carries only the
 [launcher](install.md#install-from-a-release), `bin/pact.mjs`, which clones the
 newest release from GitHub, so a normal release never touches npm.
 
-No session runs `npm publish`, `git tag`, `gh release create` or a tag
-deletion. Each is your step.
+No session runs `npm publish`, `git tag`, `gh release create`,
+`gh release edit` or a tag deletion. Each is your step.
 
 <!-- toc -->
 
 - [The settings a release relies on](#the-settings-a-release-relies-on)
 - [How a version is chosen](#how-a-version-is-chosen)
 - [Each release](#each-release)
-- [The first release, 1.1.0](#the-first-release-110)
+- [What to check in the draft](#what-to-check-in-the-draft)
+- [When no draft appears](#when-no-draft-appears)
+- [The first npm publish](#the-first-npm-publish)
 - [Publish the launcher](#publish-the-launcher)
 - [Keep npm clean](#keep-npm-clean)
 - [What the launcher relies on](#what-the-launcher-relies-on)
@@ -56,13 +59,15 @@ or `chore`, open no release.
 1. On the release pull request, select **Approve workflows to run** in the
    merge box: GitHub holds the checks of a pull request the workflow's token
    opens or updates. Review it, and merge it when green.
-2. Wait for `gate.yml` to pass on the merge commit. Nothing else checks it
-   before users get the release.
-3. Publish the GitHub release, which creates the tag, on the web or with:
-
-   ```sh
-   gh release create vX.Y.Z -R mephistopheles4/the-pact --target <full merge commit id> --title vX.Y.Z --notes "<the version's CHANGELOG.md section>"
-   ```
+2. Watch the `release-please` run on the merge commit. Its `draft` job waits up
+   to 40 minutes for `gate.yml` to pass there, then makes a draft release with
+   that version's notes. It has no tag yet. GitHub sends no alert for a draft.
+   If a session merged for you, it tells you when the draft is there or the
+   run is red.
+3. [Check the draft](#what-to-check-in-the-draft), then press **Publish
+   release**. That creates the tag. Check that the new tag names the same
+   commit. If GitHub refuses, delete the draft and
+   [publish by hand](#when-no-draft-appears).
 
 `npx` installs the new release from then on. The `release-please` run that the
 publish starts moves the release pull request's label to
@@ -71,11 +76,61 @@ that the label moved, and re-run that run if it failed.
 
 No tag can be moved or deleted, so a release cannot be withdrawn.
 
-## The first release, 1.1.0
+## What to check in the draft
 
-Do all of it in one sitting.
+Anyone with write access can edit a draft, its commit included, or make one of
+their own. So before you publish:
 
-Before merging:
+1. **There is one draft, for the version you expect.** With two for one
+   version, or one you did not expect, publish neither.
+2. **Its full commit id,** all 40 characters, is the release pull request's
+   merge commit. A commit with the same first 7 characters is cheap to make,
+   and the page may not show the full id. Any session can read it out, or run:
+
+   ```sh
+   gh api repos/mephistopheles4/the-pact/releases --jq '.[] | select(.draft) | [.tag_name, .target_commitish, .html_url] | @tsv'
+   ```
+
+3. **The gate is green on that commit.** Get there from the release pull
+   request, not from the draft.
+4. **The notes** match that version's section in `CHANGELOG.md`.
+
+Checking the tag afterwards finds a commit swapped between your look and the
+click, but does not prevent it, and `npx` serves the release by then
+([if a bad release is out](#if-a-bad-release-is-out)). This command sets the
+commit and publishes in one step, in place of the button:
+
+```sh
+gh release edit vX.Y.Z -R mephistopheles4/the-pact --target <full merge commit id> --draft=false
+```
+
+Neither way has been tried on a draft the workflow made. At the first one,
+record what the page shows and whether GitHub lets you publish it.
+
+## When no draft appears
+
+The `draft` job's log says why on its `REFUSED` line, and what to do on its
+`NEXT:` line.
+
+| What happened | What to do |
+| --- | --- |
+| The gate failed or was cancelled on the merge commit | Re-run the gate, then the `draft` job. If the code is at fault, merge the fix, then publish by hand on the fix's commit once its gate is green |
+| The gate took longer than 40 minutes | Once it is green, re-run the `draft` job |
+| Another draft or release holds the version | Delete every draft for it, then re-run the `draft` job. If you have published it, nothing is left to do |
+| GitHub refused to make the draft, such as when `main` changed a workflow file during the wait | Delete any draft for the version, then publish by hand |
+| The commit's title, `package.json` and `CHANGELOG.md` don't agree on the version | Publish nothing at that commit. Find out why, merge a fix, then publish by hand on the fix's commit once its gate is green |
+
+To publish by hand, wait for `gate.yml` to pass on the commit, then:
+
+```sh
+gh release create vX.Y.Z -R mephistopheles4/the-pact --target <full commit id> --title vX.Y.Z --notes "<the version's CHANGELOG.md section>"
+```
+
+## The first npm publish
+
+`v1.1.0` is out on GitHub. Do the rest in one sitting.
+
+First:
 
 1. Check that your GitHub account signs in with a passkey or security key, and
    that you keep its recovery codes offline.
@@ -90,17 +145,15 @@ Before merging:
 
 Then, in this order:
 
-1. Merge the release pull request, as in [each release](#each-release).
-2. Publish the GitHub release `v1.1.0`.
-3. [Publish the launcher to npm](#publish-the-launcher), once.
-4. Right after, on npmjs.com, open the package's settings and set
+1. [Publish the launcher to npm](#publish-the-launcher), once.
+2. Right after, on npmjs.com, open the package's settings and set
    **Publishing access** to **Require two-factor authentication and disallow
    tokens**.
-5. Make a folder that holds only an empty `.claude` folder; with no harness
+3. Make a folder that holds only an empty `.claude` folder; with no harness
    folder there is nothing to install, so no question. From an empty folder,
    in a terminal, check
-   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: a
-   `v1.1.0` dry run, then the question. Answer no.
+   `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: the
+   newest release's dry run, then the question. Answer no.
 
 ## Publish the launcher
 
