@@ -224,7 +224,7 @@ export const RETIRED_DENY = Object.freeze([
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule
 // is on. rules.json is made by the install beside them, never in a commit.
 export const GUARD_FORMATS = Object.freeze(['codex', 'antigravity']);
-export const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'claude', ...GUARD_FORMATS]);
+export const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', ...GUARD_FORMATS]);
 const GUARD_DEST = '.pact/guard/';
 export const GUARD_TABLE_REL = 'pact/guard/rules.json';
 export const GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
@@ -233,7 +233,7 @@ export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // gate/shared.mjs: installed under pact/builder/ in the repo's own layout
 // whenever /scriptorium installs. Its gate files are the only gate files that
 // ever install. The agents and the presets go by pattern.
-export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'gate/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs']);
+export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gate/harness-render.mjs', 'gate/harnesses.mjs', 'gate/install-core.mjs', 'gate/render-core.mjs', 'gate/render.mjs', 'gate/shared.mjs', 'gate/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
 export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/posting\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 export const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 const KIT_DEST = '.pact/builder/';

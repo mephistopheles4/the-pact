@@ -121,10 +121,10 @@ function markMarkup(root) {
 }
 
 const DATA_SLOT = '__pact_data__';
-// The page script's inputs: the kit's folders, and the one file outside them
-// it may take (PACT-320; decision 428, on PACT-320).
+// The page script's inputs: the kit's folders, and the files outside them
+// it may take, which import nothing (PACT-320; decision 428, on PACT-320; PACT-378).
 const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
-const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs']);
+const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
 
 /** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
 export class PageRefused extends Error {}

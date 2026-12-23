@@ -10,9 +10,12 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, s
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { renderHarnesses } from '../harness-render.mjs';
+import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import * as core from '../install-core.mjs';
 import { check } from '../seam-a-core.mjs';
-import { REPO } from './text.mjs';
+import { runCore } from './gate-run.mjs';
+import { REPO, assertPasses, moduleResult } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 import { ratioToLinear } from './wait.mjs';
 
@@ -671,9 +674,11 @@ test('bad case: seam A refuses a guard file it does not list, one in a subfolder
   const { 'pact/guard/codex.mjs': _, ...short } = GUARD_STAGE;
   assert.deepEqual(guardFails(seam(t, short, 'codex:guard')), ['guard-not-in-pact']);
   assert.deepEqual(guardFails(seam(t, short, 'codex:none')), []);
-  // The shared envGlob (PACT-294) is part of the guard: a stage without it is refused too.
-  const { 'pact/guard/env-glob.mjs': __, ...noGlob } = GUARD_STAGE;
-  assert.deepEqual(guardFails(seam(t, noGlob, 'codex:guard')), ['guard-not-in-pact']);
+  // The modules the guard imports (PACT-294, #PACT-378 C6) are part of it: a stage without one is refused too.
+  for (const name of ['env-glob', 'github-commands']) {
+    const { [`pact/guard/${name}.mjs`]: __, ...without } = GUARD_STAGE;
+    assert.deepEqual(guardFails(seam(t, without, 'codex:guard')), ['guard-not-in-pact'], name);
+  }
 });
 
 // ------------------------------------------------------------ PACT-287: the identity rows and checks
@@ -1236,7 +1241,7 @@ test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inpu
 // #PACT-121 #PACT-119 C7
 test('C7: GUARD_SCRIPTS includes claude while GUARD_FORMATS stays codex/antigravity and claude launcher emits PreToolUse deny', () => {
   assert.deepEqual([...core.GUARD_FORMATS], ['codex', 'antigravity']);
-  assert.deepEqual([...core.GUARD_SCRIPTS], ['guard', 'env-glob', 'claude', 'codex', 'antigravity']);
+  assert.deepEqual([...core.GUARD_SCRIPTS], ['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
   const launcher = core.guardLauncherText('claude');
   assert.match(launcher, /set "NODE_OPTIONS="/);
   assert.match(launcher, /set "NoDefaultCurrentDirectoryInExePath=1"/);
@@ -1527,4 +1532,93 @@ test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push inclu
   assert.equal(ask(`${ghForm}; echo done`, { env: { ...at.envOf('antigravity'), GH_APP_OTHER_KEY: 'dummy' } })?.id, 'identity-state');
   assert.equal(ask(`${ghForm}; git push`)?.id, 'identity-antigravity-git');
   assert.equal(ask(`${gitForm} push origin main; ${ONE['cleaner-override']}`)?.id, 'antigravity-chained-tool');
+});
+
+// ------------------------------------------------------------ PACT-378: the taught commands, harness by harness
+
+/** The arguments each taught command is tried with. The gh title holds parentheses (PACT-372). */
+const TAUGHT_ARGS = {
+  gh: ['pr view 1', 'pr create --title "fix(PACT-1): a b" --body-file b.md'],
+  git: ['fetch origin', 'pull --ff-only', 'push origin main'],
+  poster: ['pull-request --post <scratch>/p.json'],
+};
+/**
+ * S7's table: where each harness's command is taught, and whether an allow rule of its own runs it with no prompt.
+ * `plain` is git as it is, which the rules teach in words. A rule added later changes its row here.
+ */
+const TAUGHT_ROWS = [
+  { harness: 'claude', id: 'gh', from: 'rules', rule: false },
+  { harness: 'claude', id: 'git', from: 'plain', rule: false },
+  { harness: 'claude', id: 'poster', from: 'posting', rule: false },
+  { harness: 'codex', id: 'gh', from: 'rules', rule: true },
+  { harness: 'codex', id: 'git', from: 'plain', rule: true },
+  { harness: 'codex', id: 'poster', from: 'posting', rule: false },
+  { harness: 'antigravity', id: 'gh', from: 'rules', rule: true },
+  { harness: 'antigravity', id: 'git', from: 'rules', rule: true },
+  { harness: 'antigravity', id: 'poster', from: 'rules', rule: true },
+];
+/** How a command is found in the text that teaches it: a code span, up to where its arguments go. */
+const TAUGHT_SPAN = { gh: /`(gh [^`]+) <args>`/g, git: /`(git [^`]+) <args>`/g, poster: /`(node [^`]*poster\.mjs['"]?)(?: <surface>[^`]*)?`/g };
+
+/** Whether one of Codex's prefix rules allows the command, read from its rules file's own text. */
+function codexAllows(rulesText, tokens) {
+  const patterns = [...rulesText.matchAll(/^ {4}pattern = (\[.*\]),$/gm)].map(m => JSON.parse(m[1]));
+  assert.ok(patterns.length > 0, 'no prefix rule read');
+  return patterns.some(p => p.every((w, i) => (Array.isArray(w) ? w.includes(tokens[i]) : w === tokens[i])));
+}
+
+// #PACT-378 C2, C3: each taught command, taken from the text that teaches it, passes the guard alone and meets its
+// harness's allow rule; chained in Antigravity it is refused.
+test('PACT-378 C2, C3: each taught command works alone on each harness, and a chained one is refused in Antigravity', async t => {
+  const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mjs')).href);
+  const guarded = ['claude', ...core.GUARD_FORMATS];
+  assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');
+
+  // A home whose path needs no quotes, so the poster is taught as its grant matches it.
+  const at = identityHome(t, { name: 'plainhome' });
+  const src = tempDir(t, 'pact-taught-');
+  writeTree(src, { 'home/.pact/config.json': JSON.stringify({ schema: 1, tools: ['poster'], settings: { 'agent-identity': true } }) });
+  mkdirSync(join(src, 'out'));
+  const res = runCore('render', [join(REPO, 'pact', 'rules.md'), join(src, 'out'), join(src, 'home'), join(REPO, 'builder', 'default-config')]);
+  assertPasses(moduleResult(res.code, res.stdout, res.stderr));
+  const known = parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8'));
+  const harnesses = resolveHarnesses({ known, home: at.home, platform: process.platform, inWorkTree: null }).filter(h => guarded.includes(h.id));
+  const { files } = renderHarnesses({ rules: readFileSync(join(src, 'out', 'CLAUDE.md'), 'utf8'), agents: new Map(), commands: new Map(), harnesses, home: at.home });
+  const posting = readFileSync(join(REPO, 'pact', 'posting.md'), 'utf8').replace(/\s*\n\s*/g, ' ');
+
+  const grantRe = g => new RegExp(g.replace(/^command\((?:unsandboxed\()?regex:/, '').replace(g.includes('unsandboxed') ? /\)\)$/ : /\)$/, ''));
+  const posterPath = `${slash(at.home)}/.pact/tools/poster.mjs`;
+  // Both of Antigravity's files: the current grants and the ones its config file still takes.
+  const grants = [false, true].map(legacy => [...core.antigravityIdentityGrants('some-owner', at.gitconfig('antigravity'), { legacy }), ...core.antigravityPosterGrant(posterPath, { legacy })].map(grantRe));
+  const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
+  const allows = {
+    claude: () => (overlay.permissions?.allow ?? []).length > 0,
+    codex: (_, tokens) => codexAllows(core.codexIdentityRulesText(), tokens),
+    antigravity: command => grants.every(set => set.some(re => re.test(command))),
+  };
+
+  const wrong = [];
+  for (const { harness, id, from, rule } of TAUGHT_ROWS) {
+    const text = { rules: files.get(`rendered/${harness}/rules.md`), posting, plain: '`git <args>`' }[from];
+    const taught = from === 'plain' ? ['git'] : [...text.matchAll(TAUGHT_SPAN[id])].map(m => m[1]);
+    assert.ok(taught.length > 0, `${harness} ${id}: its source teaches no command`);
+    for (const shell of ['bash', 'powershell']) {
+      const forms = from === 'posting' ? taught.filter(f => f.includes('$HOME') === (shell === 'powershell')) : taught;
+      assert.ok(forms.length > 0, `${harness} ${id}: its source teaches no command for ${shell}`);
+      for (const form of forms) for (const args of TAUGHT_ARGS[id]) {
+        const command = `${form} ${args}`.replace('<owner>/<repo>', 'some-owner/r').replace('<scratch>', `${slash(at.home)}/scratch`);
+        const ask = c => at.ask(c, harness, { shell, platform: shell === 'powershell' ? 'win32' : 'linux' });
+        const said = what => wrong.push(`${harness} ${id}, ${shell}: ${what}: ${command}`);
+        // PACT-309: Codex on Windows matches the gh form only with its -- quoted.
+        if (id === 'gh' && !/ "--" gh /.test(command)) said('its -- is not quoted');
+        if (ask(command) !== null) said(`the guard answers ${ask(command).id}`);
+        if (allows[harness](command, guard.segmentsOf(command, shell === 'bash')[0]) !== rule) said(rule ? 'no allow rule matches' : 'an allow rule the table lacks');
+        if (harness !== 'antigravity') continue;
+        for (const chained of [shell === 'bash' ? `cd /tmp && ${command}` : `Set-Location "C:/scratch"; ${command}`, `${command}; echo done`]) {
+          if (ask(chained)?.id !== 'antigravity-chained-tool') said(`chained, the guard answers ${ask(chained)?.id ?? 'nothing'}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
