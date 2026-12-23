@@ -212,7 +212,7 @@ test('bootstrap: on a terminal with neither flag it asks, and runs the dry run o
 test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder and never prompts to apply', async t => {
   const r = remote(t);
   const sha = r.release('v1.1.0');
-  for (const how of [{ argv: [], tty: true, answer: '2' }, { argv: ['--builder'], tty: true, answer: 'yes' }]) {
+  for (const how of [{ argv: [], tty: true, answer: '2' }, { argv: ['--builder'], tty: true, answer: 'yes' }, { argv: ['--builder', '--main'], tty: true, answer: 'yes' }]) {
     const got = await run(t, r.url, how);
     assert.equal(got.code, 0, got.out);
     const clone = join(source(got.home), sha);
@@ -387,6 +387,8 @@ test('planInteractiveApply: accepts exact ready tail and fails closed on every s
   // PACT-393: main takes a checkout's line at its own commit, and no release's.
   const main = { tag: null, commit: sha };
   assert.deepEqual(planInteractiveApply(dryOutput(null, sha), main), { eligible: true, renderedHash: HASH, warnings: 0, securityDefaults: false, identity: false });
+  // The documented command gives no --home, so the line holds none.
+  assert.equal(planInteractiveApply(dryOutput(null, sha).replace(" --home '/home/x'", ''), main).eligible, true);
   assert.deepEqual(planInteractiveApply(dryOutput('v1.1.0', sha), main), { eligible: false });
   assert.deepEqual(planInteractiveApply(dryOutput(null, 'c'.repeat(40)), main), { eligible: false });
 });
@@ -412,12 +414,20 @@ test('bootstrap: --main clones main\'s head past the newest tag, says it is unte
     [script, '--apply', '--commit', head, '--rendered-hash', HASH, '--home', got.home],
   ]);
 
-  const unasked = await run(t, r.url, { argv: ['--default', '--main'], env });
+  const folderLine = home => `The apply line above runs from this folder: ${join(source(home), head)}`;
+  const declined = await run(t, r.url, { argv: ['--default', '--main'], tty: true, answer: 'no', env });
+  assert.equal(declined.runs.length, 1);
+  assert.equal(declined.out.split('\n').at(-1), folderLine(declined.home));
+  const nothing = await run(t, r.url, { argv: ['--default', '--main'], env: { ...env, STUB_DRY_OUT: dryOutput(null, head, { extra: ['Nothing to do.'] }) } });
+  assert.doesNotMatch(nothing.out, /The apply line above/);
+  const skip = dryOutput(null, head, { promptLine: 'Prompt: skip (behind; warnings: 1, security-defaults: no, identity: no)' });
+  const unasked = await run(t, r.url, { argv: ['--default', '--main'], tty: true, env: { ...env, STUB_DRY_OUT: skip } });
   assert.equal(unasked.code, 0, unasked.out);
   assert.equal(unasked.prompts.length, 0);
-  assert.equal(unasked.out.split('\n').at(-1), `The apply line above runs from this folder: ${join(source(unasked.home), head)}`);
+  assert.equal(unasked.out.split('\n').at(-1), folderLine(unasked.home));
 });
 
+// PACT-393 C3: a main that can't be read is refused, with a way out.
 test('bootstrap: --main refuses a repository with no main branch', async t => {
   const r = remote(t);
   r.release('v1.1.0');
@@ -480,6 +490,7 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
   });
   assert.equal(skipped.code, 0, skipped.out);
   assert.equal(skipped.prompts.length, 0);
+  assert.doesNotMatch(skipped.out, /The apply line above/);
   assert.equal(skipped.runs.length, 1);
 });
 

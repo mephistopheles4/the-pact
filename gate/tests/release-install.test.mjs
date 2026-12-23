@@ -103,12 +103,17 @@ test('main install: reaches the question after an older main install, also where
   assert.equal(first.code, 0, first.out);
   assert.equal(first.prompts.length, 1, first.out);
   assert.equal(record().release ?? null, null);
+  assert.equal(existsSync(join(dir, '.pact', 'source', record().commit, '.git', 'shallow')), false, 'a first --main clone holds the history');
 
   writeFileSync(join(repo, 'note.md'), 'two\n');
   commitAll(repo, 'two');
   git(repo, 'tag', 'v1.1.0');
-  const plain = await bootstrap(t, repo, dir);
+  // Going back to the release: it warns and asks nothing.
+  const plain = await bootstrap(t, repo, dir, { tty: true, answer: 'yes' });
   assert.equal(plain.code, 0, plain.out);
+  assert.match(plain.out, /can't tell whether v1\.1\.0 is older/);
+  assert.match(plain.out, /^Prompt: skip \(behind; /m);
+  assert.equal(plain.prompts.length, 0);
   const head = /^Release: v1\.1\.0 \(commit ([0-9a-f]{40})\)$/m.exec(plain.out)[1];
   const clone = join(dir, '.pact', 'source', head);
   assert.equal(existsSync(join(clone, '.git', 'shallow')), true, 'the plain command cuts its clone to one commit');

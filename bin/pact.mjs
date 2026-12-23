@@ -5,7 +5,7 @@
 // the stable tag named, or with --main the newest commit on main, clones it under
 // ~/.pact/source/<commit>, checks the clone's head, and runs the clone's
 // install as a dry run, or, on the builder choice, only the clone's builder,
-// which writes Scriptorium to ~/.pact/scriptorium.html. On a home release dry
+// which writes Scriptorium to ~/.pact/scriptorium.html. On a home dry
 // run in an interactive terminal whose fixed Prompt: line reports ready, it
 // asks once (naming the warning count, SECURITY DEFAULTS when present, and
 // agent-identity when on), and on y or yes applies that exact reviewed commit
@@ -22,6 +22,8 @@
 // --rendered-hash; gate/launch-builder.mjs takes --fetch and --home; a dry run ends in `RESULT: pass`, an
 // apply in `RESULT: pass` or `RESULT: refused`; and the question is asked only
 // on the lines planInteractiveApply reads, so any other output stays a dry run.
+// For --main, gate/install.mjs without --release is a checkout's install, whose
+// dry run prints the Prompt: line and an apply line that names no release.
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -341,7 +343,7 @@ export async function main({
       const b = spawnSync(process.execPath, [builder, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', home])], { cwd: home, env: run, stdio, windowsHide: true, shell: false });
       if (b.stdout) say(String(b.stdout).trimEnd());
       if (b.status !== 0) return 1;
-      say('Nothing is installed yet. Open the page named above in a browser, save from it into your .pact folder, then run this command again, with the same --home if you gave one, and choose 1 or pass --default: it shows the dry run of what you saved.');
+      say('Nothing is installed yet. Open the page named above in a browser, save from it into your .pact folder, then run this command again, with the same --home and --main if you gave them, and choose 1 or pass --default: it shows the dry run of what you saved.');
       return 0;
     }
     // The default is only the dry run's input: the install keeps an existing ~/.pact/config.json and uses it.
@@ -361,13 +363,18 @@ export async function main({
     }
     if (dryLines[dryLines.length - 1] !== 'RESULT: pass') return 1;
     const plan = tty ? planInteractiveApply(dry.stdout, release, { platform: process.platform, env: run }) : null;
+    // A checkout's apply line runs from its own folder.
+    const sayFolder = () => {
+      if (release.tag === null && !dryLines.includes('Nothing to do.')) say(`The apply line above runs from this folder: ${clone}`);
+    };
     if (!plan?.eligible) {
-      if (release.tag === null) say(`The apply line above runs from this folder: ${clone}`);
+      sayFolder();
       return 0;
     }
     const answer = await promptUser(applyPromptText(release, plan));
     if (typeof answer !== 'string' || !/^(?:y|yes)$/i.test(answer.trim())) {
       say('Dry run only. Nothing was changed.');
+      sayFolder();
       return 0;
     }
     // Pinned offline apply: always omits --fetch and never runs through a shell or overriding timeout.

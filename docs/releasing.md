@@ -5,7 +5,7 @@ of its launcher to npm. A release is a `vX.Y.Z` tag with its GitHub release;
 merging to `main` publishes neither. Merging the release pull request makes a
 draft of the release, and nothing goes out until you publish it. npm carries only the
 [launcher](install.md#install-from-a-release), `bin/pact.mjs`, which clones the
-newest release from GitHub, so a normal release never touches npm.
+newest release, or `main` with `--main`, from GitHub, so a normal release never touches npm.
 
 No session runs `npm publish`, `git tag`, `gh release create`,
 `gh release edit` or a tag deletion. Each is your step.
@@ -157,6 +157,8 @@ Then, in this order:
    `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: that
    release's dry run, then the question. Answer no. Run it once more with
    `--main` added: it says that main is untested, then asks. Answer no.
+5. Have a session take the "It works once the launcher is on npm" sentence out
+   of [the install how-to](install.md#install-from-a-release).
 
 ## Publish the launcher
 

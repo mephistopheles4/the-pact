@@ -1018,7 +1018,8 @@ session.
 One command installs the latest release, with no clone of your own. It needs
 Node 24 or later and git. Run it from your home folder, or an empty folder
 outside every project: npm first reads the settings of a project around it,
-and those can point it at another registry.
+and those can point it at another registry. It works once the launcher is on
+npm, after the [first npm publish](releasing.md#the-first-npm-publish).
 
 ```sh
 npx @mephistopheles4/the-pact@latest
@@ -1036,7 +1037,7 @@ installs nothing. Save from the page into `~/.pact`, run the command again and
 choose the default: it uses what you saved.
 
 On a machine whose npm cache lacks the [pact's packages](#the-pacts-packages),
-the dry run refuses with `deps-not-cached` and names the same command with
+the dry run refuses with `deps-not-cached` and says to run it again with
 `--fetch`, which the bootstrap passes to the dry run so it may fetch them from
 the registry its `Packages:` line names; read that line first. `--builder`
 needs the same packages for its page and works the same way: from the cache
@@ -1098,12 +1099,18 @@ does not stop it. What reaches `main` rests on the rules for merging there, and
 not on a tag only the owner can create.
 
 It clones main's whole history, so the install can tell that main is ahead of
-your last install. When it asks nothing, it names the folder the printed apply
-line runs from.
+your last install. When it asks nothing, or you answer no, it names the folder
+the printed apply line runs from.
+
+If the dry run says npm's cache lacks a package, read its registry line, then
+run `npx @mephistopheles4/the-pact@latest --main --fetch`.
 
 To go back to the stable release, run the command without `--main`. The install
 can't tell which of the two is older, so it warns, asks nothing, and leaves you
-the apply line to type.
+the apply line to type. The warning says to check that the release holds the
+commit you installed. When you go back on purpose it usually doesn't, and that
+is expected. First take out of your configuration what the older pact doesn't
+know ([roll back to a release](#roll-back-to-a-release)).
 
 ### Older install records
 
