@@ -194,6 +194,7 @@ Before you change or replace a decision, read [When a decision changes](../agent
 - [0230](0230-the-familiars-folder-goes.md) — **The `familiars/` folder goes.** The install has no code for it any more, so a file put there is ignored like any other repo file outside the payload. Amends 0135. Read before adding a top-level folder the install should read or refuse.
 - [0231](0231-a-release-waits-as-a-draft.md) — **A release waits as a draft until the owner publishes it, and one command installs main.** Once the gate is green on the release pull request's merge commit, the workflow makes a draft with no tag; only the owner's Publish makes the tag. The launcher's `--main` installs main's newest commit, untested. Amends 0223. Read before changing the draft job or `--main`, or letting a workflow publish or tag.
 - [0232](0232-an-adr-says-only-what-holds-now.md) — **An ADR says only what holds now.** A partial change is edited in place; a replaced ADR is deleted and gets a row under Deleted; a gate test holds both. Read before changing how decisions are kept, or before marking one as superseded.
+- [0232](0232-the-pact-runs-the-apps-own-usage-command.md) — **The pact runs the apps' own usage command.** When Claude Code's or Antigravity's figures are over 30 minutes old, or over 5 past 80%, the usage hook starts `claude -p /usage` or `agy usage --json` in the background, one check for all sessions. Replaces 0211 in part. Read before changing where usage figures come from, or having the pact start a program by itself.
 
 ## Deleted
 

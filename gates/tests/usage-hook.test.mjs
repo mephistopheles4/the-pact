@@ -11,14 +11,13 @@
 //                        the session once per window and session
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const SOURCE = join(REPO, 'pact', 'hooks', 'usage-pause.mjs');
-const AGY = process.platform === 'win32' ? 'agy.exe' : 'agy';
 const NOW = () => Math.floor(Date.now() / 1000);
 
 function setup(t) {
@@ -29,9 +28,12 @@ function setup(t) {
   return { h, script, dir: join(h, '.pact', 'usage'), cwd: tempDir(t, 'pact-usage-cwd-') };
 }
 
+const EXE = process.platform === 'win32' ? '.exe' : '';
 function run(ctx, args, input) {
-  // No agy but the test's own: the hook would start it.
-  const env = { ...process.env, HOME: ctx.h, USERPROFILE: ctx.h, LOCALAPPDATA: join(ctx.h, 'local'), PATH: ctx.path ?? (process.env.PATH ?? '').split(delimiter).filter(d => !existsSync(join(d, AGY))).join(delimiter) };
+  // No program but the test's own: the hook would start the real one.
+  const real = d => ['agy', 'claude'].some(p => existsSync(join(d, p + EXE)));
+  const kept = Object.entries(process.env).filter(([k]) => !/^(CLAUDE|PACT_USAGE|PATH$)/i.test(k));
+  const env = { ...Object.fromEntries(kept), HOME: ctx.h, USERPROFILE: ctx.h, LOCALAPPDATA: join(ctx.h, 'local'), PATH: ctx.path ?? (process.env.PATH ?? '').split(delimiter).filter(d => !real(d)).join(delimiter), ...ctx.env };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [ctx.script, ...args], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, cwd: ctx.cwd });
   return { code: r.status, out: r.stdout, err: r.stderr };
@@ -297,89 +299,187 @@ test('PACT-364 C3: a subagent, a session with no line set, or one with figures f
   assert.deepEqual(readdirSync(ctx.dir), ['claude.json']);
 });
 
-// ---------------------------------------------------------------- Antigravity's own usage command (PACT-364)
+// ---------------------------------------------------------------- the harnesses' own usage commands (PACT-364)
 
-const AGY_PLACES = [['its installer', ctx => (process.platform === 'win32' ? join(ctx.h, 'local', 'agy', 'bin') : join(ctx.h, '.local', 'bin'))], ["the IDE's extension", ctx => join(ctx.h, '.gemini', 'bin')], ['the PATH', ctx => (ctx.path = join(ctx.h, 'on path'))]];
-const bucket = (id, left) => ({ id, remaining_fraction: left, reset_time: new Date((NOW() + 7200) * 1000).toISOString() });
-const usageOf = (...buckets) => ({ status: 'SUCCESS', account: 'someone@example.com', command: { name: 'usage', data: { groups: [{ buckets }, { buckets: [bucket('3p-weekly', 1)] }] } } });
-/**
- * An agy that is Node itself under that name: run in the usage folder with
- * `usage --json`, it runs the file `usage` there, which notes the call and
- * then runs `body`. Its --version is Node's own.
- */
-function plantAgy(ctx, dir, body) {
-  mkdirSync(dir, { recursive: true });
-  mkdirSync(ctx.dir, { recursive: true });
-  if (process.platform !== 'win32') symlinkSync(process.execPath, join(dir, AGY));
-  else try { linkSync(process.execPath, join(dir, AGY)); } catch { copyFileSync(process.execPath, join(dir, AGY)); }
-  writeFileSync(join(ctx.dir, 'usage'), `require('node:fs').appendFileSync('calls', process.argv.slice(2).join(' ') + '\\n');\n${body}`);
+// A stand-in for a harness's program: it answers --version from the file
+// `version` beside it, and any other call from `answer`, after `delay` seconds,
+// once it has noted the call in `calls`. Windows starts only a real .exe
+// without a shell, so there it is built with the compiler Windows carries.
+const STUB_SH = `#!/bin/sh
+d=$(dirname "$0")
+if [ "$1" = --version ]; then cat "$d/version"; exit; fi
+echo "mark=$PACT_USAGE_REFRESH session=$CLAUDE_CODE_SESSION_ID config=$CLAUDE_CONFIG_DIR $*" >> "$d/calls"
+sleep "$(cat "$d/delay")"
+cat "$d/answer"
+`;
+const STUB_CS = `using System; using System.IO; using System.Threading;
+class P { static void Main(string[] a) {
+  string d = AppDomain.CurrentDomain.BaseDirectory; Func<string, string> e = Environment.GetEnvironmentVariable;
+  if (a[0] == "--version") { Console.Write(File.ReadAllText(d + "version")); return; }
+  File.AppendAllText(d + "calls", "mark=" + e("PACT_USAGE_REFRESH") + " session=" + e("CLAUDE_CODE_SESSION_ID") + " config=" + e("CLAUDE_CONFIG_DIR") + " " + string.Join(" ", a) + "\\n");
+  Thread.Sleep(int.Parse(File.ReadAllText(d + "delay")) * 1000);
+  Console.Write(File.ReadAllText(d + "answer"));
+} }`;
+let built;
+function stubExe() {
+  if (built === undefined) {
+    const d = tempDir({ after: f => process.on('exit', f) }, 'pact-usage-stub-');
+    writeFileSync(join(d, 'stub.cs'), STUB_CS);
+    const r = spawnSync(join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/out:stub.exe', 'stub.cs'], { cwd: d, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout);
+    built = join(d, 'stub.exe');
+  }
+  return built;
 }
-const answers = doc => `console.log(${JSON.stringify(JSON.stringify(doc))});`;
-const calls = ctx => (existsSync(join(ctx.dir, 'calls')) ? readFileSync(join(ctx.dir, 'calls'), 'utf8').trim().split('\n').length : 0);
+const iso = seconds => new Date((NOW() + seconds) * 1000).toISOString();
+const bucket = (id, left) => ({ id, remaining_fraction: left, reset_time: iso(7200) });
+const row = (kind, percent) => ({ kind, group: 'g', percent, resets_at: iso(7200), scope: null });
+const APPS = {
+  antigravity: {
+    file: 'agy',
+    input: PRE,
+    version: 'agy 1.5.28',
+    old: 'agy 1.5.27',
+    call: 'usage --json',
+    answer: (weekly, session) => JSON.stringify({ account: 'someone@example.com', command: { data: { groups: [{ buckets: [bucket('gemini-weekly', 1 - weekly / 100), bucket('gemini-5h', 1 - session / 100)] }, { buckets: [bucket('3p-weekly', 1)] }] } } }),
+    none: JSON.stringify({ command: { data: { groups: [] } } }),
+    places: {
+      'its installer puts it': ctx => (process.platform === 'win32' ? join(ctx.h, 'local', 'agy', 'bin', 'agy') : join(ctx.h, '.local', 'bin', 'agy')),
+      "the IDE's extension puts it": ctx => join(ctx.h, '.gemini', 'bin', 'agy'),
+    },
+  },
+  claude: {
+    file: 'claude',
+    input: PTU,
+    version: '2.1.273 (Claude Code)',
+    old: '2.1.272 (Claude Code)',
+    call: '-p /usage --output-format stream-json --verbose --no-session-persistence --safe-mode --strict-mcp-config --tools  --no-chrome',
+    answer: (weekly, session) => [{ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: 'someone@example.com: 1% used' }, usage_report: { rate_limits: { limits: [row('weekly_scoped', 99), row('session', session), row('weekly_all', weekly)] } } }, { type: 'result' }].map(d => JSON.stringify(d)).join('\n'),
+    none: JSON.stringify({ type: 'assistant', message: { content: 'Current week (all models): 96% used' }, usage_report: { rate_limits: { limits: null } } }),
+    places: {
+      'its installer puts it': ctx => join(ctx.h, '.local', 'bin', 'claude'),
+      // On macOS and Linux that program is named for its version.
+      'the running session has it': ctx => {
+        const p = join(ctx.h, 'app', '2.1.354');
+        ctx.env = { CLAUDE_CODE_EXECPATH: p + EXE };
+        return p;
+      },
+    },
+  },
+};
+for (const app of Object.values(APPS)) {
+  app.places['the PATH has it'] = ctx => {
+    ctx.path = join(ctx.h, 'on path');
+    return join(ctx.path, app.file);
+  };
+}
+function plant(ctx, name, { answer = APPS[name].answer(96, 50), version = APPS[name].version, delay = 0, place = 'its installer puts it' } = {}) {
+  const p = APPS[name].places[place](ctx);
+  const at = dirname(p);
+  mkdirSync(at, { recursive: true });
+  if (EXE) copyFileSync(stubExe(), p + EXE);
+  else writeFileSync(p, STUB_SH, { mode: 0o755 });
+  for (const [f, text] of Object.entries({ answer, version, delay: String(delay) })) writeFileSync(join(at, f), text);
+  return () => (existsSync(join(at, 'calls')) ? readFileSync(join(at, 'calls'), 'utf8').trim().split('\n') : []);
+}
 /** Waits for the background run to do `what`, up to 20 seconds. */
 async function until(what) {
   for (let i = 0; i < 200 && !what(); i++) await new Promise(r => setTimeout(r, 100));
   assert.ok(what(), 'the background run did not finish');
 }
-const slots = ctx => readdirSync(join(ctx.dir, 'refresh'));
+const written = (ctx, name) => existsSync(join(ctx.dir, `${name}.json`));
+const slots = ctx => (existsSync(join(ctx.dir, 'refresh')) ? readdirSync(join(ctx.dir, 'refresh')) : []);
 
-for (const [place, dirOf] of AGY_PLACES) {
-  test(`PACT-364 C4: with no figures, Antigravity's own command is run from where ${place} puts it, and the next model call hears a passed line`, async t => {
+for (const [name, app] of Object.entries(APPS)) {
+  for (const place of Object.keys(app.places)) {
+    test(`PACT-364 C4: with no figures, ${name}'s own usage command is run from where ${place}, and the next event hears a passed line`, async t => {
+      const ctx = setup(t);
+      const calls = plant(ctx, name, { place });
+      // Unset on macOS and Linux reads as empty in the stand-in, as on Windows.
+      ctx.env = { ...ctx.env, CLAUDE_CODE_SESSION_ID: 'outer', CLAUDE_CONFIG_DIR: 'kept' };
+      assert.deepEqual(run(ctx, WEEKLY, app.input('u')), QUIET);
+      await until(() => written(ctx, name));
+      assert.deepEqual(calls(), [`mark=1 session= config=kept ${app.call}`]);
+      const s = snap(ctx, name);
+      assert.deepEqual([s.weekly.used_pct, s.five_hour.used_pct], [96, 50]);
+      assert.ok(Math.abs(s.at - NOW()) < 60 && Math.abs(s.weekly.resets_at - NOW() - 7200) < 60);
+      assert.ok(!JSON.stringify(s).includes('example.com'), 'no email in the snapshot');
+      assert.match(textOf(run(ctx, WEEKLY, app.input('u'))), /weekly usage is at 96% used.*the harness's own status line or usage command\.$/);
+    });
+  }
+
+  test(`PACT-364 C5: the hook does not wait for ${name}'s command, and sessions side by side start it once`, async t => {
     const ctx = setup(t);
-    plantAgy(ctx, dirOf(ctx), answers(usageOf(bucket('gemini-weekly', 0.04), bucket('gemini-5h', 0.5))));
-    assert.deepEqual(run(ctx, WEEKLY, PRE('u')), QUIET);
-    await until(() => existsSync(join(ctx.dir, 'antigravity.json')));
-    const s = snap(ctx, 'antigravity');
-    assert.deepEqual([s.weekly.used_pct, s.five_hour.used_pct], [96, 50]);
-    assert.ok(Math.abs(s.at - NOW()) < 60);
-    assert.ok(!JSON.stringify(s).includes('example.com'), 'no email in the snapshot');
-    assert.match(textOf(run(ctx, WEEKLY, PRE('u'))), /weekly usage is at 96% used.*Antigravity's own status line or usage command\.$/);
+    const calls = plant(ctx, name, { delay: 6 });
+    for (const id of ['a', 'b', 'c']) assert.deepEqual(run(ctx, WEEKLY, app.input(id)), QUIET);
+    assert.equal(written(ctx, name), false, 'three hooks ended before the command did');
+    await until(() => written(ctx, name));
+    assert.equal(calls().length, 1);
+  });
+
+  test(`PACT-364 C6: an answer from ${name} without figures writes nothing, and an older version is never asked`, t => {
+    const ctx = setup(t);
+    const calls = plant(ctx, name, { answer: app.none });
+    run(ctx, ['refresh', name], '');
+    assert.equal(calls().length, 1);
+    plant(ctx, name, { version: app.old });
+    run(ctx, ['refresh', name], '');
+    assert.equal(calls().length, 1, 'an older version could take the command for a prompt');
+    assert.equal(written(ctx, name), false);
+    plant(ctx, name);
+    run(ctx, ['refresh', name], '');
+    assert.equal(written(ctx, name), true);
+  });
+
+  test(`PACT-364 C7: ${name} is checked every 30 minutes, every 5 once a figure is past 80%, and a failed check waits as long`, t => {
+    // Each age, in seconds, beside whether a check starts.
+    for (const [used, age, starts] of [[80, 1700, false], [80, 1900, true], [81, 200, false], [81, 400, true]]) {
+      const ctx = setup(t);
+      plant(ctx, name, { answer: app.none });
+      writeSnap(ctx, name, fresh(used, { at: NOW() - age }));
+      const again = () => run(ctx, ['hook', '--weekly', '95'], app.input('u'));
+      again();
+      assert.equal(slots(ctx).length, starts ? 1 : 0, `${used}% used, ${age} seconds old`);
+      if (!starts) continue;
+      const every = used > 80 ? 300 : 1800;
+      const dir = join(ctx.dir, 'refresh');
+      const claim = slot => {
+        const f = join(dir, `${name}-${every}-${slot}`);
+        writeFileSync(f, '');
+        utimesSync(f, NOW() - 90, NOW() - 90);
+      };
+      // Over a minute later: this slot's file holds it off (or the next one's, should they turn now), and an older one doesn't.
+      const slot = Math.floor(NOW() / every);
+      for (const n of [slot, slot + 1]) claim(n);
+      const held = slots(ctx);
+      again();
+      assert.deepEqual(slots(ctx), held);
+      for (const f of held) rmSync(join(dir, f));
+      claim(slot - 1);
+      again();
+      assert.equal(slots(ctx).length, 1);
+      assert.ok(!slots(ctx)[0].endsWith(`-${slot - 1}`), 'a new check, and the old file goes');
+    }
+  });
+
+  test(`PACT-364 C8: inside what a check of ${name} starts, the hook does nothing`, t => {
+    const ctx = setup(t);
+    plant(ctx, name);
+    writeSnap(ctx, name, fresh(99, { at: NOW() - 3000 }));
+    ctx.env = { PACT_USAGE_REFRESH: '1' };
+    assert.deepEqual(run(ctx, WEEKLY, app.input('u')), QUIET);
+    assert.deepEqual(slots(ctx), []);
   });
 }
 
-test('PACT-364 C5: the hook does not wait for the command, and side by side sessions start it once', async t => {
+test("PACT-364 C9: one app's check never holds off the other's, Codex has none, and with no line set nothing starts", t => {
   const ctx = setup(t);
-  plantAgy(ctx, AGY_PLACES[0][1](ctx), `setTimeout(() => { ${answers(usageOf(bucket('gemini-weekly', 0.5)))} }, 6000);`);
-  for (const id of ['a', 'b', 'c']) assert.deepEqual(run(ctx, WEEKLY, PRE(id)), QUIET);
-  assert.equal(existsSync(join(ctx.dir, 'antigravity.json')), false, 'three hooks ended before the command did');
-  await until(() => existsSync(join(ctx.dir, 'antigravity.json')));
-  assert.equal(calls(ctx), 1);
-});
-
-test('PACT-364 C6: figures up to ten minutes old start nothing, a failed run is not tried again in its ten minutes, and later it is', async t => {
-  const ctx = setup(t);
-  plantAgy(ctx, AGY_PLACES[0][1](ctx), 'process.exit(1);');
-  writeSnap(ctx, 'antigravity', fresh(10, { at: NOW() - 500 }));
-  run(ctx, WEEKLY, PRE('u'));
-  assert.equal(existsSync(join(ctx.dir, 'refresh')), false);
-  writeSnap(ctx, 'antigravity', fresh(10, { at: NOW() - 700 }));
-  run(ctx, WEEKLY, PRE('u'));
-  await until(() => calls(ctx) === 1);
-  assert.equal(snap(ctx, 'antigravity').weekly.used_pct, 10, 'the last figures stay');
-  // Over a minute later: this ten minutes' file (or the next one's, should they turn now) holds it off, and an older one doesn't.
-  const claimed = (n, seconds) => {
-    writeFileSync(join(ctx.dir, 'refresh', `antigravity-${n}`), '');
-    utimesSync(join(ctx.dir, 'refresh', `antigravity-${n}`), NOW() - seconds, NOW() - seconds);
-  };
-  const slot = Math.floor(NOW() / 600);
-  for (const n of [slot, slot + 1]) claimed(n, 90);
-  const held = slots(ctx);
-  run(ctx, WEEKLY, PRE('u'));
-  assert.deepEqual(slots(ctx), held);
-  for (const f of slots(ctx)) rmSync(join(ctx.dir, 'refresh', f));
-  claimed(slot - 1, 90);
-  run(ctx, WEEKLY, PRE('u'));
-  await until(() => calls(ctx) === 2);
-  assert.equal(slots(ctx).length, 1, 'the old file goes');
-});
-
-test('PACT-364 C7: neither Claude Code nor Codex starts the command, nor does a session with no line set', t => {
-  const ctx = setup(t);
-  plantAgy(ctx, AGY_PLACES[0][1](ctx), '');
-  run(ctx, WEEKLY, PTU('u'));
+  for (const name of Object.keys(APPS)) plant(ctx, name, { answer: '' });
+  for (const app of Object.values(APPS)) run(ctx, ['hook', '--weekly', 'off', '--session', 'off'], app.input('u'));
   run(ctx, WEEKLY, CODEX('u', null));
-  run(ctx, ['hook', '--weekly', 'off', '--session', 'off'], PRE('u'));
-  assert.equal(existsSync(join(ctx.dir, 'refresh')), false);
+  assert.deepEqual(slots(ctx), []);
+  for (const app of Object.values(APPS)) run(ctx, WEEKLY, app.input('u'));
+  assert.deepEqual(slots(ctx).map(f => f.split('-')[0]).sort(), ['antigravity', 'claude']);
 });
 
 // ---------------------------------------------------------------- the status-line wrap (T3)
