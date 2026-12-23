@@ -1147,31 +1147,38 @@ process.exitCode = r.code;
   }
 });
 
+/** Lets a stranger that answers 200 take the first port serve finds free, as soon as serve lets it go. With `hold`, the next port's check waits for `held.go()`. */
+function takeFirstPort(t, f, { hold = false } = {}) {
+  const taker = createServer((req, res) => res.end('{}'));
+  f.stoppers.push(() => new Promise(done => taker.close(done)));
+  const { listen } = Server.prototype;
+  const state = { taken: 0, held: null };
+  t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
+    if (!state.taken) {
+      state.taken = port;
+      this.once('close', () => listen.call(taker, port, '127.0.0.1'));
+    } else if (hold && port !== 0 && port !== state.taken) {
+      state.held = { check: this, go: () => listen.call(this, port, ...rest) };
+      return this;
+    }
+    return listen.call(this, port, ...rest);
+  });
+  return state;
+}
+
 // PACT-381: between the pick and the server's own bind, another program can take the port, and answer 200 to anything on it.
 for (const line of ['setpriv', 'keeper']) {
   test(`serve on the ${line} line: a port taken before the server binds it is left to its taker, and the server runs on another`, async t => {
     const f = fixture(t);
-    const taker = createServer((req, res) => res.end('{}'));
-    f.stoppers.push(() => new Promise(done => taker.close(done)));
-    const { listen } = Server.prototype;
-    let taken = null;
-    t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
-      // The first listen is the check that the port is free; the taker has it as soon as the check lets go.
-      if (taken === null) {
-        taken = 0;
-        this.once('listening', () => (taken = this.address().port));
-        this.once('close', () => listen.call(taker, taken, '127.0.0.1'));
-      }
-      return listen.call(this, port, ...rest);
-    });
+    const port1 = takeFirstPort(t, f);
     await startServe(t, f, { line });
     const { run } = await ready(f);
     assert.equal((await call({ port: run.port, body: { state: {}, questions: QUESTIONS } })).status, 200, 'the answer comes from its own server');
     const rec = await f.recorded();
     const port = Number(rec.args[rec.args.indexOf('--port') + 1]);
     assert.equal(run.serverPid, rec.pid);
-    assert.ok(taken > 0, 'the first port was taken');
-    assert.notEqual(port, taken);
+    assert.ok(port1.taken > 0, 'the first port was taken');
+    assert.notEqual(port, port1.taken);
     if (line === 'keeper') {
       const kept = JSON.parse(readFileSync(f.run.server, 'utf8'));
       assert.deepEqual([kept.pid, kept.port], [rec.pid, port], 'run.server names the new server');
@@ -1200,24 +1207,10 @@ for (const [what, cfg, asked] of [
 // PACT-381: the stop lands while the new start looks for a port, after the first server has gone.
 test('serve: a stop while it starts its server again starts no other server', async t => {
   const f = fixture(t);
-  const taker = createServer((req, res) => res.end('{}'));
-  f.stoppers.push(() => new Promise(done => taker.close(done)));
-  const { listen } = Server.prototype;
-  let taken = 0;
-  let held = null;
-  t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
-    if (!taken) {
-      taken = port;
-      this.once('close', () => listen.call(taker, port, '127.0.0.1'));
-    } else if (port !== 0 && port !== taken) {
-      held = { check: this, go: () => listen.call(this, port, ...rest) };
-      return this;
-    }
-    return listen.call(this, port, ...rest);
-  });
+  const state = takeFirstPort(t, f, { hold: true });
   let starts = 0;
   const h = await startServe(t, f, { line: 'keeper', onKeeperOptions: () => (starts += 1) });
-  await until(() => held, 'the new start checks another port');
+  const held = await until(() => state.held, 'the new start checks another port');
   assert.equal(await h.stop('test'), 'test');
   const checked = new Promise(done => held.check.once('close', done));
   held.go();
@@ -1225,6 +1218,54 @@ test('serve: a stop while it starts its server again starts no other server', as
   await afterImmediates();
   assert.equal(starts, 1, 'only the first server was started');
   assert.equal(existsSync(f.run.run), false);
+});
+
+/** Options that hold the second keeper before it runs, ignoring a stop, until the test writes `go`. */
+function holdSecondKeeper(f) {
+  const go = join(f.root, 'go');
+  const hold = join(f.root, 'hold.mjs');
+  writeFileSync(hold, `import { existsSync } from 'node:fs';
+process.on('SIGTERM', () => {});
+while (!existsSync(${JSON.stringify(go)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+`);
+  const state = { go, starts: 0 };
+  const onKeeperOptions = options => {
+    if (++state.starts === 2) options.execArgv = ['--import', pathToFileURL(hold).href];
+  };
+  return { state, onKeeperOptions };
+}
+
+// PACT-381: read as dead, it would get a second supervisor from ensure, and "none running" from stop.
+test('serve: a supervisor that starts its server again reads as live meanwhile', async t => {
+  const f = fixture(t);
+  takeFirstPort(t, f);
+  const { state, onKeeperOptions } = holdSecondKeeper(f);
+  await startServe(t, f, { line: 'keeper', keeperPidMs: 60_000, onKeeperOptions });
+  await until(() => state.starts === 2, 'the second keeper starts');
+  const live = await clef.liveSupervisor(f.dir);
+  writeFileSync(state.go, '');
+  assert.equal(live?.health.ready, false);
+  await ready(f);
+});
+
+test('serve: a stop ends cleanly when the keeper of a new start is stuck and given up on', async t => {
+  const f = fixture(t);
+  takeFirstPort(t, f);
+  const { state, onKeeperOptions } = holdSecondKeeper(f);
+  const h = await startServe(t, f, { line: 'keeper', keeperPidMs: 1000, onKeeperOptions });
+  await until(() => state.starts === 2, 'the second keeper starts');
+  await h.stop('test');
+  for (const p of [f.run.run, f.run.key, f.run.server]) assert.equal(existsSync(p), false);
+});
+
+test('serve on the keeper line: a keeper killed while the server loads ends the run, and nothing is started again', async t => {
+  const f = fixture(t, { notReady: true });
+  let starts = 0;
+  const h = await startServe(t, f, { line: 'keeper', onKeeperOptions: () => (starts += 1) });
+  await f.recorded();
+  process.kill(h.keeperPid, 'SIGKILL');
+  assert.equal(await h.done, 'exit');
+  assert.equal(starts, 1);
 });
 
 // PACT-381: a stop that read a run.json still being written saw no supervisor, and took the key from the one starting.

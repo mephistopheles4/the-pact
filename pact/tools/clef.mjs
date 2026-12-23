@@ -1947,10 +1947,9 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const own = fingerprint(watchedPath);
   // The keeper is this module's own file, whatever script the supervisor watches.
   const scriptPath = fileURLToPath(import.meta.url);
-  const serverKey = randomBytes(32).toString('hex');
+  let serverKey = '';
   const runId = randomBytes(16).toString('hex');
   rmSync(rp.run, { force: true });
-  writeFileSync(rp.key, `${serverKey}\n`, { mode: 0o600 });
   const exePath = exe ?? join(p.runtime, destName(ready.archive.exe, ready.archive.exe));
   let stopping = false;
   let isReady = false;
@@ -1970,6 +1969,8 @@ export async function serve({ dir, platform = process.platform, env = process.en
   // On the keeper line the supervisor's child is the keeper, and the server's pid comes from its first message.
   const useKeeper = line === 'keeper';
   let serverPid = null;
+  // The server run.json names: /health says the same, so a supervisor starting its server again still reads as live.
+  let recordedPid = null;
   let gotGone = false;
   /** @type {Promise<void>} */
   let childExited = Promise.resolve();
@@ -1996,13 +1997,15 @@ export async function serve({ dir, platform = process.platform, env = process.en
     } catch {
       // already closed
     }
-    if (child && child.exitCode === null && child.signalCode === null) {
-      child.kill();
+    // Held here: a start that this stop interrupts sets `child` to null once its keeper has gone.
+    const last = child;
+    if (last && last.exitCode === null && last.signalCode === null) {
+      last.kill();
       let giveUp;
       // The keeper waits 5 s for its server, so the supervisor waits 7 s for the keeper.
       await Promise.race([childExited, new Promise(r => (giveUp = setTimeout(r, useKeeper ? 7000 : 5000)))]);
       clearTimeout(giveUp);
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      if (last.exitCode === null && last.signalCode === null) last.kill('SIGKILL');
     }
     cleanFiles();
     logLine(dir, `stopped ${reason} lines ${lines}`);
@@ -2016,6 +2019,9 @@ export async function serve({ dir, platform = process.platform, env = process.en
     const port = await freePort();
     if (stopping) return;
     serverPort = port;
+    // A key of its own for each start: a program that took the last port may have been sent the last one.
+    serverKey = randomBytes(32).toString('hex');
+    writeFileSync(rp.key, `${serverKey}\n`, { mode: 0o600 });
     serverPid = null;
     gotGone = false;
     const cmd = launchCommand({ platform, exe: exePath, exePrefix, args: serverArgs({ port: serverPort, keyFile: rp.key, modelPath: p.model, vulkan: ready.setup.backend === 'vulkan', metal: ready.setup.backend === 'metal', noDevice: ready.setup.platform === 'darwin-arm64-cpu', cpu: ready.setup.backend === 'cpu' }), pdeathsig: pdeathsig && line === 'setpriv' });
@@ -2105,19 +2111,21 @@ export async function serve({ dir, platform = process.platform, env = process.en
     cleanFiles();
     throw new Refused('clef-setup', 'the server could not be started');
   }
-  const serverPidOf = () => (useKeeper ? serverPid : (child?.pid ?? null));
   /** Writes run.server, on the keeper line, and run.json. */
   const record = () => {
-    if (useKeeper) writeFileSync(rp.server, `${JSON.stringify({ run: runId, pid: serverPid, port: serverPort, started: new Date(now()).toISOString() })}\n`);
+    const pid = useKeeper ? serverPid : child.pid;
+    if (useKeeper) writeFileSync(rp.server, `${JSON.stringify({ run: runId, pid, port: serverPort, started: new Date(now()).toISOString() })}\n`);
     const { port } = /** @type {import('node:net').AddressInfo} */ (httpServer.address());
     // Moved into place whole: a `stop` that read it half-written would see no supervisor, and take the key from under this one.
     const partial = `${rp.run}.partial`;
-    writeFileSync(partial, `${JSON.stringify({ port, run: runId, pid: process.pid, serverPid: serverPidOf(), started: new Date(now()).toISOString() })}\n`);
+    writeFileSync(partial, `${JSON.stringify({ port, run: runId, pid: process.pid, serverPid: pid, started: new Date(now()).toISOString() })}\n`);
     renameWithRetry(partial, rp.run);
+    recordedPid = pid;
   };
   /** Whether the server ended because another program took its port before it bound it, and it now runs on a new one. */
   const movedPort = async () => {
-    if (isReady || launches >= LAUNCHES || (await tryPort(serverPort).then(() => true, () => false))) return false;
+    // A keeper that was killed leaves its server on the port for a moment: that is no other program.
+    if (isReady || launches >= LAUNCHES || (useKeeper && !gotGone) || (await tryPort(serverPort).then(() => true, () => false))) return false;
     logLine(dir, 'server port taken');
     await launch();
     if (stopping || !child) return false;
@@ -2155,7 +2163,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
     if (req.headers.host !== `127.0.0.1:${port}`) return reply(res, 400, 'host', true);
     if (req.headers.origin !== undefined) return reply(res, 403, 'origin', true);
     if (req.method === 'GET' && req.url === '/health') {
-      const body = JSON.stringify({ run: runId, pid: process.pid, serverPid: serverPidOf(), ready: isReady });
+      const body = JSON.stringify({ run: runId, pid: process.pid, serverPid: recordedPid, ready: isReady });
       res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store' });
       return res.end(body);
     }
