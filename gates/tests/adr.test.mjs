@@ -1,6 +1,7 @@
 // Decisions say only what holds now: no page is marked as replaced instead of edited, no link leads to a deleted
 // page, and every deleted page has a row in the index's Deleted list. Backs the rule "When a decision changes".
-// It can't tell whether a page is true, and it knows only the words in MARK. It doesn't read the index's own lines.
+// It can't tell whether a page is true, and it knows only the words in MARK. It doesn't read the index's own lines,
+// or a link written `[x](<path>)` or `[x]: path`.
 // A page deleted from the end of the numbers, with no row, gets past it. That TO_REWRITE never grows is held by review.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,8 +17,8 @@ const RULE = '"When a decision changes" in docs/agents/work-records.md';
 /** Pages that still carry a mark, by the item that rewrites them. A rewrite takes its page off; nothing is ever added. */
 const TO_REWRITE = {
   'PACT-402': ['0031', '0042', '0046', '0049', '0052', '0054', '0081', '0159', '0192', '0220'],
-  'PACT-403': ['0062', '0068'],
-  'PACT-404': ['0009', '0010', '0012', '0014', '0019', '0028', '0055', '0056', '0060', '0128', '0133', '0137', '0165'],
+  'PACT-403': ['0032', '0062', '0068'],
+  'PACT-404': ['0006', '0009', '0010', '0012', '0014', '0019', '0028', '0055', '0056', '0060', '0128', '0133', '0137', '0165'],
   'PACT-405': ['0027', '0044', '0045', '0053', '0065', '0066', '0079', '0080', '0098', '0101', '0119', '0135', '0143', '0147'],
   'PACT-406': ['0030', '0033', '0041', '0047', '0048', '0057', '0061', '0063', '0070', '0094', '0096', '0141', '0148', '0168', '0190', '0223'],
   'PACT-407': ['0036', '0124', '0151', '0163', '0175', '0187', '0203', '0204'],
@@ -30,15 +31,12 @@ const NEVER_USED = ['0037', '0102', '0103', '0105', '0107', '0109', '0110', '011
 const PAGE = /^docs\/adr\/(\d{4})-[^/]+\.md$/;
 /** A page's word, above its first section, that a later one replaced or changed it. A quoted word is talk about marks, not one. */
 const MARK = /(?<!["“`])\b(?:Superseded|Amended|Replaced|Reversed|No longer true)\b|\b(?:superseded|amended|replaced|reversed) (?:in part )?by (?:\[|ADR\b|[A-Z]+-\d|#\d)/;
-/** The same in a later section, where only a line that starts with the word is one. */
+/** The same in a later section, where only a line that starts with the word is one: a dated line may say what changed. */
 const MARK_LINE = /^(?:[-*] )?(?:\*\*)?(?:Superseded|Amended|Replaced|Reversed|No longer true)\b/m;
 const LINK = /\]\(([^)\s#]+)/g;
 
-/** Whether a page carries a mark. "How this was decided" may say what changed and when. */
-function isMarked(text) {
-  const [top, ...sections] = text.split(/^(?=## )/m);
-  return MARK.test(top) || sections.some(s => !s.startsWith('## How this was decided') && MARK_LINE.test(s));
-}
+/** Whether a page carries a mark. */
+const isMarked = text => MARK.test(text.split(/^## /m)[0]) || MARK_LINE.test(text);
 
 /** What is wrong in `tree`, each Markdown file's text by its path, as a gate module prints it. */
 function adrResult(tree, toRewrite, neverUsed) {
@@ -48,7 +46,7 @@ function adrResult(tree, toRewrite, neverUsed) {
   const rows = [...(tree[INDEX] ?? '').matchAll(/^\| (\d{4}) \|/gm)].map(m => m[1]);
   for (const file of Object.keys(tree).filter(f => PAGE.test(f))) {
     const n = PAGE.exec(file)[1];
-    if (pages.has(n) || rows.includes(n)) fail('adr-number', `${file} takes a number already used`, 'give the page the next number after the highest in the index, the Deleted list included.');
+    if (pages.has(n) || rows.includes(n)) fail('adr-number', `${file} takes a number already used`, 'give the page the next number after the highest in the index, the Deleted list included; or, for a page brought back, take its row off that list.');
     pages.set(n, file);
   }
 
@@ -86,7 +84,7 @@ test('every ADR says only what holds, every link to one leads to a page, and eve
 {
   const base = () => ({
     [INDEX]: '- [0001](0001-a.md)\n- [0003](0003-c.md)\n- [0005](0005-e.md)\n\n## Deleted\n\n| 0002 | Old | [0003](0003-c.md) | 2026-01-01 |\n',
-    'docs/adr/0001-a.md': '# A\n\nReplaces ADR 0002. The file is replaced by a rename. A page used to say "Superseded by" at its top.\n\n## Why\n\nIt was superseded by habit.\n\n## How this was decided\n\n- **Amended by X-1:** the name.\n',
+    'docs/adr/0001-a.md': '# A\n\nReplaces ADR 0002. The file is replaced by a rename. A page used to say "Superseded by" at its top.\n\n## Why\n\nIt was superseded by habit.\n\n## How this was decided\n\n- **2026-01-01.** Amended by X-1: the name.\n',
     'docs/adr/0003-c.md': '# C\n\nAmended by [ADR 0001](0001-a.md): not rewritten yet.\n',
     'docs/adr/0005-e.md': '# E\n',
     'docs/log/old.md': 'See [ADR 0001](../adr/0001-a.md#why) and [ADR 0002](https://github.com/o/r/blob/abc/docs/adr/0002-b.md).\n',
@@ -103,6 +101,7 @@ test('every ADR says only what holds, every link to one leads to a page, and eve
     { id: 'part-superseded', plant: opens('Its second part is superseded by [ADR 0003](0003-c.md).'), fails: ['adr-mark'], why: 'a mark inside a sentence' },
     { id: 'by-an-item', plant: opens('The folder is reversed by X-1.'), fails: ['adr-mark'], why: 'a mark that names an item, not an ADR' },
     { id: 'below-a-heading', plant: opens('Text.\n\n## Status\n\nSuperseded by [ADR 0003](0003-c.md).'), fails: ['adr-mark'], why: 'pages kept the mark under a Status heading too' },
+    { id: 'undated-bullet', plant: opens('Text.\n\n## How this was decided\n\n- **No longer true above:** the name.'), fails: ['adr-mark'], why: 'a note at the end leaves the text above it wrong' },
     { id: 'rewritten-still-listed', plant: tree => ({ ...tree, 'docs/adr/0003-c.md': '# C\n' }), fails: ['adr-list'], says: next('take its number off'), why: 'the list only gets shorter if a rewritten page must leave it' },
     { id: 'dead-link', plant: tree => ({ ...tree, 'docs/log/old.md': 'See [ADR 0002](../adr/0002-b.md#why).\n' }), fails: ['adr-link'], says: next('point the link'), why: 'a link to a deleted page' },
     { id: 'missing-row', plant: tree => ({ ...tree, [INDEX]: '- [0001](0001-a.md)\n' }), fails: ['adr-row'], says: next('add its row'), why: 'a page deleted with no row' },
