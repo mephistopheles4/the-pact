@@ -78,8 +78,8 @@ const ENTRIES_PATH = 'docs/threat-entries.json';
 const MODEL_PATH = 'docs/threat-model.md';
 /** A threat model's whole file name, wherever a project keeps it. */
 const MODEL_NAME_RE = /^threat[-_ ]?model\.md$/i;
-/** A looser name, tried when no file has that one: both words, but no opening number or date, which marks a decision or a log. */
-const LOOSE_NAME_RE = /^(?!\d).*threat.*model.*\.(?:md|markdown)$/i;
+/** A looser name, tried when no file has that one: both words, but no opening number, date or `ADR-<number>`, which marks a decision or a log. */
+const LOOSE_NAME_RE = /^(?!\d|adr[-_ ]?\d).*threat.*model.*\.(?:md|markdown)$/i;
 const MAX_PATH = 180;
 /** A plain path from the repo's root: `/` between its parts, none of them empty, `.` or `..`. */
 const repoPath = path => path.length <= MAX_PATH && !/[\\\p{Cc}]/u.test(path) && path.split('/').every(part => !['', '.', '..'].includes(part));
@@ -280,7 +280,7 @@ function scopeIn(/** @type {Block[]} */ all, /** @type {{ start: number, end: nu
     if (i >= start && i < end) return;
     const inSection = (/** @type {RegExp} */ re) => under.some(h => re.test(h.text));
     // Of the two headings, the nearest one above counts, so an "In scope" part inside an "Out of scope" section stays in.
-    const outside = /^out/i.test(under.findLast(h => /^(?:in|out of) scope$/i.test(h.text))?.text ?? '');
+    const outside = /^out/i.test(under.findLast(h => /^(?:out of scope|(?:\d+(?:\.\d+)*[.)]?\s+)?in scope:?)$/i.test(h.text))?.text ?? '');
     const out = inSection(/^(?:\d+(?:\.\d+)*[.)]?\s+)?scope$/i) ? b.out : null;
     if (b.kind === 'paragraph' && (/^out of scope:$/i.test(b.text) || out?.endsWith(':'))) marked = b.at + 1;
     else if (out !== null) texts.set(b, out);
@@ -454,13 +454,19 @@ function modelAt(reader, named) {
   return { path: found[0], text };
 }
 
-/** The checked entries file `ask` uses: the reviewed one at the base, else the draft from the threat model there. */
-function entriesAt(reader, named) {
+/** The checked entries file `ask` uses: the reviewed one at the base, else the draft from the threat model there. `found` gets the source before it is read, so a refusal's log line names the file. */
+function entriesAt(reader, named, found) {
   const hash = reader.shortHash();
   const reviewed = reader.file(ENTRIES_PATH);
-  if (reviewed !== null) return { ...parseEntries(reviewed.replace(/^\uFEFF/, '')), source: `${ENTRIES_PATH}@${hash}` };
+  if (reviewed !== null) {
+    const source = `${ENTRIES_PATH}@${hash}`;
+    found(source);
+    return { ...parseEntries(reviewed.replace(/^\uFEFF/, '')), source };
+  }
   const model = modelAt(reader, named);
-  return checkEntries({ v: 1, source: `${model.path}@${hash}`, ...draftOf(model.text) });
+  const source = `${model.path}@${hash}`;
+  found(source);
+  return checkEntries({ v: 1, source, ...draftOf(model.text) });
 }
 
 // ---------------------------------------------------------------- the finding and the questions
@@ -890,8 +896,9 @@ async function ask({ options }, io, entry) {
   const reader = repoReader({ dir: options['--repo-dir'], base: options['--base'], ...io });
   reader.shortHash();
   entry.repo = reader.origin();
-  const doc = entriesAt(reader, options['--model']);
-  entry.source = doc.source;
+  const doc = entriesAt(reader, options['--model'], (/** @type {string} */ source) => {
+    entry.source = source;
+  });
   const requests = requestsFor(text, doc);
   if (requests.some(r => JSON.stringify(r.state).length + JSON.stringify(r.questions).length > MAX_REQUEST)) refuse('coverage/size', `a request's state and questions pass ${MAX_REQUEST} characters`);
 

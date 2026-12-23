@@ -102,7 +102,7 @@ It starts a local Clef that is set up and stopped, and takes seconds, or minutes
 | It says | Do |
 | --- | --- |
 | a project's last question found no threat model | Ask again with `--model`, or write one with `/pact:inscribe` (`pact-inscribe` in Codex and Antigravity) |
-| … a threat model it could not read | Run `entries` on that project: its refusal names what to change |
+| … a threat model it could not read | The log's last line for the project names the file, as `source`. If that isn't its threat model, ask again with `--model`, or write one with `/pact:inscribe`. If it is, run `entries`: its refusal names what to change |
 | … a threat model or entries file it could not read | Run `ask` again: its refusal names what is wrong in `docs/threat-entries.json`, or in the draft made from the threat model |
 | test findings wrong (`known-answers`) | Don't rely on the hint |
 | `clef-not-set-up` | Run Clef's `setup` ([clef.md](clef.md)) |
@@ -119,7 +119,7 @@ It starts a local Clef that is set up and stopped, and takes seconds, or minutes
 1. The file `--model <path>` names, when it is given, and no other. The path is from the repo's root, with `/` between folders and at most 180 characters. One the base lacks is refused.
 2. `docs/threat-model.md`.
 3. The only file named `threat-model.md` in any folder, in any letter case, with `-`, `_`, a space or nothing between the words.
-4. With no such file, the only Markdown file whose name holds "threat" and then "model", in any letter case, with anything around them, such as `THREAT_MODELING.md` or `payments-threat-model-v2.md`. A name that opens with a number or a date is passed over: it is a decision or a log about a threat model.
+4. With no such file, the only Markdown file whose name holds "threat" and then "model", in any letter case, with anything around them, such as `THREAT_MODELING.md` or `payments-threat-model-v2.md`. A name that opens with a number, a date or `ADR-<number>` is passed over: it is a decision or a log about a threat model.
 
 With no `--model`, the first of the others that the base holds is read. With none, or with more than one in step 3 or 4, the run is refused (`coverage/no-model`), and its `NEXT:` line says to name the file with `--model`. If the project has no threat model, put that refusal in the round once and skip the hint for its other findings. A threat model with no accepted class and no out-of-scope text is refused as `coverage/draft`.
 
@@ -150,7 +150,7 @@ An id is 1 to 48 of `a-z`, `0-9` and `_`. A text is 1 to 4,000 characters.
 **What it takes as out of scope.** Outside the accepted risks, each of these becomes an entry, `out_of_scope_<n>`, and a scope paragraph, `out_<n>`:
 
 - A paragraph or top-level list item that says "out of scope".
-- Under a heading "Scope", numbered or not, a paragraph's text from a bold **Out:** to the next bold label or the paragraph's end.
+- Under a heading "Scope", numbered or not, a paragraph's text from a bold **Out:** to the next bold label that ends in a colon, or the paragraph's end.
 - Each item of the list right after a paragraph that reads only "Out of scope:", or after a bold **Out:** whose text is empty or ends in a colon.
 - Under a heading that reads only "Out of scope", each paragraph and top-level list item, but not those under an "In scope" heading inside it.
 

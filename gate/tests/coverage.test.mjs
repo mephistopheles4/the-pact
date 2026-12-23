@@ -250,7 +250,7 @@ const scopeOf = (...md) => Object.values(coverage.draftEntries(lines(...md)).sco
 const classesOf = (...md) => coverage.draftEntries(lines(...md)).entries;
 
 // PACT-380 C5, rule 1
-test('draft: a bold "Out:" under a Scope heading gives the text from it to the paragraph\'s end', () => {
+test('draft: a bold "Out:" under a Scope heading gives the text from it to the next bold label or the paragraph\'s end', () => {
   const want = ['Out: the machine, and its files.'];
   for (const heading of ['## Scope', '## 1. Scope', '## 2.1 SCOPE']) {
     for (const out of ['**Out:**', '**Out**:', '***Out:***']) assert.deepEqual(scopeOf(heading, '', `**In:** the server. ${out} the machine, and`, 'its files.', ''), want, `${heading} ${out}`);
@@ -282,7 +282,7 @@ test('draft: under an "Out of scope" heading each paragraph and each top-level i
   assert.deepEqual(Object.keys(classesOf(...md)), ['out_of_scope_1', 'out_of_scope_2', 'out_of_scope_3']);
   assert.deepEqual(scopeOf('## Out of scope', '', 'Out of scope:', '', '- One.'), ['One.'], 'a marker is no paragraph, and no item is taken twice');
   for (const heading of ['## What is out of scope here', '## Nothing is out of scope', '## Out of scope here']) assert.deepEqual(scopeOf(heading, '', 'The machine.'), [], heading);
-  assert.deepEqual(scopeOf('## Out of scope', '', 'The machine.', '', '### In scope', '', 'The server.', '', '### Cloud', '', 'Copies.'), ['The machine.', 'Copies.'], 'an "In scope" part stays in');
+  for (const heading of ['### In scope', '### 2.1 In scope:']) assert.deepEqual(scopeOf('## Out of scope', '', 'The machine.', '', heading, '', 'The server.', '', '### Cloud', '', 'Copies.'), ['The machine.', 'Copies.'], 'an "In scope" part stays in');
 });
 
 // PACT-380 C5, rule 4
@@ -398,11 +398,12 @@ test('search: a threat model kept elsewhere, or in other letter case, is read at
       assert.equal(w.log().at(-1).source, `${path}@${w.repo.head}`);
       const e = await w.run(['entries', '--repo-dir', dir, '--base', 'main']);
       assert.deepEqual([e.code, JSON.parse(e.out).source], [0, `${path}@${w.repo.head}`]);
-      // The second pass runs with a branch checked out that holds another: only the base is searched.
+      // The second pass runs with a branch checked out that holds another and has changed this one: only the base is searched and read.
       if (dir !== w.repo.dir) break;
       w.repo.git('checkout', '--quiet', '-b', 'under-review');
       mkdirSync(join(dir, 'other'));
       writeFileSync(join(dir, 'other', 'threat-model.md'), modelOf('Other'));
+      writeFileSync(join(dir, path), modelOf('Changed'));
       w.repo.git('add', '-A');
       w.repo.git('commit', '--quiet', '-m', 'another');
     }
@@ -410,7 +411,7 @@ test('search: a threat model kept elsewhere, or in other letter case, is read at
 });
 
 // PACT-380 C2
-test('search: the entries file wins, then --model, then docs/threat-model.md, then the search; an ADR about the threat model is never taken', async t => {
+test('search: the entries file wins, then --model, then docs/threat-model.md, then the search', async t => {
   const files = {
     ...WITH_ENTRIES,
     'notes/risks.md': modelOf('Named'),
@@ -436,13 +437,11 @@ test('search: the entries file wins, then --model, then docs/threat-model.md, th
     const e = await w.run(entriesArgs(w, ...extra));
     assert.equal(Object.keys(JSON.parse(e.out).entries)[0], first === 'text_steers' ? 'named' : first);
   }
-  const adr = await world(t, { files: { 'docs/adr/0018-the-threat-model-is-a-page.md': modelOf('Adr'), 'docs/adr/0019-the-threat-model.md': modelOf('Adr') } });
-  assert.deepEqual((await adr.ask()).lines, noModel('the base holds no threat model this tool can find'));
 });
 
 // PACT-380 C2, as decision 1067 widened it
 test('search: with no exact name, the only Markdown file whose name holds "threat" then "model" is read, but none that opens with a number or a date', async t => {
-  const passed = { 'docs/adr/0019-the-threat-model.md': modelOf('Adr'), 'docs/log/2026-11-23-clef-docs-and-threat-model.md': modelOf('Log'), 'threat-model.json': '{}', 'model-of-a-threat.md': modelOf('Reversed') };
+  const passed = { 'docs/adr/0018-the-threat-model-is-a-page.md': modelOf('Adr'), 'docs/adr/0019-the-threat-model.md': modelOf('Adr'), 'docs/log/2026-11-23-clef-docs-and-threat-model.md': modelOf('Log'), 'docs/ADR-0020-threat-model.md': modelOf('Adr'), 'threat-model.json': '{}', 'model-of-a-threat.md': modelOf('Reversed') };
   const read = async files => {
     const w = await world(t, { files: { ...passed, ...files } });
     const r = await w.run(entriesArgs(w));
@@ -499,7 +498,9 @@ test('a threat model with no accepted class and no scope text is refused as cove
   const w = await world(t, { files: { 'docs/threat-model.md': lines('# T', '', 'Words.', '') } });
   const f = stubFetch();
   writeFileSync(join(w.scratch, 'm.md'), '# T\n');
-  for (const r of [await w.ask({ fetch: f.fetch }), await w.run(entriesArgs(w)), await w.run(['entries', 'm.md'])]) {
+  const asked = await w.ask({ fetch: f.fetch });
+  assert.equal(w.log()[0].source, `docs/threat-model.md@${w.repo.head}`, 'the log names the file a refusal is about');
+  for (const r of [asked, await w.run(entriesArgs(w)), await w.run(['entries', 'm.md'])]) {
     assert.equal(r.code, 2);
     assert.match(r.out, /^REFUSED coverage\/draft: the threat model has no accepted class and no out-of-scope text\nNEXT: /);
   }
