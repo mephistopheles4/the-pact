@@ -1,6 +1,6 @@
 {
-  "dockerfile": "gate/tests/fixtures/linux/Dockerfile",
-  "context": "gate/tests/fixtures/linux",
+  "dockerfile": "gates/tests/fixtures/linux/Dockerfile",
+  "context": "gates/tests/fixtures/linux",
   "commands": {
     "test": [
       "bash",
@@ -9,7 +9,7 @@
       "-u",
       "NODE_OPTIONS",
       "node",
-      "gate/tests/run.mjs",
+      "gates/tests/run.mjs",
       "full"
     ],
     "fast": [
@@ -19,7 +19,7 @@
       "-u",
       "NODE_OPTIONS",
       "node",
-      "gate/tests/run.mjs",
+      "gates/tests/run.mjs",
       "fast"
     ],
     "changed": {
@@ -30,7 +30,7 @@
         "-u",
         "NODE_OPTIONS",
         "node",
-        "gate/tests/run.mjs",
+        "gates/tests/run.mjs",
         "changed",
         "--base",
         "origin/main"

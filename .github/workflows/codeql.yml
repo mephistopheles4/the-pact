@@ -3,10 +3,10 @@
 # main, once a week, and by hand. It replaces default setup, which can't leave
 # a path out on this repo, so that the gate's test files, which plant bad
 # cases on purpose, stop raising alerts. The runner, the helpers and the
-# fixtures under gate/tests/ stay in the scan.
+# fixtures under gates/tests/ stay in the scan.
 #
 # This file is gate code, so an edit here takes the security route, and
-# gate/tests/workflow.test.mjs holds it to an exact allow-list. It holds a
+# gates/tests/workflow.test.mjs holds it to an exact allow-list. It holds a
 # write permission, security-events: write, in one job only, because
 # uploading results needs it; that token can read and dismiss code-scanning
 # alerts on main. So Dependabot's pull requests are skipped, whoever pushed
@@ -53,7 +53,7 @@ jobs:
           build-mode: none
           config: |
             paths-ignore:
-              - 'gate/tests/*.test.mjs'
+              - 'gates/tests/*.test.mjs'
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}

@@ -18,11 +18,11 @@
 //
 // This file is published to npm once and changes rarely, so every later release
 // must keep what an old copy relies on; a release may add to it, never change it:
-// gate/install.mjs takes --release, --fetch, --home, --apply, --commit and
-// --rendered-hash; gate/launch-builder.mjs takes --fetch and --home; a dry run ends in `RESULT: pass`, an
+// gates/install.mjs takes --release, --fetch, --home, --apply, --commit and
+// --rendered-hash; gates/launch-builder.mjs takes --fetch and --home; a dry run ends in `RESULT: pass`, an
 // apply in `RESULT: pass` or `RESULT: refused`; and the question is asked only
 // on the lines planInteractiveApply reads, so any other output stays a dry run.
-// For --main, gate/install.mjs without --release is a checkout's install, whose
+// For --main, gates/install.mjs without --release is a checkout's install, whose
 // dry run prints the Prompt: line and an apply line that names no release.
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ const TAG_LINE = /^([0-9a-f]{40})\trefs\/tags\/(v[1-9]\d{0,8}\.(?:0|[1-9]\d{0,8}
 const PROMPT_READY_RE = /^Prompt: ready \(warnings: (0|[1-9]\d*), security-defaults: (yes|no), identity: (yes|no)\)$/;
 const APPLY_LINE_RE = /\s--release (v[1-9]\d{0,8}\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})) --apply --commit ([0-9a-f]{40})(?: --rendered-hash ([0-9a-f]{64}))?$/;
 // What a checkout's dry run prints: no --release.
-const MAIN_APPLY_LINE_RE = /\snode gate\/install\.mjs(?: --home '[^']*')? --apply --commit ([0-9a-f]{40})(?: --rendered-hash ([0-9a-f]{64}))?$/;
+const MAIN_APPLY_LINE_RE = /\snode gates\/install\.mjs(?: --home '[^']*')? --apply --commit ([0-9a-f]{40})(?: --rendered-hash ([0-9a-f]{64}))?$/;
 const MAIN_LINE = /^([0-9a-f]{40})\trefs\/heads\/main$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 const WIN = process.platform === 'win32';
@@ -338,7 +338,7 @@ export async function main({
     const choice = opts.choice ?? { 1: 'default', 2: 'builder' }[((await promptUser(CHOICE_PROMPT)) ?? '').trim()] ?? noChoice();
     // Scriptorium before any install. The builder writes the page under the home folder it runs with.
     if (choice === 'builder') {
-      const builder = join(clone, 'gate', 'launch-builder.mjs');
+      const builder = join(clone, 'gates', 'launch-builder.mjs');
       if (!existsSync(builder)) refuse('release-builder', `${name} does not hold the file this command's Scriptorium choice runs.`);
       const b = spawnSync(process.execPath, [builder, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', home])], { cwd: home, env: run, stdio, windowsHide: true, shell: false });
       if (b.stdout) say(String(b.stdout).trimEnd());
@@ -347,9 +347,11 @@ export async function main({
       return 0;
     }
     // The default is only the dry run's input: the install keeps an existing ~/.pact/config.json and uses it.
-    // Omit timeout so gate/install.mjs owns its own CHECKS DONE timer.
+    // Omit timeout so gates/install.mjs owns its own CHECKS DONE timer.
     say(`Running dry run for ${name}; this can take a few minutes...`);
-    const dryArgs = [join(clone, 'gate', 'install.mjs'), ...releaseArgs, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', opts.home])];
+    // A release from before gates/ holds its install in gate/.
+    const installer = join(clone, existsSync(join(clone, 'gates')) ? 'gates' : 'gate', 'install.mjs');
+    const dryArgs = [installer, ...releaseArgs, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', opts.home])];
     const dry = spawnSync(process.execPath, dryArgs, { cwd: home, env: run, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 24, windowsHide: true, shell: false });
     relayStdout(dry.stdout, say);
     const dryLines = nonEmptyLines(dry.stdout);
@@ -380,7 +382,7 @@ export async function main({
     // Pinned offline apply: always omits --fetch and never runs through a shell or overriding timeout.
     say(`Applying ${name} (commit ${release.commit}); this can take a few minutes...`);
     const applyArgs = [
-      join(clone, 'gate', 'install.mjs'),
+      installer,
       ...releaseArgs,
       '--apply',
       '--commit',

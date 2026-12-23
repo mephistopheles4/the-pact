@@ -56,12 +56,12 @@ import {
   enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
-import * as described from '../gate/harnesses.mjs';
-import * as rendered from '../gate/harness-render.mjs';
-import { Refusal } from '../gate/install-core.mjs';
+import * as described from '../gates/harnesses.mjs';
+import * as rendered from '../gates/harness-render.mjs';
+import { Refusal } from '../gates/install-core.mjs';
 const harnessLib = { ...described, ...rendered, Refusal };
 
-// The block rules, mirrored from gate/render-core.mjs for usability only: the
+// The block rules, mirrored from gates/render-core.mjs for usability only: the
 // size cap and the characters. What a block says is the owner's to judge. The
 // renderer at install is the authority.
 const IGNORABLE_RE = /^\p{Default_Ignorable_Code_Point}$/u;

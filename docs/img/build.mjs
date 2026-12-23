@@ -7,7 +7,7 @@
 // render() returns a map from file name to SVG text and touches no file.
 // Importing this module starts no process and writes nothing. Run as a
 // script, it writes that map into its own folder, wherever it is run from,
-// and writes nothing else. gate/tests/readme-figures.test.mjs fails while a
+// and writes nothing else. gates/tests/readme-figures.test.mjs fails while a
 // committed SVG differs from render()'s output.
 //
 // Text stays text, in one monospace stack, with no font embedded. A line is

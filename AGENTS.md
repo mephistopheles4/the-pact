@@ -27,8 +27,8 @@ This section covers installing the pact itself, not other packages or tools.
 ## Running the gate's tests
 
 - **One runner, three tiers,** from the repo root with `NODE_OPTIONS` cleared:
-  `$env:NODE_OPTIONS = $null; node gate/tests/run.mjs <tier>` in PowerShell,
-  or `env -u NODE_OPTIONS node gate/tests/run.mjs <tier>` in a POSIX shell.
+  `$env:NODE_OPTIONS = $null; node gates/tests/run.mjs <tier>` in PowerShell,
+  or `env -u NODE_OPTIONS node gates/tests/run.mjs <tier>` in a POSIX shell.
   `full` is the full suite; `fast` leaves out the install tests; `changed`
   adds what your change can reach (`--base <ref>`, `--list`).
 - **Local runs go through athanor** (`athanor run`, `athanor run fast`,
@@ -56,8 +56,8 @@ This section covers installing the pact itself, not other packages or tools.
   run on the host meanwhile. It passes when athanor exits 0 and the runner's
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
-- **The type check** runs last in CI's `gate` job. After changing a script
-  outside `gate/tests/`, run `node typecheck/check.mjs` on the host;
+- **The type check** runs after the suite in CI's `gate` job. After changing a script
+  outside `gates/tests/`, run `node gates/typecheck/check.mjs` on the host;
   never raise a count to pass it. Install and baseline:
   [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
@@ -71,12 +71,12 @@ This section covers installing the pact itself, not other packages or tools.
 - **Not reasons against one:** being the first dependency, "safety" with no
   named attack, or star counts.
 - **Packages go in `pact/deps`,** locked, installed with
-  `npm ci --ignore-scripts` and audited in CI. A CI-only tool's packages go in
-  a folder of their own, fetched after the suite, as `typecheck/` and
-  `mdlint/` do; each new one widens the threat model, which the owner takes.
+  `npm ci --ignore-scripts` and audited in CI. A CI-only check's packages go in
+  `gates/package.json`, with one lock file, fetched after the suite; each new one widens
+  the threat model, which the owner takes.
   The root `package.json` stays free of dependencies, because `npx` ignores
   its lockfile.
-- **The bootstrap,** `bin/pact.mjs` and `gate/install.mjs`, runs before
+- **The bootstrap,** `bin/pact.mjs` and `gates/install.mjs`, runs before
   anything is installed and imports only `node:` built-ins.
 - Don't write "node: built-ins only" or "zero dependencies" in a file's
   header unless it records a requirement, as the bootstrap's does.
@@ -105,9 +105,10 @@ This section covers installing the pact itself, not other packages or tools.
   combination it doesn't work on is a bug: file it and fix it, and don't
   record it as out of scope. Where this machine can't run a combination, its
   test runs in CI; if neither can, the record says so.
-- Each family of checks a change adds or tightens in the gate's code (`gate/`
-  but its tests, `.github/workflows/`, `.github/dependabot.yml`) needs one bad
-  case it is seen to catch, not one per check: a family is the checks one
+- Each family of checks a change adds or tightens in the gate's code (`gates/`
+  but its tests and CI's three checks, `.github/workflows/`,
+  `.github/dependabot.yml`) needs one bad case
+  it is seen to catch, not one per check: a family is the checks one
   function or one allow-list makes. Deleting or loosening a check, or changing a built-in
   default that bounds anything, is a spec change, and so is loosening the
   cleaner's checks or the pact's deny rules. The QA pair reads every change to
@@ -118,7 +119,7 @@ This section covers installing the pact itself, not other packages or tools.
   instead, as the cleaner's `REFUSED` and `NEXT:` lines do; a `NOTE:` line may
   sit between them. A hook's deny reason, which the harness shows as one text,
   says both in it. A new refusal comes with its next step, or the refusal test
-  fails. `gate/tests/refusal-next.test.mjs` holds the tools', the install's,
+  fails. `gates/tests/refusal-next.test.mjs` holds the tools', the install's,
   the bootstrap's, the builder's, the test runner's and `docs/toc.mjs`'s refusals to their
   `NEXT` tables; `guard.test.mjs` and `athanor-guard.test.mjs` hold the
   hooks'.
@@ -134,13 +135,14 @@ This section covers installing the pact itself, not other packages or tools.
   change that adds to it passes that test: a lens reads it, or the session uses it to brief a
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `mdlint/`, `eslint/`,
+- **Read closely:** `pact/tools/`, `docs/toc.mjs`, CI's three checks
+  (`gates/eslint/`, `gates/mdlint/`, `gates/typecheck/`) and their package list,
   `.markdownlint-cli2.jsonc`,
-  the gate's code (`gate/` but its tests),
+  the gate's code (the rest of `gates/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
-  `docs/agents/agent-apps.md`, `gate/tests/workflow.test.mjs`, `.github/`,
-  `typecheck/`, `tsconfig.json`.
+  `docs/agents/agent-apps.md`, `gates/tests/workflow.test.mjs`, `.github/`,
+  `tsconfig.json`.
 - Probes: [evals](evals/README.md#probes). The full text:
   1. **The offers paragraph** in the work file's Lenses section, all of it: a
      lens offered with a one-line reason; the one-line

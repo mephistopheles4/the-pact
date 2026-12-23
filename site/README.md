@@ -18,7 +18,7 @@ It needs Node 24.22 or a later 24.
 - **The documentation pages** describe the pact as it installs: `pact/rules.md`, `pact/commands/`, `pact/workflows/`, `pact/tools/` and `builder/default-config/`. When those change, check the page that describes them.
 - **The example Scriptorium** is built from this repository by `src/pages/scriptorium/example.html.js`, so a build needs the whole repository, not this folder alone. The builder loads packages from `pact/deps`, so `npm run build` installs them first, in its `prebuild` step.
 - **Two pictures are screenshots** and go out of date: `src/assets/scriptorium.webp`, of the example Scriptorium, and `public/og.png`, of the main page's opening, for link previews. Take them again when those change.
-- **The install page** repeats what `node gate/install.mjs` prints. When the install changes, run the dry run and compare.
+- **The install page** repeats what `node gates/install.mjs` prints. When the install changes, run the dry run and compare.
 - **Visits** are counted with Plausible, through `src/scripts/analytics.js`. It counts page views, how long a page was read and how far it was scrolled, and copies of the clone command as `Copy Install Command`. Only `pact.aymandiab.com` sends anything. The domain, and a goal with that name, have to exist in the Plausible account.
 - **Vellum** is copied into `vendor/vellum/`, whose README names the commit.
 - **`public/_headers`** holds response headers in Cloudflare's format.
