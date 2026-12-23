@@ -1326,7 +1326,7 @@ test('stub page: focusing a card that is off the view pans it into view and leav
   focus(near);
   assert.ok(onScreen(near));
   const kept = view();
-  for (const id of ['maintain-impeccable-document', 'plan-arena', 'deploy-pr']) {
+  for (const id of ['maintain-augur', 'plan-arena', 'deploy-pr']) {
     focus(card(id));
     assert.ok(onScreen(card(id)), `${id} is in view`);
     assert.deepEqual([canvas.scrollLeft, canvas.scrollTop], [0, 0], `${id}: the canvas is not left scrolled`);
@@ -1580,13 +1580,13 @@ test('stub page: Add agent in the Agents panel saves agents/<name>.md, and the s
   assert.match(P.ids.output.text, /a save deletes nothing/);
 });
 
-// #203 S6: each shipped command is one only the owner starts; #PACT-332 C6: but banish, which the model may start.
-test('each shipped command but banish is one only the owner can start', () => {
+// #203 S6: each shipped command is one only the owner starts; #PACT-332 C6, PACT-377: but banish and augur, which the model may start.
+test('each shipped command but banish and augur is one only the owner can start', () => {
   for (const name of PACT_COMMANDS) {
     const command = readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
     const front = /^---\n([\s\S]*?)\n---\n/.exec(command);
     assert.ok(front, `${name} has no front matter`);
-    if (name === 'banish') assert.doesNotMatch(front[1], /^disable-model-invocation:/m, name);
+    if (name === 'banish' || name === 'augur') assert.doesNotMatch(front[1], /^disable-model-invocation:/m, name);
     else assert.match(front[1], /^disable-model-invocation: true$/m, name);
   }
 });
