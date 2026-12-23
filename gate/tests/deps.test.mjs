@@ -214,6 +214,37 @@ test('bad case: the install refuses, as deps-not-cached, when npm offline finds 
   assert.match(core.nextFor('deps-not-cached') ?? '', /--fetch/, 'its next step names --fetch');
 });
 
+// PACT-396: each check of the package step refuses by its own rule. The npm here is a stand-in beside a planted node path.
+for (const [label, rule, { file, text, npm = {} }] of /** @type {[string, string, { file?: string, text?: string, npm?: { missing?: boolean, version?: string, makes?: string } }][]} */ ([
+  ['an .npmrc beside the lockfile', 'deps-lock', { file: '.npmrc', text: 'registry=https://registry.example.org/' }],
+  ['a lockfile that is not JSON', 'deps-lock', { file: 'package-lock.json', text: '{' }],
+  ['a lockfile entry from another host', 'deps-lock', { file: 'package-lock.json', text: readFileSync(join(REPO, DEPS_DIR_REL, 'package-lock.json'), 'utf8').replace('https://registry.npmjs.org/', 'https://registry.example.org/') }],
+  ['a Node with no npm beside it', 'deps-npm-missing', { npm: { missing: true } }],
+  ['an npm older than 10', 'deps-npm-old', { npm: { version: '9.9.9' } }],
+  ['a native binary in the tree', 'deps-native', { npm: { makes: "fs.mkdirSync('node_modules/a', { recursive: true }); fs.writeFileSync('node_modules/a/b.node', '');" } }],
+  ['no tree from npm', 'deps-tree', { npm: { makes: '' } }],
+])) {
+  test(`bad case: the package step refuses ${label}, as ${rule}`, t => {
+    const dir = tempDir(t);
+    for (const f of DEPS_FILES) writeFileSync(join(dir, f), readFileSync(join(REPO, DEPS_DIR_REL, f)));
+    if (file) writeFileSync(join(dir, file), text ?? '');
+    const node = tempDir(t);
+    const bin = join(node, 'node_modules', 'npm', 'bin');
+    mkdirSync(bin, { recursive: true });
+    if (!npm.missing) writeFileSync(join(bin, 'npm-cli.js'), `const fs = require('node:fs'); const a = process.argv[2]; if (a === '--version') console.log('${npm.version ?? '11.0.0'}'); else if (a === 'config') console.log('https://registry.npmjs.org/'); else { ${npm.makes ?? "fs.mkdirSync('node_modules');"} }`);
+    const got = io.installPackages({ dir, env: process.env, fetch: false, execPath: join(node, 'node'), say: () => {} });
+    assert.equal('rule' in got && got.rule, rule, JSON.stringify(got));
+  });
+}
+
+test("PACT-396: on the launcher's Scriptorium choice, each package refusal's next step names the launcher's command, never the install's", () => {
+  assert.match(core.nextForBuilder('deps-not-cached'), /--builder and --fetch\.$/);
+  for (const rule of ['deps-lock', 'deps-not-cached', 'deps-npm-missing', 'deps-npm-old', 'deps-npm-failed', 'deps-native', 'deps-tree']) {
+    assert.match(core.nextForBuilder(rule), /^NEXT: .*run the same command again/, rule);
+    assert.doesNotMatch(core.nextForBuilder(rule), /dry run|gate\/install\.mjs/, rule);
+  }
+});
+
 test('PACT-302, PACT-238 C7: through a release, the deps-not-cached next step names the npm npx command with --fetch', () => {
   const plain = core.nextForRun('deps-not-cached', { release: null, home: null });
   assert.equal(plain, core.nextFor('deps-not-cached'));

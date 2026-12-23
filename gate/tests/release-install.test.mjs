@@ -15,13 +15,13 @@ import { tempDir } from './tree.mjs';
 const { main } = await import(pathToFileURL(join(REPO, 'bin', 'pact.mjs')).href);
 
 /** The bootstrap run against `repo`, as { code, out, prompts }. */
-async function bootstrap(t, repo, dir, { tty = false, answer = 'no', choice = '--default', env: extra = {} } = {}) {
+async function bootstrap(t, repo, dir, { tty = false, answer = 'no', choice = ['--default'], env: extra = {} } = {}) {
   const lines = [];
   const prompts = [];
   const env = { ...process.env, ...extra };
   delete env.NODE_OPTIONS;
   const code = await main({
-    argv: [choice, '--home', dir],
+    argv: [...choice, '--home', dir],
     env,
     url: pathToFileURL(repo).href,
     tty,
@@ -107,23 +107,29 @@ test('release install: default-config TTY install names SECURITY DEFAULTS in pro
   assert.equal(manifest.release, 'v1.1.0');
 });
 
-// PACT-396: the launcher's Scriptorium choice, with this repo's real builder in a fresh clone that holds no packages.
-test('release install: --builder writes the page from a fresh clone, with and without a builder file of the person\'s own', async t => {
-  const repo = makeRepo(t);
+// PACT-396: the launcher's Scriptorium choice, with this repo's real builder and the real npm, in a fresh clone that holds no packages.
+test('release install: --builder writes the page from a fresh clone, and reads the person\'s own builder file when there is one', async t => {
+  const repo = makeRepo(t, undefined, { npm: 'real' });
   git(repo, 'tag', 'v1.2.0');
   const page = dir => join(dir, '.pact', 'scriptorium.html');
   const fresh = home(t);
-  const first = await bootstrap(t, repo, fresh, { choice: '--builder' });
+  const first = await bootstrap(t, repo, fresh, { choice: ['--builder'] });
   assert.equal(first.code, 0, first.out);
   assert.match(first.out, /^Packages: npm .* from the cache only$/m);
   assert.match(readFileSync(page(fresh), 'utf8'), /<html/i);
   assert.equal(existsSync(join(fresh, '.pact', 'deps')), false, 'nothing is installed');
 
+  // npm's answers are planted from here: --fetch reaches the package step, and the person's own file reaches the builder.
+  const planted = makeRepo(t);
+  git(planted, 'tag', 'v1.2.0');
+  const fetched = await bootstrap(t, planted, home(t), { choice: ['--builder', '--fetch'] });
+  assert.equal(fetched.code, 0, fetched.out);
+  assert.match(fetched.out, /^Packages: npm .* fetching what the cache lacks \(--fetch\)$/m);
   const own = home(t);
   mkdirSync(join(own, '.pact'));
   const example = readFileSync(join(REPO, 'examples', 'pact-config', 'builder.json'), 'utf8');
   writeFileSync(join(own, '.pact', 'builder.json'), example.slice(0, example.lastIndexOf('}')) + ', "no-such-key": 1 }');
-  const refused = await bootstrap(t, repo, own, { choice: '--builder' });
+  const refused = await bootstrap(t, planted, own, { choice: ['--builder'] });
   assert.equal(refused.code, 1, refused.out);
   assert.match(refused.out, /^REFUSE a top-level key that is not schema/m, 'it read the person\'s own file');
   assert.equal(existsSync(page(own)), false);
@@ -134,7 +140,7 @@ test('release install: --builder with an empty npm cache fetches nothing, refuse
   const repo = makeRepo(t, undefined, { npm: 'real' });
   git(repo, 'tag', 'v1.2.0');
   const dir = home(t);
-  const got = await bootstrap(t, repo, dir, { choice: '--builder', env: { npm_config_cache: tempDir(t, 'pact-cache-') } });
+  const got = await bootstrap(t, repo, dir, { choice: ['--builder'], env: { npm_config_cache: tempDir(t, 'pact-cache-') } });
   assert.equal(got.code, 1, got.out);
   assert.match(got.out, /^REFUSED: .*\[deps-not-cached\]\nNEXT: .*--builder and --fetch\.$/m);
   assert.equal(existsSync(join(dir, '.pact', 'scriptorium.html')), false);

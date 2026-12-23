@@ -42,7 +42,6 @@ function remote(t) {
   for (const [k, v] of [['user.email', 'test@example.invalid'], ['user.name', 'gate test'], ['commit.gpgsign', 'false'], ['tag.gpgsign', 'false']]) git(dir, 'config', k, v);
   mkdirSync(join(dir, 'gate'));
   writeFileSync(join(dir, 'gate', 'install.mjs'), STUB);
-  mkdirSync(join(dir, 'builder'));
   writeFileSync(join(dir, 'gate', 'launch-builder.mjs'), BUILDER_STUB);
   let n = 0;
   const release = (name, { annotated = false } = {}) => {
