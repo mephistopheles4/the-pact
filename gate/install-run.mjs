@@ -102,7 +102,7 @@ function stagedTexts(stage, staged, dir, ext) {
  * commit's commands. Returns its warnings and each harness's rules hash.
  */
 function writeRenders({ stage, staged, taken, home }) {
-  if (!taken.length) return { warnings: [], rules: [] };
+  if (!taken.length) return { warnings: [], rules: [], work: null };
   const { files, warnings } = renderHarnesses({
     rules: readFileSync(live(stage, core.RULES_REL), 'utf8'),
     agents: stagedTexts(stage, staged, 'pact/agents/', '.md'),
@@ -116,7 +116,7 @@ function writeRenders({ stage, staged, taken, home }) {
     writeFileSync(live(stage, rel), bytes, { flag: 'wx' });
     staged.set(rel, io.sha256(bytes));
   }
-  return { warnings, rules: taken.map(h => ({ id: h.id, sha256: staged.get(`${core.RENDERED_REL}${h.id}/rules.md`) })) };
+  return { warnings, rules: taken.map(h => ({ id: h.id, sha256: staged.get(`${core.RENDERED_REL}${h.id}/rules.md`) })), work: staged.get(core.WORK_RENDER) };
 }
 
 /** Runs a core in-process: its cleaned lines shown (ROOT lines never), its verdict needing both parts. */
@@ -299,7 +299,7 @@ async function main() {
   const taken = choice.rows.filter(r => r.in).map(r => r.harness);
   const renders = writeRenders({ stage, staged, taken, home });
   // One hash over every harness's rules binds the apply; the review folder gets Claude Code's, or the first harness's.
-  const boundHash = core.boundHash(renders.rules, rulesHash, io.sha256);
+  const boundHash = core.boundHash(renders.rules, rulesHash, io.sha256, renders.work);
   const reviewed = renders.rules.find(r => r.id === 'claude') ?? renders.rules[0] ?? null;
   const reviewFile = reviewed ? live(stage, `${core.RENDERED_REL}${reviewed.id}/rules.md`) : rulesStaged;
   const reviewHash = reviewed ? reviewed.sha256 : rulesHash;
@@ -909,10 +909,10 @@ async function main() {
   const writeReview = async () => {
     if (opts.reviewFolder === null) return;
     const review = await loadCore('review-core.mjs');
-    const report = review([resolve(opts.reviewFolder), home, reviewFile, diffFile]);
+    const report = review([resolve(opts.reviewFolder), home, reviewFile, diffFile, ...(renders.work ? [live(stage, core.WORK_RENDER)] : [])]);
     for (const l of core.showLines(core.outputLines(report.lines), 'review')) say(l);
-    core.checkReviewLines(report, reviewHash, parsed.diffHash);
-    say('Review output: rendered-rules.txt and config.diff written to the review folder.');
+    core.checkReviewLines(report, reviewHash, parsed.diffHash, renders.work);
+    say(`Review output: rendered-rules.txt, ${renders.work ? 'rendered-work.txt, ' : ''}config.diff written to the review folder.`);
   };
 
   if (!opts.apply) {

@@ -7,10 +7,10 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
+import { applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
 import { runCore } from './gate-run.mjs';
 import { plantModule } from './gate-files.mjs';
-import { REPO, forClaude, withoutOpenMarks } from './text.mjs';
+import { REPO, claudeCut, forClaude, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const CONFIG_REL = ['.pact', 'config.json'];
@@ -120,16 +120,16 @@ function expectedRules(repo, bytes, value) {
   const slot = '<!-- pact:begin config-notice -->\n';
   const noticed = s.replace(
     slot,
-    `${slot}\n**Configuration in effect.** This file was rendered with the configuration \`${digestOf(bytes)}\`.\nValues set: usage-pause ${value}. Parts edited: none.\n`,
+    `${slot}\n**Configuration in effect.** This file was rendered with the configuration \`${digestOf(bytes)}\`. It also shaped \`~/.pact/work.md\`.\nValues set: usage-pause ${value}. Parts edited: none.\n`,
   );
   assert.notEqual(noticed, s, 'the notice slot was found and filled');
   s = noticed;
-  return Buffer.from(forClaude(withoutOpenMarks(s)));
+  return claudeCut(forClaude(withoutOpenMarks(s)));
 }
 
 /** The full rendered hash a dry run printed in its Configuration block. */
 function dryRunHash(r) {
-  const m = /^ {2}rendered rules file: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
+  const m = /^ {2}rendered rules of claude and the work file, one hash over them all: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
   assert.ok(m, r.out);
   return m[1];
 }
@@ -154,7 +154,7 @@ test('the shipped example installs: the dry run shows it, -Apply with the full r
   assert.deepEqual(lines.slice(c + 1, c + 8), [
     `  user file .pact/config.json: sha256 ${sha256(EXAMPLE)}, no install recorded`,
     `  configuration digest: ${digestOf(EXAMPLE)}`,
-    `  rendered rules file: sha256 ${sha256(want)}`,
+    `  rendered rules of claude and the work file, one hash over them all: sha256 ${want.hash}`,
     '  WARN: the user configuration sets usage-pause to 90.',
     // Every home dry run prints the fixed checkpoints NOTE (#564).
     "  NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).",
@@ -163,17 +163,19 @@ test('the shipped example installs: the dry run shows it, -Apply with the full r
     'Commands:',
   ]);
   assert.ok(c < lines.findIndex(l => /^Gate: /.test(l)), dry.out);
-  assert.match(dry.stdout, new RegExp(`^Dry run only\\. After the owner's go-ahead, run:\n {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${sha256(want)}$`, 'm'), dry.out);
+  assert.match(dry.stdout, new RegExp(`^Dry run only\\. After the owner's go-ahead, run:\n {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${want.hash}$`, 'm'), dry.out);
 
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
-  const text = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
+  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want.rules);
+  assert.deepEqual(readFileSync(join(h, '.pact', 'work.md')), want.work);
+  const text = readFileSync(join(h, '.pact', 'work.md'), 'utf8');
   assert.ok(text.includes('When it is above 90%') && !text.includes('above 75%'));
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.equal(manifest.digest, digestOf(EXAMPLE));
   assert.deepEqual(manifest.config, [{ kind: 'user', sha256: sha256(EXAMPLE) }]);
-  assert.equal(manifest.files.find(f => f.path === '.claude/CLAUDE.md').sha256, sha256(want));
+  assert.equal(manifest.files.find(f => f.path === '.claude/CLAUDE.md').sha256, sha256(want.rules));
+  assert.equal(manifest.files.find(f => f.path === '.pact/work.md').sha256, sha256(want.work));
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with configuration ${digestOf(EXAMPLE)}; all files verified\\.\\r?$`, 'm'), r.out);
   assert.deepEqual(readFileSync(configPath(h)), EXAMPLE, 'the install never writes the user file');
 
@@ -191,9 +193,10 @@ test('with no configuration file the install renders the pact\'s default: the no
   const out = tempDir(t, 'pact-render-');
   const want = runCore('render', [join(repo, 'pact', 'rules.md'), out, tempDir(t, 'pact-nohome-'), join(repo, 'builder', 'default-config')]);
   assert.equal(want.failed, false, want.lines.join('\n'));
-  const rendered = Buffer.from(forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8')));
+  const { rules: rendered, work } = claudeCut(forClaude(readFileSync(join(out, 'CLAUDE.md'), 'utf8')));
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), rendered);
-  assert.match(rendered.toString('utf8'), /^\*\*Configuration in effect\.\*\* This file was rendered with the pact's default configuration `[0-9a-f]{12}`\.$/m);
+  assert.match(rendered.toString('utf8'), /^\*\*Configuration in effect\.\*\* This file was rendered with the pact's default configuration `[0-9a-f]{12}`\. It also shaped `~\/\.pact\/work\.md`\.$/m);
+  assert.deepEqual(readFileSync(join(h, '.pact', 'work.md')), work);
   // C29: the default configuration replaces the tiers part, and the models line survives it.
   assert.match(rendered.toString('utf8'), /^Here the planning model is `opus`, the executor model `sonnet` and the light model `haiku`\.$/m);
   const digest = /^DIGEST ([0-9a-f]{12})$/m.exec(want.lines.join('\n'))[1];
@@ -219,8 +222,8 @@ test('with no configuration file the dry run names the pact\'s default and its d
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const c = lines.indexOf('Configuration:');
   assert.match(lines[c + 1], /^ {2}configuration: the pact's default, Level 3 · Full \([0-9a-f]{12}\): you have no \.pact\/config\.json$/, dry.out);
-  assert.equal(lines[c + 2], `  rendered rules file: sha256 ${hash}`);
-  for (const mark of ['tiers', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace).`), dry.out);
+  assert.equal(lines[c + 2], `  rendered rules of claude and the work file, one hash over them all: sha256 ${hash}`);
+  for (const mark of ['tiers', 'cost-limits']) assert.ok(lines.includes(`  WARN: the pact's default configuration edits ${mark} (replace), in the work file.`), dry.out);
   // PACT-182: the default's route is the rules text's own, so it sets no sensitive key.
   assert.ok(!lines.some(l => l.includes('sets the sensitive list and route')), dry.out);
   assert.ok(lines.includes("  WARN: the pact's default configuration sets workflow playbook software-delivery."), dry.out);
@@ -599,4 +602,20 @@ test('C3: user config with custom workflow playbook installs under .pact/workflo
   const dropApplied = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dryDrop)] });
   assert.equal(dropApplied.code, 0, dropApplied.out);
   assert.equal(existsSync(join(h, '.pact', 'workflows', 'newsletter.md')), false);
+});
+
+// PACT-382 C11: the hash --apply binds covers the work file, so a change to its text alone refuses.
+test('bad case: the work text changed between the dry run and -Apply refuses', async t => {
+  const repo = makeRepo(t);
+  const h = home(t);
+  writeFileSync(configPath(h), EXAMPLE);
+  const dry = await installInProcess(repo, h);
+  const md = join(repo, 'pact', 'rules.md');
+  const [head, work] = readFileSync(md, 'utf8').split('<!-- pact:work -->');
+  writeFileSync(md, `${head}<!-- pact:work -->${work}\nOne line more.\n`);
+  commitAll(repo);
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  refused(r);
+  assert.match(r.stdout, new RegExp(`^REFUSED: ${BINDING}`, 'm'), r.out);
+  nothingWritten(h);
 });

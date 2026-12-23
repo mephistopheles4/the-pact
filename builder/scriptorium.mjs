@@ -857,6 +857,7 @@ function receives(state, id) {
       const [, , part, ...rest] = rel.split('/');
       const file = rest.join('/');
       if (rel === `rendered/${id}/rules.md`) add(`~/${h.rules.path}`, text);
+      else if (rel === 'rendered/work.md') add('~/.pact/work.md', text);
       else if (rel.startsWith(`rendered/${id}/agents/`)) {
         const name = file.replace(/\.(md|toml)$/, '');
         // Only Claude Code's folder is where the page saves an agent file of the person's own.
@@ -1209,7 +1210,7 @@ function chip(label, on, onclick, extra, toggle) {
 // built with el() and textContent; the links are drawn on a 2D canvas, so the
 // page needs no markup string and no namespace address.
 
-const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', owner: 'None: this step is mine' };
+const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', owner: 'None' };
 const WF_WHEN_LABELS = {
   'every-build': 'Every build',
   tiers: 'At these tiers',

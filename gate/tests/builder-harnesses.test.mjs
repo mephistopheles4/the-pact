@@ -174,7 +174,8 @@ function expected({ harnesses, rendered, listed }, id) {
   const want = {};
   for (const [rel, text] of rendered) {
     let m;
-    if (rel === `rendered/${id}/rules.md`) want[`~/${h.rules.path}`] = text.replace(/^\*\*Configuration in effect\.\*\*[^\n]*\nValues set:[^\n]*(\nSensitive work:[^\n]*)?(\nAgents set:[^\n]*)?$/m, '**Configuration in effect.** [The install names your configuration here.]');
+    if (rel === 'rendered/work.md') want['~/.pact/work.md'] = text;
+    else if (rel === `rendered/${id}/rules.md`) want[`~/${h.rules.path}`] = text.replace(/^\*\*Configuration in effect\.\*\*[^\n]*\nValues set:[^\n]*(\nSensitive work:[^\n]*)?(\nAgents set:[^\n]*)?$/m, '**Configuration in effect.** [The install names your configuration here.]');
     else if ((m = new RegExp(`^rendered/${id}/agents/(.+)$`).exec(rel))) want[`~/${h.agents.dir}/${m[1]}`] = text;
     else if ((m = new RegExp(`^rendered/${id}/commands/pact/(.+)\\.md$`).exec(rel))) {
       if (listed.has(m[1])) want[`~/${h.commands.dir}/pact/${m[1]}.md`] = text;
@@ -538,7 +539,8 @@ test('PACT-111 C9: a page rebuilt from the saved configuration shows it, and sav
 
 /** What one harness's rendered files say, read here: the models line, each tier's cells and each agent's model and effort. */
 function readColumn(rendered, id) {
-  const lines = rendered.get(`rendered/${id}/rules.md`).split('\n');
+  // PACT-382: the tier table is in the work file.
+  const lines = `${rendered.get(`rendered/${id}/rules.md`)}${rendered.get('rendered/work.md')}`.split('\n');
   const table = lines.slice(lines.findIndex(l => /^\| Tier \|/.test(l)) + 2);
   const tiers = table.slice(0, table.findIndex(l => !l.startsWith('|'))).map(l => l.split('|').map(c => c.trim())).map(c => [c[1].replaceAll('*', ''), c.at(-3), c.at(-2)]);
   const agents = {};

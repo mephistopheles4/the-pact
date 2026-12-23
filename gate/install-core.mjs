@@ -247,6 +247,9 @@ export const INSTALL_FILES = Object.freeze(['gate/install.mjs', 'gate/install-ru
 export const RULES_REL = 'pact/rules.md';
 // Where the install writes each harness's render in the stage; isStaged takes no commit's file there.
 export const RENDERED_REL = 'rendered/';
+// The work file (PACT-382): the rules source below its pact:work line, one for every harness.
+export const WORK_RENDER = `${RENDERED_REL}work.md`;
+export const WORK_DEST = '.pact/work.md';
 // Each agent format's names for the pact's tools; a tool with no name here is dropped from the agent.
 // Antigravity's are its documented names, each accepted by agy 1.2.14, whose probe found a subagent gets fewer of
 // them than its file lists, and no shell it doesn't list (docs/log/2026-11-25-antigravity.md).
@@ -447,6 +450,7 @@ export const NEXT_FOR = Object.freeze({
   'codex-handoffs-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   'codex-handoffs-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   'codex-handoffs-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
+  'render-work': `NEXT: keep exactly one <!-- pact:work --> line in the rules: take any such line out of your configuration's block files, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
   'deps-not-cached': "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
   'deps-npm-missing': "NEXT: install Node with its own npm (10 or later) beside it, as Node's installers do, and run the dry run again with that Node.",
@@ -1472,7 +1476,7 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
   const out = [];
   const kitOn = commands.includes(KIT_COMMAND);
   const rels = [...stagedRels];
-  const rendered = new Set(rels.flatMap(rel => (rel.startsWith(RENDERED_REL) ? [rel.split('/')[1]] : [])));
+  const rendered = new Set(rels.flatMap(rel => (rel.startsWith(RENDERED_REL) && rel !== WORK_RENDER ? [rel.split('/')[1]] : [])));
   const parts = harnesses.map(h => ({ id: h.id, ...builtParts(h) }));
   const pact = (rel, dest) => {
     if (harnesses.length) out.push([rel, dest]);
@@ -1485,7 +1489,8 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     if (rel.startsWith(RENDERED_REL)) {
       const skill = /^rendered\/skills\/pact-([^/]+)\/(SKILL\.md|agents\/openai\.yaml)$/.exec(rel);
       const own = /^rendered\/([^/]+)\/(?:(rules)\.md|(agents)\/([^/]+\.(?:md|toml))|(commands)\/pact\/([^/]+)\.md)$/.exec(rel);
-      if (skill && PACT_COMMANDS.includes(skill[1])) {
+      if (rel === WORK_RENDER) pact(rel, WORK_DEST);
+      else if (skill && PACT_COMMANDS.includes(skill[1])) {
         if (commands.includes(skill[1])) pact(rel, `${SKILLS_DEST}pact-${skill[1]}/${skill[2]}`);
       } else if (own && own[1] !== 'skills') {
         const [, id, rules, agents, agent, , command] = own;
@@ -1577,13 +1582,15 @@ export function resolveDestinations(checked, harnesses) {
 }
 
 /**
- * The one hash --apply binds, over every harness's rendered rules:
- * with one harness, its rules file's own hash; with more, the hash of one
- * "<id> <hash>" line each, in id order; with none, the configured render's.
+ * The one hash --apply binds, over every harness's rendered rules and the
+ * work file: the hash of one "<id> <hash>" line each, in id order, then a
+ * "work <hash>" line; with no harness, the configured render's.
  */
-export function boundHash(rules, configured, hash) {
-  if (rules.length < 2) return rules.length ? rules[0].sha256 : configured;
-  return hash(Buffer.from([...rules].sort((a, b) => (a.id < b.id ? -1 : 1)).map(r => `${r.id} ${r.sha256}\n`).join(''), 'utf8'));
+export function boundHash(rules, configured, hash, work = null) {
+  if (!rules.length) return configured;
+  const lines = [...rules].sort((a, b) => (a.id < b.id ? -1 : 1)).map(r => `${r.id} ${r.sha256}\n`);
+  if (work !== null) lines.push(`work ${work}\n`);
+  return hash(Buffer.from(lines.join(''), 'utf8'));
 }
 
 /**
@@ -1665,7 +1672,7 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   const listed = new Set(record ? record.files.map(e => e.path) : []);
   for (const rel of repoFiles.keys()) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
-    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
+    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel === WORK_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
     const workflow = rel.startsWith(WORKFLOWS_DEST);
     const reference = rel.startsWith(REFERENCES_DEST);
     if (!(command || always || workflow || reference || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;
@@ -4758,6 +4765,10 @@ export function configStale(now, last) {
 // recommends, and which lenses are offered when.
 export const SECURITY_PARTS = Object.freeze(['tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 
+// The file each part of the rules source installs in (PACT-382).
+const PART_FILE = Object.freeze({ moves: 'rules', workflow: 'rules', tiers: 'work', lenses: 'work', qualities: 'work', 'cost-limits': 'work' });
+const inFile = k => (PART_FILE[k] ? `, in the ${PART_FILE[k]} file` : '');
+
 /**
  * The security-defaults line (#262, S8), or null when no edit reaches one of
  * SECURITY_PARTS. The dry run prints it before every other warning. It points
@@ -4767,9 +4778,12 @@ export const SECURITY_PARTS = Object.freeze(['tiers', 'sensitive', 'workflow', '
 export function securityDefaultsLine(parsed, record) {
   const parts = SECURITY_PARTS.filter(p => parsed.edits.has(p) || (p === 'workflow' && parsed.workflows.length > 0) || (p === 'sensitive' && parsed.sensitive));
   if (!parts.length) return null;
-  // The sensitive-work list stands in the workflow files, not in the rules file (PACT-374).
+  // The sensitive-work list stands in the workflow files, not in the rules or work file (PACT-374).
+  const inRules = parts.filter(p => PART_FILE[p] === 'rules');
+  const inWork = parts.filter(p => PART_FILE[p] === 'work');
   const where = [
-    ...(parts.some(p => p !== 'sensitive') ? ['those parts in the rendered rules file'] : []),
+    ...(inRules.length ? [`${inRules.join(', ')} in the rendered rules file`] : []),
+    ...(inWork.length ? [`${inWork.join(', ')} in the work file`] : []),
     ...(parts.includes('sensitive') || parts.includes('workflow') ? ["the workflow files' changes in config.diff"] : []),
   ];
   const read = `read ${where.join(', and ')}${where.length > 1 ? ',' : ''} before you install`;
@@ -4806,8 +4820,8 @@ export function enoughNoteLine(parsed, rules) {
 
 /** The Configuration block, built from the renderer's parsed lines and the ids of the harnesses the hash covers. */
 export function configBlock(parsed, rulesHash, record, ids = []) {
-  // With two harnesses or more the hash is boundHash, which matches no one file.
-  const hashLine = ids.length > 1 ? `  rendered rules of ${ids.join(', ')}, one hash over them all: sha256 ${rulesHash}` : `  rendered rules file: sha256 ${rulesHash}`;
+  // With a harness in, the hash is boundHash, which matches no one file.
+  const hashLine = ids.length ? `  rendered rules of ${ids.join(', ')} and the work file, one hash over them all: sha256 ${rulesHash}` : `  rendered rules file: sha256 ${rulesHash}`;
   const last = record ? record.config : new Map();
   const now = configNow(parsed);
   const since = key => (!record ? 'no install recorded' : !last.has(key) ? 'new since the last install' : last.get(key) === now.get(key) ? 'unchanged since the last install' : 'CHANGED since the last install');
@@ -4826,7 +4840,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
     for (const [k, v] of parsed.values) out.push(`  WARN: the pact's default configuration sets ${k} to ${v}.`);
     for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, "the pact's default configuration", false));
     out.push(`  ${CHECKPOINTS_NOTE}`);
-    for (const [k, e] of parsed.edits) out.push(`  WARN: the pact's default configuration edits ${k} (${e.op}).`);
+    for (const [k, e] of parsed.edits) out.push(`  WARN: the pact's default configuration edits ${k} (${e.op})${inFile(k)}.`);
     if (parsed.sensitive) out.push("  WARN: the pact's default configuration sets the sensitive list and route.");
     for (const w of parsed.workflows) out.push(`  WARN: the pact's default configuration sets workflow playbook ${w.id}.`);
     out.push(`  To keep the pact's own text instead, write a ${CONFIG_REL} of your own; docs/install.md says how.`);
@@ -4846,7 +4860,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   for (const [k, v] of parsed.retiredSettings) out.push(retiredSettingWarn(k, v, 'the user configuration', false));
   out.push(`  ${CHECKPOINTS_NOTE}`);
   const by = source => (source === 'default' ? "the pact's default configuration, your base," : 'the user configuration');
-  for (const [k, e] of parsed.edits) out.push(`  WARN: ${by(e.source)} edits ${k} (${e.op}).`);
+  for (const [k, e] of parsed.edits) out.push(`  WARN: ${by(e.source)} edits ${k} (${e.op})${inFile(k)}.`);
   if (parsed.sensitive) out.push(`  WARN: ${by(parsed.sensitive === 'default' ? 'default' : 'user')} sets the sensitive list and route.`);
   if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and save from it to keep your list and route as settings instead.");
   for (const w of parsed.workflows) out.push(`  WARN: ${by(w.source)} sets workflow playbook ${w.id}.`);
@@ -5030,9 +5044,10 @@ export const backupStops = Object.freeze({
 });
 
 /** The review module's lines (S6, V1): exactly the hashes this run rendered, then RESULT: pass. */
-export function checkReviewLines(report, rulesHash, diffHash) {
+export function checkReviewLines(report, rulesHash, diffHash, workHash = null) {
   const lines = outputLines(report.lines);
-  if (report.failed || lines.length !== 2 || lines[1] !== 'RESULT: pass' || lines[0] !== `REVIEW ${rulesHash} ${diffHash}`) stops.reviewFailed();
+  const want = `REVIEW ${rulesHash} ${diffHash}${workHash === null ? '' : ` ${workHash}`}`;
+  if (report.failed || lines.length !== 2 || lines[1] !== 'RESULT: pass' || lines[0] !== want) stops.reviewFailed();
 }
 
 /** The runner's own command line from the bootstrap: work folder, commit, dirty count, then the words as typed. */

@@ -42,6 +42,9 @@ const RULES = [
   'tiers',
   '<!-- pact:models -->',
   '',
+  '<!-- pact:work -->',
+  'the work text',
+  '',
 ].join('\n');
 
 const LENS = agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'tools: [Read, Glob, Grep, WebFetch]', 'model: planning', 'effort: high'], '# data-lens\n\nRead.\n');
@@ -120,7 +123,7 @@ test('C6: rules over a harness cap refuse; above half a shared cap the dry run w
 
 // #PACT-349 C2
 test('PACT-349: Codex rules over 32768 bytes render, with no shared-bytes warning', () => {
-  const r = render([known('codex')], { rules: `${RULES}${'x'.repeat(32768)}\n` });
+  const r = render([known('codex')], { rules: RULES.replace('tiers', `tiers\n${'x'.repeat(32768)}`) });
   assert.ok(Buffer.byteLength(file(r, 'rendered/codex/rules.md')) > 32768);
   assert.doesNotMatch(r.warnings.join('\n'), /share the rest/);
 });
@@ -328,15 +331,16 @@ test('C7: rendered rules across Claude, Codex, and Antigravity stay within harne
 });
 
 test('C8: a model named outright warns in each harness but Claude Code, unless it is that harness’s own', () => {
-  const named = { rules: `${RULES}Plan on Opus, build on Sonnet, search on claude-haiku-5-5.\n`, agents: new Map([['scout', SCOUT.replace('model: light', 'model: my-model')]]) };
+  const named = { rules: `${RULES.replace('tiers', 'tiers on Opus')}Plan on Opus, build on Sonnet, search on claude-haiku-5-5.\n`, agents: new Map([['scout', SCOUT.replace('model: light', 'model: my-model')]]) };
   const w = render([CLAUDE, CODEX, h('own', { models: { planning: 'opus', executor: 'my-model', light: null } })], named).warnings.filter(l => l.includes('names model'));
   assert.deepEqual(w.sort(), [
     '`.codex/RULES.md` names model `Opus`, which codex may not have',
-    '`.codex/RULES.md` names model `Sonnet`, which codex may not have',
-    '`.codex/RULES.md` names model `claude-haiku-5-5`, which codex may not have',
+    '`~/.pact/work.md` names model `Opus`, which codex may not have',
+    '`~/.pact/work.md` names model `Sonnet`, which codex may not have',
+    '`~/.pact/work.md` names model `claude-haiku-5-5`, which codex may not have',
     '`.codex/agents/scout.toml` names model `my-model`, which codex may not have',
-    '`.own/RULES.md` names model `Sonnet`, which own may not have',
-    '`.own/RULES.md` names model `claude-haiku-5-5`, which own may not have',
+    '`~/.pact/work.md` names model `Sonnet`, which own may not have',
+    '`~/.pact/work.md` names model `claude-haiku-5-5`, which own may not have',
   ].map(l => l.replace('.codex/RULES.md', CODEX.rules.path)).sort());
   assert.match(file(render([CODEX], named), 'rendered/codex/agents/scout.toml'), /^model = "my-model"$/m);
 });
@@ -359,6 +363,8 @@ const TIERED = [
   '| Build | executor model, low | executor model, high | executor model, high |',
   '| Test | executor model, low | executor model, high | executor model, high |',
   '',
+  '<!-- pact:work -->',
+  '',
 ].join('\n');
 const tiered = (harness, rules = TIERED) => render([harness], { rules, agents: new Map(), commands: new Map() });
 const rulesOf = (r, id) => file(r, `rendered/${id}/rules.md`);
@@ -370,7 +376,7 @@ test('with the default configuration, Codex’s tier and workflow tables read th
   assertPasses(moduleResult(made.code, made.stdout, made.stderr));
   const rules = readFileSync(join(out, 'CLAUDE.md'), 'utf8');
   const r = render([known('claude'), known('codex')], { rules, agents: new Map(), commands: new Map() });
-  const rows = id => rulesOf(r, id).split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').map(c => c.trim()));
+  const rows = id => `${rulesOf(r, id)}${file(r, 'rendered/work.md')}`.split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').map(c => c.trim()));
   const claude = rows('claude');
   const codex = rows('codex');
   // A render that lost the tables would compare two empty lists.
@@ -385,6 +391,16 @@ test('with the default configuration, Codex’s tier and workflow tables read th
     });
   });
   assert.deepEqual(changed, []);
+});
+
+// PACT-382: the one source is cut at its work line.
+test('the rules are cut at the work line into each harness’s rules file and one work file, and a line that is missing or doubled refuses', () => {
+  const r = render([CLAUDE, CODEX]);
+  assert.equal(file(r, 'rendered/work.md'), 'the work text\n');
+  for (const id of ['claude', 'codex']) assert.doesNotMatch(rulesOf(r, id), /the work text|pact:work/);
+  refuses(() => render([CLAUDE], { rules: 'no line\n' }), 'render-work');
+  refuses(() => render([CLAUDE], { rules: '<!-- pact:work -->\n<!-- pact:work -->\n' }), 'render-work');
+  refuses(() => render([CLAUDE, CODEX], { rules: 'a\n<!-- pact:work -->\n<!-- pact:if cleaner -->\nb\n<!-- pact:end -->\n' }), 'render-work');
 });
 
 const SLOTTED = { models: { planning: 'neon-<effort>', executor: 'hydro-<effort>', light: 'tiny' }, efforts: ['low', 'medium', 'high', 'xhigh'] };

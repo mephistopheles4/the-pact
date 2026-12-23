@@ -69,7 +69,7 @@ function expected(srcText, digest, value) {
   assert.equal(s.split(slot).length, 2, 'the source no longer holds the empty notice slot once');
   const notice = [
     '',
-    `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`,
+    `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`. It also shaped \`~/.pact/work.md\`.`,
     `Values set: ${value === undefined ? 'none' : `usage-pause ${value}`}. Parts edited: none.`,
   ];
   s = s.replace(slot, `<!-- pact:begin config-notice -->\n${notice.join('\n')}\n<!-- pact:end config-notice -->\n`);
@@ -392,13 +392,13 @@ test('bad case: a source with no usage-pause part refuses a configuration that s
 
 // #261 C10
 test('bad case: a usage-pause part that no longer matches its template at the default refuses', t => {
-  const src = read(SOURCE).replace('over usage is mine.', 'over usage is yours.');
+  const src = read(SOURCE).replace('and tell me the figure and a rough cost.', 'and tell me the figure.');
   refusedWith(render(t, homeWith(t, GOOD), sourceFile(t, src)), 'render', /usage-pause: the template at its default no longer matches the source/);
 });
 
 // #261 C10
 test('bad case: a usage-pause part with a line more than its template refuses', t => {
-  const src = read(SOURCE).replace('  checkpoint. The call to cut or stop work over usage is mine.\n', '  checkpoint. The call to cut or stop work over usage is mine.\n  Extra.\n');
+  const src = read(SOURCE).replace('  checkpoint.\n', '  checkpoint.\n  Extra.\n');
   refusedWith(render(t, homeWith(t, GOOD), sourceFile(t, src)), 'render', /usage-pause: the template at its default no longer matches the source/);
 });
 
@@ -454,7 +454,7 @@ test('bad case: a render larger than 1 MiB refuses, though its source is within 
     '<!-- pact:begin usage-pause -->',
     '- **Usage.** Before anything expensive, check my weekly usage if you can,',
     "  and tell me the figure and a rough cost. When it is above 75%, it's a",
-    '  checkpoint. The call to cut or stop work over usage is mine.',
+    '  checkpoint.',
     '<!-- pact:end usage-pause -->',
     '',
   ].join('\n');
@@ -529,7 +529,7 @@ test('the configuration file is opened once and read once, and a large file is r
   const got = big.seen.filter(l => l.startsWith('read ')).reduce((n, l) => n + Number(l.split(' ')[2]), 0);
   assert.ok(got <= 64 * 1024 + 1, `read ${got} bytes of a 1 MiB file`);
 });
-const USAGE_LINES = "- **Usage.** Before anything expensive, check my weekly usage if you can,\n  and tell me the figure and a rough cost. When it is above 75%, it's a\n  checkpoint. The call to cut or stop work over usage is mine.\n";
+const USAGE_LINES = "- **Usage.** Before anything expensive, check my weekly usage if you can,\n  and tell me the figure and a rough cost. When it is above 75%, it's a\n  checkpoint.\n";
 
 // #501 C1: the weekly limit takes an explicit false as off; the usage part renders empty.
 test('"usage-pause": false renders the usage part empty, and the notice says off', t => {

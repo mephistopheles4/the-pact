@@ -53,7 +53,7 @@ function saveInto(h, state) {
 }
 
 function dryRunHash(r) {
-  const m = /^ {2}rendered rules file: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
+  const m = /^ {2}rendered rules of claude and the work file, one hash over them all: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
   assert.ok(m, r.out);
   return m[1];
 }
@@ -72,9 +72,11 @@ async function installSaved(t, state) {
   assert.match(r.stdout, /^Installed commit [0-9a-f]{40} with configuration [0-9a-f]{12}; all files verified\.\r?$/m, r.out);
   const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   assert.match(rules, /^\*\*Configuration in effect\.\*\*/m);
+  const work = readFileSync(join(h, '.pact', 'work.md'), 'utf8');
   // The page installs only as the builder kit's copy (#203, S6).
   assert.deepEqual(listTree(h).filter(p => p.toLowerCase().endsWith(PAGE_NAME.toLowerCase())).map(p => p.split('\\').join('/')), ['.pact/builder/builder/scriptorium.html'], 'the page installed outside the kit');
-  return { rules, files, h };
+  // PACT-382: the two installed files together, the work file's text after the rules file's.
+  return { rules: `${rules}\n${work}`, files, h };
 }
 
 /** The leads of the moves section's bullets, in order: the moves as installed, read by shape, not by wording. */

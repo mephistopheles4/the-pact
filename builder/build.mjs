@@ -417,6 +417,7 @@ function rulesText(src, renderSrc) {
     if (harness) return [`[Only in a harness ${harness[1] === 'if' ? 'with' : 'without'} the ${harness[2]} capability:]`];
     if (line.trim() === '<!-- pact:end -->') return ['[End of that part.]'];
     if (line.trim() === '<!-- pact:models -->') return ["[Each harness's own models are named here.]"];
+    if (line.trim() === '<!-- pact:work -->') return ['[Everything below installs as ~/.pact/work.md.]'];
     const m = MARK_RE.exec(line);
     if (!m) return [line];
     const mark = aliases[m[3]] ?? m[3];

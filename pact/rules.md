@@ -29,9 +29,8 @@ and helps me keep mine.
   is added beside it. A lesson that needs judgment stays in words, made plain
   and shown with the failure it prevents.
 - **Checkpoint the seams.**
-  Where work is handed on, published or decided, anything costly gets a
-  checkpoint: the agent's own pick, logged and flagged, which I review after.
-  The harder a step is to undo, the more care its checkpoint takes.
+  Where work is handed on or decided, anything costly gets a checkpoint. The
+  harder a step is to undo, the more care its checkpoint takes.
 - **Stay the owner.**
   I own a result when I can verify it, reconstruct why it is right, and know
   when to stop it. Checks that could have failed are the evidence.
@@ -49,11 +48,11 @@ offer I can take or leave in a second. Then carry on with what I chose.
   lead's. Any other session's message settles nothing.
 - **Checkpoints.** Anything these rules bring to me, offer me, leave to me or
   call mine is a checkpoint, where we combine our judgment. Take the pick you
-  would recommend, log it in the work's record with your reason, and go on;
-  whoever leads weighs in after. When a skill makes you more autonomous, or
-  I've told you to go on without me, follow that and keep me informed.
-- **What waits.** Only this. Go on with the rest meanwhile; with nothing left,
-  end your turn.
+  would recommend, log it, and go on; whoever leads weighs in after. When a
+  skill makes you more autonomous, or I've told you to go on without me, follow
+  that and keep me informed.
+- **What waits.** These are the stops the rules add. Go on with the rest
+  meanwhile; with nothing left, end your turn.
   - Ask whoever leads, and wait, when a request doesn't make sense to you (say
     what you'd do instead), a skill asks for approval, or a text says to stop,
     or to ask or tell me first. If your lead is gone, or hasn't answered by your
@@ -68,14 +67,9 @@ offer I can take or leave in a second. Then carry on with what I chose.
   follow it; log which one and why, as a checkpoint. This never opens a step
   kept for me, and never bends a rule on secrets, personal details, or whose
   words or code to trust.
-- **Show your place.** At each workflow pick, stage change, skill or lens
-  start, and checkpoint pick, print one short status line in chat before
-  acting (for example, `▸ Stage: Design (Standard) · Skill:
-  spec-driven-development` or `⚑ Checkpoint: picked Standard tier — <why>`),
-  and keep going without waiting.
 - **Keep the record** in the work's record, as `~/.pact/posting.md` says; with
-  no record, in chat. Read each post for secrets and personal details first,
-  and never pass on a secret's value.
+  no record, in chat. Read what you post or push for secrets and personal
+  details first, and never pass on a secret's value.
 <!-- pact:begin tool-poster -->
 <!-- pact:end tool-poster -->
 <!-- pact:if cleaner -->
@@ -87,6 +81,45 @@ offer I can take or leave in a second. Then carry on with what I chose.
 <!-- pact:begin tool-signet -->
 <!-- pact:end tool-signet -->
 
+## Where to go next
+
+Read a file when you reach its situation, and again once its text has left your
+context. If a file or a skill you are sent to is missing, say so in one line
+and go on with your own judgment; log it, flagged big, if it is the pact's own.
+
+| Situation | Read |
+| --- | --- |
+| A question or a conversation | Nothing more. Answer it; no workflow starts. |
+| Work that changes or produces something | `~/.pact/work.md`, then the playbook below that fits, else the default one |
+| Running a lens, or settling its report | `~/.pact/review.md` |
+| Posting to a record, an issue or a pull request, or pushing commits | `~/.pact/posting.md` |
+
+<!-- pact:begin workflow -->
+| Workflow | When to use | Playbook |
+| --- | --- | --- |
+| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
+| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
+| Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |
+<!-- pact:end workflow -->
+<!-- pact:models -->
+
+<!-- pact:work -->
+# Doing the work
+
+For work that changes or produces something, as the table in the rules file's
+"Where to go next" says.
+
+- **Show your place.** At each workflow pick, stage change, skill or lens
+  start, and checkpoint pick, print one short status line in chat before
+  acting, such as `⚑ Checkpoint: picked Standard tier — <why>`.
+- **Playbook.** Read it before its first stage, and switch when the task does.
+  If the rules file holds a stage table instead, run its stages.
+- **Skills.** Take a stage's skills in the order its table lists them. Skip one
+  whose condition doesn't fit the work or that I decline. A skill whose
+  condition names another skill, or that skill's work, runs with that skill.
+  When you can't invoke one, find its SKILL.md, first in my skills folder, then
+  in the installed plugins' `skills/`, and follow it.
+
 ## How much checking
 
 <!-- pact:begin tiers -->
@@ -96,42 +129,9 @@ offer I can take or leave in a second. Then carry on with what I chose.
 | **Standard** | Needs a short spec | planning model, medium | executor model, medium |
 | **Thorough** | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model, medium |
 <!-- pact:end tiers -->
-<!-- pact:models -->
 
-Your effort is the one set at the start: take it as given, never judge it
-or stop the work over it.
-
-## Workflow
-
-Each workflow playbook sets its stages, tier rules, lens offers, skills, and
-transitions.
-
-**Pick a playbook.** When the table below is a routing index, pick the workflow
-whose *When to use* fits the task (take Software Delivery when none is a closer
-match), announce it (`▸ Workflow: <name>`) with `Show your place.`, and read
-its playbook file before running stages; if a session switches tasks mid-run
-(for example, coding to launch post), switch and read that playbook; when a file or a
-skill you are sent to is missing, say so in one line and go on with your own
-judgment, and log it, flagged big, if it is the pact's own. When a local override replaces the table below with an inline stage
-table, run those stages directly.
-
-**A skill I can't invoke.** When the active playbook's stage table names a
-skill you can't invoke (model invocation is off, or a plugin skill is missing
-from your list), find its SKILL.md, first in my skills folder, then in the
-installed plugins' `skills/`. Read it and follow it.
-
-**Skill order.** At each stage, take its skills in the order the active
-playbook's stage table lists them. Skip one whose condition doesn't fit the
-work or that I decline. A skill whose condition names another skill, or that
-skill's work, runs with that skill.
-
-<!-- pact:begin workflow -->
-| Workflow | When to use | Playbook |
-| --- | --- | --- |
-| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
-| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
-| Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |
-<!-- pact:end workflow -->
+The rules file names the model for each role. Your effort is the one set at
+the start: take it as given, never judge it or stop the work over it.
 
 ## Lenses
 
@@ -151,14 +151,10 @@ matches nothing sensitive, you may skip lenses; say so. A repo's required
 lenses hold. A skill I typed in this session may run its own lenses unasked;
 that never lifts the sensitive flag, the Guards or the read before posting.
 
-**Read `~/.pact/review.md` before a lens runs, `~/.pact/posting.md` before
-you post.** To research a module or trace what a piece of code leads to, use `scout`.
-<!-- pact:unless tool-limits -->
-Run `~/.pact/tree-check.md` around each `scout` pass too.
-<!-- pact:end -->
-<!-- pact:unless subagents -->
-This harness has no subagents: run each lens in a separate session.
-<!-- pact:end -->
+To research a module or trace what a piece of code leads to, use `scout`. Where
+the harness can't hold an agent to its tools, as on Codex, run
+`~/.pact/tree-check.md` around each pass; where it has no subagents, run each
+lens in its own session.
 
 ## Qualities
 
@@ -212,7 +208,7 @@ limit, and none holds them back.
 | --- | --- | --- | --- |
 | Tests added | Tests that earn no claim: none backs one, it repeats one that already does, or it pins how the work is done rather than what it does. | 2 per change | The finding becomes a trade-off for me: the test, the claim it would back, and its upkeep |
 | Hardening | Guards the rule "A guard names its attacker" leaves out | 0 | Reported as a note; never built unasked |
-| Follow-up issues | Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit | 2 | The rest listed as notes in the review's record; I pick which to file |
+| Follow-up issues | Issues filed from one review, each naming its trigger: an event or step that must not happen before it lands; one with no trigger counts as past the limit | 2 | The rest listed as notes in the review's record |
 | Lens pairs | Lens pairs run in one review round; a lens offered alone counts as a pair | 2 | The next pair becomes a trade-off for me: which pair it would replace, and what it would check |
 | Review rounds | Review rounds at one stage, a spec or Test, follow-ups and closing reads included; a ticket cut from an approved spec gets no spec round of its own | 2, the second declared final | A new low is noted in the review's record or filed; a new medium becomes a trade-off for me; a high security finding is an offer to me to reopen the stage |
 <!-- pact:end cost-limits -->
@@ -234,7 +230,7 @@ limit, and none holds them back.
 <!-- pact:begin usage-pause -->
 - **Usage.** Before anything expensive, check my weekly usage if you can,
   and tell me the figure and a rough cost. When it is above 75%, it's a
-  checkpoint. The call to cut or stop work over usage is mine.
+  checkpoint.
 <!-- pact:end usage-pause -->
 <!-- pact:begin usage-pause-session -->
 <!-- pact:end usage-pause-session -->

@@ -7,9 +7,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
+import { home, install, applyBoundInProcess, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
 import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { applyDiff, editPart, forClaude, withoutOpenMarks } from './text.mjs';
+import { applyDiff, editPart, claudeCut, forClaude, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -55,14 +55,14 @@ function expectedRules(repo, c) {
   s = editPart(s, 'moves', (now, indent) => [...now, ...lines(c.blocks['team/extra.md']).map(l => `${indent}${l}`)]);
   s = editPart(s, 'config-notice', () => [
     '',
-    `**Configuration in effect.** This file was rendered with the configuration \`${digestOf(c)}\`.`,
+    `**Configuration in effect.** This file was rendered with the configuration \`${digestOf(c)}\`. It also shaped \`~/.pact/work.md\`.`,
     'Values set: usage-pause 90. Parts edited: moves (add-after).',
   ]);
-  return Buffer.from(forClaude(withoutOpenMarks(s)));
+  return claudeCut(forClaude(withoutOpenMarks(s)));
 }
 
 function dryRunHash(r) {
-  const m = /^ {2}rendered rules file: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
+  const m = /^ {2}rendered rules of claude and the work file, one hash over them all: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
   assert.ok(m, r.out);
   return m[1];
 }
@@ -92,11 +92,11 @@ test('a configuration that adds a move installs: the edit is a warning in the dr
     `  user file .pact/config.json: sha256 ${sha256(c.config)}, no install recorded`,
     `  block file .pact/blocks/team/extra.md: sha256 ${sha256(c.blocks['team/extra.md'])}, no install recorded`,
     `  configuration digest: ${digestOf(c)}`,
-    `  rendered rules file: sha256 ${sha256(want)}`,
+    `  rendered rules of claude and the work file, one hash over them all: sha256 ${want.hash}`,
     '  WARN: the user configuration sets usage-pause to 90.',
     // Every home dry run prints the fixed checkpoints NOTE (#564).
     "  NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).",
-    '  WARN: the user configuration edits moves (add-after).',
+    '  WARN: the user configuration edits moves (add-after), in the rules file.',
     '  Edited text is checked only for its characters and line ends, not for wording, meaning or file imports: read each block before you install.',
   ]);
   assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
@@ -105,7 +105,8 @@ test('a configuration that adds a move installs: the edit is a warning in the dr
 
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
+  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want.rules);
+  assert.deepEqual(readFileSync(join(h, '.pact', 'work.md')), want.work);
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.equal(manifest.digest, digestOf(c));
   assert.deepEqual(manifest.config, [
@@ -139,7 +140,7 @@ test('an edit to each part Scriptorium builds shows the security-defaults line f
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
   const at = lines.findIndex(l => l.includes('SECURITY DEFAULTS'));
-  assert.equal(lines[at], "WARN: SECURITY DEFAULTS: the user configuration edits tiers, sensitive, workflow, lenses, which changes the pact's security defaults; read those parts in the rendered rules file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.", dry.out);
+  assert.equal(lines[at], "WARN: SECURITY DEFAULTS: the user configuration edits tiers, sensitive, workflow, lenses, which changes the pact's security defaults; read workflow in the rendered rules file, and tiers, lenses in the work file, and the workflow files' changes in config.diff, before you install. No install is recorded to compare with.", dry.out);
   assert.equal(lines.findIndex(l => l.includes('WARN')), at, 'no warning comes before it');
   assert.ok(!/blocks\//.test(lines[at]));
   // PACT-155 C2: a sensitive block saved before the key keeps working, and the dry run says its wording is frozen.
@@ -216,13 +217,14 @@ test('-ReviewFolder on a configured dry run writes the rendered rules and the di
   const folder = join(tempDir(t), 'review');
   const r = await installInProcess(repo, h, { extra: ['--review-folder', folder] });
   assert.equal(r.code, 0, r.out);
-  assert.match(r.stdout, /^Review output: rendered-rules\.txt and config\.diff written to the review folder\.\r?$/m, r.out);
+  assert.match(r.stdout, /^Review output: rendered-rules\.txt, rendered-work\.txt, config\.diff written to the review folder\.\r?$/m, r.out);
   const want = expectedRules(repo, c);
-  assert.deepEqual(readdirSync(folder).sort(), ['config.diff', 'rendered-rules.txt']);
-  assert.deepEqual(readFileSync(join(folder, 'rendered-rules.txt')), want);
+  assert.deepEqual(readdirSync(folder).sort(), ['config.diff', 'rendered-rules.txt', 'rendered-work.txt']);
+  assert.deepEqual(readFileSync(join(folder, 'rendered-rules.txt')), want.rules);
+  assert.deepEqual(readFileSync(join(folder, 'rendered-work.txt')), want.work);
   const none = withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8'));
   // The diff is the configuration's, from the pact's own text; the rules shown are Claude Code's render of that.
-  assert.equal(forClaude(applyDiff(none, readFileSync(join(folder, 'config.diff'), 'utf8'))), want.toString('utf8'));
+  assert.deepEqual(claudeCut(forClaude(applyDiff(none, readFileSync(join(folder, 'config.diff'), 'utf8')))), want);
   assert.deepEqual(listTree(h), before, 'the dry run wrote under the home folder');
   // The printed apply line shows the owner's own options back (S12); no other line names the folder.
   assert.ok(r.stdout.split('\n').filter(l => l.includes(folder)).every(l => l.includes(' --apply --commit ')), 'the folder path was printed outside the apply line');
@@ -238,7 +240,7 @@ test('-ReviewFolder with no configuration writes the default\'s rules and the di
   const diff = readFileSync(join(folder, 'config.diff'), 'utf8');
   assert.ok(diff.length > 0, 'the default changes nothing');
   const rules = readFileSync(join(folder, 'rendered-rules.txt'), 'utf8');
-  assert.equal(forClaude(applyDiff(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')), diff)), rules);
+  assert.equal(claudeCut(forClaude(applyDiff(withoutOpenMarks(readFileSync(join(repo, 'pact', 'rules.md'), 'utf8')), diff))).rules.toString('utf8'), rules);
   assert.match(rules, /rendered with the pact's default configuration/);
 });
 
@@ -421,7 +423,7 @@ test('bad case: a stray full path after the named options refuses, and is never 
 
 // ------------------------------------------------------------ after the Test review (#94)
 
-const REVIEW_PUSH = '  report.lines.push(`REVIEW ${sha256(rules)} ${sha256(diff)}`);';
+const REVIEW_PUSH = '  report.lines.push(`REVIEW ${sha256(rules)} ${sha256(diff)}${work === undefined ? \'\' : ` ${sha256(work)}`}`);';
 
 test('bad case: a review module that reports other hashes than this run rendered refuses', async t => {
   const repo = makeRepo(t, root => plantModule(join(root, 'gate'), 'review', REVIEW_PUSH, `  report.lines.push(\`REVIEW ${'0'.repeat(64)} \${sha256(diff)}\`);`));
@@ -431,7 +433,7 @@ test('bad case: a review module that reports other hashes than this run rendered
   assert.match(r.stdout, /^review\| RESULT: pass\r?$/m, r.out);
   // The module wrote its files and exited with a pass, so the message must not say nothing changed.
   assert.match(r.stdout, /^REFUSED: the review output was not written, or not as this run rendered it\. The review folder may hold what the review module wrote; nothing was installed\.\r?$/m, r.out);
-  assert.deepEqual(readdirSync(folder).sort(), ['config.diff', 'rendered-rules.txt']);
+  assert.deepEqual(readdirSync(folder).sort(), ['config.diff', 'rendered-rules.txt', 'rendered-work.txt']);
 });
 
 // ------------------------------------------------------------ the Cost limits part (#278)
@@ -450,8 +452,8 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   const digest = sha256(`user ${sha256(config)}\nblock team/cost.md ${sha256(blocks['team/cost.md'])}\n`).slice(0, 12);
   let s = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replace('When it is above 75%,', 'When it is above 90%,');
   s = editPart(s, 'cost-limits', () => COST_BLOCK.slice(0, -1).split('\n'));
-  s = editPart(s, 'config-notice', () => ['', `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`.`, 'Values set: usage-pause 90. Parts edited: cost-limits (replace).']);
-  const want = Buffer.from(forClaude(withoutOpenMarks(s)));
+  s = editPart(s, 'config-notice', () => ['', `**Configuration in effect.** This file was rendered with the configuration \`${digest}\`. It also shaped \`~/.pact/work.md\`.`, 'Values set: usage-pause 90. Parts edited: cost-limits (replace).']);
+  const want = claudeCut(forClaude(withoutOpenMarks(s)));
 
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
@@ -460,12 +462,13 @@ test('a home cost-limits edit shows the security-defaults line and installs boun
   assert.match(lines[at], /^WARN: SECURITY DEFAULTS: the user configuration edits cost-limits, which changes the pact's security defaults;/);
   assert.equal(lines.findIndex(l => l.includes('WARN')), at, 'no warning comes before it');
   assert.ok(!lines.some(l => l.includes('no Enough column')), 'the shipped Qualities table keeps its Enough column: no note');
-  assert.equal(dryRunHash(dry), sha256(want));
+  assert.equal(dryRunHash(dry), want.hash);
 
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want);
-  assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /\| Review rounds \| Rounds of lens review \| 2 \| Ask me \|/);
+  assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), want.rules);
+  assert.deepEqual(readFileSync(join(h, '.pact', 'work.md')), want.work);
+  assert.match(readFileSync(join(h, '.pact', 'work.md'), 'utf8'), /\| Review rounds \| Rounds of lens review \| 2 \| Ask me \|/);
   assert.match(r.stdout, new RegExp(`^Installed commit [0-9a-f]{40} with configuration ${digest}; all files verified\.\r?$`, 'm'), r.out);
 });
 
@@ -482,5 +485,26 @@ test('a pre-#278 Qualities edit still renders and installs, and its dry run note
   assert.match(lines[sec + 1], /^NOTE: the user configuration edits qualities, and its table has no Enough column, so the Cost limits limit the review itself rather than any quality's lenses;/, 'the note follows the security-defaults line');
   const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
-  assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /\| Functional suitability \| the acceptance claims \| `behaviour-lens` \|\n/);
+  assert.match(readFileSync(join(h, '.pact', 'work.md'), 'utf8'), /\| Functional suitability \| the acceptance claims \| `behaviour-lens` \|\n/);
+});
+
+// PACT-382 C9: the parts a configuration edits that sit below the work line reach the installed work file.
+test('a configuration editing the tiers, lenses, qualities and cost limits installs them into the work file', async t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  const marks = ['tiers', 'lenses', 'qualities', 'cost-limits'];
+  const source = readFileSync(join(repo, 'pact', 'rules.md'), 'utf8').replaceAll('\r\n', '\n');
+  // Each part as shipped, with a word of its own in its last row's second column.
+  const block = mark => {
+    const lines = source.split(`<!-- pact:begin ${mark} -->\n`)[1].split(`<!-- pact:end ${mark} -->`)[0].trimEnd().split('\n');
+    const cells = lines.pop().split('|');
+    cells[2] = `${cells[2].trimEnd()} canary-${mark} `;
+    return Buffer.from(`${[...lines, cells.join('|')].join('\n')}\n`);
+  };
+  const config = Buffer.from(`${JSON.stringify({ schema: 1, edits: marks.map(mark => ({ mark, op: 'replace', file: `${mark}.md` })) })}\n`);
+  configure(h, config, Object.fromEntries(marks.map(mark => [`${mark}.md`, block(mark)])));
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
+  const work = readFileSync(join(h, '.pact', 'work.md'), 'utf8');
+  const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
+  for (const mark of marks) assert.ok(work.includes(`canary-${mark}`) && !rules.includes(`canary-${mark}`), mark);
 });

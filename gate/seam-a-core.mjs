@@ -79,6 +79,8 @@ const POSTING_FILE = 'pact/posting.md';
 const POSTING_DEST = '.pact/posting.md';
 const TREE_CHECK_FILE = 'pact/tree-check.md';
 const TREE_CHECK_DEST = '.pact/tree-check.md';
+const WORK_RENDER = 'rendered/work.md';
+const WORK_DEST = '.pact/work.md';
 // Multi-workflow playbooks (PACT-142): pact/workflows/<id>.md installs to .pact/workflows/<id>.md.
 const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -650,7 +652,8 @@ function classify(root, report) {
     }
     const skill = /^rendered\/skills\/pact-([^/]+)\/(SKILL\.md|agents\/openai\.yaml)$/.exec(rel);
     const own = /^rendered\/([^/]+)\/(?:(rules)\.md|(agents)\/(([^/]+)\.(?:md|toml))|(commands)\/pact\/([^/]+)\.md)$/.exec(rel);
-    if (skill && PACT_COMMANDS.some(c => c === skill[1])) skills.push({ file: rel, stem: skill[1], dest: `.pact/skills/pact-${skill[1]}/${skill[2]}` });
+    if (rel === WORK_RENDER) installs.push({ file: rel, dest: WORK_DEST });
+    else if (skill && PACT_COMMANDS.some(c => c === skill[1])) skills.push({ file: rel, stem: skill[1], dest: `.pact/skills/pact-${skill[1]}/${skill[2]}` });
     else if (own && own[1] !== 'skills' && HARNESS_ID_RE.test(own[1])) {
       const [, harness, rules, agentsPart, agentFile, agentStem, commandsPart, command] = own;
       rendered.add(harness);

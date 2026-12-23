@@ -2,6 +2,7 @@
 // file's own location, and text built or read in memory. Importing this file,
 // or calling anything in it, reads no file and starts no process.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -269,4 +270,16 @@ export function applyDiff(text, diff) {
 export function skipUnlessLinuxCi(t, reason, { platform = process.platform, ci = process.env.CI } = {}) {
   if (platform === 'linux' && ci) assert.fail(`Linux CI must run this case, but: ${reason}`);
   t.skip(reason);
+}
+
+/**
+ * A rules text as a Claude Code install writes it (PACT-382): the rules file
+ * above the work line, the work file below it, and the hash --apply binds.
+ */
+export function claudeCut(text) {
+  const [head, work, ...more] = text.split('<!-- pact:work -->\n');
+  if (work === undefined || more.length) throw new Error('the text does not hold one work line');
+  const sha = b => createHash('sha256').update(b).digest('hex');
+  const rules = Buffer.from(`${head.replace(/\n+$/, '')}\n`);
+  return { rules, work: Buffer.from(work), hash: sha(`claude ${sha(rules)}\nwork ${sha(work)}\n`) };
 }

@@ -668,7 +668,7 @@ test('a fourth tier compiles into its own column, and offers and the route name 
   assert.match(out.tiers, /^\| \*\*Expert\*\* \| Work only I can judge \| Opus, max \| Opus, high \|$/m);
   assert.match(wf.split('\n')[0], /^\| Stage \| Quick \| Standard \| Thorough \| Expert \| Sensitive route \|/);
   assert.match(wf, /`executability-lens`, `unstated-lens`: at standard and thorough;/);
-  assert.match(out.sensitive, /recommend the sensitive route, at the Expert tier;/);
+  assert.match(out.sensitive, /recommend the sensitive route, at the Expert tier\./);
   p.workflowGraph.offers[0].tiers = ['thorough', 'expert'];
   assert.match(compileWorkflowGraph(p.workflowGraph, p), /`executability-lens`, `unstated-lens`: thorough and above;/);
 });

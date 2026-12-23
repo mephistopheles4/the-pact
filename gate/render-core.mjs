@@ -343,7 +343,7 @@ const SECURITY_DOUBT = Object.freeze({
 const USAGE_TEMPLATE = n => [
   '- **Usage.** Before anything expensive, check my weekly usage if you can,',
   `  and tell me the figure and a rough cost. When it is above ${n}%, it's a`,
-  '  checkpoint. The call to cut or stop work over usage is mine.',
+  '  checkpoint.',
 ];
 // A setting's project line, for the project rules file: it reads as the lower
 // of the project's value and the user's. `tighter` is the direction a project
