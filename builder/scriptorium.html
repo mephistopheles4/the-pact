@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-6cLG3S4etG82ss5wyYPGO3Ln9D0MndHjxwnBw1X4sz8='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-NW9flpORWV4kDg8H8fIKmUSHnLgr9gWQkirjRj5/zw4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4323,6 +4323,27 @@ __export(harnesses_exports, {
   resolveHarnesses: () => resolveHarnesses
 });
 
+// pact/guard/github-commands.mjs
+var GH_EXEC = /* @__PURE__ */ Object.freeze(["gh", "app-auth", "exec", "--repo"]);
+var REPO_PREFIX = "github.com/";
+var REPO_NAME_PATTERN = "[A-Za-z0-9._-]+";
+var DASHES = "--";
+var reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
+var INCLUDE_FORM = "include.path=";
+var POSTER_SCRIPT = "poster.mjs";
+var TAUGHT = /* @__PURE__ */ Object.freeze([
+  /* @__PURE__ */ Object.freeze({ id: "poster", name: POSTER_SCRIPT }),
+  /* @__PURE__ */ Object.freeze({ id: "gh", name: GH_EXEC.slice(0, 3).join(" ") }),
+  /* @__PURE__ */ Object.freeze({ id: "git", name: `git ${GIT_NETWORK.join("/")}` })
+]);
+var GH_FORM = `${GH_EXEC.join(" ")} ${REPO_PREFIX}<owner>/<repo> "${DASHES}" gh <args>`;
+var gitStart = (path) => `git -c "${INCLUDE_FORM}${path}"`;
+var gitForm = (path) => `${gitStart(path)} <args>`;
+var posterCommand = (path) => `node ${path}`;
+var GH_REPO_RE = new RegExp(`^${reEscape(REPO_PREFIX)}[A-Za-z0-9-]+/${REPO_NAME_PATTERN}$`);
+var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${REPO_PREFIX}owner/repo ${DASHES} gh pr view 1`;
+
 // gate/install-core.mjs
 var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var DEFAULT_COMMANDS2 = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "scry", "finis", "decipher", "trace", "banish", "chronicle", "inscribe", "winnow", "augur"]);
@@ -4337,8 +4358,7 @@ var WHY_BRANCH = 'A local branch is deleted only through the cleaner, which chec
 var WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 var WHY_OP = `A session reaches 1Password only through signet, which runs op as the agent's service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.`;
 var WHY_SIGNET_STORE = `Signet's folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.`;
-var GH_APP_WRITE = 'gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>';
-var WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_APP_WRITE}.`;
+var WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_FORM}.`;
 var WHY_GH_EXTENSION = "gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh's extensions to the owner; the install keeps gh-app-auth pinned.";
 var WHY_GH_ALIAS = "A gh alias runs any command under a gh name, past the rows that read gh. NEXT: run the command itself; gh's aliases are the owner's.";
 var GUARD_RULES = /* @__PURE__ */ Object.freeze([
@@ -4406,7 +4426,7 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
     "agent-identity",
     "contains",
     [".pact", "keystore.mjs"],
-    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`
+    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`
   ),
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
   // bump against a session steered by outside text, as the two rows above are (ADR 0175).
@@ -4424,7 +4444,7 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
     "agent-identity",
     "contains",
     [".pact", "@napi-rs", "keyring"],
-    `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_APP_WRITE}, or post through the poster.`
+    `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`
   ),
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
   // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
@@ -4460,26 +4480,26 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
     "identity-gh-env-set",
     "envSet",
     ["GH_CONFIG_DIR", "GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"],
-    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`
+    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.`
   ),
   identityRow(
     "identity-app-env",
     "envSet",
     ["GH_APP_*"],
-    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_APP_WRITE}, with the environment the install wrote.`
+    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.`
   ),
   identityRow(
     "identity-app-key",
     "contains",
     ["gh-app-auth:"],
-    `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_APP_WRITE}; gh-app-auth reads the key itself.`,
+    `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_FORM}; gh-app-auth reads the key itself.`,
     { anyCase: true }
   ),
   identityRow(
     "identity-app-folder",
     "contains",
     ["extensions", "gh-app-auth"],
-    `gh-app-auth's extension folder holds its program and config, which a session never reads or runs by path. NEXT: run gh as ${GH_APP_WRITE}, or gh app-auth list.`,
+    `gh-app-auth's extension folder holds its program and config, which a session never reads or runs by path. NEXT: run gh as ${GH_FORM}, or gh app-auth list.`,
     { anyCase: true }
   ),
   ...["token", "login", "logout", "switch", "refresh", "setup-git", "git-credential"].map((sub) => identityRow(`identity-gh-auth-${sub}`, "contains", ["gh auth", ` ${sub}`], WHY_GH_AUTH, { program: "gh", anyCase: true, wordEnd: true })),
@@ -4543,7 +4563,7 @@ var RETIRED_DENY = /* @__PURE__ */ Object.freeze([
   ...RETIRED_IDENTITY_PATTERNS.map((p) => `PowerShell(${p})`)
 ]);
 var GUARD_FORMATS = /* @__PURE__ */ Object.freeze(["codex", "antigravity"]);
-var GUARD_SCRIPTS = /* @__PURE__ */ Object.freeze(["guard", "env-glob", "claude", ...GUARD_FORMATS]);
+var GUARD_SCRIPTS = /* @__PURE__ */ Object.freeze(["guard", "env-glob", "github-commands", "claude", ...GUARD_FORMATS]);
 var GUARD_DEST = ".pact/guard/";
 var GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
 var RENDERED_REL = "rendered/";
@@ -4691,9 +4711,6 @@ var GH_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GH_CONFIG_DIR", "GH_TOKEN", "G
 var IDENTITY_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "GIT_ASKPASS", ...GH_ENV_KEYS, "GH_APP_AUTH_CONFIG"]);
 var IDENTITY_ENV_RETIRED = /* @__PURE__ */ Object.freeze(["PACT_GH_PROVIDER", "PATH"]);
 var IDENTITY_ENV_KNOWN = /* @__PURE__ */ Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
-var IDENTITY_GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
-var GRANT_PREFIX = "command(regex:^";
-var GRANT_OLD_PREFIX = "command(unsandboxed(regex:^";
 var GRANT_NO_PAREN = "[^;&|`$()<>\\r\\n]";
 var GRANT_DQUOTE_CHARS = '"“-‟';
 var GRANT_SQUOTE_CHARS = "'‘-‛";
@@ -4704,12 +4721,8 @@ var GRANT_ARG_BODY = `(?:${GRANT_SAFE_UNQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_UNQUOTE
 var GRANT_TAIL_BODY = `(?:${GRANT_NO_PAREN}+|${GRANT_ARG_BODY})`;
 var GRANT_TAIL = `${GRANT_TAIL_BODY}$)`;
 var GRANT_OLD_TAIL = `${GRANT_TAIL_BODY}$))`;
-var GRANT_GH = `${GRANT_PREFIX}gh app-auth exec --repo github\\.com/`;
-var GRANT_OLD_GH = `${GRANT_OLD_PREFIX}gh app-auth exec --repo github\\.com/`;
-var GRANT_GIT = `${GRANT_PREFIX}git -c "include\\.path=`;
-var GRANT_OLD_GIT = `${GRANT_OLD_PREFIX}git -c "include\\.path=`;
-var GRANT_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$)`;
-var GRANT_OLD_GIT_TAIL = `(?:${IDENTITY_GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$))`;
+var GRANT_GIT_TAIL = `(?:${GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$)`;
+var GRANT_OLD_GIT_TAIL = `(?:${GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$))`;
 var IDENTITY_OLD_KEY_FOLDER = ".local/share/the-pact-gh-app";
 var IDENTITY_OLD_KEY_STEPS = /* @__PURE__ */ Object.freeze([
   "NOTE: the old gh-app keys stay in your key stores; remove them only after an agent push and a PR have worked as the app in every harness, and on your own sign-off (docs/agent-identity.md):",
@@ -5056,9 +5069,9 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, name
     blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*\n?/m, "");
   } else if (h.id === "antigravity" && GH_APP_LINE_RE.test(blockText)) {
     const gitconfig = literalHomePath(home, ".pact/gh-app-antigravity.gitconfig", platform);
-    const poster = literalToolPath(home, "poster.mjs", platform);
+    const poster = literalToolPath(home, POSTER_SCRIPT, platform);
     const where = gitconfig.isLiteral ? "" : ", with <home> your home folder's absolute path written with `/`";
-    const next = `- **Use your pinned GitHub App:** here gh and git reach GitHub only in these forms, the same in PowerShell and POSIX shells, each as its own command: gh as \`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>\`, and every git command as \`git -c "include.path=${gitconfig.text}" <args>\`, that \`-c\` first${where}. Bare gh and git are denied here; gh help, gh --version, gh app-auth list, git --version and git help run as they are. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through \`node ${poster.text}\` (when on), as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
+    const next = `- **Use your pinned GitHub App:** here gh and git reach GitHub only in these forms, the same in PowerShell and POSIX shells, each as its own command: gh as \`${GH_FORM}\`, and every git command as \`${gitForm(gitconfig.text)}\`, that \`-c\` first${where}. Bare gh and git are denied here; gh help, gh --version, gh app-auth list, git --version and git help run as they are. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through \`${posterCommand(poster.text)}\` (when on), as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
     blockText = blockText.replace(GH_APP_LINE_RE, next);
     if (gitconfig.isLiteral || poster.isLiteral) warnedLiteral = true;
   }

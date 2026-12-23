@@ -67,6 +67,7 @@ import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
 import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gate/shared.mjs';
 import { readStrictJson } from '../gate/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
+import { GH_FORM } from '../pact/guard/github-commands.mjs';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
@@ -121,10 +122,10 @@ function markMarkup(root) {
 }
 
 const DATA_SLOT = '__pact_data__';
-// The page script's inputs: the kit's folders, and the one file outside them
-// it may take (PACT-320; decision 428, on PACT-320).
+// The page script's inputs: the kit's folders, and the files outside them
+// it may take, which import nothing (PACT-320; decision 428, on PACT-320; PACT-378).
 const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gate/', 'harnesses/']);
-const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs']);
+const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
 
 /** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
 export class PageRefused extends Error {}
@@ -385,12 +386,14 @@ function parseSource(src) {
 
 const codeSpans = text => [...text.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
 
-/** The quoted lines of a template in gate/render-core.mjs's text, a setting's number shown as `number`. */
+/** The quoted lines of a template in gate/render-core.mjs's text, a setting's number shown as `number` and the gh form filled in. */
 function templateLines(renderSrc, re, name, number = 'N') {
   const body = re.exec(renderSrc)?.[1];
   if (!body) fail(`gate/render-core.mjs no longer declares ${name} in the expected form`);
+  const fills = { n: number, GH_FORM };
+  for (const [, slot] of body.matchAll(/\$\{([^}]*)\}/g)) if (!Object.hasOwn(fills, slot)) fail(`gate/render-core.mjs's ${name} holds \${${slot}}, which the page can't fill\nNEXT: add the name to fills in builder/build.mjs's templateLines, or take it out of the template, then run the builder again.`);
   // A string may hold an escaped quote (signet\'s), which stays in its string and reads as the quote.
-  return [...body.matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\\(.)/g, '$1').replaceAll('${n}', number));
+  return [...body.matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\\(.)/g, '$1').replaceAll('${n}', number).replaceAll('${GH_FORM}', GH_FORM));
 }
 
 /**

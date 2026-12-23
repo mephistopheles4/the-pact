@@ -93,7 +93,7 @@ const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause
 // The parts a harness may take, and the form of its id.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
 // The shared guard: exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
-const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'claude', 'codex', 'antigravity']);
+const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // Settings that run a command, load code or reach a tool server. Refused by
 // name as an object key at any depth of the overlay, whatever the settings
