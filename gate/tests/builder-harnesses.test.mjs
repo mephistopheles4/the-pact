@@ -486,7 +486,7 @@ test('PACT-111 C9: one agent’s model for one harness writes only that harness�
 test('PACT-111 C9: the cells show what the install would write, and choosing the default removes only that key', () => {
   const s = L.startState();
   const lens = () => cellOf(s, 'data-lens', 'antigravity');
-  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['Gemini Neon (Medium)', false, 'Gemini Neon (Medium)', null]);
+  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['Gemini Neon (High)', false, 'Gemini Neon (High)', null]);
   assert.deepEqual([cellOf(s, 'scout', 'claude').model, cellOf(s, 'scout', 'claude').effort], ['haiku', 'low']);
   assert.equal(L.addHarness(s, { ...OWN, agentModels: { '*': 'every' } }), null);
   L.setAgentModel(s, 'mine', 'scout', 'one');
@@ -494,7 +494,7 @@ test('PACT-111 C9: the cells show what the install would write, and choosing the
   L.removeHarness(s, 'mine');
   L.setAgentModel(s, 'antigravity', 'data-lens', 'flash');
   L.setAgentModel(s, 'antigravity', 'scout', 'pro');
-  assert.deepEqual([lens().model, lens().dropped, lens().own, lens().fallback], ['flash', true, 'flash', 'Gemini Neon (Medium)']);
+  assert.deepEqual([lens().model, lens().dropped, lens().own, lens().fallback], ['flash', true, 'flash', 'Gemini Neon (High)']);
   L.setAgentModel(s, 'antigravity', 'data-lens', null);
   assert.deepEqual(own(s), [{ id: 'antigravity', agentModels: { scout: 'pro' } }]);
 });
@@ -528,7 +528,7 @@ test('PACT-111 C9: each harness’s model dropdowns offer its known models, and 
   assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles, []);
   // Below-minimum effort clamps up to the lowest effort the harness supports.
   assert.equal(L.addHarness(s, { ...OWN, models: { planning: 'mine-<effort>', executor: 'mine-<effort>' }, efforts: ['medium', 'high'] }), null);
-  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-medium', 'mine-medium', 'mine-medium']);
+  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-high', 'mine-high', 'mine-high']);
   s.agents['data-lens'].effort = 'max';
   assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-high', 'mine-high', 'mine-high']);
   s.agents['data-lens'].effort = 'low';
@@ -623,7 +623,7 @@ test('PACT-111 C10: the Across-harnesses section shows for each harness what the
   assert.deepEqual(table.heads.map(h => h.id), KNOWN.map(h => h.id));
   holdsColumns(table, installerRenders(t, s).rendered);
   assert.deepEqual(byLabel(table)['Standard, Build'], { claude: 'executor model, medium', codex: 'executor model, medium', antigravity: 'executor model, medium' });
-  assert.equal(byLabel(table)['data-lens'].antigravity, 'Gemini Neon (Medium)');
+  assert.equal(byLabel(table)['data-lens'].antigravity, 'Gemini Neon (High)');
 });
 
 // PACT-384 C8.
@@ -675,7 +675,7 @@ test('PACT-111 C10: --overview writes the home configuration’s across table al
   const rows = byLabel(table);
   assert.equal(rows['Tiny, Build'].claude, 'planning model, max');
   assert.equal(rows['Standard, Build'].codex, 'executor model, medium');
-  assert.equal(rows['data-lens'].antigravity, 'Gemini Neon (Medium)');
+  assert.equal(rows['data-lens'].antigravity, 'Gemini Neon (High)');
   assert.deepEqual(table.rows, L.acrossTable(L.across(m.state)).rows);
   holdsColumns(table, installerRenders(t, m.state).rendered);
   for (const piece of [m.home, m.home.replaceAll('\\', '/'), 'user-home', '~/', '.mine', 'RULES.md', 'My harness']) assert.ok(!html.includes(piece), piece);

@@ -83,6 +83,8 @@ export function stageGate(root) {
   cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
   // PACT-297: and the one loader the gate imports them through.
   cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(root, 'pact', 'deps-load.mjs'));
+  // PACT-378: and the taught commands the renderer reads.
+  cpSync(join(GATE, '..', 'pact', 'guard', 'github-commands.mjs'), join(root, 'pact', 'guard', 'github-commands.mjs'));
   return root;
 }
 

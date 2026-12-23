@@ -35,7 +35,7 @@ const guardEntries = h => record(h).entries.filter(e => e.key.startsWith('guard.
 const WIN = process.platform === 'win32';
 // On Windows each wrapper has a launcher beside it.
 // #PACT-121 #PACT-119 C7
-const GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'guard.mjs', 'rules.json'].sort();
+const GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json'].sort();
 /** The hook's command run through the platform's shell: on Windows, Windows PowerShell, since Codex runs hooks under PowerShell. */
 const asCodex = (command, input) => (WIN
   ? spawnSync('powershell.exe', ['-NoProfile', '-Command', command], { input, encoding: 'utf8' })
@@ -339,7 +339,7 @@ const APP_PINS = {
     antigravity: { app_id: 2000003, slug: 'example-owner-antigravity', bot_login: 'example-owner-antigravity[bot]', bot_id: 3000003 },
   },
 };
-const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'guard.mjs', 'rules.json'].sort();
+const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json'].sort();
 
 const asClaude = (hook, input, opts = {}) => spawnSync(hook.command, hook.args, {
   input: typeof input === 'string' ? input : JSON.stringify(input),
@@ -511,7 +511,7 @@ test('PACT-179 C1: with signet on and agent-identity off, Claude Code gets the g
   config(h, { tools: ['signet'], commands: [], settings });
   passed(await applyBoundInProcess(repo, h));
   assert.deepEqual((json(h, CLAUDE_SETTINGS).hooks?.PreToolUse ?? []).map(g => g.matcher), ['Bash|PowerShell|Agent']);
-  assert.deepEqual(guardFiles(h), [...(WIN ? ['claude.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'guard.mjs', 'rules.json'].sort());
+  assert.deepEqual(guardFiles(h), [...(WIN ? ['claude.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json'].sort());
   const table = json(h, '.pact/guard/rules.json');
   assert.ok(table.rules.some(r => r.id === 'pass-cli'), JSON.stringify(table));
   assert.equal(table.identity, undefined, 'no identity rules with agent-identity off');

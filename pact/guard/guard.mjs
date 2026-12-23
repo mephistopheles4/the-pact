@@ -18,6 +18,7 @@ import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, rea
 import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envGlob } from './env-glob.mjs';
+import { GH_FORM, GIT_NETWORK, INCLUDE_FORM, POSTER_SCRIPT, TAUGHT, gitForm, isGhForm } from './github-commands.mjs';
 
 /** The longest command the guard reads; a longer one is refused, so a huge command can't outrun the hook's timeout. */
 export const COMMAND_MAX = 1024 * 1024;
@@ -1682,9 +1683,6 @@ function gitSubAt(tokens, at) {
   return i;
 }
 
-/** Antigravity's git form's option (PACT-287 S3.D8), before the agent gitconfig's path. */
-const INCLUDE_FORM = 'include.path=';
-
 /**
  * Whether git at `at` starts with Antigravity's form: `-c include.path=<the agent gitconfig>` right after git, its value
  * one whole token naming that file. `bashOfPs` is the bash reading of a PowerShell command, where a path written with
@@ -1820,8 +1818,6 @@ function envSetMet(patterns, name) {
   });
 }
 
-/** The Antigravity form gh runs as (PACT-287 S3.D8). */
-const GH_FORM = 'gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>';
 const APP_AUTH_NAMES = new Set(['app-auth', 'gh-app-auth']);
 const HELP_WORDS = new Set(['help', '--help', '-h']);
 
@@ -1896,8 +1892,6 @@ function appAuthAnswer(words) {
   return { child };
 }
 
-/** Whether gh's words are Antigravity's form: app-auth exec with `--repo github.com/<owner>/<repo>`, then `--` and gh. */
-const isGhForm = (/** @type {string[]} */ args) => args[0] === 'app-auth' && args[1] === 'exec' && args[2] === '--repo' && /^github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(args[3] ?? '') && args[4] === '--' && args.length > 5 && programName(args[5]) === 'gh';
 /** Whether gh's words only print its help or version, or list gh-app-auth's apps, none of which reaches GitHub: read from the first word alone. */
 const ghLocalOnly = (/** @type {string[]} */ args) => args.length === 0 || ['help', 'version', '--help', '--version', '-h'].includes(args[0]) || (args[0] === 'app-auth' && (args.length === 1 || args[1] === 'list' || HELP_WORDS.has(args[1]) || (args.length === 3 && args[1] === 'exec' && HELP_WORDS.has(args[2]))));
 /** Whether git's words only print its help or version. */
@@ -1905,10 +1899,7 @@ const gitLocalOnly = (/** @type {string[]} */ args) => ['--version', 'version', 
 
 const antigravityGhReason = () => `The pact's guard blocks this gh call in Antigravity: gh reaches GitHub here only as the app, through gh-app-auth. NEXT: run it as ${GH_FORM}; gh help, gh --version and gh app-auth list run as they are.`;
 /** @param {string} gitconfig */
-const antigravityGitReason = gitconfig => {
-  const value = `${INCLUDE_FORM}${gitconfig.replaceAll('\\', '/')}`;
-  return `The pact's guard blocks this git call in Antigravity: git runs here only with the agent gitconfig included first. NEXT: run it as git -c "${value}" <args>, that -c first and its value one token; git --version and git help run as they are.`;
-};
+const antigravityGitReason = gitconfig => `The pact's guard blocks this git call in Antigravity: git runs here only with the agent gitconfig included first. NEXT: run it as ${gitForm(gitconfig.replaceAll('\\', '/'))}, that -c first and its value one token; git --version and git help run as they are.`;
 
 // ------------------------------------------------------------ the identity state (PACT-287)
 
@@ -2502,10 +2493,6 @@ const normComparePath = (p, isWin) => {
 /** A table row's answer: its decision and id, and its why when it has one (PACT-202). */
 const rowAnswer = (decision, row) => (Object.hasOwn(row, 'why') ? { decision, id: row.id, why: row.why } : { decision, id: row.id });
 
-// PACT-246, PACT-369: Antigravity's single-command allow rules reject compound operators, so a compound call to
-// poster.mjs, the gh app-auth exec form, or git fetch/pull/push in its include form is denied with a NEXT: nudge.
-const ANTIGRAVITY_UNCHAINED_TOOLS = new Set(['poster.mjs']);
-const ANTIGRAVITY_UNCHAINED_GIT_SUBS = new Set(['fetch', 'pull', 'push']);
 const NODE_VALUE_FLAGS = new Set(['-r', '--require', '--import', '-C', '--conditions', '--loader', '--experimental-loader', '--env-file', '--env-file-if-exists', '--redirect-warnings', '--title', '--input-type']);
 const NODE_INLINE_FLAGS = new Set(['-e', '--eval', '-p', '--print']);
 /**
@@ -2527,7 +2514,22 @@ function nodeScriptBase(tokens, at) {
   }
   return '';
 }
-const CHAINED_TOOL_REASON = "The pact's guard blocks a chained poster.mjs, gh app-auth exec, or git fetch/pull/push call in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline); for poster.mjs, pass the full scratch path directly to --post <file> with no cd or Set-Location.";
+/**
+ * One segment of a call: its program at `at`, and whether it opens with Antigravity's git form.
+ * @typedef {{ tokens: string[], at: number, prog: string, include: boolean }} Segment
+ */
+/**
+ * For each taught command, whether a segment runs it. Antigravity's single-command allow rules reject compound
+ * operators, so a taught command in a compound call is denied with a NEXT: nudge (PACT-246, PACT-369).
+ * @type {Readonly<Record<import('./github-commands.mjs').TaughtId, (seg: Segment) => boolean>>}
+ */
+const RUNS_TAUGHT = Object.freeze({
+  poster: ({ tokens, at, prog }) => prog === 'node' && nodeScriptBase(tokens, at) === POSTER_SCRIPT,
+  gh: ({ tokens, at, prog }) => prog === 'gh' && isGhForm(wordsAfter(tokens, at), programName),
+  git: ({ tokens, at, include }) => include && GIT_NETWORK.includes(tokens[gitSubAt(tokens, at)] ?? ''),
+});
+const TAUGHT_NAMES = `${TAUGHT.slice(0, -1).map(c => c.name).join(', ')}, or ${TAUGHT.at(-1)?.name}`;
+const CHAINED_TOOL_REASON = `The pact's guard blocks a chained ${TAUGHT_NAMES} call in Antigravity so each command matches single-command allow rules without prompting. NEXT: run each call as its own unchained command (no ;, &&, ||, |, &, subshell, or newline); for ${POSTER_SCRIPT}, pass the full scratch path directly to --post <file> with no cd or Set-Location.`;
 
 /**
  * Evaluate one hook call against the rule table and, while agent-identity is on, the identity checks (PACT-287
@@ -2628,11 +2630,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const at = programAt(tokens);
       const prog = at < tokens.length ? programName(tokens[at]) : '';
       const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin, modeInfo === bashMode && shell === 'powershell');
-      if (provider === 'antigravity' && agMode && (
-        (prog === 'node' && ANTIGRAVITY_UNCHAINED_TOOLS.has(nodeScriptBase(tokens, at))) ||
-        (prog === 'gh' && isGhForm(wordsAfter(tokens, at))) ||
-        (include && ANTIGRAVITY_UNCHAINED_GIT_SUBS.has(tokens[gitSubAt(tokens, at)] ?? ''))
-      )) sawChainedTool = true;
+      if (provider === 'antigravity' && agMode && TAUGHT.some(c => RUNS_TAUGHT[c.id]({ tokens, at, prog, include }))) sawChainedTool = true;
       tableOn(tokens, at, prog, include ? 2 : 0);
       // Past a wrapper or shell the guard doesn't read, the first git, gh or gh-app-auth word gets the git config and
       // variable rows and the identity checks as if it ran there.
@@ -2673,7 +2671,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       if (agGitconfig !== null && agMode && identityDeny === null) {
         const text = tokens.join(' ');
         const hidden = UNREAD_WRAPPERS.has(prog) || SHELL_PROGRAMS.has(prog);
-        if (prog === 'gh' ? !ghLocalOnly(args) && !isGhForm(args) : hidden && GH_WORD_RE.test(anyCaseText(text))) identityDeny = { decision: 'deny', id: 'identity-antigravity-gh', reason: antigravityGhReason() };
+        if (prog === 'gh' ? !ghLocalOnly(args) && !isGhForm(args, programName) : hidden && GH_WORD_RE.test(anyCaseText(text))) identityDeny = { decision: 'deny', id: 'identity-antigravity-gh', reason: antigravityGhReason() };
         else if (prog === 'git' ? !gitLocalOnly(args) && !include : hidden && GIT_WORD_RE.test(gitWordText(text))) identityDeny = { decision: 'deny', id: 'identity-antigravity-git', reason: antigravityGitReason(agGitconfig) };
       }
     }

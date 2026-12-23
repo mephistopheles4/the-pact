@@ -47,13 +47,14 @@ export function plantModule(gateDir, name, from, to) {
  * A copy of every file in the gate folder outside its tests, under
  * `<dest>/gate`, as the install stages it, with the pact's packages beside it
  * in `<dest>/pact/deps` (PACT-290) and their loader at `<dest>/pact/deps-load.mjs`
- * (PACT-297). Returns the copy's gate folder.
+ * (PACT-297), and the taught commands the renderer reads (PACT-378). Returns the copy's gate folder.
  */
 export function copyGate(dest) {
   const tests = join(GATE, 'tests');
   cpSync(GATE, join(dest, 'gate'), { recursive: true, filter: src => src !== tests });
   cpSync(join(GATE, '..', 'pact', 'deps'), join(dest, 'pact', 'deps'), { recursive: true });
   cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(dest, 'pact', 'deps-load.mjs'));
+  cpSync(join(GATE, '..', 'pact', 'guard', 'github-commands.mjs'), join(dest, 'pact', 'guard', 'github-commands.mjs'));
   return join(dest, 'gate');
 }
 
