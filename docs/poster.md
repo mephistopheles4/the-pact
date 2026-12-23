@@ -577,7 +577,7 @@ decodes a number of at most seven decimal or six hex digits, not counting
 leading zeros when a semicolon ends it. It decodes a name only with its
 semicolon, `&shy` aside, and only from a short list in the poster's source or,
 in two of the readings below, when its value is a hidden character. The
-`entities` package knows those.
+`entities` package supplies the hidden-character names.
 
 There are three readings, and each makes two copies, one with HTML comments
 removed and one with only their markers removed:
@@ -585,7 +585,7 @@ removed and one with only their markers removed:
 - control characters stripped, with the short list and the hidden-character
   names decoded;
 - control characters kept, with the same names decoded;
-- control characters kept, and only the short list decoded, as the scan before #394 read
+- control characters kept, and only the short list decoded
   ([ADR 0177](adr/0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)).
 
 No reading replaces another. Stripping a control character can join the halves

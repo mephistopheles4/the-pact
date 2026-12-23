@@ -22,4 +22,8 @@ The owner's words, relayed by the lead on 2026-12-11: "nuke that, mise has no pl
 
 Nothing in the rules names `mise trust` as a step to keep off the easy list. The list of easy asks is closed, so it still isn't one.
 
-Older ADRs, logs and specs that name mise are history and stay as written.
+Older logs and specs that name mise are history and stay as written. An older ADR says what holds ([ADR 0232](0232-an-adr-says-only-what-holds-now.md)).
+
+## How this was decided
+
+- **2026-12-23.** PACT-401: an older ADR no longer stays as written; [ADR 0232](0232-an-adr-says-only-what-holds-now.md) has it edited.

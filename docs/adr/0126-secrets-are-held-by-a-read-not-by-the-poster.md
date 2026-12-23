@@ -1,6 +1,6 @@
 # Secrets and personal details are held by the read before a post, not by the poster
 
-A session reads what it posts, and each commit it pushes where others can read it, for secrets and personal details, and never passes on a secret's value. [`pact/rules.md`](../../pact/rules.md) says so to every session and [`pact/posting.md`](../../pact/posting.md) says how. That read is judgment. No tool holds it, but for one narrow check in the poster.
+A session reads what it posts, and each commit it pushes where others can read it, for secrets and personal details, and never passes on a secret's value. [`pact/rules.md`](../../pact/rules.md) says so to every session and [`pact/posting.md`](../../pact/posting.md) says how. That read is judgment. No tool holds it, but for two narrow refusals in the poster.
 
 - **The poster** refuses the exact value of a live environment secret (`secret/env`) and a hidden character (`text/hidden`). It matches no token shape, no password in a link and no email address.
 - **A lens report** that the poster refuses for either, or in which the read finds a secret or a personal detail, stays local, and the owner is told where it is. Its findings still count.

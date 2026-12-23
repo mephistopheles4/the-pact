@@ -22,9 +22,15 @@ The owner's call: "can we retire cloud setup for now? it's not working and we ke
 
 "For now" means it can come back. The commit to restore is the squash commit on `main` whose title starts `PACT-191:`; find it with `git log --oneline --grep "^PACT-191:" origin/main`. Its parent is the last commit that held `cloud-sessions/`. This repo squash-merges, so the search finds one commit; if it finds more, revert each, newest first.
 
-1. On a branch, bring back ADRs 0038, 0088 and 0091 with the restore command in [the index](README.md#deleted), put their lines back in the index, take their rows off its Deleted list, make 0088's link to ADR 0087 plain text, and commit. They hold the setup's design and how its pins are moved. They were deleted after that commit, so reverting it does not bring them back. Then revert the commit. Expect conflicts: files it touched have changed or moved since, `gate/` to `gates/` among them.
-2. Run `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` (in PowerShell, `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs`), so the copy matches the pact as it then stands, and run the full suite.
-3. Write the new ADR, delete this one if the revert hasn't, and give it a row in the Deleted list.
-4. The owner pastes the new `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field and checks the first session's setup log for its `pact cloud copy <marker>` line.
+1. On a branch, bring back ADRs 0038, 0088 and 0091 with the restore command in [the index](README.md#deleted). They hold the setup's design and how its pins are moved, and the `PACT-191:` revert doesn't bring them back, since they were deleted later.
+2. Drop the "Superseded" line from each, and make 0088's link to ADR 0087 plain text. Put their lines back in the index, and take their rows off its Deleted list. Commit.
+3. Revert the `PACT-191:` commit. Expect conflicts: files it touched have changed or moved since, `gate/` to `gates/` among them.
+4. Run `env -u NODE_OPTIONS node cloud-sessions/gen.mjs` (in PowerShell, `$env:NODE_OPTIONS = $null; node cloud-sessions/gen.mjs`), so the copy matches the pact as it then stands, and run the full suite.
+5. Write the new ADR, delete this one if the revert hasn't, and give it a row in the Deleted list.
+6. The owner pastes the new `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field and checks the first session's setup log for its `pact cloud copy <marker>` line.
 
 If the gate's code has moved too far for the revert to apply, the setup is rebuilt from that commit by hand, under a spec of its own.
+
+## How this was decided
+
+- **2026-12-23.** PACT-401: the steps back now restore the three deleted ADRs first.

@@ -17,4 +17,8 @@ PACT-105 and PACT-147. This gathers the reasons and the rejected options of spec
 - **An Antigravity plugin.** Not taken; no reason was recorded.
 - **Moving an older install by code.** Not taken: the owner picked a simple installer, and moves the files by hand, once.
 - **An environment variable that moves the home.** Not taken. `--home` does it for tests and CI.
-- **A link at the old `claude/` path.** Not taken: old ADRs and logs stay as written.
+- **A link at the old `claude/` path.** Not taken: old logs stay as written.
+
+## How this was decided
+
+- **2026-12-23.** PACT-401: an older ADR no longer stays as written; [ADR 0232](0232-an-adr-says-only-what-holds-now.md) has it edited.

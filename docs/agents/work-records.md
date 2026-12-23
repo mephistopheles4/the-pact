@@ -67,7 +67,8 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
 
 An ADR says only what holds now ([ADR 0232](../adr/0232-an-adr-says-only-what-holds-now.md)).
 Some older pages are not rewritten yet and carry a line such as "Superseded in
-part", "Amended by" or "Reversed by". Where two pages disagree, the newer one holds.
+part", "Amended by" or "Reversed by". Where two pages disagree, the higher number holds,
+unless the lower one has a later dated line on that point.
 This section wins over any skill that says to keep old ADRs or mark them superseded.
 
 - **Part of it changes:** edit the ADR so it says only what holds now, in the PR
@@ -86,7 +87,7 @@ This section wins over any skill that says to keep old ADRs or mark them superse
      date. The row never says what the page decided.
 - **Numbers are never reused.** A new ADR takes the next number after the
   highest in the index, the Deleted list included.
-- **The check** is one gate test. It fails on an ADR that opens with such a line, a relative
-  link to an ADR that isn't there, and a number with neither a file nor a row. Pages not
-  yet rewritten are listed in it by the item that rewrites them. Take a page off when
-  you rewrite it, and never add one.
+- **The check** is `gates/tests/adr.test.mjs`. It fails on an ADR that carries such a line, a
+  relative link to an ADR that isn't there, a number used twice, and a number with neither
+  a file nor a row. Pages that still carry such a line are in its `TO_REWRITE` list, by the
+  item that rewrites them. Take a page off when you rewrite it, and never add one.

@@ -8,7 +8,7 @@ PACT-401, step 1 of PACT-156. A replaced decision used to stay in `docs/adr/` wi
 - **0221** no longer quotes a Checkpoints text that 0225 replaced.
 - **Read against today's repo,** 0132, 0177 and `docs/poster.md` also changed where they no longer matched the threat model or the poster's scan.
 - **0184 and 0214** say where the checks' packages live since the move to `gates/`, in place of a line on top pointing to 0229.
-- **The test,** `gates/tests/adr.test.mjs`, fails on an ADR that opens with such a line, on a relative link to an ADR that isn't there, and on a number with neither a page nor a row. The 62 pages not yet rewritten are listed in it by the item that rewrites them, and a page must leave the list once it is rewritten.
+- **The test,** `gates/tests/adr.test.mjs`, fails on an ADR that carries such a line, on a relative link to an ADR that isn't there, on a number used twice, and on a number with neither a page nor a row. The 68 pages that still carry such a line are listed in it by the item that rewrites them, and a page must leave the list once it is rewritten.
 - **Links in older logs** to a deleted ADR now go to the file on GitHub.
 
 ## Record

@@ -12,9 +12,9 @@ This drops the old habit of adding a "Superseded" or "Amended by" line to a page
 
 ## The check
 
-A gate test fails when an ADR opens with such a line, when a relative link leads to an ADR that isn't there, and when a number has neither a file nor a row in the Deleted list. Each failure names the rule. Pages that still open with an old line sit on a list in the test that only gets shorter.
+`gates/tests/adr.test.mjs` fails when an ADR carries such a line, when a relative link leads to an ADR that isn't there, when a number is used twice, and when a number has neither a file nor a row in the Deleted list. Each failure names the rule. Pages that still carry an old line sit on its `TO_REWRITE` list. A rewritten page must leave the list; that none is added is held by whoever reviews a change to the test.
 
-The test can't tell whether a page is true, only whether someone marked it instead of editing it. It finds a deleted page by the gap in the numbers, so it misses one deleted from the end of the list.
+The test can't tell whether a page is true, only whether someone marked it instead of editing it, and it knows only a few words for that. It finds a deleted page by the gap in the numbers, so it misses one deleted from the end of the list.
 
 ## What was weighed
 
