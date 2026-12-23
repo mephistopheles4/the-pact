@@ -43,7 +43,7 @@ function remote(t) {
   mkdirSync(join(dir, 'gate'));
   writeFileSync(join(dir, 'gate', 'install.mjs'), STUB);
   mkdirSync(join(dir, 'builder'));
-  writeFileSync(join(dir, 'builder', 'build.mjs'), BUILDER_STUB);
+  writeFileSync(join(dir, 'gate', 'launch-builder.mjs'), BUILDER_STUB);
   let n = 0;
   const release = (name, { annotated = false } = {}) => {
     writeFileSync(join(dir, 'n'), `${(n += 1)}\n`);
@@ -128,7 +128,6 @@ test('bootstrap: the installer here takes the arguments the published launcher s
   const commit = 'b'.repeat(40);
   const apply = parseArgs(['--release', 'v1.1.0', '--apply', '--commit', commit, '--rendered-hash', HASH, '--home', home], process.platform);
   assert.deepEqual([apply.release, apply.apply, apply.commit, apply.renderedHash, apply.home], ['v1.1.0', true, commit, HASH, home]);
-  assert.equal(existsSync(join(REPO, 'examples', 'pact-config', 'builder.json')), true);
 });
 
 // PACT-238 C6
@@ -218,22 +217,24 @@ test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder
     assert.equal(got.code, 0, got.out);
     const clone = join(source(got.home), sha);
     assert.equal(got.ran, null, 'no install ran');
-    assert.deepEqual(got.built.argv, [join(clone, 'builder', 'build.mjs'), '--builder', join(clone, 'examples', 'pact-config', 'builder.json')]);
-    assert.equal(got.built.home, got.home);
+    assert.deepEqual(got.built.argv, [join(clone, 'gate', 'launch-builder.mjs'), '--home', got.home]);
     assert.equal(got.built.nodeOptions, null);
     assert.match(got.out, /Nothing is installed yet/);
     assert.equal(got.prompts.some(p => p.includes('Type y or yes to apply')), false);
   }
 });
 
-test('bootstrap: the builder choice builds from the person\'s own builder file when the pact folder holds one', async t => {
+// PACT-396: --fetch reaches the builder, and a release from before gate/launch-builder.mjs refuses with a way out.
+test('bootstrap: the builder choice passes --fetch on, and refuses a release that holds no gate/launch-builder.mjs', async t => {
   const r = remote(t);
-  r.release('v1.1.0');
-  const home = tempDir(t, 'pact-home-');
-  mkdirSync(join(home, '.pact'));
-  writeFileSync(join(home, '.pact', 'builder.json'), '{ "schema": 1 }\n');
-  const got = await run(t, r.url, { argv: ['--builder'], home });
-  assert.deepEqual(got.built.argv.slice(1), ['--builder', join(home, '.pact', 'builder.json')]);
+  r.release('v1.2.0');
+  const got = await run(t, r.url, { argv: ['--builder', '--fetch'] });
+  assert.deepEqual(got.built.argv.slice(1), ['--fetch', '--home', got.home]);
+  git(r.dir, 'rm', '-q', 'gate/launch-builder.mjs');
+  r.release('v1.3.0');
+  const old = await run(t, r.url, { argv: ['--builder'] });
+  assert.equal(old.code, 1, old.out);
+  assert.match(old.out, /^REFUSED: .*\[release-builder\]\nNEXT: .*--default/m);
 });
 
 test('bootstrap: a builder that fails ends the run as a failure, with no next step offered', async t => {

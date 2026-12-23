@@ -1036,7 +1036,10 @@ choose the default: it uses what you saved.
 On a machine whose npm cache lacks the [pact's packages](#the-pacts-packages),
 the dry run refuses with `deps-not-cached` and names the same command with
 `--fetch`, which the bootstrap passes to the dry run so it may fetch them from
-the registry its `Packages:` line names; read that line first.
+the registry its `Packages:` line names; read that line first. `--builder`
+needs the same packages for its page and works the same way: from the cache
+alone, or with `--fetch` from the registry. It puts them in the clone, not in
+`~/.pact/deps`.
 
 **The question.** Read the dry run. In a terminal, the bootstrap then asks
 once whether to apply that release and commit. It names how many warnings the
