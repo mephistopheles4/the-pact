@@ -1152,11 +1152,13 @@ function takeFirstPort(t, f, { hold = false } = {}) {
   const taker = createServer((req, res) => res.end('{}'));
   f.stoppers.push(() => new Promise(done => taker.close(done)));
   const { listen } = Server.prototype;
-  const state = { taken: 0, held: null };
+  const state = { taken: 0, held: null, taker };
   t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
     if (!state.taken) {
-      state.taken = port;
-      this.once('close', () => listen.call(taker, port, '127.0.0.1'));
+      this.once('listening', () => {
+        state.taken = port;
+        this.once('close', () => listen.call(taker, port, '127.0.0.1'));
+      });
     } else if (hold && port !== 0 && port !== state.taken) {
       state.held = { check: this, go: () => listen.call(this, port, ...rest) };
       return this;
@@ -1177,7 +1179,7 @@ for (const line of ['setpriv', 'keeper']) {
     const rec = await f.recorded();
     const port = Number(rec.args[rec.args.indexOf('--port') + 1]);
     assert.equal(run.serverPid, rec.pid);
-    assert.ok(port1.taken > 0, 'the first port was taken');
+    assert.ok(port1.taker.listening, 'the first port was taken');
     assert.notEqual(port, port1.taken);
     if (line === 'keeper') {
       const kept = JSON.parse(readFileSync(f.run.server, 'utf8'));
@@ -1217,49 +1219,66 @@ test('serve: a stop while it starts its server again starts no other server', as
   await checked;
   await afterImmediates();
   assert.equal(starts, 1, 'only the first server was started');
-  assert.equal(existsSync(f.run.run), false);
+  for (const p of [f.run.run, f.run.key]) assert.equal(existsSync(p), false);
 });
 
-/** Options that hold the second keeper before it runs, ignoring a stop, until the test writes `go`. */
+/** Holds the second keeper before it runs, ignoring a stop, until the test writes `go`; `stuck` is there once it is held. */
 function holdSecondKeeper(f) {
-  const go = join(f.root, 'go');
+  const state = { go: join(f.root, 'go'), stuck: join(f.root, 'stuck'), keys: [] };
   const hold = join(f.root, 'hold.mjs');
-  writeFileSync(hold, `import { existsSync } from 'node:fs';
+  writeFileSync(hold, `import { existsSync, writeFileSync } from 'node:fs';
 process.on('SIGTERM', () => {});
-while (!existsSync(${JSON.stringify(go)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+writeFileSync(${JSON.stringify(state.stuck)}, '');
+while (!existsSync(${JSON.stringify(state.go)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
 `);
-  const state = { go, starts: 0 };
   const onKeeperOptions = options => {
-    if (++state.starts === 2) options.execArgv = ['--import', pathToFileURL(hold).href];
+    state.keys.push(readFileSync(f.run.key, 'utf8'));
+    if (state.keys.length === 2) options.execArgv = ['--import', pathToFileURL(hold).href];
   };
   return { state, onKeeperOptions };
 }
 
 // PACT-381: read as dead, it would get a second supervisor from ensure, and "none running" from stop.
-test('serve: a supervisor that starts its server again reads as live meanwhile', async t => {
+test('serve: a supervisor that starts its server again, with a new key, reads as live meanwhile', async t => {
   const f = fixture(t);
   takeFirstPort(t, f);
   const { state, onKeeperOptions } = holdSecondKeeper(f);
   await startServe(t, f, { line: 'keeper', keeperPidMs: 60_000, onKeeperOptions });
-  await until(() => state.starts === 2, 'the second keeper starts');
-  const live = await clef.liveSupervisor(f.dir);
+  await until(() => existsSync(state.stuck), 'the second keeper is held');
+  assert.equal((await started(f)).health.ready, false);
+  assert.notEqual(state.keys[0], state.keys[1]);
   writeFileSync(state.go, '');
-  assert.equal(live?.health.ready, false);
   await ready(f);
 });
 
+// PACT-381: the start gives up on its keeper while the stop waits for that same keeper. Windows ends the keeper at the stop itself.
 test('serve: a stop ends cleanly when the keeper of a new start is stuck and given up on', async t => {
+  // Serve's limits on a keeper run on the mocked clock, so no keeper races a real one.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture(t);
   takeFirstPort(t, f);
   const { state, onKeeperOptions } = holdSecondKeeper(f);
-  const h = await startServe(t, f, { line: 'keeper', keeperPidMs: 1000, onKeeperOptions });
-  await until(() => state.starts === 2, 'the second keeper starts');
-  await h.stop('test');
+  const h = await startServe(t, f, { line: 'keeper', keeperPidMs: 5000, onKeeperOptions });
+  await until(() => existsSync(state.stuck), 'the second keeper is held');
+  const stopped = h.stop('test');
+  t.mock.timers.tick(5000);
+  await stopped;
   for (const p of [f.run.run, f.run.key, f.run.server]) assert.equal(existsSync(p), false);
 });
 
+// PACT-381: the killed keeper's server can hold the port for a moment, which is no other program's doing.
 test('serve on the keeper line: a keeper killed while the server loads ends the run, and nothing is started again', async t => {
   const f = fixture(t, { notReady: true });
+  const { listen } = Server.prototype;
+  let first = 0;
+  t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
+    if (port !== 0 && port === first) {
+      process.nextTick(() => this.emit('error', Object.assign(new Error('in use'), { code: 'EADDRINUSE' })));
+      return this;
+    }
+    if (port !== 0) this.once('listening', () => (first ||= port));
+    return listen.call(this, port, ...rest);
+  });
   let starts = 0;
   const h = await startServe(t, f, { line: 'keeper', onKeeperOptions: () => (starts += 1) });
   await f.recorded();
