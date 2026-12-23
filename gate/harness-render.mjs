@@ -16,6 +16,7 @@
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mjs';
 import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';
 import { parseChoice } from './shared.mjs';
+import { GH_FORM, POSTER_SCRIPT, gitForm, posterCommand } from '../pact/guard/github-commands.mjs';
 
 export const ROLES = Object.freeze(['planning', 'executor', 'light']);
 const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -183,9 +184,9 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, name
     // Antigravity has no environment of the install's, so gh and git reach GitHub only in their literal per-command
     // forms (PACT-287 S3.D8), as its guard passes them: the agent gitconfig's path, quoted, as one token.
     const gitconfig = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
-    const poster = literalToolPath(home, 'poster.mjs', platform);
+    const poster = literalToolPath(home, POSTER_SCRIPT, platform);
     const where = gitconfig.isLiteral ? '' : ', with <home> your home folder\'s absolute path written with `/`';
-    const next = `- **Use your pinned GitHub App:** here gh and git reach GitHub only in these forms, the same in PowerShell and POSIX shells, each as its own command: gh as \`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>\`, and every git command as \`git -c "include.path=${gitconfig.text}" <args>\`, that \`-c\` first${where}. Bare gh and git are denied here; gh help, gh --version, gh app-auth list, git --version and git help run as they are. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through \`node ${poster.text}\` (when on), as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
+    const next = `- **Use your pinned GitHub App:** here gh and git reach GitHub only in these forms, the same in PowerShell and POSIX shells, each as its own command: gh as \`${GH_FORM}\`, and every git command as \`${gitForm(gitconfig.text)}\`, that \`-c\` first${where}. Bare gh and git are denied here; gh help, gh --version, gh app-auth list, git --version and git help run as they are. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through \`${posterCommand(poster.text)}\` (when on), as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
     blockText = blockText.replace(GH_APP_LINE_RE, next);
     if (gitconfig.isLiteral || poster.isLiteral) warnedLiteral = true;
   }

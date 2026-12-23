@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-AarpGPrd2Gf+h7TQsZ8r0jPy8uCEBxUZMm/+bN2nH+U='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-RCGQ9k625jejWQePFUmVrjLXIC6H8J9e7uwlScF/+m0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4321,6 +4321,7 @@ var GH_REPO = "[A-Za-z0-9._-]+";
 var DASHES = "--";
 var reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
+var INCLUDE_FORM = "include.path=";
 var POSTER_SCRIPT = "poster.mjs";
 var TAUGHT = /* @__PURE__ */ Object.freeze([
   /* @__PURE__ */ Object.freeze({ id: "poster", name: POSTER_SCRIPT }),
@@ -4328,6 +4329,9 @@ var TAUGHT = /* @__PURE__ */ Object.freeze([
   /* @__PURE__ */ Object.freeze({ id: "git", name: `git ${GIT_NETWORK.join("/")}` })
 ]);
 var GH_FORM = `${GH_EXEC.join(" ")} ${GH_HOST}<owner>/<repo> "${DASHES}" gh <args>`;
+var gitStart = (path) => `git -c "${INCLUDE_FORM}${path}"`;
+var gitForm = (path) => `${gitStart(path)} <args>`;
+var posterCommand = (path) => `node ${path}`;
 var GH_REPO_RE = new RegExp(`^${reEscape(GH_HOST)}[A-Za-z0-9-]+/${GH_REPO}$`);
 var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${GH_HOST}owner/repo ${DASHES} gh pr view 1`;
 
@@ -5049,9 +5053,9 @@ function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, name
     blockText = blockText.replace(/^- \*\*Use your pinned GitHub App:\*\* .*\n?/m, "");
   } else if (h.id === "antigravity" && GH_APP_LINE_RE.test(blockText)) {
     const gitconfig = literalHomePath(home, ".pact/gh-app-antigravity.gitconfig", platform);
-    const poster = literalToolPath(home, "poster.mjs", platform);
+    const poster = literalToolPath(home, POSTER_SCRIPT, platform);
     const where = gitconfig.isLiteral ? "" : ", with <home> your home folder's absolute path written with `/`";
-    const next = `- **Use your pinned GitHub App:** here gh and git reach GitHub only in these forms, the same in PowerShell and POSIX shells, each as its own command: gh as \`gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>\`, and every git command as \`git -c "include.path=${gitconfig.text}" <args>\`, that \`-c\` first${where}. Bare gh and git are denied here; gh help, gh --version, gh app-auth list, git --version and git help run as they are. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through \`node ${poster.text}\` (when on), as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
+    const next = `- **Use your pinned GitHub App:** here gh and git reach GitHub only in these forms, the same in PowerShell and POSIX shells, each as its own command: gh as \`${GH_FORM}\`, and every git command as \`${gitForm(gitconfig.text)}\`, that \`-c\` first${where}. Bare gh and git are denied here; gh help, gh --version, gh app-auth list, git --version and git help run as they are. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through \`${posterCommand(poster.text)}\` (when on), as its own unchained command (no \`;\`, \`&&\`, or \`|\`).`;
     blockText = blockText.replace(GH_APP_LINE_RE, next);
     if (gitconfig.isLiteral || poster.isLiteral) warnedLiteral = true;
   }

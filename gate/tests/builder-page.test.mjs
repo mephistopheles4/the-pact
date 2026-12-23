@@ -2935,6 +2935,14 @@ test('bad case: the page data reads the retired settings from the renderer, and 
     writeFileSync(p, was.replace('const RETIRED_SETTINGS = Object.freeze([', 'const RETIRED_SETTINGS = Object.freeze([ '));
   });
   assert.throws(() => pactData(root), /gate\/render-core\.mjs no longer declares RETIRED_SETTINGS in the expected form/);
+  // #PACT-378 C1: a template holding a name the page has no fill for stops it too, or the page would show the name.
+  const unfilled = buildRoot(t, r => {
+    const p = join(r, 'gate', 'render-core.mjs');
+    const was = readFileSync(p, 'utf8');
+    assert.ok(was.includes('${GH_FORM}'));
+    writeFileSync(p, was.replace('${GH_FORM}', () => '${String(1)}'));
+  });
+  assert.throws(() => pactData(unfilled), /holds \$\{String\(1\)\}, which the page can't fill/);
 });
 
 // #564 C7: the presets and the default configuration hold no settings.

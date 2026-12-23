@@ -1286,7 +1286,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   Claude Code's prompt; its docs don't say whether `bypassPermissions` skips a
   hook's `ask`, though it never skips a settings ask rule. An identity deny wins over a table ask in every
   harness, so an ask row in the same command never turns it into a prompt.
-- **What it writes.** `~/.pact/guard/`: the shared guard (`guard.mjs`),
+- **What it writes.** `~/.pact/guard/`: the shared guard (`guard.mjs`), the
+  modules it imports (`env-glob.mjs`, `github-commands.mjs`),
   `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean>, "providers": { ... } }`
   when `agent-identity` is on, `providers` naming each provider the install
   set up), and the wrappers (`claude.mjs`, `codex.mjs`,

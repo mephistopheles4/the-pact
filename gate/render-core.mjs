@@ -227,6 +227,7 @@ import { dirname, join } from 'node:path';
 import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, parseChoice, routeTableAt, scanText } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
+import { GH_FORM } from '../pact/guard/github-commands.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
@@ -417,9 +418,10 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
 
 // The agent-identity switch's part (PACT-287 S3.D13): how a session reaches GitHub as its provider's app. Filled while
 // the switch is on, as a tool's part is while the tool is; harness-render.mjs gives Antigravity its own forms.
+// builder/build.mjs reads the template as text and fills GH_FORM itself, so it stays one string.
 const IDENTITY_PART = Object.freeze({
   mark: 'tool-agent-identity',
-  template: Object.freeze(['- **Use your pinned GitHub App:** GitHub reads and PR work run as `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh <args>`, and git to github.com just works, as the app. Plain `gh` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).']),
+  template: Object.freeze([`- **Use your pinned GitHub App:** GitHub reads and PR work run as \`${GH_FORM}\`, and git to github.com just works, as the app. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).`]),
 });
 
 // The project file, in the project folder, and the project rules file this
