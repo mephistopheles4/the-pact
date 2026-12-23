@@ -39,7 +39,7 @@
 // (claudeHome, assertRealFolders).
 
 import { fork, spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, statfsSync, writeFileSync, writeSync } from 'node:fs';
 import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest, Agent } from 'node:https';
@@ -1682,6 +1682,12 @@ export function probeProps({ port, key = null, timeoutMs = 5000 }) {
   });
 }
 
+/** Whether the program on `port` is the server holding `key`: ready, it refuses no key and a wrong key, and takes this one. Its /health proves nothing, since any program can answer 200. */
+async function holdsKey(port, key, timeoutMs) {
+  for (const wrong of [null, randomBytes(32).toString('hex')]) if ((await probeProps({ port, key: wrong, timeoutMs })) !== 401) return false;
+  return (await probeProps({ port, key, timeoutMs })) === 200;
+}
+
 const isServerRecord = r => isObj(r) && typeof r.run === 'string' && Number.isInteger(r.pid) && r.pid >= 2 && Number.isInteger(r.port) && r.port > 0 && r.port < 65536 && typeof r.started === 'string' && Number.isFinite(Date.parse(r.started));
 
 /**
@@ -1883,15 +1889,35 @@ function checkedRequest(body) {
   return body;
 }
 
-function freePort() {
-  return new Promise((resolveP, reject) => {
-    const s = createNetServer();
-    s.once('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = /** @type {import('node:net').AddressInfo} */ (s.address());
-      s.close(() => resolveP(port));
-    });
-  });
+const PORT_TRIES = 100;
+/** How many times serve starts its server before a taken port is a failure. */
+const LAUNCHES = 3;
+
+/** Binds a loopback port and lets it go; rejects when it is in use, or kept back by the system. @param {number} port @returns {Promise<void>} */
+const tryPort = port => new Promise((resolveP, reject) => {
+  const s = createNetServer();
+  s.once('error', reject);
+  s.listen(port, '127.0.0.1', () => s.close(() => resolveP()));
+});
+
+/**
+ * A free loopback port for the server, from 20000 to 29999. Nothing holds it until the server binds it, a moment later. So
+ * it comes from below the ports each OS hands out by default (from 32768 on Linux, 49152 on Windows and macOS): one of those
+ * could go to another socket meanwhile, this supervisor's own included. A program that takes one of these all the same makes
+ * serve start its server again on a new one. The server can't pick its own: it names that port only once its model is loaded,
+ * and until then run.server would hold no port to find it by.
+ * @returns {Promise<number>}
+ */
+async function freePort() {
+  for (let i = 1; ; i++) {
+    const port = randomInt(20_000, 30_000);
+    try {
+      await tryPort(port);
+      return port;
+    } catch (e) {
+      if (i >= PORT_TRIES) throw e;
+    }
+  }
 }
 
 /**
@@ -1924,16 +1950,16 @@ export async function serve({ dir, platform = process.platform, env = process.en
   const serverKey = randomBytes(32).toString('hex');
   const runId = randomBytes(16).toString('hex');
   rmSync(rp.run, { force: true });
-  const serverPort = await freePort();
   writeFileSync(rp.key, `${serverKey}\n`, { mode: 0o600 });
   const exePath = exe ?? join(p.runtime, destName(ready.archive.exe, ready.archive.exe));
-  const cmd = launchCommand({ platform, exe: exePath, exePrefix, args: serverArgs({ port: serverPort, keyFile: rp.key, modelPath: p.model, vulkan: ready.setup.backend === 'vulkan', metal: ready.setup.backend === 'metal', noDevice: ready.setup.platform === 'darwin-arm64-cpu', cpu: ready.setup.backend === 'cpu' }), pdeathsig: pdeathsig && line === 'setpriv' });
   let stopping = false;
   let isReady = false;
   let lastForward = now();
   let inFlight = 0;
   /** @type {ReturnType<typeof fork> | null} */
-  let child;
+  let child = null;
+  let serverPort = 0;
+  let launches = 0;
   let httpServer;
   let resolveDone;
   let onSignal;
@@ -1946,51 +1972,7 @@ export async function serve({ dir, platform = process.platform, env = process.en
   let serverPid = null;
   let gotGone = false;
   /** @type {Promise<void>} */
-  const childExited = new Promise(r => {
-    try {
-      const keeperEnv = serveEnv(env, platform, p.runtime);
-      // The keeper's node never loads a kept library; the one message carries the server's environment.
-      if (platform === 'linux') delete keeperEnv.LD_LIBRARY_PATH;
-      /** @type {Parameters<typeof fork>[2]} */
-      const keeperOptions = { cwd: p.runtime, env: keeperEnv, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [], windowsHide: true };
-      onKeeperOptions(keeperOptions);
-      child = useKeeper
-        ? fork(scriptPath, ['keep'], keeperOptions)
-        : spawn(cmd.file, cmd.args, { cwd: p.runtime, env: serveEnv(env, platform, p.runtime), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false });
-    } catch {
-      child = null;
-      r();
-      return;
-    }
-    child.on('error', () => r());
-    if (useKeeper) {
-      // Judged once the keeper has exited and its channel has closed, so every message it sent has been read: a keeper that ends without {gone} was killed, and its server lived until then.
-      // Not on 'close': the server holds the keeper's pipes, so they close only when the server goes.
-      let exited = false;
-      let disconnected = false;
-      const judge = () => {
-        if (!exited || !disconnected) return;
-        if (!gotGone && serverPid !== null) {
-          try {
-            kill(serverPid, 'SIGKILL');
-          } catch {
-            // already gone
-          }
-        }
-        r();
-      };
-      child.on('exit', () => {
-        exited = true;
-        disconnected ||= !child.connected;
-        setImmediate(judge);
-      });
-      child.on('disconnect', () => {
-        disconnected = true;
-        setImmediate(judge);
-      });
-    } else child.on('exit', () => r());
-    for (const s of [child.stdout, child.stderr]) s.on('data', buf => { for (const b of buf) if (b === 10) lines++; });
-  });
+  let childExited = Promise.resolve();
   const cleanFiles = () => {
     const cur = readJsonFile(rp.run);
     if (!cur || cur.run === runId) rmSync(rp.run, { force: true });
@@ -2028,54 +2010,135 @@ export async function serve({ dir, platform = process.platform, env = process.en
     resolveDone(reason);
     return done;
   };
-  if (child && useKeeper) {
-    serverPid = await new Promise(resolveP => {
-      let first = true;
-      const timer = setTimeout(() => resolveP(null), keeperPidMs);
-      child.on('message', m => {
-        if (!first) {
-          if (isObj(m) && Object.keys(m).join() === 'gone' && m.gone === true) gotGone = true;
-          return;
-        }
-        first = false;
-        clearTimeout(timer);
-        const ok = isObj(m) && Object.keys(m).join() === 'pid' && Number.isInteger(m.pid) && m.pid >= 2 && m.pid !== process.pid && m.pid !== child.pid;
-        resolveP(ok ? m.pid : null);
-      });
-      childExited.then(() => {
-        clearTimeout(timer);
-        resolveP(null);
-      });
+  /** Starts the server, through the keeper on its line, on a port of its own. Leaves `child` null when it could not be started. */
+  const launch = async () => {
+    launches++;
+    const port = await freePort();
+    if (stopping) return;
+    serverPort = port;
+    serverPid = null;
+    gotGone = false;
+    const cmd = launchCommand({ platform, exe: exePath, exePrefix, args: serverArgs({ port: serverPort, keyFile: rp.key, modelPath: p.model, vulkan: ready.setup.backend === 'vulkan', metal: ready.setup.backend === 'metal', noDevice: ready.setup.platform === 'darwin-arm64-cpu', cpu: ready.setup.backend === 'cpu' }), pdeathsig: pdeathsig && line === 'setpriv' });
+    childExited = new Promise(r => {
       try {
-        child.send({ file: cmd.file, args: cmd.args, cwd: p.runtime, env: serveEnv(env, platform, p.runtime) });
+        const keeperEnv = serveEnv(env, platform, p.runtime);
+        // The keeper's node never loads a kept library; the one message carries the server's environment.
+        if (platform === 'linux') delete keeperEnv.LD_LIBRARY_PATH;
+        /** @type {Parameters<typeof fork>[2]} */
+        const keeperOptions = { cwd: p.runtime, env: keeperEnv, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], execArgv: [], windowsHide: true };
+        onKeeperOptions(keeperOptions);
+        child = useKeeper
+          ? fork(scriptPath, ['keep'], keeperOptions)
+          : spawn(cmd.file, cmd.args, { cwd: p.runtime, env: serveEnv(env, platform, p.runtime), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, shell: false });
       } catch {
-        resolveP(null);
+        child = null;
+        r();
+        return;
       }
+      child.on('error', () => r());
+      if (useKeeper) {
+        // Judged once the keeper has exited and its channel has closed, so every message it sent has been read: a keeper that ends without {gone} was killed, and its server lived until then.
+        // Not on 'close': the server holds the keeper's pipes, so they close only when the server goes.
+        let exited = false;
+        let disconnected = false;
+        const judge = () => {
+          if (!exited || !disconnected) return;
+          if (!gotGone && serverPid !== null) {
+            try {
+              kill(serverPid, 'SIGKILL');
+            } catch {
+              // already gone
+            }
+          }
+          r();
+        };
+        child.on('exit', () => {
+          exited = true;
+          disconnected ||= !child.connected;
+          setImmediate(judge);
+        });
+        child.on('disconnect', () => {
+          disconnected = true;
+          setImmediate(judge);
+        });
+      } else child.on('exit', () => r());
+      for (const s of [child.stdout, child.stderr]) s.on('data', buf => { for (const b of buf) if (b === 10) lines++; });
     });
-    if (serverPid === null) {
-      try {
-        child.kill('SIGKILL');
-      } catch {
-        // already gone
+    if (child && useKeeper) {
+      serverPid = await new Promise(resolveP => {
+        let first = true;
+        const timer = setTimeout(() => resolveP(null), keeperPidMs);
+        child.on('message', m => {
+          if (!first) {
+            if (isObj(m) && Object.keys(m).join() === 'gone' && m.gone === true) gotGone = true;
+            return;
+          }
+          first = false;
+          clearTimeout(timer);
+          const ok = isObj(m) && Object.keys(m).join() === 'pid' && Number.isInteger(m.pid) && m.pid >= 2 && m.pid !== process.pid && m.pid !== child.pid;
+          resolveP(ok ? m.pid : null);
+        });
+        childExited.then(() => {
+          clearTimeout(timer);
+          resolveP(null);
+        });
+        try {
+          child.send({ file: cmd.file, args: cmd.args, cwd: p.runtime, env: serveEnv(env, platform, p.runtime) });
+        } catch {
+          resolveP(null);
+        }
+      });
+      if (serverPid === null) {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          // already gone
+        }
+        await childExited;
+        child = null;
       }
-      await childExited;
-      child = null;
     }
-  }
+  };
+  await launch().catch(() => {});
   if (!child) {
     writeFail(dir, 'exit', now);
     cleanFiles();
     throw new Refused('clef-setup', 'the server could not be started');
   }
-  const serverPidOf = () => (useKeeper ? serverPid : child.pid);
-  childExited.then(() => {
-    if (!stopping) {
-      // A child with no pid never started, so nothing ended. The keeper's message carries no code, and the keeper's own is not the server's.
+  const serverPidOf = () => (useKeeper ? serverPid : (child?.pid ?? null));
+  /** Writes run.server, on the keeper line, and run.json. */
+  const record = () => {
+    if (useKeeper) writeFileSync(rp.server, `${JSON.stringify({ run: runId, pid: serverPid, port: serverPort, started: new Date(now()).toISOString() })}\n`);
+    const { port } = /** @type {import('node:net').AddressInfo} */ (httpServer.address());
+    // Moved into place whole: a `stop` that read it half-written would see no supervisor, and take the key from under this one.
+    const partial = `${rp.run}.partial`;
+    writeFileSync(partial, `${JSON.stringify({ port, run: runId, pid: process.pid, serverPid: serverPidOf(), started: new Date(now()).toISOString() })}\n`);
+    renameWithRetry(partial, rp.run);
+  };
+  /** Whether the server ended because another program took its port before it bound it, and it now runs on a new one. */
+  const movedPort = async () => {
+    if (isReady || launches >= LAUNCHES || (await tryPort(serverPort).then(() => true, () => false))) return false;
+    logLine(dir, 'server port taken');
+    await launch();
+    if (stopping || !child) return false;
+    record();
+    return true;
+  };
+  const watchServer = async () => {
+    for (;;) {
+      await childExited;
+      if (stopping) return;
+      // The keeper's message carries no code, and the keeper's own is not the server's.
       const code = useKeeper ? 'unknown' : (child.signalCode ?? child.exitCode);
-      writeFail(dir, 'exit', now, child.pid === undefined ? {} : { stage: isReady ? 'serve' : 'load', code, platform: ready.setup.platform });
+      // A child with no pid never started, so nothing ended.
+      const exit = child.pid === undefined ? {} : { stage: isReady ? 'serve' : 'load', code, platform: ready.setup.platform };
+      if (await movedPort().catch(() => false)) continue;
+      if (stopping) return;
+      writeFail(dir, 'exit', now, exit);
       stop('exit');
+      return;
     }
-  });
+  };
   const reply = (res, status, word, close = false) => {
     const body = JSON.stringify({ error: word });
     res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', ...(close ? { connection: 'close' } : {}) });
@@ -2153,23 +2216,21 @@ export async function serve({ dir, platform = process.platform, env = process.en
       httpServer.once('error', reject);
       httpServer.listen(0, '127.0.0.1', resolveP);
     }));
-    // Inside the try: a failure here ends the keeper and the server, as one after rp.run does.
-    if (useKeeper) writeFileSync(rp.server, `${JSON.stringify({ run: runId, pid: serverPid, port: serverPort, started: new Date(now()).toISOString() })}\n`);
-    const port = /** @type {import('node:net').AddressInfo} */ (httpServer.address()).port;
-    writeFileSync(rp.run, `${JSON.stringify({ port, run: runId, pid: process.pid, serverPid: serverPidOf(), started: new Date(now()).toISOString() })}\n`);
+    // Inside the try: a failure here ends the keeper and the server.
+    record();
   } catch (e) {
     // The server is already running: end it before the failure goes up, or nothing would.
     writeFail(dir, 'exit', now);
     await stop('exit');
     throw e;
   }
+  watchServer();
   releaseLock(dir);
   logLine(dir, 'serving ready no');
   const startedAt = now();
   timers.push(setInterval(async () => {
     if (isReady || stopping) return;
-    const r = await httpJson({ port: serverPort, path: '/health', token: serverKey, timeoutMs: 1000 });
-    if (r && r.status === 200 && !isReady) {
+    if ((await holdsKey(serverPort, serverKey, 1000)) && !isReady) {
       isReady = true;
       lastForward = now();
       logLine(dir, `server ready ms ${now() - startedAt}`);

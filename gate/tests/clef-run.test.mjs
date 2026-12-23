@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync as clefRm, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
+import { Server } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -39,7 +40,7 @@ createServer(async (req, res) => {
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
     if (cfg.propsLog) appendFileSync(cfg.propsLog, how + '\\n');
     if (cfg.anyBearer) { res.writeHead(200); return res.end('{}'); }
-    if (cfg.propsNotReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
+    if (cfg.propsNotReady || cfg.notReady || (cfg.readyAfterMs && Date.now() - t0 < cfg.readyAfterMs) || (cfg.readyWhen && !existsSync(cfg.readyWhen))) { res.writeHead(503); return res.end('{}'); }
     res.writeHead(how === 'right' ? 200 : 401);
     return res.end('{}');
   }
@@ -320,6 +321,17 @@ test('serve: an answer is built from checked values, with the fixed server argum
   const run = JSON.parse(readFileSync(f.run.run, 'utf8'));
   assert.deepEqual(Object.keys(run).sort(), ['pid', 'port', 'run', 'serverPid', 'started']);
   assert.equal(run.serverPid, rec.pid);
+});
+
+// PACT-381: the port is free from the pick until the server binds it, so it lies below the range the system gives other sockets from.
+test('serve: the server\'s port is one the system hands to no other socket', async t => {
+  const f = fixture(t);
+  await startServe(t, f);
+  const { args } = await f.recorded();
+  const port = Number(args[args.indexOf('--port') + 1]);
+  // Windows and macOS hand out ports from 49152 up; Linux says where its range starts.
+  const first = process.platform === 'linux' ? Number(readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim().split(/\s+/)[0]) : 49152;
+  assert.ok(port >= 1024 && port < first, `port ${port} is below ${first}`);
 });
 
 test('serve: the environment a caller holds never reaches the server', async t => {
@@ -1115,6 +1127,7 @@ test('ensure: callers at the same moment over a stale lock start exactly one sup
 import { appendFileSync } from 'node:fs';
 const r = await ensure({ dir: ${JSON.stringify(f.dir)}, wait: 0, supervisorCommand: () => { appendFileSync(${JSON.stringify(launches)}, 'x\\n'); return ${JSON.stringify(command)}; } });
 process.stdout.write(JSON.stringify(r.out));
+process.exitCode = r.code;
 `);
   for (let round = 0; round < 3; round++) {
     await clef.stopRun({ dir: f.dir });
@@ -1126,11 +1139,73 @@ process.stdout.write(JSON.stringify(r.out));
       c.stdout.on('data', d => (text += d));
       c.on('exit', code => resolveP({ code, text }));
     })));
-    for (const r of results) assert.equal(r.code, 0);
+    for (const r of results) assert.equal(r.code, 0, r.text);
     const n = existsSync(launches) ? readFileSync(launches, 'utf8').split('\n').filter(Boolean).length : 0;
     assert.equal(n, 1, `round ${round}: one supervisor was started`);
     await stopFixture(f);
   }
+});
+
+// PACT-381: between the pick and the server's own bind, another program can take the port, and answer 200 to anything on it.
+for (const line of ['setpriv', 'keeper']) {
+  test(`serve on the ${line} line: a port taken before the server binds it is left to its taker, and the server runs on another`, async t => {
+    const f = fixture(t);
+    const taker = createServer((req, res) => res.end('{}'));
+    f.stoppers.push(() => new Promise(done => taker.close(done)));
+    const { listen } = Server.prototype;
+    let taken = null;
+    t.mock.method(Server.prototype, 'listen', function (port, ...rest) {
+      // The first listen is the check that the port is free; the taker has it as soon as the check lets go.
+      if (taken === null) {
+        taken = 0;
+        this.once('listening', () => (taken = this.address().port));
+        this.once('close', () => listen.call(taker, taken, '127.0.0.1'));
+      }
+      return listen.call(this, port, ...rest);
+    });
+    await startServe(t, f, { line });
+    const { run } = await ready(f);
+    assert.equal((await call({ port: run.port, body: { state: {}, questions: QUESTIONS } })).status, 200, 'the answer comes from its own server');
+    const rec = await f.recorded();
+    assert.equal(run.serverPid, rec.pid);
+    assert.notEqual(Number(rec.args[rec.args.indexOf('--port') + 1]), taken);
+    assert.equal(existsSync(f.run.fail), false);
+  });
+}
+
+// PACT-381: any program can answer 200 on the port, so only one that refuses the wrong keys is taken for the server.
+test('serve: a program that answers 200 whatever the key is never ready, and never gets the key', async t => {
+  const propsLog = join(fixtureDir(t), 'props.txt');
+  const f = fixture(t, { anyBearer: true, propsLog });
+  await startServe(t, f);
+  const asked = () => readFileSync(propsLog, 'utf8').trim().split('\n');
+  await until(() => asked().length >= 3, 'three ready checks reach the program');
+  assert.deepEqual([...new Set(asked())], ['none']);
+  assert.equal((await started(f)).health.ready, false);
+});
+
+// PACT-381: a stop that read a run.json still being written saw no supervisor, and took the key from the one starting.
+test('serve: run.json is never there without its content', async t => {
+  const f = fixture(t);
+  f.stoppers.push(() => stopFixture(f));
+  const seen = join(f.root, 'seen.txt');
+  const preload = join(f.root, 'split-write.mjs');
+  // Splits each write of the run record into its two steps, and notes between them whether run.json is there.
+  writeFileSync(preload, `import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const whole = fs.writeFileSync;
+fs.writeFileSync = (path, data, options) => {
+  if (!String(path).startsWith(${JSON.stringify(f.run.run)})) return whole(path, data, options);
+  whole(path, '', options);
+  whole(${JSON.stringify(seen)}, String(fs.existsSync(${JSON.stringify(f.run.run)})));
+  whole(path, data, options);
+};
+syncBuiltinESMExports();
+`);
+  const { file, args } = wrapperFor(f)();
+  const r = await ensure(f, { wait: 20, supervisorCommand: () => ({ file, args: ['--import', pathToFileURL(preload).href, ...args] }) });
+  assert.equal(r.out.state, 'ready');
+  assert.equal(readFileSync(seen, 'utf8'), 'false', 'run.json was there before its content was');
 });
 
 test('ensure: a caller that saw no supervisor, then finds the lock free, starts no second one and keeps run.json', async t => {

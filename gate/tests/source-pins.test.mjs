@@ -41,7 +41,7 @@ test('source pin: clef starts only its supervisor and server, forks its keeper f
 // Pin: the binds, the environment read and the log calls are spread over clef's whole file, and no run reaches every one.
 test('source pin: the clef supervisor: only the named routes, no shell, no wildcard bind, no token on a command line or in a log call', () => {
   assert.doesNotMatch(CLEF, /listen\(0, '0\.0\.0\.0'|listen\(0\)|listen\(0, '::/);
-  assert.equal(CLEF.split("listen(0, '127.0.0.1'").length - 1, 2, 'the supervisor and the port probe bind loopback only');
+  assert.deepEqual(CLEF.match(/\blisten\([^,)]*(?:,[^,)]*)?/g), ["listen(port, '127.0.0.1'", "listen(0, '127.0.0.1'"], 'the port probe and the supervisor bind loopback only');
   assert.doesNotMatch(CLEF, /process\.env\.(GGML|LLAMA|HF_|VK_)/);
   assert.doesNotMatch(CLEF, /logLine\([^)]*(token|serverKey|body)/i);
 });
