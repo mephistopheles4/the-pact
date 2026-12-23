@@ -1,0 +1,31 @@
+# Throwaway probe for PACT-364, never merged: does Claude Code's own `/usage` give structured figures, run no hook and call no model, on each OS? No secret, no login; the service is a local stand-in.
+name: probe-364-usage
+on:
+  push:
+    branches: [worktree-agy-usage-364-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+        version: ['2.1.273', 'latest']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: |
+          mkdir ../cc && npm install --prefix ../cc --no-audit --no-fund @anthropic-ai/claude-code@${{ matrix.version }}
+          BIN=$(node -e "const r=require('path').resolve,d=r('../cc/node_modules/@anthropic-ai/claude-code');console.log(r(d,require(d+'/package.json').bin.claude))")
+          "$BIN" --version
+          node probe-364/probe6.mjs "$BIN"
