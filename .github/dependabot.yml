@@ -21,7 +21,7 @@ updates:
   # The pact's own packages (PACT-290): each update is a pull request that
   # edits pact/deps/package-lock.json, read like any change before it merges,
   # with the same two-week cooldown, and held to the lockfile check in
-  # gate/tests/deps.test.mjs (npm's registry, a sha512 hash, no install script).
+  # gates/tests/deps.test.mjs (npm's registry, a sha512 hash, no install script).
   - package-ecosystem: npm
     directory: /pact/deps
     schedule:

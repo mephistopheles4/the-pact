@@ -8,12 +8,12 @@
 #
 # A second job, gate-windows (#351), runs the same two steps on a pinned
 # Windows image, under Git Bash so the same lines run unchanged, and fails
-# unless its skipped tests match gate/tests/windows-skips.txt exactly. Its dry-run
+# unless its skipped tests match gates/tests/windows-skips.txt exactly. Its dry-run
 # step also makes a real Claude folder in the runner's throwaway home, as the
 # Linux container's image does, so the installer's real-folder guards run. A
 # third job, gate-macos, runs the same two steps on a pinned
 # macOS arm64 image and fails unless its skipped tests match
-# gate/tests/macos-skips.txt exactly; its dry-run step plants a real Claude
+# gates/tests/macos-skips.txt exactly; its dry-run step plants a real Claude
 # folder as gate-windows's does, and a last step runs the pinned server once
 # (.github/scripts/clef-smoke.mjs: fetch, check, unpack, `--device none --version`, only when the change touches clef.mjs or the script). A
 # newer push to a pull request cancels its older run of every job; each push
@@ -34,16 +34,16 @@
 #
 # After the suite, the gate job runs docs/toc.mjs --check, which fails on a
 # missing or stale table of contents. Then one npm ci fetches the packages of
-# the three checks in checks/ (PACT-395), pinned by hash in
-# checks/package-lock.json, with no install script run and no bin linked. The
+# the three checks in gates/checks/ (PACT-395), pinned by hash in
+# gates/checks/package-lock.json, with no install script run and no bin linked. The
 # fetch comes after the suite, so these packages can't fake the dry run's or
 # the suite's result; a bad one could fake any of the three checks, and the
 # signature check after them. It is in this job alone, which is already
 # required; the checks don't depend on the platform. The type check (PACT-153)
 # runs TypeScript over the scripts. The Markdown lint (PACT-316) holds the
 # Markdown git does not ignore to the allowlist in .markdownlint-cli2.jsonc.
-# The test-hygiene lint (PACT-319) holds gate/tests to
-# checks/eslint/eslint.config.mjs's restricted-syntax rules (no timer,
+# The test-hygiene lint (PACT-319) holds gates/tests to
+# gates/checks/eslint/eslint.config.mjs's restricted-syntax rules (no timer,
 # stopwatch, short timeout or shipped code read as text). No check fixes a
 # file.
 #
@@ -59,7 +59,7 @@
 # fake their results, as docs/threat-model.md records.
 #
 # The audit job (PACT-290, the owner's ask) runs npm audit over every lockfile
-# in the repo at high and above (gate/audit.mjs), with
+# in the repo at high and above (gates/audit.mjs), with
 # pact/deps/audit-ignore.json the one home for exceptions. It is a job of its
 # own, so an advisory is reported once. It is the one check whose result can
 # change without the code changing: an advisory published tomorrow turns
@@ -114,7 +114,7 @@ jobs:
         with:
           node-version: '24'
       - name: Audit every lockfile
-        run: env -u NODE_OPTIONS node gate/audit.mjs
+        run: env -u NODE_OPTIONS node gates/audit.mjs
   gate:
     name: gate
     runs-on: ubuntu-24.04
@@ -132,24 +132,24 @@ jobs:
       - name: Install dry run against an empty home folder
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
-          env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
+          env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
         env:
           PACT_KEYRING_TESTS: '1'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools
-          dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gate/tests/run.mjs full'
+          dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gates/tests/run.mjs full'
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
       - name: Fetch the checks' packages
-        run: env -u NODE_OPTIONS npm ci --prefix checks --ignore-scripts --no-bin-links --no-audit --no-fund
+        run: env -u NODE_OPTIONS npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check
-        run: env -u NODE_OPTIONS node checks/typecheck/check.mjs
+        run: env -u NODE_OPTIONS node gates/checks/typecheck/check.mjs
       - name: Markdown lint
-        run: env -u NODE_OPTIONS node checks/mdlint/check.mjs
+        run: env -u NODE_OPTIONS node gates/checks/mdlint/check.mjs
       - name: Test-hygiene lint
-        run: env -u NODE_OPTIONS node checks/eslint/check.mjs
+        run: env -u NODE_OPTIONS node gates/checks/eslint/check.mjs
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-macos:
@@ -170,11 +170,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           mkdir -p "$HOME/.claude/agents"
-          env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
+          env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
         env:
           PACT_KEYRING_TESTS: '1'
-        run: env -u NODE_OPTIONS node gate/tests/run.mjs full --skips gate/tests/macos-skips.txt
+        run: env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/macos-skips.txt
       - name: Pinned macOS server smoke run
         run: env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs
       - name: Package signatures and provenance
@@ -199,12 +199,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           mkdir -p "$HOME/.claude/agents"
-          env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
+          env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
         shell: bash
         env:
           PACT_KEYRING_TESTS: '1'
-        run: env -u NODE_OPTIONS node gate/tests/run.mjs full --skips gate/tests/windows-skips.txt
+        run: env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt
       - name: Package signatures and provenance
         shell: bash
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
@@ -225,6 +225,6 @@ jobs:
       - name: Install dry run against an empty home folder
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
-          env -u NODE_OPTIONS node gate/install.mjs --home "$RUNNER_TEMP/pact-home"
+          env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
       - name: Gate suite, full tier
-        run: env -u NODE_OPTIONS node gate/tests/run.mjs full
+        run: env -u NODE_OPTIONS node gates/tests/run.mjs full

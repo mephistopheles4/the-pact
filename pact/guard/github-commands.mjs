@@ -1,6 +1,6 @@
 // The GitHub commands the pact teaches: the gh form, Antigravity's git form and the poster, each written once
-// (PACT-378). The rules text (gate/render-core.mjs, gate/harness-render.mjs), the guard's checks and refusals
-// (pact/guard/guard.mjs), and Codex's and Antigravity's allow rules (gate/install-core.mjs) all take them from here.
+// (PACT-378). The rules text (gates/render-core.mjs, gates/harness-render.mjs), the guard's checks and refusals
+// (pact/guard/guard.mjs), and Codex's and Antigravity's allow rules (gates/install-core.mjs) all take them from here.
 // Documents can't, so a test holds each copy to these.
 // Imports nothing: it installs beside the guard in ~/.pact/guard/ and in the
 // builder kit under ~/.pact/builder/pact/guard/.

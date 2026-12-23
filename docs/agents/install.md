@@ -15,13 +15,13 @@ Read this before you install, roll back, change configuration, tools or a projec
 `pact/` is a payload, not documentation. Once installed, an edit there changes
 how every session in every repo behaves. So:
 
-- **Install with [`gate/install.mjs`](../../gate/install.mjs)**, never by
+- **Install with [`gates/install.mjs`](../../gates/install.mjs)**, never by
   copying files by hand. The script installs from the clone, not through a
   symlink, so a checked-out branch is never live until you install it. A
   direct edit to `~/.claude/` or `~/.pact/` drifts from the repo.
 - **The dry run** runs from the repo root, on Node 24 or later, with
-  `NODE_OPTIONS` cleared: `$env:NODE_OPTIONS = $null; node gate/install.mjs`
-  in PowerShell, or `env -u NODE_OPTIONS node gate/install.mjs` in a POSIX
+  `NODE_OPTIONS` cleared: `$env:NODE_OPTIONS = $null; node gates/install.mjs`
+  in PowerShell, or `env -u NODE_OPTIONS node gates/install.mjs` in a POSIX
   shell. It prints the files it would overwrite, add and delete, whether
   live files drifted since the last install (it compares them with
   `~/.pact/install.json`), the commit it would install, and the apply
@@ -92,13 +92,13 @@ how every session in every repo behaves. So:
   run's render.
 - **Sensitive work is data.** The `sensitive` key holds the labels, the route
   and the stage of its one later offer. The route's cells, like a tier's, may
-  give a harness its own effort in brackets; `parseChoice` in `gate/shared.mjs`
+  give a harness its own effort in brackets; `parseChoice` in `gates/shared.mjs`
   reads a cell for the renderer, the builder and the page. The key refuses a
   name that is neither in `harnesses/known.json` nor in `harnesses.own`. The renderer fills the labels and the
   tier into the paragraph above the stage table of each workflow with a
   `Sensitive route` column: the shipped files, the configuration's own, and a
   stage table an edit puts in the rules file. The wording lives in
-  `sensitiveParagraph` in `gate/shared.mjs`, and a test holds the shipped
+  `sensitiveParagraph` in `gates/shared.mjs`, and a test holds the shipped
   files in `pact/workflows/` to it, so change them together. The dry run names
   each shipped file the key or an edit changes. The install checks each one's
   source against the commit and its output against the reported hash.
@@ -321,7 +321,7 @@ An older pact installs with that commit's own installer.
   turned the window and the usage lines off
   (the older installer's own warning about any `hooks` key is not that), or
   when a field check above fails.
-- **Then check out** exactly that id and run only `gate/install.mjs`, dry run
+- **Then check out** exactly that id and run only `gates/install.mjs`, dry run
   first.
 - **Backups:** the same section says what a rollback does to
   `.pact/backups`. In an older commit that installs into `~/.claude`,

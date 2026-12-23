@@ -235,7 +235,7 @@ The server should not outlive its supervisor. What ends it depends on the platfo
 
 ## Changing the pins
 
-For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) run lists a newer llama.cpp release in its summary. The pin table is in [`pact/tools/clef.mjs`](../pact/tools/clef.mjs). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mjs`](../gate/tests/clef.test.mjs) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
+For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) run lists a newer llama.cpp release in its summary. The pin table is in [`pact/tools/clef.mjs`](../pact/tools/clef.mjs). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mjs`](../gates/tests/clef.test.mjs) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
 
 1. **Write the pin** by hand. For the server, set `SERVER.tag`, then each platform's `asset`, `size`, `sha256` and `kind`. For a model, set `commit`, `file`, `size` and `sha256`, and skip to step 4.
 
@@ -249,18 +249,18 @@ For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) r
 2. **Print the file list.** Run this from the repo root, with a scratch folder outside the repo:
 
    ```sh
-   node gate/tests/clef-files-list.mjs <scratch folder> [platform key ...]
+   node gates/tests/clef-files-list.mjs <scratch folder> [platform key ...]
    ```
 
    It downloads the pinned archive through the tool's own fetch, runs nothing from it, and prints the program's name (the row's `exe`), the `files` rows to paste and a library report. CI never runs it.
 3. **Read the report. Any flag stops the pin** and goes to the owner: a longer list of allowed libraries is a decision, not a fix.
-   - **macOS:** a library outside `@rpath/`, `@loader_path/`, `@executable_path/`, `/usr/lib/` and `/System/`; a search path that leaves the kept folder; an `@rpath/` name no kept file provides; a file that isn't built for the row's CPU alone. It also prints each file's `minos`, which sets the macOS version this page asks for. [`clef-macho.test.mjs`](../gate/tests/clef-macho.test.mjs) holds the bad cases.
-   - **Linux and Windows:** a library no kept file provides and the allowed list doesn't name, a file built for another CPU, and an ARM64EC image. On Linux it prints the glibc floor, which goes in the row's `glibc`, and the versions the [table above](#on-linux) gives. [`clef-binary.test.mjs`](../gate/tests/clef-binary.test.mjs) holds the bad cases.
+   - **macOS:** a library outside `@rpath/`, `@loader_path/`, `@executable_path/`, `/usr/lib/` and `/System/`; a search path that leaves the kept folder; an `@rpath/` name no kept file provides; a file that isn't built for the row's CPU alone. It also prints each file's `minos`, which sets the macOS version this page asks for. [`clef-macho.test.mjs`](../gates/tests/clef-macho.test.mjs) holds the bad cases.
+   - **Linux and Windows:** a library no kept file provides and the allowed list doesn't name, a file built for another CPU, and an ARM64EC image. On Linux it prints the glibc floor, which goes in the row's `glibc`, and the versions the [table above](#on-linux) gives. [`clef-binary.test.mjs`](../gates/tests/clef-binary.test.mjs) holds the bad cases.
 4. **Run the six cases** before the pull request merges. Set up the new pin from the branch's own `clef.mjs` on a real machine, and send the cases in [`clef-cases.json`](clef-cases.json) through the supervisor. Each must land in the same band as its `baseline`, or give the same top pick. Record each gap, a warm answer's time (the budget is 100 ms on the owner's GPU machine) and the peak memory. No script or CI job does this.
 
 The record also names the release page, says whether the release is marked immutable, and says it came from the `ggml-org` account.
 
-- **The sources are fixed.** A pin may name only `ggml-org/llama.cpp`, `ggml-org/Clef-Flash-GGUF` and `ggml-org/Clef-GGUF`. Moving one changes the tool and the gate test's own constants ([`clef.test.mjs`](../gate/tests/clef.test.mjs), "the shipped pin table passes the shape check, and fixes both repos").
+- **The sources are fixed.** A pin may name only `ggml-org/llama.cpp`, `ggml-org/Clef-Flash-GGUF` and `ggml-org/Clef-GGUF`. Moving one changes the tool and the gate test's own constants ([`clef.test.mjs`](../gates/tests/clef.test.mjs), "the shipped pin table passes the shape check, and fixes both repos").
 - **Two platforms may share an archive** only when their rows are equal field for field.
 - **Keep `-nr` on CPU builds.** It turns off weight repacking. Without it, build b12211 aborts while loading Clef-Flash on CPUs where it would repack: an Intel Xeon with AMX, Linux arm64 and Windows arm64 all failed. On the one CPU measured both ways it cost nothing measurable and cut peak memory from 7.6 to 5.1 GiB. Check this again before a new build drops it.
 

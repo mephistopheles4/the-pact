@@ -199,18 +199,18 @@ For every `npm` command that signs in:
 A copy on npm runs releases made long after it, so a release may add to this
 list and never change it. A gate test holds it.
 
-- `gate/install.mjs` takes `--release`, `--fetch`, `--home`, `--apply`,
+- `gates/install.mjs` takes `--release`, `--fetch`, `--home`, `--apply`,
   `--commit` and `--rendered-hash`.
-- `gate/launch-builder.mjs` takes `--fetch` and `--home`, and runs the builder.
+- `gates/launch-builder.mjs` takes `--fetch` and `--home`, and runs the builder.
 - A dry run ends in `RESULT: pass`, and an apply in `RESULT: pass` or
   `RESULT: refused`.
 - The question is asked only when the dry run's last lines are the
   `Prompt: ready` line, the go-ahead line, the apply line and `RESULT: pass`,
   with a passed check, a clean tree and `Drift: 0` above them. Other output
   stays a dry run.
-- For `--main`: without `--release`, `gate/install.mjs` runs as a checkout. Its
+- For `--main`: without `--release`, `gates/install.mjs` runs as a checkout. Its
   dry run prints the `Prompt:` line too, and an apply line that starts
-  `node gate/install.mjs` and names no release.
+  `node gates/install.mjs` and names no release.
 
 ## If a bad release is out
 
