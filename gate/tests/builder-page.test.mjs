@@ -977,10 +977,10 @@ test('reset puts the usage value, every part and every agent back to where the p
 // #262: no setting is marked; a security-set lens off its default saves like a plain one, and no problem is found.
 test('a security-set lens off its default saves like a plain one, with no warning', () => {
   const s = L.initialState();
-  s.agents['integrity-lens'].effort = 'medium';
-  s.agents['behaviour-lens'].effort = 'medium';
+  s.agents['integrity-lens'].effort = 'high';
+  s.agents['behaviour-lens'].effort = 'high';
   s.agents['data-lens'].model = 'haiku';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'behaviour-lens': { effort: 'medium' }, 'data-lens': { model: 'haiku' }, 'integrity-lens': { effort: 'medium' } });
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'behaviour-lens': { effort: 'high' }, 'data-lens': { model: 'haiku' }, 'integrity-lens': { effort: 'high' } });
   assert.deepEqual(L.problems(s), []);
 });
 
@@ -2275,11 +2275,11 @@ test('every pact agent takes a model and effort, scout included, and only a chan
   const s = L.startState();
   assert.deepEqual(Object.keys(s.agents).sort(), L.PACT.agents.map(a => a.name));
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text), AT_DEFAULT);
-  s.agents['integrity-lens'].effort = 'medium';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'integrity-lens': { effort: 'medium' } });
+  s.agents['integrity-lens'].effort = 'high';
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'integrity-lens': { effort: 'high' } });
   s.agents['integrity-lens'].model = 'sonnet';
   s.agents['data-lens'].model = 'sonnet';
-  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'data-lens': { model: 'sonnet' }, 'integrity-lens': { model: 'sonnet', effort: 'medium' } });
+  assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents, { 'data-lens': { model: 'sonnet' }, 'integrity-lens': { model: 'sonnet', effort: 'high' } });
   assert.deepEqual(L.PACT.agentChoices, { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] });
   s.agents.scout.effort = 'medium';
   assert.deepEqual(JSON.parse(L.buildFiles(s)[0].text).agents.scout, { effort: 'medium' });
