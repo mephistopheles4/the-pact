@@ -46,7 +46,7 @@ rules source is [`pact/rules.md`](pact/rules.md).
 - **Harness description:** where a harness keeps each part, in which format, its rules cap, and its default models.
 - **Provider** (signet): the name signet keeps an agent identity under: a harness's name, or one the owner picks. The flag stays `--provider`.
 - **The neutral home:** `~/.pact`, the one folder that holds the pact's configuration, tools, guard, hand-offs, record and backups.
-- **Planning model:** the model a harness runs Plan, Design and Maintain on, and the lenses (on Antigravity a lens runs on its session's model).
+- **Planning model:** the model a harness runs Plan, Design and Maintain on, and the lenses.
 - **Executor model:** the model a harness runs Build and Test on.
 - **Light model:** the model a harness runs scout on; empty means the executor model.
 - **The rule table:** `~/.pact/guard/rules.json`, the pact's deny and ask rules as data, from which every harness's guards are made.

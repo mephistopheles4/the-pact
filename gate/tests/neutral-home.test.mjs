@@ -179,9 +179,12 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.match(rules, /^Here the planning model is `gpt-6\.3-astra`, the executor model `gpt-6\.3-astra` and the light model `gpt-6\.2-sol`\.$/m);
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);
   assert.match(read(h, '.gemini/AGENTS.md'), /the planning model is `gemini-4-neon-<effort>`, the executor model `gemini-helium-<effort>`/);
-  assert.match(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model: inherit$/m);
+  // PACT-384 C8: the rules name each lens's model and its file names none; scout, on a model of its own, keeps it in its file.
+  assert.match(read(h, '.gemini/AGENTS.md'), /^When you start an agent, set its Model: `Gemini Neon \(Medium\)` for `adversarial-lens` and `data-lens`, and `Gemini Neon \(Low\)` for `behaviour-lens`, .* and `unstated-lens`\.$/m);
+  assert.doesNotMatch(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model:/m);
+  assert.match(lf(read(h, '.gemini/config/agents/scout.md')), /^model: my-model$/m);
   assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.3-astra"$/m);
-  assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^model: inherit\ntools: \[view_file, find_by_name, grep_search/m);
+  assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^description: .*\ntools: \[view_file, find_by_name, grep_search/m);
   // C9: the skill is the command's body with its no-archive branches, under a skill's frontmatter. Claude Code's archive branch is C3's.
   const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
   assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n/);

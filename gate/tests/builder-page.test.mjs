@@ -1080,7 +1080,16 @@ test('stub page: Harnesses opens, a harness left out, a model and an added harne
   assert.match(saved, /"planning": "sonnet"/);
   assert.match(saved, /"path": "~\/\.mine\/RULES\.md"/);
   assert.match(saved, /"defaultInstall": false/);
-  assert.match(box.text, /Antigravity has no effort setting/);
+  // PACT-384 C8: a model Antigravity has no display name for is said beside it.
+  assert.doesNotMatch(box.text, /runs? on the session’s model/);
+  const light = labelled('Antigravity: light model');
+  light.value = '__other__';
+  fire(light, 'change');
+  const byName = labelled('Antigravity: light model, by name');
+  byName.value = 'my-light';
+  fire(byName, 'change');
+  fire(labelled('Install into Codex'), 'change');
+  assert.match(box.text, /no name for the model of scout/);
 });
 
 // PACT-96 S6, C6: cards of different heights; after the first draw and after Arrange, no two cards' boxes overlap.
