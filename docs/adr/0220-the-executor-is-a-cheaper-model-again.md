@@ -1,5 +1,7 @@
 # The executor is a cheaper model again, and every tier builds at medium
 
+Amended by [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md): the Claude Code executor, the Codex models, Antigravity's `light` and the one Build effort for every harness no longer hold.
+
 Amends [ADR 0182](0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md): its executor models, its Antigravity `light` model and its default Build efforts no longer hold. Its roles, lens pins, `agentModels` and effort clamping stay.
 
 ## Decision

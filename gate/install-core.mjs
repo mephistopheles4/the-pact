@@ -450,6 +450,7 @@ export const NEXT_FOR = Object.freeze({
   'codex-handoffs-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   'codex-handoffs-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   'codex-handoffs-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
+  'verdict-config': `NEXT: fix what the FAIL line above names in your configuration, ~/.pact/config.json or its files in ~/.pact/blocks, ${DRY_AGAIN}`,
   'render-work': `NEXT: keep exactly one <!-- pact:work --> line in the rules: take any such line out of your configuration's block files, ${DRY_AGAIN}`,
   'render-work-differs': `NEXT: move the harness-only text (pact:if or pact:unless) above the <!-- pact:work --> line, or drop its marks, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
@@ -887,6 +888,7 @@ export function gateBlock(gateNow, recordGate) {
 /** ADR 0032's control 4: a check passes only when it did not fail and its last line is RESULT: pass. */
 export function checkVerdict(report, what) {
   const lines = outputLines(report.lines);
+  if (report.failed && lines.some(l => l.startsWith('FAIL config-'))) refuse('verdict-config', `${what} failed.`);
   if (report.failed) refuse('verdict-failed', `${what} failed.`);
   if (lines[lines.length - 1] !== 'RESULT: pass') refuse('verdict-last-line', `${what} did not end with "RESULT: pass".`);
   return lines;

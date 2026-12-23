@@ -28,6 +28,8 @@ function logic(page = PAGE) {
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, typeof v !== 'function' ? plain(v) : k === 'initialState' || k === 'startState' ? v : (...a) => plain(v(...a))]));
 }
 const L = logic();
+// The default's Standard build, as its table writes it for every harness (PACT-376).
+const BUILD = 'executor model, medium (claude: low, codex: medium, antigravity: high)';
 const configOf = state => JSON.parse(L.buildFiles(state)[0].text);
 
 /** Resolve the harnesses a config.json's text describes, as the installer does, every one of them installed. */
@@ -92,6 +94,40 @@ test('C24: an own harness added on the page is listed, saves as the installer re
   assert.equal(installed(text, tempDir(t)).find(h => h.id === 'mine').rules.path, '.mine/RULES.md');
   L.removeHarness(s, 'mine');
   assert.equal(Object.hasOwn(configOf(s), 'harnesses'), false, 'an added harness removed again leaves nothing to save');
+});
+
+// PACT-376 C4: a cell may name an own harness while it is described; removing it takes its id out of every cell.
+test('PACT-376: an own harness named in cells passes, and once removed the cells drop it and the save renders', t => {
+  const s = L.initialState();
+  assert.equal(L.addHarness(s, OWN), null);
+  s.parts.tiers[0].build = 'executor model, medium (claude: low, mine: high)';
+  s.parts.sensitive.build = 'executor model, medium (mine: high)';
+  const stage = s.parts.workflowGraph.stages.find(x => x.id === 'plan');
+  stage.cells = { ...stage.cells, quick: 'planning model, low (mine: high)' };
+  stage.sensitiveText = 'planning model, high (mine: low)';
+  assert.deepEqual(L.problems(s).filter(p => p.level === 'error'), []);
+  installerRenders(t, s);
+  L.removeHarness(s, 'mine');
+  assert.equal(s.parts.tiers[0].build, 'executor model, medium (claude: low)');
+  assert.equal(s.parts.sensitive.build, 'executor model, medium');
+  assert.equal(stage.cells.quick, 'planning model, low');
+  assert.equal(stage.sensitiveText, 'planning model, high');
+  assert.deepEqual(L.problems(s).filter(p => ['tiers', 'sensitive', 'workflow'].includes(p.where)), []);
+  installerRenders(t, s);
+});
+
+// PACT-376 C4: the page knows this machine's own harnesses only when the builder wrote it here.
+test('PACT-376 bad case: a cell naming a harness nobody described stops a save on a page that read this machine, and warns on one that did not', t => {
+  const m = machine(t, MACHINE_FILES);
+  assert.equal(m.cli(['--builder', EXAMPLE]).status, 0);
+  const said = lib => {
+    const s = lib.initialState();
+    s.parts.tiers[0].build = 'executor model, medium (mine: low, gone: high)';
+    return lib.problems(s).filter(p => p.where === 'tiers').map(p => [p.level, p.text]);
+  };
+  const text = id => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, or add that harness under Harnesses, then save again.`;
+  assert.deepEqual(said(logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'))), [['error', text('gone')]]);
+  assert.deepEqual(said(L), [['warn', text('mine')], ['warn', text('gone')]]);
 });
 
 for (const [name, change, says] of [
@@ -159,12 +195,12 @@ function installerRenders(t, state) {
     }
   }
   const harnesses = installed(files[0].text, home);
-  const { files: rendered } = renderHarnesses({ rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents, commands: texts('commands'), harnesses });
+  // An untouched workflow file has no output: the install copies the shipped one.
+  const workflows = id => readFileSync([join(out, `workflow-${id}.md`), join(REPO, 'pact', 'workflows', `${id}.md`)].find(p => existsSync(p)), 'utf8');
+  const { files: rendered } = renderHarnesses({ rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents, commands: texts('commands'), harnesses, workflows: [...texts('workflows').keys()].map(workflows) });
   const cfg = JSON.parse(files[0].text);
   const off = new Set(cfg.commandsOff ?? []);
   const on = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'].filter(c => !off.has(c));
-  // An untouched workflow file has no output: the install copies the shipped one.
-  const workflows = id => readFileSync([join(out, `workflow-${id}.md`), join(REPO, 'pact', 'workflows', `${id}.md`)].find(p => existsSync(p)), 'utf8');
   return { harnesses, rendered, workflows, listed: new Set([...on, ...(cfg.commands ?? []), 'scriptorium']) };
 }
 
@@ -214,7 +250,7 @@ const SHOWN_STATES = [
   ['a page with nothing changed', () => {}],
   ['edited parts, limits, tools, commands, an agent, an override and an own harness', s => {
     s.parts.moves[0].text = 'I sense the work my own way.';
-    s.parts.tiers[0].build = 'Opus, low';
+    s.parts.tiers[0].build = 'Opus, low (claude: medium, mine: high)';
     s.parts.sensitive.items = ['auth', 'payments'];
     s.usage = 80;
     s.session = 60;
@@ -486,11 +522,11 @@ test('PACT-111 C9: an agent the configuration gives a model shows it, locked, in
 // PACT-111 C9; PACT-135.
 test('PACT-111 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its four aliases', () => {
   const s = L.initialState();
-  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'sonnet', 'haiku']);
-  assert.deepEqual(L.knownModels(s, 'antigravity'), ['gemini-helium-low', 'inherit', 'pro', 'flash', 'flash_lite']);
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-medium', 'gemini-helium-medium', 'gemini-helium-low']);
+  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'haiku']);
+  assert.deepEqual(L.knownModels(s, 'antigravity'), ['inherit', 'pro', 'flash', 'flash_lite']);
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-medium', 'gemini-helium-medium', 'gemini-helium-medium']);
   s.agents['data-lens'].effort = 'max';
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-xhigh', 'gemini-helium-xhigh', 'gemini-helium-low']);
+  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles.map(o => o.model), ['gemini-4-neon-xhigh', 'gemini-helium-xhigh', 'gemini-helium-xhigh']);
   // Below-minimum effort clamps up to the lowest effort the harness supports.
   assert.equal(L.addHarness(s, { ...OWN, models: { planning: 'mine-<effort>', executor: 'mine-<effort>' }, efforts: ['medium', 'high'] }), null);
   s.agents['data-lens'].effort = 'low';
@@ -629,7 +665,7 @@ test('PACT-111 C10: with no config.json, --overview shows the pact’s default c
   const out = join(tempDir(t, 'pact-overview-'), 'overview.html');
   const r = m.cli(['--overview', out]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(byLabel(overviewTable(readFileSync(out, 'utf8')))['Standard, Build'], { claude: 'executor model, medium', codex: 'executor model, medium', antigravity: 'executor model, medium' });
+  assert.deepEqual(byLabel(overviewTable(readFileSync(out, 'utf8')))['Standard, Build'], { claude: BUILD, codex: BUILD, antigravity: BUILD });
 });
 
 // PACT-111 C10.

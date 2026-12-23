@@ -57,7 +57,7 @@ test('with base and no edits, each section is the default\'s, read from the defa
   assert.match(r.all, /^BASE default [0-9a-f]{64}$/m);
   assert.match(r.all, /^EDIT tiers replace [0-9a-f]{64} tiers\.md default$/m);
   assert.match(r.all, /^EDIT cost-limits replace [0-9a-f]{64} cost-limits\.md default$/m);
-  assert.doesNotMatch(r.all, /^SENSITIVE/m);
+  assert.match(r.all, /^SENSITIVE set default$/m);
   assert.match(r.all, /^WORKFLOW software-delivery workflow-software-delivery\.md [0-9a-f]{64} [0-9a-f]{64} default$/m);
   assert.ok(r.text.includes(defBlock('cost-limits.md').toString('utf8').split('\n')[2]), 'the default\'s cost-limits row is in the render');
   assert.match(r.text, /Parts edited: tiers \(default\), cost-limits \(default\)\./);

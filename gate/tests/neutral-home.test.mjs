@@ -176,11 +176,11 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   }
   for (const id of ['software-delivery', 'social-media-post', 'website']) assert.match(lf(read(h, `.pact/workflows/${id}.md`)), /^\*\*Sensitive work:\*\* auth and payments, and any label/m, id);
   const rules = read(h, '.codex/AGENTS.md');
-  assert.match(rules, /^Here the planning model is `gpt-6\.2-sol`, the executor model `gpt-6\.2-sol` and the light model `gpt-6\.2-sol`\.$/m);
+  assert.match(rules, /^Here the planning model is `gpt-6\.3-astra`, the executor model `gpt-6\.3-astra` and the light model `gpt-6\.2-sol`\.$/m);
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);
   assert.match(read(h, '.gemini/AGENTS.md'), /the planning model is `gemini-4-neon-<effort>`, the executor model `gemini-helium-<effort>`/);
   assert.match(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model: inherit$/m);
-  assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.2-sol"$/m);
+  assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.3-astra"$/m);
   assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^model: inherit\ntools: \[view_file, find_by_name, grep_search/m);
   // C9: the skill is the command's body with its no-archive branches, under a skill's frontmatter. Claude Code's archive branch is C3's.
   const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
@@ -205,7 +205,7 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   const first = await installInProcess(repo, h);
   assert.match(first.stdout, new RegExp(`^  rendered rules of antigravity, claude, codex and the work file, one hash over them all: sha256 ${bound(first)}$`, 'm'));
   const was = bound(first);
-  edit(repo, 'harnesses/known.json', '"planning": "gpt-6.2-sol"', '"planning": "gpt-7"');
+  edit(repo, 'harnesses/known.json', '"planning": "gpt-6.3-astra"', '"planning": "gpt-7"');
   commitAll(repo);
   const next = bound(await installInProcess(repo, h));
   assert.notEqual(next, was);

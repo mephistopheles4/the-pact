@@ -785,8 +785,18 @@ for (const [what, over, reason] of [
   ['a label over 60 characters', { items: ['a'.repeat(61)] }, /sensitive items must list 1 to 20 labels/],
   ['a tier with a line break', { tier: 'Thorough\nand more' }, /sensitive tier must be a tier's name/],
   ['a route with no effort', { plan: 'planning model' }, /sensitive plan and build must each be a model and an effort/],
+  ['a harness given two efforts', { build: 'executor model, medium (claude: low, claude: high)' }, /with any harness's own effort in brackets, each harness once/],
+  ['a harness nobody described', { build: 'executor model, medium (gone: low)' }, /names a harness in brackets that is neither one the pact knows/],
   ['an empty stage', { stage: ' ' }, /sensitive stage must be a stage's name/],
 ]) test(`bad case: a sensitive key with ${what} refuses`, t => refusedWith(render(t, sensitiveHome(t, over)), 'config-sensitive', reason));
+
+// PACT-376 C4: a known harness and an own one may each hold an effort of their own in the route's cells.
+test('the sensitive key takes a known and an own harness\'s effort in brackets', t => {
+  const own = [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }];
+  const r = render(t, sensitiveHome(t, { build: 'executor model, medium (antigravity: high, mine: low)' }, [], {}, { harnesses: { own } }));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.stdout, /^SENSITIVE set$/m);
+});
 
 test('bad case: the sensitive key beside an edit that replaces the part refuses', t => {
   refusedWith(render(t, sensitiveHome(t, {}, [{ mark: 'sensitive', op: 'replace', file: 's.md' }], { 's.md': 'My own words.\n' })), 'config-sensitive', /cannot both be set; keep one/);

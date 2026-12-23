@@ -42,15 +42,17 @@ export function withoutOpenMarks(text) {
 
 /**
  * A rules or agent file as Claude Code receives it, worked
- * out apart from the renderer: the models line, no capability mark, no part for
+ * out apart from the renderer: the models line, with its sentence on a cell
+ * that gives `claude` its own effort, no capability mark, no part for
  * a harness without subagents or one that can't hold an agent to its tools, and
  * each role as Claude Code's own model.
  */
 export function forClaude(text) {
+  const own = /^\|.*\(claude: /m.test(text) ? " Where a table cell names `claude`, take the effort given there instead of the cell's first." : '';
   return text
     .replace(/<!-- pact:unless (?:subagents|tool-limits|settings-env) -->\n[\s\S]*?<!-- pact:end -->\n/g, '')
     .replace(/^<!-- pact:(?:if [a-z-]+|end) -->\n/gm, '')
-    .replace('<!-- pact:models -->\n', '\nHere the planning model is `opus`, the executor model `sonnet` and the light model `haiku`.\n')
+    .replace('<!-- pact:models -->\n', `\nHere the planning model is \`opus\`, the executor model \`opus\` and the light model \`haiku\`.${own}\n`)
     .replace(/^model: planning$/m, 'model: opus')
     .replace(/^model: light$/m, 'model: haiku');
 }

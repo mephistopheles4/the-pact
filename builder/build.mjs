@@ -67,7 +67,7 @@ import { renderHarnesses, tierRows } from '../gate/harness-render.mjs';
 import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gate/shared.mjs';
 import { readStrictJson } from '../gate/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
-import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
+import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
@@ -779,6 +779,8 @@ export function loadBuilder(file, pact) {
     // Tiers from the file meet the pact's workflow when it gives none, as on the page.
     reconcileTiers(parts);
     for (const f of partsProblems(parts)) (f.level === 'error' ? refusals : findings).push(`${f.part}: ${f.text}`);
+    // Only a finding: a builder file never says which harnesses the person described themselves.
+    if (!refusals.length) for (const [part, id] of unknownInCells(parts, pact.harness.known.map(h => h.id))) findings.push(`${part}: a cell gives ${id} its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)`);
   }
   // The Models list (#262 S19): each entry one model of the gate's shape.
   const models = Object.hasOwn(doc, 'models') ? doc.models : null;
@@ -843,8 +845,10 @@ export function loadBuilder(file, pact) {
  * Returns one refusal per item the renderer refuses, carrying its FAIL lines.
  */
 export function partsThroughRenderer(root, parts) {
+  // This trial render doesn't know the person's own harnesses, so it passes every id a cell names as one; loadBuilder reports an unknown id.
+  const own = parts ? unknownInCells(parts, []).map(([, id]) => ({ id })) : [];
   return [
-    ...renderThrough(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text })), e => (e.mark === 'sensitive' ? { cfg: { schema: 1, sensitive: sensitiveSetting(parts) }, blocks: [] } : { cfg: { schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] }, blocks: [['b.md', `${e.text}\n`]] }), 'part'),
+    ...renderThrough(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text })), e => (e.mark === 'sensitive' ? { cfg: { schema: 1, sensitive: sensitiveSetting(parts), harnesses: { own } }, blocks: [] } : { cfg: { schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] }, blocks: [['b.md', `${e.text}\n`]] }), 'part'),
     ...renderThrough(root, changedPlaybooks(root, parts), w => ({ cfg: { schema: 1, workflows: [{ id: w.id, file: w.file }] }, blocks: [[w.file, w.text]] }), 'playbook'),
   ];
 }
@@ -1102,7 +1106,9 @@ export function overviewData(root, home = homedir()) {
       // The rule id alone: the sentence can hold text from the file.
       return { refusals: [`the install would refuse the harnesses in ${CONFIG_REL} (${e.rule})`] };
     }
-    const input = { rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents, commands: texts('commands') };
+    const workflows = texts('workflows');
+    for (const f of readdirSync(out)) if (f.startsWith('workflow-')) workflows.set(f.slice('workflow-'.length, -3), readFileSync(join(out, f), 'utf8'));
+    const input = { rules: readFileSync(join(out, 'CLAUDE.md'), 'utf8'), agents, commands: texts('commands'), workflows: [...workflows.values()] };
     const lib = { renderHarnesses, tierRows, Refusal };
     // A known harness goes by its known name and an own one by its id: a configured name can hold anything.
     const columns = harnesses.map(h => ({ ...acrossColumn(lib, input, h), heading: known.find(k => k.id === h.id)?.name ?? h.id }));

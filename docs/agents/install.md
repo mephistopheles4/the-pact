@@ -91,7 +91,10 @@ how every session in every repo behaves. So:
   handed back as `--rendered-hash <hash>`, and refuses if it does not match this
   run's render.
 - **Sensitive work is data.** The `sensitive` key holds the labels, the route
-  and the stage of its one later offer. The renderer fills the labels and the
+  and the stage of its one later offer. The route's cells, like a tier's, may
+  give a harness its own effort in brackets; `parseChoice` in `gate/shared.mjs`
+  reads a cell for the renderer, the builder and the page. The key refuses a
+  name that is neither in `harnesses/known.json` nor in `harnesses.own`. The renderer fills the labels and the
   tier into the paragraph above the stage table of each workflow with a
   `Sensitive route` column: the shipped files, the configuration's own, and a
   stage table an edit puts in the rules file. The wording lives in

@@ -71,7 +71,7 @@ function chooseHarnesses({ stage, staged, home, parsed, record }) {
   const { install, own } = harness.configHarnesses(text);
   const harnesses = harness.resolveHarnesses({ known, own, home, platform: process.platform, inWorkTree: io.insideWorkTree });
   const detected = new Set(harnesses.filter(h => io.isFolder(live(home, h.detect))).map(h => h.id));
-  return harness.chooseHarnesses({ harnesses, install, detected, recorded: [...new Set(record ? record.harnesses.map(h => h.id) : [])] });
+  return { ...harness.chooseHarnesses({ harnesses, install, detected, recorded: [...new Set(record ? record.harnesses.map(h => h.id) : [])] }), ids: harnesses.map(h => h.id) };
 }
 
 /** The dry run's harness list: each one in or out, then what the install does not do for it. */
@@ -99,9 +99,10 @@ function stagedTexts(stage, staged, dir, ext) {
 /**
  * Each taken harness's render, written into the stage under
  * rendered/ and hashed as staged, from the configured rules and agents and the
- * commit's commands. Returns its warnings and each harness's rules hash.
+ * commit's commands. `ids` is every harness described and `workflows` the
+ * configured workflow files. Returns its warnings and each harness's rules hash.
  */
-function writeRenders({ stage, staged, taken, home }) {
+function writeRenders({ stage, staged, taken, home, ids, workflows }) {
   if (!taken.length) return { warnings: [], rules: [], work: null };
   const { files, warnings } = renderHarnesses({
     rules: readFileSync(live(stage, core.RULES_REL), 'utf8'),
@@ -109,6 +110,8 @@ function writeRenders({ stage, staged, taken, home }) {
     commands: stagedTexts(stage, staged, 'pact/commands/', '.md'),
     harnesses: taken,
     home,
+    workflows,
+    ids,
   });
   for (const [rel, text] of files) {
     const bytes = Buffer.from(text, 'utf8');
@@ -295,9 +298,12 @@ async function main() {
   // Seam A, in-process, on the staged and rendered copy (S-1 to S-3).
   const seamA = await loadCore('seam-a-core.mjs');
   // The harnesses: a project install takes none.
-  const choice = project ? { rows: [], warnings: [] } : chooseHarnesses({ stage, staged, home, parsed, record });
+  const choice = project ? { rows: [], warnings: [], ids: [] } : chooseHarnesses({ stage, staged, home, parsed, record });
   const taken = choice.rows.filter(r => r.in).map(r => r.harness);
-  const renders = writeRenders({ stage, staged, taken, home });
+  // Each workflow file as it installs: the configured one where there is one, else the commit's.
+  const workflowTexts = new Map([...stagedTexts(stage, staged, 'pact/workflows/', '.md')].map(([id, text]) => [`${core.WORKFLOWS_DEST}${id}.md`, text]));
+  for (const [dest, w] of renderedWorkflows) workflowTexts.set(dest, w.buf.toString('utf8'));
+  const renders = writeRenders({ stage, staged, taken, home, ids: choice.ids, workflows: [...workflowTexts.values()] });
   // One hash over every harness's rules binds the apply; the review folder gets Claude Code's, or the first harness's.
   const boundHash = core.boundHash(renders.rules, rulesHash, io.sha256, renders.work);
   const reviewed = renders.rules.find(r => r.id === 'claude') ?? renders.rules[0] ?? null;
