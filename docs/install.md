@@ -1291,13 +1291,15 @@ share used, the line and the reset. It never stops a turn
   old, or over 5 once one is past 80%, the hook starts the app's own usage
   command in the background and goes on without waiting:
   `claude -p /usage`, or `agy usage --json`. It calls no model, so it uses none
-  of your quota. All sessions share one check for each app, a check is over
-  within a minute, and one that fails waits as long as one that worked. On
+  of your quota. All sessions share one check for each app, and a check is over
+  within a minute. After one that fails, the next comes no sooner. On
   Windows it opens no window.
   - *Claude Code* needs 2.1.273 or later. It runs in safe mode, which leaves out
     your hooks, plugins, skills and MCP servers, though an organization's managed
     settings still apply. It keeps no transcript. The program is the one your
-    session runs (the desktop app brings its own), else the one in `~/.local/bin`, else the one on your `PATH`.
+    session runs (the desktop app brings its own), else the one in `~/.local/bin`, else the first on your `PATH` outside the
+    project the session works in. It uses Claude Code's own sign-in; an account
+    signed in only in the desktop app hasn't been tried.
   - *Antigravity* needs `agy` 1.5.28 or later: the CLI's, or the copy its IDE
     extension puts in `~/.gemini/bin`. The app alone brings none. `agy` answers
     for the account it is signed in to, which may not be the app's.
