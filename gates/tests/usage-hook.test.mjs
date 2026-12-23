@@ -11,7 +11,7 @@
 //                        the session once per window and session
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { programOf } from '../../pact/hooks/usage-pause.mjs';
@@ -357,7 +357,9 @@ const APPS = {
     call: 'usage --json',
     answer: (weekly, session) => JSON.stringify({ account: 'someone@example.com', command: { data: { groups: [{ buckets: [bucket('gemini-weekly', 1 - weekly / 100), bucket('gemini-5h', 1 - session / 100)] }, { buckets: [bucket('3p-weekly', 1)] }] } } }),
     none: JSON.stringify({ command: { data: { groups: [] } } }),
-    half: JSON.stringify({ command: { data: { groups: [{ buckets: [bucket('gemini-weekly', 'a lot'), bucket('gemini-5h', 0.5)] }] } } }),
+    half: ['a lot', -0.01, undefined].map(left => bucket('gemini-weekly', left)).concat({ ...bucket('gemini-weekly', 0.5), reset_time: 'soon' }).map(b => JSON.stringify({ command: { data: { groups: [{ buckets: [b, bucket('gemini-5h', 0.5)] }] } } })),
+    // A bucket of no window without a share left, and an unused one without a reset, spoil nothing.
+    odd: JSON.stringify({ command: { data: { groups: [{ buckets: [bucket('gemini-weekly', 0.04), { id: 'image-credits' }, { id: '3p-5h', remaining_fraction: 1 }] }] } } }),
     places: {
       'its installer puts it': ctx => (process.platform === 'win32' ? join(ctx.h, 'local', 'agy', 'bin', 'agy') : join(ctx.h, '.local', 'bin', 'agy')),
       "the IDE's extension puts it": ctx => join(ctx.h, '.gemini', 'bin', 'agy'),
@@ -372,7 +374,8 @@ const APPS = {
     call: '-p /usage --output-format stream-json --verbose --no-session-persistence --safe-mode --strict-mcp-config --tools  --no-chrome',
     answer: (weekly, session) => [{ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: 'someone@example.com: 1% used' }, usage_report: { rate_limits: { limits: [row('weekly_scoped', 99), row('session', session), row('weekly_all', weekly)] } } }, { type: 'result' }].map(d => JSON.stringify(d)).join('\n'),
     none: JSON.stringify({ type: 'assistant', message: { content: 'Current week (all models): 96% used' }, usage_report: { rate_limits: { limits: null } } }),
-    half: JSON.stringify({ usage_report: { rate_limits: { limits: [row('session', 50), row('weekly_all', '96%')] } } }),
+    half: [row('weekly_all', '96%'), row('weekly_all', 101), { ...row('weekly_all', 96), resets_at: 'soon' }, { ...row('weekly_all', 96), resets_at: null }].map(w => JSON.stringify({ usage_report: { rate_limits: { limits: [row('session', 50), w] } } })),
+    odd: JSON.stringify({ usage_report: { rate_limits: { limits: [{ ...row('session', 0), resets_at: null }, row('weekly_all', 96)] } } }),
     places: {
       'its installer puts it': ctx => join(ctx.h, '.local', 'bin', 'claude'),
     },
@@ -439,7 +442,7 @@ for (const [name, app] of Object.entries(APPS)) {
       assert.deepEqual(snap(ctx, name), before, what);
       assert.equal(calls().length - n, asked, what);
     };
-    for (const answer of [app.none, app.half, 'not JSON', '']) {
+    for (const answer of [app.none, ...app.half, 'not JSON', '']) {
       plant(ctx, name, { answer });
       kept(answer, 1);
     }
@@ -451,7 +454,7 @@ for (const [name, app] of Object.entries(APPS)) {
       plant(ctx, name, { version });
       kept(version, 0);
     }
-    plant(ctx, name, { version: app.newer });
+    plant(ctx, name, { version: app.newer, answer: app.odd });
     check();
     assert.equal(snap(ctx, name).weekly.used_pct, 96);
   });
@@ -547,6 +550,19 @@ test("PACT-364 C10: with claude in no usual place, the running session's own pro
   await until(() => written(ctx, 'claude'), "the background check's figures");
   assert.equal(usual().length, 0);
 });
+
+// Windows lets no test make a folder unreadable this simply, and root reads every folder.
+if (!EXE && process.getuid() !== 0) {
+  test('PACT-364 C11: a folder on the PATH that this user may not open stops no check', async t => {
+    const ctx = setup(t);
+    plant(ctx, 'claude');
+    ctx.path = join(ctx.h, 'closed');
+    mkdirSync(ctx.path, { mode: 0 });
+    run(ctx, WEEKLY, PTU('u'));
+    rmdirSync(ctx.path);
+    await until(() => written(ctx, 'claude'), "the background check's figures");
+  });
+}
 
 test("PACT-364 C9: one app's check never holds off the other's, Codex has none, and with no line set nothing starts", t => {
   const ctx = setup(t);

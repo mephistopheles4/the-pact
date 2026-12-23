@@ -246,9 +246,11 @@ const COMMANDS = {
       /** @param {string} kind */
       const w = kind => {
         const row = report.rate_limits.limits.find((/** @type {any} */ l) => l.kind === kind);
-        if (row && num(row.percent) === null) throw new Error('a row without a figure');
         const at = Date.parse(row?.resets_at) / 1000;
-        return windowOf(num(row?.percent), Number.isFinite(at) ? at : null);
+        const got = windowOf(num(row?.percent), Number.isFinite(at) ? at : null);
+        // An unused window may have no reset yet; any other row that can't be read spoils the answer.
+        if (row && got === null && row.percent !== 0) throw new Error('a row that cannot be read');
+        return got;
       };
       return { five_hour: w('session'), weekly: w('weekly_all'), unknown: [] };
     },
@@ -265,7 +267,10 @@ const COMMANDS = {
     args: ['usage', '--json'],
     read: out => {
       const buckets = JSON.parse(out).command.data.groups.flatMap((/** @type {any} */ g) => g.buckets);
-      if (buckets.some((/** @type {any} */ b) => b.disabled !== true && num(b.remaining_fraction) === null)) return null;
+      // As for Claude Code: of the buckets for a window, only an unused one may lack its reset.
+      const spoiled = (/** @type {any} */ b) => (WEEKLY_RE.test(b.id) || FIVE_HOUR_RE.test(b.id)) && b.disabled !== true && b.remaining_fraction !== 1
+        && windowOf(num((1 - (num(b.remaining_fraction) ?? NaN)) * 100), num(Date.parse(b.reset_time) / 1000)) === null;
+      if (buckets.some(spoiled)) return null;
       return fromAntigravity({ quota: Object.fromEntries(buckets.map((/** @type {any} */ b) => [b.id, b])) });
     },
   },
@@ -305,7 +310,14 @@ function programs(harness, folders) {
   const { places, file } = COMMANDS[harness];
   const win = process.platform === 'win32';
   /** @param {string[]} paths */
-  const there = paths => paths.filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p)).filter(p => statSync(p, { throwIfNoEntry: false })?.isFile());
+  const there = paths => paths.filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p)).filter(p => {
+    try {
+      return statSync(p).isFile();
+    } catch {
+      // Not there, or in a folder this user may not open.
+      return false;
+    }
+  });
   const onPath = there((process.env.PATH ?? '').split(delimiter).map(d => join(d, file))).filter(p => !folders.some(f => within(realpathSync(dirname(p)), f)));
   return [...new Set([...there(places(win)), ...onPath.slice(0, 1)])];
 }
