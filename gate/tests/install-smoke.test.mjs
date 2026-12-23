@@ -79,6 +79,7 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
     'gate/install-io.mjs',
     'gate/install-run.mjs',
     'gate/install.mjs',
+    'gate/launch-builder.mjs',
     'gate/paths.mjs',
     'gate/project-core.mjs',
     'gate/project.mjs',

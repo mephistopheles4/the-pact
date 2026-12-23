@@ -29,9 +29,11 @@ and which issues are open. Read it before you report.
 
 ## Supported version
 
-Only `main`. There are no releases. A fix lands on `main`, and you take it the
-way [the install how-to](docs/install.md#updating-later) describes updating:
-pull, read what changed, then run the dry run and the install again.
+The newest [release](docs/install.md#install-from-a-release) and `main`. A fix
+lands on `main` and goes out with the next release. Take it from the release,
+or from `main` the way [the install how-to](docs/install.md#updating-later)
+describes updating: pull, read what changed, then run the dry run and the
+install again.
 
 ## What to expect
 

@@ -193,33 +193,9 @@ async function main() {
 
   // PACT-290: the pact's packages, installed by Node's own npm into the stage's pact/deps before any check imports one.
   const stageDeps = live(stage, 'pact/deps');
-  // npm would read an npm-shrinkwrap.json over the lockfile, and an .npmrc as its config.
-  const extra = deps.extraDepsFiles(readdirSync(stageDeps));
-  if (extra.length) throw new core.Refusal('deps-lock', `pact/deps holds ${core.formatPlain(extra[0])}, which npm would read; it holds only ${deps.DEPS_FILES.join(', ')}.`);
-  const lockBytes = readFileSync(join(stageDeps, 'package-lock.json'));
-  let lock;
-  try {
-    lock = JSON.parse(lockBytes.toString('utf8'));
-  } catch {
-    throw new core.Refusal('deps-lock', 'pact/deps/package-lock.json is not JSON.');
-  }
-  const lockFaults = deps.lockProblems(lock);
-  if (lockFaults.length) throw new core.Refusal('deps-lock', `pact/deps/package-lock.json takes ${lockFaults.length} package(s) the install does not, the first ${core.formatPlain(lockFaults[0])}.`);
-  const npm = deps.findNpm(process.execPath);
-  if (npm.cli === null) throw new core.Refusal('deps-npm-missing', `this Node has no npm beside it; the install looked at ${npm.tried.map(core.formatPlain).join(' and ')}.`);
-  const npmCli = npm.cli;
-  const npmEnv = deps.npmEnv(ctx.env);
-  const major = deps.npmMajor(deps.runNpm(npmCli, ['--version', ...deps.LOCAL], stageDeps, npmEnv).out);
-  if (major === null || major < 10) throw new core.Refusal('deps-npm-old', `the npm beside this Node is ${major === null ? 'of a version the install could not read' : `npm ${major}`}; the install needs npm 10 or later.`);
-  const registry = deps.shownRegistry(deps.runNpm(npmCli, ['config', 'get', 'registry', ...deps.LOCAL], stageDeps, npmEnv).out.split('\n')[0]);
-  say(`Packages: npm ${major} beside this Node, registry ${core.formatPlain(registry)}, ${opts.fetch ? 'fetching what the cache lacks (--fetch)' : 'from the cache only'}`);
-  const ciFailed = io.npmCi({ dir: stageDeps, mode: opts.fetch ? 'fetch' : 'offline', env: npmEnv, cli: npmCli });
-  if (ciFailed) throw new core.Refusal(ciFailed.rule, ciFailed.why);
-  const native = deps.nativeFile(join(stageDeps, 'node_modules'));
-  if (native) throw new core.Refusal('deps-native', `pact/deps installs a native binary, node_modules/${core.formatPlain(native)}; the pact takes pure JavaScript and WebAssembly, and native binaries only from the @napi-rs/keyring platform packages on its list.`);
-  const depsTree = deps.treeHash(join(stageDeps, 'node_modules')).hash;
-  if (depsTree === null) throw new core.Refusal('deps-tree', 'npm left a link, or no tree, in the stage.');
-  const depsLock = io.sha256(lockBytes);
+  const packages = io.installPackages({ dir: stageDeps, env: ctx.env, fetch: opts.fetch, execPath: process.execPath, say });
+  if ('rule' in packages) throw new core.Refusal(packages.rule, packages.why);
+  const { cli: npmCli, env: npmEnv, tree: depsTree, lock: depsLock } = packages;
   // A home install keeps them in ~/.pact/deps/node_modules; a tree that differs, holds a link or is missing is installed again.
   const depsHome = live(home, '.pact/deps');
   const liveDeps = project ? null : deps.treeHash(join(depsHome, 'node_modules'));
@@ -923,20 +899,18 @@ async function main() {
 
   if (!opts.apply) {
     await writeReview();
-    if (opts.release !== null) {
-      const stops = [
-        ...(drift.length > 0 ? ['drift'] : []),
-        ...(behind !== null ? ['behind'] : []),
-        ...(unrecorded.length > 0 ? ['unrecorded'] : []),
-        ...(run.dirty > 0 ? ['dirty'] : []),
-        ...(settingsRel !== null && liveSettings === null ? ['settings'] : []),
-        ...(folder.link ? ['backups-link'] : []),
-        ...(folder.staging.length > 0 ? ['backups-staging'] : []),
-        ...(ghProviders.length > 0 && findProgram('gh', ctx.env, process.platform) === null ? ['identity-gh'] : []),
-        ...(nothing ? ['nothing'] : []),
-      ];
-      say(core.dryRunPromptLine({ stops, warnings: warnCount, securityDefaults: securityLine !== null, identity: ghProviders.length > 0 }));
-    }
+    const stops = [
+      ...(drift.length > 0 ? ['drift'] : []),
+      ...(behind !== null ? ['behind'] : []),
+      ...(unrecorded.length > 0 ? ['unrecorded'] : []),
+      ...(run.dirty > 0 ? ['dirty'] : []),
+      ...(settingsRel !== null && liveSettings === null ? ['settings'] : []),
+      ...(folder.link ? ['backups-link'] : []),
+      ...(folder.staging.length > 0 ? ['backups-staging'] : []),
+      ...(ghProviders.length > 0 && findProgram('gh', ctx.env, process.platform) === null ? ['identity-gh'] : []),
+      ...(nothing ? ['nothing'] : []),
+    ];
+    say(core.dryRunPromptLine({ stops, warnings: warnCount, securityDefaults: securityLine !== null, identity: ghProviders.length > 0 }));
     say("Dry run only. After the owner's go-ahead, run:");
     say(`  ${core.applyLine(opts.paths, commit, configApplies ? boundHash : null, process.platform, releaseFrom())}`);
     say('RESULT: pass');

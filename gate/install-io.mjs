@@ -551,6 +551,44 @@ export function npmCi({ dir, mode, env, cli }) {
 }
 
 /**
+ * The pact's packages, checked and installed in `dir`, a copy of pact/deps, by
+ * Node's own npm: the install's stage, or the launcher's clone for its builder
+ * (gate/launch-builder.mjs). From npm's cache only, or with `fetch` what it lacks
+ * too; `say` gets the line that names the registry before any fetch. The
+ * result is a refusal's rule and words, or the npm it ran and what it made.
+ * @param {{ dir: string, env: Record<string, string | undefined>, fetch: boolean, execPath: string, say: (line: string) => void }} o
+ * @returns {{ rule: string, why: string } | { cli: string, env: Record<string, string | undefined>, tree: string, lock: string }}
+ */
+export function installPackages({ dir, env, fetch, execPath, say }) {
+  // npm would read an npm-shrinkwrap.json over the lockfile, and an .npmrc as its config.
+  const extra = deps.extraDepsFiles(readdirSync(dir));
+  if (extra.length) return { rule: 'deps-lock', why: `pact/deps holds ${core.formatPlain(extra[0])}, which npm would read; it holds only ${deps.DEPS_FILES.join(', ')}.` };
+  const lockBytes = readFileSync(join(dir, 'package-lock.json'));
+  let lock;
+  try {
+    lock = JSON.parse(lockBytes.toString('utf8'));
+  } catch {
+    return { rule: 'deps-lock', why: 'pact/deps/package-lock.json is not JSON.' };
+  }
+  const lockFaults = deps.lockProblems(lock);
+  if (lockFaults.length) return { rule: 'deps-lock', why: `pact/deps/package-lock.json takes ${lockFaults.length} package(s) the install does not, the first ${core.formatPlain(lockFaults[0])}.` };
+  const npm = deps.findNpm(execPath);
+  if (npm.cli === null) return { rule: 'deps-npm-missing', why: `this Node has no npm beside it; the install looked at ${npm.tried.map(core.formatPlain).join(' and ')}.` };
+  const forNpm = deps.npmEnv(env);
+  const major = deps.npmMajor(deps.runNpm(npm.cli, ['--version', ...deps.LOCAL], dir, forNpm).out);
+  if (major === null || major < 10) return { rule: 'deps-npm-old', why: `the npm beside this Node is ${major === null ? 'of a version the install could not read' : `npm ${major}`}; the install needs npm 10 or later.` };
+  const registry = deps.shownRegistry(deps.runNpm(npm.cli, ['config', 'get', 'registry', ...deps.LOCAL], dir, forNpm).out.split('\n')[0]);
+  say(`Packages: npm ${major} beside this Node, registry ${core.formatPlain(registry)}, ${fetch ? 'fetching what the cache lacks (--fetch)' : 'from the cache only'}`);
+  const failed = npmCi({ dir, mode: fetch ? 'fetch' : 'offline', env: forNpm, cli: npm.cli });
+  if (failed) return failed;
+  const native = deps.nativeFile(join(dir, 'node_modules'));
+  if (native) return { rule: 'deps-native', why: `pact/deps installs a native binary, node_modules/${core.formatPlain(native)}; the pact takes pure JavaScript and WebAssembly, and native binaries only from the @napi-rs/keyring platform packages on its list.` };
+  const tree = deps.treeHash(join(dir, 'node_modules')).hash;
+  if (tree === null) return { rule: 'deps-tree', why: 'npm left a link, or no tree, in the stage.' };
+  return { cli: npm.cli, env: forNpm, tree, lock: sha256(lockBytes) };
+}
+
+/**
  * The swap (S9 of the spec): npm ci into ~/.pact/deps/.deps-next, then
  * node_modules to .deps-old and .deps-next/node_modules to node_modules; the
  * leftovers go. A link anywhere refuses before any write. When the first rename

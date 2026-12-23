@@ -52,8 +52,8 @@ rules source is [`pact/rules.md`](pact/rules.md).
 - **The rule table:** `~/.pact/guard/rules.json`, the pact's deny and ask rules as data, from which every harness's guards are made.
 - **The guard:** `~/.pact/guard/guard.mjs`, the one script that answers a shell call against the rule table, and its thin wrapper per harness.
 - **Release tag:** a tag named exactly `v<major>.<minor>.<patch>`, which only the owner creates. An install record may still name an older `-beta.<k>` or `-rc.<k>` tag; it reads, and ranks below the stable tag of the same number.
-- **Release pull request:** the one pull request `release-please` keeps open, which moves the version and `CHANGELOG.md`. Merging it releases nothing until the owner publishes its GitHub release.
-- **Release bootstrap:** `bin/pact.mjs`, the whole of the npm package `@mephistopheles4/the-pact`: it clones the newest release tag and runs that clone's install.
+- **Release pull request:** the one pull request `release-please` keeps open, which moves the version and `CHANGELOG.md`. Merging it releases nothing: the workflow makes a draft GitHub release once the gate is green, and the owner publishes it.
+- **Release bootstrap:** `bin/pact.mjs`, the whole of the npm package `@mephistopheles4/the-pact`: it clones the newest release tag, or `main` with `--main`, and runs that clone's install.
 
 ## The review lenses
 
