@@ -26,6 +26,7 @@ import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
 import * as core from '../install-core.mjs';
 import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mjs';
+import { gateCode } from './gate-files.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -174,7 +175,7 @@ test("PACT-320: the builder's bundling refusal and its missing-package refusal e
   const root = tempDir(t, 'pact-refusal-next-');
   const deps = join('pact', 'deps', 'node_modules');
   for (const d of ['builder', 'harnesses', 'pact', 'examples', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
-  cpSync(join(REPO, 'gates'), join(root, 'gates'), { recursive: true, filter: s => !s.includes(join('gates', 'tests')) && !s.includes(join('gates', 'checks')) });
+  cpSync(join(REPO, 'gates'), join(root, 'gates'), { recursive: true, filter: gateCode });
   const run = () => spawnSync(process.execPath, [join(root, 'builder', 'build.mjs'), '--check'], { cwd: root, env: childEnv(), encoding: 'utf8' });
   const mod = join(root, 'builder', 'scriptorium.mjs');
   writeFileSync(mod, readFileSync(mod, 'utf8').replace("\n'use strict';\n", "\n'use strict';\nexport const x = 1;\n"));

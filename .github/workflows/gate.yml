@@ -34,8 +34,8 @@
 #
 # After the suite, the gate job runs docs/toc.mjs --check, which fails on a
 # missing or stale table of contents. Then one npm ci fetches the packages of
-# the three checks in gates/checks/ (PACT-395), pinned by hash in
-# gates/checks/package-lock.json, with no install script run and no bin linked. The
+# the three checks in gates/ (PACT-395), pinned by hash in
+# gates/package-lock.json, with no install script run and no bin linked. The
 # fetch comes after the suite, so these packages can't fake the dry run's or
 # the suite's result; a bad one could fake any of the three checks, and the
 # signature check after them. It is in this job alone, which is already
@@ -43,7 +43,7 @@
 # runs TypeScript over the scripts. The Markdown lint (PACT-316) holds the
 # Markdown git does not ignore to the allowlist in .markdownlint-cli2.jsonc.
 # The test-hygiene lint (PACT-319) holds gates/tests to
-# gates/checks/eslint/eslint.config.mjs's restricted-syntax rules (no timer,
+# gates/eslint/eslint.config.mjs's restricted-syntax rules (no timer,
 # stopwatch, short timeout or shipped code read as text). No check fixes a
 # file.
 #
@@ -143,13 +143,13 @@ jobs:
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
       - name: Fetch the checks' packages
-        run: env -u NODE_OPTIONS npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
+        run: env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check
-        run: env -u NODE_OPTIONS node gates/checks/typecheck/check.mjs
+        run: env -u NODE_OPTIONS node gates/typecheck/check.mjs
       - name: Markdown lint
-        run: env -u NODE_OPTIONS node gates/checks/mdlint/check.mjs
+        run: env -u NODE_OPTIONS node gates/mdlint/check.mjs
       - name: Test-hygiene lint
-        run: env -u NODE_OPTIONS node gates/checks/eslint/check.mjs
+        run: env -u NODE_OPTIONS node gates/eslint/check.mjs
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-macos:

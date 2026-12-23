@@ -24,7 +24,7 @@ const REPO = dirname(dirname(fileURLToPath(import.meta.url)));
 const IGNORE_FILE = join(REPO, ...DEPS_DIR_REL.split('/'), 'audit-ignore.json');
 const BLOCKING = ['high', 'critical'];
 /** Every folder in the repo with an npm lockfile; a test holds this to git's own listing. */
-export const LOCK_DIRS = Object.freeze([DEPS_DIR_REL, 'gates/checks', 'site']);
+export const LOCK_DIRS = Object.freeze([DEPS_DIR_REL, 'gates', 'site']);
 const GHSA_RE = /^GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAYS = 30;

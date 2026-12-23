@@ -1,10 +1,10 @@
-// The gate tests' hygiene lint (PACT-319): runs ESLint with gates/checks/eslint/eslint.config.mjs over gates/tests, and never
+// The gate tests' hygiene lint (PACT-319): runs ESLint with gates/eslint/eslint.config.mjs over gates/tests, and never
 // fixes a file.
 //
-//   npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
-//   node gates/checks/eslint/check.mjs        exits 0 when clean, 1 on anything else
+//   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+//   node gates/eslint/check.mjs        exits 0 when clean, 1 on anything else
 //
-// It takes no argument. It first lints the canary in gates/checks/eslint/canary/ and refuses unless each file reports exactly
+// It takes no argument. It first lints the canary in gates/eslint/canary/ and refuses unless each file reports exactly
 // what CANARY expects: each rule's planted case caught, a disable comment reported and not obeyed, and the clean
 // cases, the shared wait and the pins file left alone. Then it lints gates/tests/ and refuses on any finding.
 //
@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = dirname(dirname(dirname(HERE)));
+const REPO = dirname(dirname(HERE));
 
 /** What each canary file reports, as sorted "line rule" pairs; the rule is the message's test-hygiene/<rule>. */
 export const CANARY = Object.freeze({
@@ -25,9 +25,9 @@ export const CANARY = Object.freeze({
 });
 
 const NEXT = {
-  missing: 'NEXT: fetch the linter first: npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund',
-  argument: 'NEXT: run node gates/checks/eslint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
-  canary: 'NEXT: a rule no longer reports what gates/checks/eslint/canary expects (a package bump or a config edit changes rules). Read the canary lines above; change CANARY only for a change you mean.',
+  missing: 'NEXT: fetch the linter first: npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund',
+  argument: 'NEXT: run node gates/eslint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
+  canary: 'NEXT: a rule no longer reports what gates/eslint/canary expects (a package bump or a config edit changes rules). Read the canary lines above; change CANARY only for a change you mean.',
   findings: 'NEXT: fix each finding above as its own NEXT says; no comment lifts a rule.',
 };
 
@@ -46,7 +46,7 @@ export function findingsIn(/** @type {{ filePath: string, messages: { line: numb
 /** Where the canary's findings differ from CANARY: one line per file that differs. */
 export function canaryProblems(/** @type {{ file: string, line: number, rule: string }[]} */ found) {
   return Object.entries(CANARY).flatMap(([name, want]) => {
-    const got = found.filter(f => f.file === `gates/checks/eslint/canary/${name}`).map(f => `${f.line} ${f.rule}`).sort();
+    const got = found.filter(f => f.file === `gates/eslint/canary/${name}`).map(f => `${f.line} ${f.rule}`).sort();
     return JSON.stringify(got) === JSON.stringify([...want].sort()) ? [] : [`canary ${name}: expected [${want.join(', ')}], got [${got.join(', ')}]`];
   });
 }
@@ -60,10 +60,10 @@ export async function check(/** @type {string[]} */ args) {
   try {
     ({ ESLint } = await import('eslint'));
   } catch {
-    return fail(['REFUSED eslint/missing: eslint is not in gates/checks/node_modules'], 'missing');
+    return fail(['REFUSED eslint/missing: eslint is not in gates/node_modules'], 'missing');
   }
   const lint = new ESLint({ cwd: REPO, overrideConfigFile: join(HERE, 'eslint.config.mjs'), fix: false, warnIgnored: true });
-  const canary = findingsIn(await lint.lintFiles(Object.keys(CANARY).map(n => `gates/checks/eslint/canary/${n}`)));
+  const canary = findingsIn(await lint.lintFiles(Object.keys(CANARY).map(n => `gates/eslint/canary/${n}`)));
   const problems = canaryProblems(canary);
   if (problems.length) return fail([...problems, 'REFUSED eslint/canary: the canary did not report what it should'], 'canary');
   const found = findingsIn(await lint.lintFiles(['gates/tests/**/*.mjs']));

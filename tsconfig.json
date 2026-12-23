@@ -10,9 +10,9 @@
     "noImplicitAny": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
-    "typeRoots": ["./gates/checks/node_modules/@types"],
+    "typeRoots": ["./gates/node_modules/@types"],
     "types": ["node"]
   },
   "include": ["**/*.mjs", "**/*.ts", "**/*.mts", ".claude/hooks/*", ".github/scripts/*"],
-  "exclude": ["**/node_modules", "gates/tests", "gates/checks/eslint/canary", "**/private", "site", "builder/scriptorium.mjs"]
+  "exclude": ["**/node_modules", "gates/tests", "gates/eslint/canary", "**/private", "site", "builder/scriptorium.mjs"]
 }

@@ -16,6 +16,7 @@ import { skillsProblems } from '../../builder/parts.mjs';
 import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mjs';
 import { runCore } from './gate-run.mjs';
 import { SENSITIVE_OWN } from '../shared.mjs';
+import { gateCode } from './gate-files.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
@@ -30,7 +31,7 @@ const STAGE_SKILLS = ['grill-with-docs', 'grimoire:eagle-eye', 'impeccable', 'di
 function root(t, mutate = () => {}) {
   const r = tempDir(t, 'pact-default-root-');
   for (const d of ['pact', 'examples', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(r, d), { recursive: true });
-  cpSync(join(REPO, 'gates'), join(r, 'gates'), { recursive: true, filter: s => !s.includes(join('gates', 'tests')) && !s.includes(join('gates', 'checks')) });
+  cpSync(join(REPO, 'gates'), join(r, 'gates'), { recursive: true, filter: gateCode });
   mutate(r);
   return r;
 }

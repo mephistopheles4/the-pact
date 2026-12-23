@@ -66,13 +66,13 @@ const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOM
 // PACT-82: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
 // PACT-395: one fetch brings the packages of the three checks (the type check, the Markdown lint and the test-hygiene lint), in the one job that was already required and after the suite, so they are not on disk while the dry run and the suite run.
-const CHECKS_FETCH = 'env -u NODE_OPTIONS npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund';
-const TYPECHECK = 'env -u NODE_OPTIONS node gates/checks/typecheck/check.mjs';
+const CHECKS_FETCH = 'env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund';
+const TYPECHECK = 'env -u NODE_OPTIONS node gates/typecheck/check.mjs';
 // PACT-322, D8: the three required jobs end with npm's own signature and provenance check of the pact's packages.
 const SIGS = 'env -u NODE_OPTIONS npm audit signatures --prefix pact/deps';
 // PACT-316 and PACT-319: neither lint ever fixes.
-const MDLINT = 'env -u NODE_OPTIONS node gates/checks/mdlint/check.mjs';
-const ESLINT = 'env -u NODE_OPTIONS node gates/checks/eslint/check.mjs';
+const MDLINT = 'env -u NODE_OPTIONS node gates/mdlint/check.mjs';
+const ESLINT = 'env -u NODE_OPTIONS node gates/eslint/check.mjs';
 // PACT-316: the table-of-contents check runs after the suite and before the fetch.
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.

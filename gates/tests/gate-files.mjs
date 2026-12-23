@@ -43,6 +43,11 @@ export function plantModule(gateDir, name, from, to) {
   return p;
 }
 
+// In the gate folder but never staged: its tests, and CI's three checks with their packages (PACT-395).
+const NOT_STAGED = ['tests', 'eslint', 'mdlint', 'typecheck', 'node_modules', 'package.json', 'package-lock.json'].map(n => join(GATE, n));
+/** A cpSync filter over the gate folder that takes what the install stages. */
+export const gateCode = src => !NOT_STAGED.includes(src);
+
 /**
  * A copy of every file in the gate folder outside its tests, under
  * `<dest>/gate`, as the install stages it, with the pact's packages beside it
@@ -50,8 +55,7 @@ export function plantModule(gateDir, name, from, to) {
  * (PACT-297), and the taught commands the renderer reads (PACT-378). Returns the copy's gate folder.
  */
 export function copyGate(dest) {
-  const tests = join(GATE, 'tests');
-  cpSync(GATE, join(dest, 'gates'), { recursive: true, filter: src => src !== tests && src !== join(GATE, 'checks') });
+  cpSync(GATE, join(dest, 'gates'), { recursive: true, filter: gateCode });
   cpSync(join(GATE, '..', 'pact', 'deps'), join(dest, 'pact', 'deps'), { recursive: true });
   cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(dest, 'pact', 'deps-load.mjs'));
   cpSync(join(GATE, '..', 'pact', 'guard', 'github-commands.mjs'), join(dest, 'pact', 'guard', 'github-commands.mjs'));

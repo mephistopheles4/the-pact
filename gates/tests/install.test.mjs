@@ -5,10 +5,11 @@ import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, basePath, commitAll, git, home, install, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
+import { applyBound, basePath, bootStaged, commitAll, git, home, install, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
+import { isStaged } from '../install-core.mjs';
 import { plantModule } from './gate-files.mjs';
 import { runCore } from './gate-run.mjs';
-import { READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
+import { REPO, READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 
 // The throwaway-repo builder, install runner and the small helpers are the harness's.
@@ -29,20 +30,28 @@ function edit(root, rel, from, to) {
 // ------------------------------------------------------------ happy path
 
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
-test('a file under gates/tests or gates/checks is not staged, checked or recorded as part of the gate', t => {
-  // The harness leaves both out of every throwaway repo, so plant one in each.
+test("a file of the gate's tests or of CI's checks is not staged, checked or recorded as part of the gate", t => {
+  // The harness leaves them out of every throwaway repo, so plant one in each.
   const repo = makeRepo(t, root => {
-    for (const d of ['tests', 'checks']) {
-      mkdirSync(join(root, 'gates', d), { recursive: true });
-      writeFileSync(join(root, 'gates', d, 'planted.test.mjs'), "throw new Error('the install must not read this');\n");
+    for (const f of ['tests/planted.test.mjs', 'eslint/check.mjs', 'mdlint/check.mjs', 'typecheck/check.mjs', 'package.json', 'package-lock.json']) {
+      mkdirSync(dirname(join(root, 'gates', f)), { recursive: true });
+      writeFileSync(join(root, 'gates', f), f.endsWith('.json') ? '{}\n' : "throw new Error('the install must not read this');\n");
     }
   });
   const h = home(t);
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  const inGate = manifest.gate.map(g => g.path).filter(p => /^gates\/(tests|checks)\//.test(p));
+  const inGate = manifest.gate.map(g => g.path).filter(p => !/^gates\/([a-z-]+\.mjs|settings-allowlist\.json)$/.test(p));
   assert.deepEqual(inGate, []);
+});
+
+// PACT-395: both filters, over the real tree, so a new folder in gates/ fails here until someone decides whether it ships.
+test("the install stages the gate's own files and nothing else git tracks in gates/", () => {
+  const tracked = git(REPO, 'ls-files', '-z', 'gates').split('\0').filter(Boolean);
+  const own = tracked.filter(p => /^gates\/([a-z-]+\.mjs|settings-allowlist\.json)$/.test(p));
+  assert.ok(own.length > 20 && own.length < tracked.length);
+  for (const [name, staged] of Object.entries({ isStaged, bootStaged })) assert.deepEqual(tracked.filter(p => staged(p)), own, name);
 });
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
 // #272 C18: two applies on one home at one commit each take a backup (the last assertion).

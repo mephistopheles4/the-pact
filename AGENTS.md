@@ -57,7 +57,7 @@ This section covers installing the pact itself, not other packages or tools.
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
 - **The type check** runs after the suite in CI's `gate` job. After changing a script
-  outside `gates/tests/`, run `node gates/checks/typecheck/check.mjs` on the host;
+  outside `gates/tests/`, run `node gates/typecheck/check.mjs` on the host;
   never raise a count to pass it. Install and baseline:
   [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
@@ -72,7 +72,7 @@ This section covers installing the pact itself, not other packages or tools.
   named attack, or star counts.
 - **Packages go in `pact/deps`,** locked, installed with
   `npm ci --ignore-scripts` and audited in CI. A CI-only check's packages go in
-  `gates/checks/`, with one lock file, fetched after the suite; each new one widens
+  `gates/package.json`, with one lock file, fetched after the suite; each new one widens
   the threat model, which the owner takes.
   The root `package.json` stays free of dependencies, because `npx` ignores
   its lockfile.
@@ -134,9 +134,10 @@ This section covers installing the pact itself, not other packages or tools.
   change that adds to it passes that test: a lens reads it, or the session uses it to brief a
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`, `gates/checks/`,
+- **Read closely:** `pact/tools/`, `docs/toc.mjs`, CI's three checks
+  (`gates/eslint/`, `gates/mdlint/`, `gates/typecheck/`) and their package list,
   `.markdownlint-cli2.jsonc`,
-  the gate's code (`gates/` but its tests),
+  the gate's code (the rest of `gates/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gates/tests/workflow.test.mjs`, `.github/`,

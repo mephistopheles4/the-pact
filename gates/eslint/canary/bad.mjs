@@ -1,4 +1,4 @@
-// The canary: one planted case per rule, on the line gates/checks/eslint/check.mjs expects it. Never imported or run.
+// The canary: one planted case per rule, on the line gates/eslint/check.mjs expects it. Never imported or run.
 await new Promise(r => setTimeout(r, 50));
 import * as timers from 'node:timers/promises';
 Atomics.wait(cell, 0, 0, 20);

@@ -1,6 +1,6 @@
 # Scriptorium's page script is a module the type check reads
 
-Its text-copy part is superseded by [ADR 0218](0218-the-scriptorium-page-script-is-bundled-with-esbuild-wasm.md): the build now bundles the module. The type check part stands; `typecheck/` is now `gates/checks/typecheck/` ([ADR 0229](0229-gates-holds-the-gate-and-the-three-checks.md)).
+Its text-copy part is superseded by [ADR 0218](0218-the-scriptorium-page-script-is-bundled-with-esbuild-wasm.md): the build now bundles the module. The type check part stands; `typecheck/` is now `gates/typecheck/` ([ADR 0229](0229-gates-holds-the-gate-and-the-three-checks.md)).
 
 Scriptorium's own page script lives in `builder/scriptorium.mjs` (PACT-153, step 3). `builder/build.mjs` puts it into the page, in the script that holds the pact-data marks, and the type check reads it with the browser's types. The page stays one offline file with hashed scripts, and `builder/scriptorium.html` stays committed, built from the module.
 

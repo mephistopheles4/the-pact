@@ -1,11 +1,11 @@
 // The Markdown lint (PACT-316): holds the repo's tracked Markdown to the
 // allowlist in .markdownlint-cli2.jsonc, and never fixes a file.
 //
-//   npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
-//   node gates/checks/mdlint/check.mjs        exits 0 when clean, 1 on anything else
+//   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+//   node gates/mdlint/check.mjs        exits 0 when clean, 1 on anything else
 //
 // It takes no argument. In order, it:
-//   1. lints the canary files in gates/checks/mdlint/canary/ and refuses unless each reports
+//   1. lints the canary files in gates/mdlint/canary/ and refuses unless each reports
 //      exactly what CANARY expects: the bad case it is seen to catch, on every
 //      run, and the proof that the defaults stay off;
 //   2. refuses unless the config file is RULES and TOP_KEYS key for key, and
@@ -23,9 +23,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO = dirname(dirname(dirname(HERE)));
+const REPO = dirname(dirname(HERE));
 const CONFIG = '.markdownlint-cli2.jsonc';
-const CANARY_DIR = 'gates/checks/mdlint/canary';
+const CANARY_DIR = 'gates/mdlint/canary';
 
 /** The rules the config enables, exactly. */
 export const ALLOWLIST = Object.freeze(['MD001', 'MD012', 'MD022', 'MD024', 'MD032', 'MD033', 'MD040', 'MD047', 'MD051', 'MD056']);
@@ -53,10 +53,10 @@ export const CANARY = Object.freeze({
 });
 
 const NEXT = {
-  missing: 'NEXT: fetch the linter first: npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund',
-  argument: 'NEXT: run node gates/checks/mdlint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
-  canary: 'NEXT: a rule no longer reports what gates/checks/mdlint/canary expects (a package bump changes rules). Read the canary lines above and the package changelog; change CANARY only for a change you mean.',
-  config: `NEXT: make ${CONFIG} match RULES, TOP_KEYS and ALLOWLIST in gates/checks/mdlint/check.mjs, changing both together; turn a rule on only after measuring it on this tree, with its count and reason beside it.`,
+  missing: 'NEXT: fetch the linter first: npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund',
+  argument: 'NEXT: run node gates/mdlint/check.mjs with no argument; it never fixes, so fix each finding by hand.',
+  canary: 'NEXT: a rule no longer reports what gates/mdlint/canary expects (a package bump changes rules). Read the canary lines above and the package changelog; change CANARY only for a change you mean.',
+  config: `NEXT: make ${CONFIG} match RULES, TOP_KEYS and ALLOWLIST in gates/mdlint/check.mjs, changing both together; turn a rule on only after measuring it on this tree, with its count and reason beside it.`,
   findings: `NEXT: fix each finding above by hand; each rule's reason is beside it in ${CONFIG}. Widen or narrow the list only on a measurement.`,
   failed: 'NEXT: the linter itself failed (exit 2); read its message above and run it again.',
 };
@@ -99,7 +99,7 @@ export function canaryProblems(/** @type {{ file: string, line: number, rule: st
   });
 }
 
-// By bare name, which Node resolves from gates/checks/node_modules first; markdownlint-cli2.d.ts beside this file types both.
+// By bare name, which Node resolves from gates/node_modules first; markdownlint-cli2.d.ts beside this file types both.
 async function load() {
   try {
     const cli = await import('markdownlint-cli2');
@@ -125,7 +125,7 @@ const fail = (/** @type {string[]} */ out, /** @type {keyof typeof NEXT} */ why)
 export async function check(/** @type {string[]} */ args) {
   if (args.length) return fail([`REFUSED mdlint/argument: this check takes no argument (got ${args.join(' ')})`], 'argument');
   const pkg = await load();
-  if (!pkg) return fail(['REFUSED mdlint/missing: markdownlint-cli2 is not in gates/checks/node_modules'], 'missing');
+  if (!pkg) return fail(['REFUSED mdlint/missing: markdownlint-cli2 is not in gates/node_modules'], 'missing');
 
   const canaryFiles = Object.keys(CANARY).map(n => join(REPO, ...CANARY_DIR.split('/'), n));
   const before = canaryFiles.map(f => readFileSync(f));

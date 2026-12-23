@@ -298,7 +298,7 @@ export function install(repo, home, { apply = false, path, env = {}, extra = [],
 // gates/install.mjs's KEEP and NPM_KEEP, and its staged-path filter; install-run-call.test.mjs holds them equal.
 export const BOOT_KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
 export const BOOT_NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
-export const bootStaged = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || rel === 'examples/pact-config/builder.json' || (/^(builder|pact|gates|harnesses)\//.test(rel) && !/^gates\/(tests|checks)\//.test(rel));
+export const bootStaged = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || rel === 'examples/pact-config/builder.json' || (/^(builder|pact|gates|harnesses)\//.test(rel) && !/^gates\/((tests|eslint|mdlint|typecheck)\/|package(-lock)?\.json$)/.test(rel));
 export const BOOT_AGAIN = 'NEXT: run the install again; if it refuses the same way, stop and tell the owner.';
 export const BOOT_STAGED = '.pact/backups may hold a staging folder with a copy of your settings: check it and delete it; the next dry run names it.';
 export const BOOT_PARTIAL = 'NEXT: stop and tell the owner: the home folder may hold part of this install. docs/install.md, "Roll back to an older version", says how to put a backup back.';

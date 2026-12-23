@@ -16,6 +16,7 @@ import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, build
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { AGENT_MODEL_RE } from '../render-core.mjs';
+import { gateCode } from './gate-files.mjs';
 import { GATE, RENDER, REPO, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
 import { timersNow, until } from './wait.mjs';
@@ -429,7 +430,7 @@ function buildRoot(t, mutate) {
   const root = tempDir(t, 'pact-builder-root-');
   for (const d of ['pact', 'examples', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(root, d), { recursive: true });
   // The renderer and what it reads: build.mjs runs it for the agents' classes.
-  cpSync(join(REPO, 'gates'), join(root, 'gates'), { recursive: true, filter: s => !s.includes(join('gates', 'tests')) && !s.includes(join('gates', 'checks')) });
+  cpSync(join(REPO, 'gates'), join(root, 'gates'), { recursive: true, filter: gateCode });
   mutate(root);
   return root;
 }

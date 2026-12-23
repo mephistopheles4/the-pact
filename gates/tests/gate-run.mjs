@@ -20,6 +20,7 @@ import { check as project } from '../project-core.mjs';
 import { check as render } from '../render-core.mjs';
 import { check as review } from '../review-core.mjs';
 import { check as seamA } from '../seam-a-core.mjs';
+import { gateCode } from './gate-files.mjs';
 import { SEAM_A, lastLine } from './text.mjs';
 
 const GATE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -76,9 +77,8 @@ export function runCore(name, argv) {
 
 /** A stage for wrapper runs: every file in the gate folder outside its tests, under `<root>/gate`, as the install stages it. */
 export function stageGate(root) {
-  const tests = join(GATE, 'tests');
   mkdirSync(root, { recursive: true });
-  cpSync(GATE, join(root, 'gates'), { recursive: true, filter: src => src !== tests && src !== join(GATE, 'checks') });
+  cpSync(GATE, join(root, 'gates'), { recursive: true, filter: gateCode });
   // PACT-290: the pact's packages beside it, as the install's stage holds them after npm ci.
   cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
   // PACT-297: and the one loader the gate imports them through.

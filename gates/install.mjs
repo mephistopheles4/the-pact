@@ -177,7 +177,7 @@ function main() {
   const staged = [];
   const folded = new Set();
   for (const e of all) {
-    if (!(e.rel === 'AGENTS.md' || e.rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || e.rel === 'examples/pact-config/builder.json' || (/^(builder|pact|gates|harnesses)\//.test(e.rel) && !/^gates\/(tests|checks)\//.test(e.rel)))) continue;
+    if (!(e.rel === 'AGENTS.md' || e.rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || e.rel === 'examples/pact-config/builder.json' || (/^(builder|pact|gates|harnesses)\//.test(e.rel) && !/^gates\/((tests|eslint|mdlint|typecheck)\/|package(-lock)?\.json$)/.test(e.rel)))) continue;
     const shownRel = e.rel.replace(/[^A-Za-z0-9._/-]/g, '?');
     if (e.mode !== '100644' || e.type !== 'blob') refuse(`the commit holds ${shownRel} with file mode ${e.mode}; only plain files (100644) are installed.`, COMMIT);
     for (const seg of e.rel.split('/')) if (!/^[A-Za-z0-9._-]+$/.test(seg) || seg === '.' || seg === '..') refuse(`the commit holds a path with unsafe characters: ${shownRel}.`, COMMIT);

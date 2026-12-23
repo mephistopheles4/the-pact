@@ -226,63 +226,63 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The type check
 
-`gates/checks/typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `gates/checks/typecheck/tsconfig.page.json`, and compares its complaints with `gates/checks/typecheck/baseline.json`, which holds how many each file has of each error code. The baseline is empty, `{}`, so any complaint fails the check. It writes nothing, and no script is built.
+`gates/typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `gates/typecheck/tsconfig.page.json`, and compares its complaints with `gates/typecheck/baseline.json`, which holds how many each file has of each error code. The baseline is empty, `{}`, so any complaint fails the check. It writes nothing, and no script is built.
 
-- **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `gates/checks/typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
+- **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `gates/typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
 
 - **Run it** from the repo root, on the host, since athanor is offline:
 
   ```sh
-  npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/checks/typecheck/check.mjs
+  npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+  node gates/typecheck/check.mjs
   ```
 
-  The first line is needed once in a worktree, and fetches the packages of all three checks in `gates/checks/`. It passes when it exits 0 and its last line is `typecheck: pass`.
+  The first line is needed once in a worktree, and fetches the packages of all three checks, listed in `gates/package.json`. It passes when it exits 0 and its last line is `typecheck: pass`.
 - **A complaint:** fix it, with a JSDoc type where TypeScript can't tell, or a cast, `/** @type {T} */ (value)`, where it reads a value wrongly. It prints every complaint of that kind in the file. Raising a count by hand, `@ts-ignore` and `@ts-nocheck` loosen the check: name each in the pull request, with why.
 - **The page script's types** that name another module, as `import('./build.mjs')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
 - **What it doesn't see:** `gates/tests/`, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
-- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix gates/checks --ignore-scripts --no-bin-links`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `gates/checks/`. If GitHub opens a security update for `gates/checks/` anyway, handle it the same way. `npm audit signatures --prefix gates/checks` checks the packages against npm's signatures.
+- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `gates/package.json`. If GitHub opens a security update for `gates/package.json` anyway, handle it the same way. `npm audit signatures --prefix gates` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
-- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `gates/checks/node_modules/` and `pact/deps/node_modules/` first.
+- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `gates/node_modules/` and `pact/deps/node_modules/` first.
 
 ## The Markdown lint
 
-CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/checks/mdlint/check.mjs`](../../gates/checks/mdlint/check.mjs). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
+CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/mdlint/check.mjs`](../../gates/mdlint/check.mjs). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
 
 - **Run it** from the repo root, on the host, as with the type check:
 
   ```sh
-  npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/checks/mdlint/check.mjs
+  npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+  node gates/mdlint/check.mjs
   node docs/toc.mjs --check
   ```
 
   The first line is the type check's own fetch, needed once in a worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
 - **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
-- **The canary.** Each run first lints `gates/checks/mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
-- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/checks/mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
-- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix gates/checks --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `gates/checks/`.
+- **The canary.** Each run first lints `gates/mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
+- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
+- **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `gates/package.json`.
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`gates/checks/eslint/check.mjs`](../../gates/checks/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/checks/eslint/eslint.config.mjs`](../../gates/checks/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mjs` may read shipped code.
+CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mjs` may read shipped code.
 
 - **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
 
   ```sh
-  npm ci --prefix gates/checks --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/checks/eslint/check.mjs
+  npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
+  node gates/eslint/check.mjs
   ```
 
   It passes when it exits 0 and its last line is `eslint: pass`.
-- **The canary.** Each run first lints `gates/checks/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
+- **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
 - **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
-- **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates/checks --ignore-scripts --no-bin-links --before <date 14 days ago>`.
+- **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.
 
 ## The audit gate
 
-CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates/checks`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.

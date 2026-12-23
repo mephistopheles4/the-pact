@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { check } from '../checks/typecheck/check.mjs';
+import { check } from '../typecheck/check.mjs';
 import { REPO } from './text.mjs';
 
 const A = "a.mjs(3,7): error TS2339: Property 'x' does not exist on type '{}'.";
@@ -26,7 +26,7 @@ function outcome({ result = said(A, B), page = said(), baseline = JSON.stringify
   const wrote = [];
   const runs = [];
   const r = check({ args, compile: project => (runs.push(project), project === 'tsconfig.json' ? result : page), baseline, write: text => wrote.push(JSON.parse(text)) });
-  if (r.ok) assert.deepEqual(runs, ['tsconfig.json', 'gates/checks/typecheck/tsconfig.page.json']);
+  if (r.ok) assert.deepEqual(runs, ['tsconfig.json', 'gates/typecheck/tsconfig.page.json']);
   return { ...r, text: r.lines.join('\n'), wrote };
 }
 
@@ -97,7 +97,7 @@ test('typecheck: --lower writes the first baseline when there is none, and not a
 
 // C4, as CI starts it: a failure reaches the exit code. The argument is refused before the compiler is looked for, so the run is the same with and without the packages.
 test('typecheck: run as a script, a failure exits 1 and says so last', () => {
-  const r = spawnSync(process.execPath, [join(REPO, 'gates', 'checks', 'typecheck', 'check.mjs'), '--raise'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(REPO, 'gates', 'typecheck', 'check.mjs'), '--raise'], { encoding: 'utf8' });
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stdout, /--raise[^]*\ntypecheck: fail\n$/);
 });
@@ -111,9 +111,9 @@ function lockProblems(lock) {
     return resolved === want && /^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity ?? '') ? [] : [path];
   });
 }
-const lockFile = () => JSON.parse(readFileSync(join(REPO, 'gates', 'checks', 'package-lock.json'), 'utf8'));
+const lockFile = () => JSON.parse(readFileSync(join(REPO, 'gates', 'package-lock.json'), 'utf8'));
 
-// The checks' folder (PACT-395): each pin, and the files git tracks there.
+// The three checks (PACT-395): each pin, and the files git tracks for them in gates/.
 const PINS = ['@types/node', 'eslint', 'markdownlint-cli2', 'typescript'];
 const FILES = [
   ...['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mjs', 'eslint.config.mjs', 'eslint.d.ts'].map(f => `eslint/${f}`),
@@ -126,8 +126,10 @@ test("checks: the lock file takes each package from npm's registry, by hash", ()
   for (const pin of PINS) assert.ok(lock.packages[`node_modules/${pin}`], `the listing holds ${pin}`);
   assert.deepEqual(lockProblems(lock), []);
   // npm would take an npm-shrinkwrap.json over this lock file, and another registry from an .npmrc.
-  const tracked = execFileSync('git', ['ls-files', '-z', 'gates/checks'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
-  assert.deepEqual(tracked, FILES.map(f => `gates/checks/${f}`));
+  const tracked = execFileSync('git', ['ls-files', '-z', 'gates'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
+  // All of gates/ but its tests and the gate's own files, so a new folder or npm setting there is seen.
+  const own = p => p.startsWith('gates/tests/') || /^gates\/[a-z-]+\.mjs$/.test(p) || p === 'gates/settings-allowlist.json';
+  assert.deepEqual(tracked.filter(p => !own(p)), FILES.map(f => `gates/${f}`));
 });
 
 for (const [label, plant] of [
