@@ -53,8 +53,8 @@
 <line x1="578" y1="81" x2="578" y2="475" stroke="#14171c" stroke-opacity="0.12" stroke-width="1"/>
 <rect x="44" y="500" width="712" height="186" fill="#f7f8f5" stroke="#a1500c" stroke-width="2"/>
 <rect x="44" y="500" width="712" height="186" fill="#a1500c" fill-opacity="0.07" stroke="#a1500c" stroke-width="2"/>
-<rect x="54" y="497" width="290" height="6" fill="#fdfdfb"/>
-<text x="60" y="504" font-size="11" font-weight="600" letter-spacing="1.76" fill="#a1500c">SENSITIVE WORK · WHEN I CHOOSE IT</text>
+<rect x="54" y="497" width="256" height="6" fill="#fdfdfb"/>
+<text x="60" y="504" font-size="11" font-weight="600" letter-spacing="1.76" fill="#a1500c">SENSITIVE WORK · A CHECKPOINT</text>
 <text x="60" y="537.4" font-size="14" fill="#14171c">By default, sensitive work is auth, crypto and data migrations</text>
 <text x="60" y="558.4" font-size="14" fill="#14171c">(narrowly read). The sensitive route: thorough, planned on the</text>
 <text x="60" y="579.4" font-size="14" fill="#14171c">planning model at high and built on the executor model at medium,</text>

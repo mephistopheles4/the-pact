@@ -5,6 +5,4 @@ disable-model-invocation: true
 
 # make-it-so (`/pact:make-it-so` / `pact-make-it-so`)
 
-Accept every recommendation in your last message, and carry them out. After a
-`/pact:scry` (`pact-scry`) answer, that is "Yes, 1 to N" to that answer. This never takes a
-`/pact:scry` (`pact-scry`) ask already answered.
+Accept every recommendation in your last message, and carry them out.

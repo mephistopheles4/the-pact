@@ -81,7 +81,7 @@ const arrow = () => {
 };
 
 let at = step(20 + 3 * 18, { fill: 'paper', stroke: 'ink30', sw: 1 });
-els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, lines: ['Offered with a', 'one-line why.', 'I say yes or no.'], max: FMAX }).el);
+els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, lines: ['Offered with a', 'one-line why.', 'The agent picks.'], max: FMAX }).el);
 arrow();
 at = step(20 + 4 * 18, { fill: 'paper', stroke: 'ink30', sw: 1 });
 els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, lines: ['Each lens runs', 'fresh, alone.', 'Neither sees the', "other's report."], max: FMAX }).el);
@@ -94,10 +94,10 @@ at = step(20 + 3 * 18, { fill: 'paper', stroke: 'ink30', sw: 1 });
 els.push(block({ top: at + 10, x: fx + 12, size: 12, lh: 18, lines: ['Posted in the', 'record word for', 'word.'], max: FMAX }).el);
 arrow();
 at = step(20 + 17 + 18, { fill: 'deep', stroke: 'ink', sw: 2 });
-els.push(label({ top: at + 10, x: fx + 12, lines: ['I decide'], max: FMAX, color: 'deepInk' }).el);
-els.push(block({ top: at + 27, x: fx + 12, size: 12, lh: 18, color: 'deepInk', lines: ['Done, fix, or stop.'], max: FMAX }).el);
+els.push(label({ top: at + 10, x: fx + 12, lines: ['I review'], max: FMAX, color: 'deepInk' }).el);
+els.push(block({ top: at + 27, x: fx + 12, size: 12, lh: 18, color: 'deepInk', lines: ['Keep or reverse.'], max: FMAX }).el);
 
 const height = Math.max(leftBottom, fy) + 22 + PAD + 2;
-const frame = sheet({ height, title: 'FIG. 03 — Lenses advise. I decide.', aside: 'Review lenses' });
+const frame = sheet({ height, title: 'FIG. 03 — Lenses advise. I review.', aside: 'Review lenses' });
 
 export default { file: 'fig-03-lenses', height, elements: [...frame.els, ...els] };
