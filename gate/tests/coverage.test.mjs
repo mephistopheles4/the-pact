@@ -1169,6 +1169,11 @@ test('status: right, wrong and no answer each print their own lines, exit code a
     'NOT WORKING: the model gave no answer (status-500). No project has asked yet.',
     'RESULT: fail status-500',
   ]]);
+  // With a failed model, the last line never says both NOT WORKING and that nothing is marked so.
+  const asked = await world(t);
+  await asked.ask();
+  const failed = await asked.run(['status'], { fetch: known(null).fetch });
+  assert.deepEqual([failed.code, failed.lines.at(-2)], [1, 'NOT WORKING: the model gave no answer (status-500).']);
   const unset = await world(t, { clef: { ...READY, ensure: { state: 'not-set-up' } } });
   const f = stubFetch();
   const no = await unset.run(['status'], { fetch: f.fetch });

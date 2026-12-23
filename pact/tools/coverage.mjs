@@ -1123,9 +1123,9 @@ async function statusMode(io) {
   const projects = questions.projects.length === 0
     ? 'No project has asked yet.'
     : broken.length === 0
-      ? 'No project is marked NOT WORKING.'
+      ? tested.fail === null ? 'No project is marked NOT WORKING.' : ''
       : `${broken.length} project${broken.length === 1 ? ' is' : 's are'} not working: ${broken.join(', ')}.`;
-  print([...tested.lines, '', `${tested.closing} ${projects}`, tested.fail === null ? 'RESULT: pass' : `RESULT: fail ${tested.fail}`]);
+  print([...tested.lines, '', `${tested.closing} ${projects}`.trimEnd(), tested.fail === null ? 'RESULT: pass' : `RESULT: fail ${tested.fail}`]);
   return tested.fail === null ? 0 : 1;
 }
 
