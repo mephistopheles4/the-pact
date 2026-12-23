@@ -577,7 +577,7 @@ test('bad case: a stray word after the named options refuses, and is not printed
 test('C3: user config with custom workflow playbook installs under .pact/workflows/, keeps builder kit unedited, and cleans up when removed', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  const body = '# Newsletter\n\nWhen to use: Weekly digest.\n';
+  const body = '# Newsletter\n\nWhen to use: Weekly digest.\n\n| Stage | Quick |\n| --- | --- |\n| Build | executor model, medium (gone: low) |\n';
   mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
   writeFileSync(join(h, '.pact', 'blocks', 'workflow-newsletter.md'), body);
   writeFileSync(configPath(h), `${JSON.stringify({ schema: 1, workflows: [{ id: 'newsletter', file: 'workflow-newsletter.md' }] })}\n`);
@@ -586,6 +586,8 @@ test('C3: user config with custom workflow playbook installs under .pact/workflo
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration sets workflow playbook newsletter\.$/m, dry.out);
   assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: .* edits workflow\b/m, dry.out);
+  // PACT-376 C4: the install hands the renderer the workflow files and every id described, so a name no harness has warns.
+  assert.match(dry.stdout, /a tier or workflow table gives gone its own effort, and no harness has that id/, dry.out);
 
   const applied = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(applied.code, 0, applied.out);

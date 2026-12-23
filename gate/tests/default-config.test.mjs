@@ -114,7 +114,7 @@ test('the page saves for the default preset the default as its base alone, and c
 });
 
 // PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits tiers, workflow, sensitive and cost-limits and lists no skills.
-// PACT-376: its sensitive key differs from the rules text's own route only in Antigravity's effort.
+// PACT-376 C1: its sensitive key differs from the rules text's own route only in Antigravity's effort.
 test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow, sensitive and cost-limits, and lists no skills', () => {
   const preset = JSON.parse(readFileSync(join(REPO, DEFAULT_PRESET_REL), 'utf8'));
   assert.equal(Object.hasOwn(preset, 'skills'), false, 'the preset names skill sources');

@@ -6,8 +6,8 @@ A tier's cell can give one harness its own effort in brackets, and the default m
 
 - **Models.** `harnesses/known.json`: Claude Code's executor is `opus`; Codex plans and builds on `gpt-6.3-astra` with `gpt-6.2-sol` as `light`; Antigravity's `light` is `gemini-helium-<effort>`.
 - **Efforts.** `builder/presets/level-3-full.json`: Build is `executor model, medium`, with Claude Code at `low` for Quick and Standard and Antigravity at `high` in every tier and on the sensitive route. The default configuration now sets the `sensitive` key.
-- **Gate.** `parseChoice` in `gate/shared.mjs` reads a cell for the renderer, the builder and the page. The `sensitive` key refuses a malformed bracket and a name no harness has. The harness renderer adds one sentence for each harness a table names, and warns on an unknown name.
-- **Builder.** The page keeps a cell's brackets through an edit, refuses a folder save that names an unknown harness, and drops a removed harness from every cell.
+- **Gate.** `parseChoice` in `gate/shared.mjs` reads a cell for the renderer, the builder and the page. The `sensitive` key refuses a malformed bracket and a name no harness has. The harness renderer adds one sentence for each harness a table names, and warns on an unknown name. When the install refuses a configuration, its `NEXT:` line now says to fix that file.
+- **Builder.** The page keeps a cell's brackets through an edit, refuses a folder save that names an unknown harness, and drops a removed harness from every cell, undo and redo steps included.
 - **Checked by hand.** Grimoire's reader, from its merged branch, gave the same model and effort as the rendered rules for every tier, stage and harness: with the default, with `"base": "default"`, and with a saved table without brackets.
 
 ## Record

@@ -58,12 +58,12 @@ export function modelOk(m) {
   return typeof m === 'string' && (MODEL_NAMES.includes(m) || MODEL_RE.test(m));
 }
 
-/** A tier's or the route's cell taken apart, { model, effort, apps }, or null for any other text; `cellText` writes it back. */
+/** A tier's or the route's cell taken apart, { model, effort, apps }, or null for any other text; `choiceText` writes it back. */
 export function cellChoice(v) {
   const c = parseChoice(v, EFFORTS);
   return c && modelOk(c.model) ? c : null;
 }
-export const cellText = choiceText;
+export { choiceText };
 
 /** Whether `v` is "<model>, <effort>", as a tier or the route takes it, with any harness's own effort in brackets (PACT-376). */
 export const modelChoiceOk = v => cellChoice(v) !== null;
@@ -1085,7 +1085,7 @@ export function unknownInCells(p, ids) {
 export function dropFromCells(p, id) {
   for (const [, at, key] of cellPlaces(p)) {
     const c = cellChoice(at[key]);
-    if (c?.apps.some(([x]) => x === id)) at[key] = cellText({ ...c, apps: c.apps.filter(([x]) => x !== id) });
+    if (c?.apps.some(([x]) => x === id)) at[key] = choiceText({ ...c, apps: c.apps.filter(([x]) => x !== id) });
   }
 }
 

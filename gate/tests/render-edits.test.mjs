@@ -790,8 +790,8 @@ for (const [what, over, reason] of [
   ['an empty stage', { stage: ' ' }, /sensitive stage must be a stage's name/],
 ]) test(`bad case: a sensitive key with ${what} refuses`, t => refusedWith(render(t, sensitiveHome(t, over)), 'config-sensitive', reason));
 
-// PACT-376: a known harness and an own one may each hold an effort of their own in the route's cells.
-test('the sensitive key takes a known and an own harness\'s effort in brackets, and the route names them', t => {
+// PACT-376 C4: a known harness and an own one may each hold an effort of their own in the route's cells.
+test('the sensitive key takes a known and an own harness\'s effort in brackets', t => {
   const own = [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }];
   const r = render(t, sensitiveHome(t, { build: 'executor model, medium (antigravity: high, mine: low)' }, [], {}, { harnesses: { own } }));
   assert.equal(r.code, 0, r.out);

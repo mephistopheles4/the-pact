@@ -702,7 +702,7 @@ test('bad parts: no tiers or seven, an id twice, a skip, an offer or a route at 
   assert.match(bad(p => (p.workflowGraph.offers[0].tiers = ['gone'])), /offer design-spec-pair: tiers, a list of the tiers/);
   assert.match(bad(p => (p.workflowGraph.offers[1].tiers = ['quick'])), /offer design-security-pair: tiers, a list of the tiers, only and always with when "tiers"/);
   assert.match(bad(p => (p.sensitive.tier = 'gone')), /the route's tier must be one of the tiers/);
-  // PACT-376: a harness named twice in a cell's brackets.
+  // PACT-376 C4: a harness named twice in a cell's brackets.
   assert.match(bad(p => (p.tiers[0].build = 'executor model, medium (claude: low, claude: high)')), /tier quick: build must be a model and an effort, with any harness's own effort in brackets, each harness once/);
 });
 
@@ -2085,9 +2085,9 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
   const harnessed = await save(fakeFolder({ 'config.json': '{"schema":1,"harnesses":{"install":["codex","old"]}}' }), untickCodex);
   assert.deepEqual(JSON.parse(harnessed['config.json']).harnesses, { install: ['old'] });
 });
-// PACT-376: a cell's brackets survive the page, and a name only the folder could explain is checked against the folder.
+// PACT-376 C4, C5: a cell's brackets survive the page, and a name only the folder could explain is checked against the folder.
 test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its effort is changed, and saves; an unknown name refuses the save', async t => {
-  const boot = (build, held) => {
+  const boot = (build, held, change = () => {}) => {
     const written = {};
     const folder = {
       name: '.pact',
@@ -2097,12 +2097,13 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
       },
       async getDirectoryHandle() { return folder; },
     };
-    const tiers = copyParts(DEFAULT_PARTS).tiers;
+    const { tiers, sensitive } = copyParts(DEFAULT_PARTS);
     tiers[0].build = build;
-    const file = builderFile(t, { ...GOOD, tiers });
+    change({ tiers, sensitive });
+    const file = builderFile(t, { ...GOOD, tiers, sensitive });
     const checked = checkBuilder(REPO, file);
     assert.deepEqual(checked.refusals, []);
-    return { P: bootPage({ picker: true, folder, page: buildPage(REPO, PAGE, file) }), written, findings: checked.findings.filter(f => f.startsWith('tiers: ')) };
+    return { P: bootPage({ picker: true, folder, page: buildPage(REPO, PAGE, file) }), written, findings: checked.findings.filter(f => /^(tiers|sensitive): /.test(f)) };
   };
   const save = async P => {
     P.button(P.ids.actions, 'Export').click();
@@ -2110,25 +2111,57 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
     P.button(P.ids.output, 'Save to a folder').click();
     await until(() => P.ids.output.text !== before, 'the save ends');
   };
-  const known = boot('executor model, medium (claude: low, antigravity: high)', {});
+  const two = 'executor model, medium (claude: low, antigravity: high)';
+  const known = boot(two, {}, p => (p.tiers.at(-1).build = two));
   assert.deepEqual(known.findings, []);
   openSettings(known.P);
   const effort = known.P.find(known.P.ids.settings, n => n.attrs['aria-label'] === 'Build effort')[0];
   assert.equal(effort.value, 'medium');
   effort.value = 'high';
   effort.listeners.change.forEach(f => f({}));
+  known.P.button(known.P.ids.settings, 'Add a tier').click();
   await save(known.P);
-  assert.equal(JSON.parse(known.written['builder.json']).tiers[0].build, 'executor model, high (claude: low, antigravity: high)');
+  const saved = JSON.parse(known.written['builder.json']).tiers;
+  assert.equal(saved[0].build, 'executor model, high (claude: low, antigravity: high)');
+  assert.equal(saved.at(-1).build, two, 'a tier added takes the last one\'s efforts, brackets included');
 
   const mine = 'executor model, medium (mine: low)';
-  const unknown = boot(mine, {});
-  assert.deepEqual(unknown.findings, ['tiers: a cell gives mine its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)']);
+  const inRoute = p => (p.sensitive.build = mine);
+  const unknown = boot(mine, {}, inRoute);
+  assert.deepEqual(unknown.findings, ['tiers', 'sensitive'].map(part => `${part}: a cell gives mine its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)`));
   await save(unknown.P);
   assert.deepEqual(unknown.written, {});
   assert.match(unknown.P.ids.output.text, /Nothing was written: tiers: a cell gives mine its own effort, and no harness has that id\. NEXT: fix the name/);
-  const described = boot(mine, { 'config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }] } }) });
+  const described = boot(mine, { 'config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }] } }) }, inRoute);
   await save(described.P);
   assert.equal(JSON.parse(described.written['builder.json']).tiers[0].build, mine);
+});
+
+// PACT-376 C4: once a harness is removed, neither an open panel nor an undo step brings its id back into a cell.
+test('PACT-376: a removed harness stays out of the cells through an edit in the open panel, an undo and a redo', t => {
+  const tiers = copyParts(DEFAULT_PARTS).tiers;
+  tiers[0].build = 'executor model, medium (claude: low, mine: high)';
+  const P = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { ...GOOD, tiers })) });
+  const labelled = (box, label) => P.find(box, n => n.attrs['aria-label'] === label)[0];
+  const quick = () => labelled(P.ids.wf, 'Quick effort');
+  const set = (node, value) => { node.value = value; node.listeners.change.forEach(f => f({})); };
+  const out = () => { P.button(P.ids.actions, 'Export').click(); return P.ids.output.text; };
+  P.button(P.ids.actions, 'Harnesses').click();
+  for (const [field, value] of [['id', 'mine'], ['name', 'Mine'], ['detect folder', '~/.mine'], ['rules file', '~/.mine/R.md']]) typeInto(labelled(P.ids.harnesses, `New harness: ${field}`), value);
+  P.button(P.ids.harnesses, 'Add this harness').click();
+  openCard(P, P.find(P.ids.wf, n => cardClasses(n).includes('wf-node') && n.dataset.id === 'build')[0]);
+  labelled(P.ids.wf, 'set per tier').click();
+  set(quick(), 'low');
+  assert.match(out(), /executor model, low \(claude: low, mine: high\)/);
+  labelled(P.ids.harnesses, 'Remove the harness Mine').click();
+  set(quick(), 'high');
+  assert.match(out(), /executor model, high \(claude: low\)/);
+  assert.doesNotMatch(out(), /mine: high/);
+  for (const [step, cell] of [['Undo', 'low'], ['Undo', 'medium'], ['Redo', 'low']]) {
+    labelled(P.ids.wf, step).click();
+    assert.match(out(), new RegExp(`executor model, ${cell} \\(claude: low\\)`), step);
+    assert.doesNotMatch(out(), /mine: high/, step);
+  }
 });
 
 // #482 C9: the auto-compact window, a slider beside the usage limits, on at 400000 by default.

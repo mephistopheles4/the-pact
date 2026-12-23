@@ -1,6 +1,6 @@
 # Each harness builds on the model and effort public data favours
 
-PACT-376. Amends [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): its Claude Code and Codex models, its Antigravity `light` model and its one Build effort for every harness no longer hold.
+PACT-376. Amends [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): its Claude Code executor, its Codex models, its Antigravity `light` model and its one Build effort for every harness no longer hold.
 
 ## Decision
 
@@ -13,7 +13,7 @@ PACT-376. Amends [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): its 
 
 ## Why
 
-The owner chose to follow SotAnalysis, a public comparison, instead of running more trials of our own. These are its figures as read on 2026-12-22. They are its estimates, with wide margins, and the cost is relative to the first row of each harness.
+The owner chose to follow [SotAnalysis](https://sotanalysis.com/en/), a public comparison, instead of running more trials of our own. These are its figures as read on 2026-12-22. They are its estimates, with wide margins, and the score is its coding score. The cost is its estimated subscription cost of a typical task, relative to the first row of each harness.
 
 | Harness | Model and effort | Score | Cost |
 | --- | --- | --- | --- |
@@ -27,10 +27,12 @@ The owner chose to follow SotAnalysis, a public comparison, instead of running m
 | Antigravity | **Helium, high** | 53.9 | 2.6x |
 | Antigravity | Neon, medium | 57.0 | 4.2x |
 
-Our own two trials are small, and they agree on Opus at low effort:
+The owner took Helium at high for Antigravity. Neon at medium scores 3.1 more, at 1.6 times its cost.
 
-- **PACT-135** (2026-11-29, Opus 5.5 at low against Sonnet 5.5 at medium, four items): quality was about even, and Opus cost 18% less and took about a third less time. On the hard sensitive item it left claims without a test that could fail.
-- **PACT-365** (one ticket, Opus 5.6 at low against Sonnet 5.6 at high): both had the same review result, and Opus used 8 to 16% less of the subscription. It ended early, when the owner chose the public data. One ticket is a hint, and it covers no Thorough or sensitive work.
+Our own two trials are small. On quality they agree with the table that Opus at low effort is a sound pick. On cost PACT-135 points the other way: there Opus, on the 5.5 models, was cheaper than Sonnet at medium, while the table has it at 1.7 times:
+
+- **PACT-135** (2026-11-29, Opus 5.5 at low against Sonnet 5.5 at medium, four items): quality was about even, and Opus cost 18% less and took about a third less time. On the hard sensitive item Opus left claims without a test that could fail.
+- **PACT-365** (one ticket, Opus 5.6 at low against Sonnet 5.6 at high): both had the same review result, and Opus used 8 to 16% less of the subscription. The trial ended early, when the owner chose the public data. One ticket is a hint, and it covers no Thorough or sensitive work.
 
 Thorough and the sensitive route build at `medium` on Claude Code because of the item PACT-135 left under-tested.
 

@@ -445,7 +445,7 @@ test('a table cell at an effort the harness does not take warns, naming the tier
   assert.deepEqual(tiered(h('slot', { ...SLOTTED, efforts: null }), rules).warnings.filter(l => l.includes('effort')), []);
 });
 
-// PACT-376: a cell's brackets give one harness its own effort.
+// PACT-376 C1, C3, C4: a cell's brackets give one harness its own effort.
 test('PACT-376: only a harness a tier or workflow cell names gains the sentence on it, and a name no harness has warns', () => {
   const own = id => `Where a table cell names \`${id}\`, take the effort given there instead of the cell's first.`;
   const cell = 'executor model, high (claude: low, slot: medium, gone: low)';
@@ -463,6 +463,7 @@ test('PACT-376: only a harness a tier or workflow cell names gains the sentence 
   assert.deepEqual(unknown(inWorkflow), []);
 });
 
+// PACT-376 C1: the efforts a harness is warned about are the ones it would run at.
 test('PACT-376: the warning on an effort a harness does not take reads the harness\'s own effort', () => {
   const rules = effort => TIERED.replace('| Build | executor model, low |', `| Build | executor model, ${effort} |`);
   const warned = effort => tiered(h('slot', SLOTTED), rules(effort)).warnings.filter(l => l.includes('does not take'));
@@ -470,6 +471,7 @@ test('PACT-376: the warning on an effort a harness does not take reads the harne
   assert.deepEqual(warned('high (slot: max)'), ['slot: its tables give Quick Build the effort max, which it does not take']);
 });
 
+// PACT-376 C3, C4, C5.
 test('PACT-376: a cell reads back as written, and a bad one is no choice', () => {
   const efforts = ['low', 'medium', 'high'];
   for (const text of ['executor model, medium', 'my-model, low (claude: high)', 'executor model, medium (claude: low, my-own: high)']) assert.equal(choiceText(parseChoice(text, efforts)), text);

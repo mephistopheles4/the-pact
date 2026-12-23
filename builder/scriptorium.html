@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Fp5XGuGOGmjvrs7YY3R4YrgCWMXX4j5fUOGFjiZfrmc='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Onv9Zn0Hxgew4+krwAey1FFNh75NflWt/5+Zr5EwEJc='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3435,7 +3435,6 @@ function cellChoice(v) {
   const c = parseChoice(v, EFFORTS);
   return c && modelOk(c.model) ? c : null;
 }
-var cellText = choiceText;
 var modelChoiceOk = (v) => cellChoice(v) !== null;
 function agentModelOf(name) {
   if (MODEL_NAMES.includes(name)) return name.split(" ")[0];
@@ -4254,7 +4253,7 @@ function unknownInCells(p, ids) {
 function dropFromCells(p, id) {
   for (const [, at, key] of cellPlaces(p)) {
     const c = cellChoice(at[key]);
-    if (c?.apps.some(([x]) => x === id)) at[key] = cellText({ ...c, apps: c.apps.filter(([x]) => x !== id) });
+    if (c?.apps.some(([x]) => x === id)) at[key] = choiceText({ ...c, apps: c.apps.filter(([x]) => x !== id) });
   }
 }
 function agentPick(text, format) {
@@ -4626,6 +4625,7 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "codex-handoffs-value": `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   "codex-handoffs-unreadable": `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   "codex-handoffs-deps": "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gate/install.mjs --fetch.",
+  "verdict-config": `NEXT: fix what the FAIL line above names in your configuration, ~/.pact/config.json or its files in ~/.pact/blocks, ${DRY_AGAIN}`,
   "render-work": `NEXT: keep exactly one <!-- pact:work --> line in the rules: take any such line out of your configuration's block files, ${DRY_AGAIN}`,
   "render-work-differs": `NEXT: move the harness-only text (pact:if or pact:unless) above the <!-- pact:work --> line, or drop its marks, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
@@ -4965,21 +4965,21 @@ function tablesIn(lines) {
   }
   return out;
 }
-var cellText2 = (row2, i) => (row2.cells[i] ?? "").trim();
+var cellText = (row2, i) => (row2.cells[i] ?? "").trim();
 var column = (header, name, from) => header.cells.findIndex((c, i) => i >= from && c.trim() === name);
-var tierName = (row2) => /^\*\*(.+)\*\*$/.exec(cellText2(row2, 1))?.[1] ?? cellText2(row2, 1);
+var tierName = (row2) => /^\*\*(.+)\*\*$/.exec(cellText(row2, 1))?.[1] ?? cellText(row2, 1);
 function tierTables(lines) {
   const all = tablesIn(lines);
   return {
-    tiers: all.find(([head]) => cellText2(head, 1) === "Tier" && column(head, "Plan", 2) > 0 && column(head, "Build", 2) > 0),
-    workflow: all.find(([head]) => cellText2(head, 1) === "Stage")
+    tiers: all.find(([head]) => cellText(head, 1) === "Tier" && column(head, "Plan", 2) > 0 && column(head, "Build", 2) > 0),
+    workflow: all.find(([head]) => cellText(head, 1) === "Stage")
   };
 }
 function tierRows(rules) {
   const { tiers } = tierTables(rules.split("\n"));
   if (!tiers) return [];
   const [head, ...rows] = tiers;
-  return rows.filter((r) => /^\*\*.+\*\*$/.test(cellText2(r, 1))).map((r) => ({ name: tierName(r), plan: cellText2(r, column(head, STAGES.plan, 2)), build: cellText2(r, column(head, STAGES.build, 2)) }));
+  return rows.filter((r) => /^\*\*.+\*\*$/.test(cellText(r, 1))).map((r) => ({ name: tierName(r), plan: cellText(r, column(head, STAGES.plan, 2)), build: cellText(r, column(head, STAGES.build, 2)) }));
 }
 function namedInCells(texts) {
   const cells = texts.flatMap((t) => tablesIn(t.split("\n"))).flat().flatMap((row2) => row2.cells);
@@ -5003,7 +5003,7 @@ function effortWarnings(lines, h, warn) {
   }
   if (workflow) {
     const [head, ...rows] = workflow;
-    for (const row2 of rows) for (let i = 2; i < head.cells.length; i++) check(row2.cells[i], cellText2(head, i), cellText2(row2, 1));
+    for (const row2 of rows) for (let i = 2; i < head.cells.length; i++) check(row2.cells[i], cellText(head, i), cellText(row2, 1));
   }
   for (const why of said) warn(why);
 }
@@ -12443,7 +12443,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     effort.value = e0;
     effort.disabled = m0 === "none";
     const take = () => {
-      set(model.value === "none" ? "none" : cellText({ model: model.value, effort: effort.value, apps }));
+      set(model.value === "none" ? "none" : choiceText({ model: model.value, effort: effort.value, apps }));
       edited();
     };
     model.addEventListener("change", take);
@@ -12572,7 +12572,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       let n = p.tiers.length + 1;
       while (p.tiers.some((t) => t.id === `tier-${n}`)) n++;
       const last = p.tiers[p.tiers.length - 1];
-      const cell = (role, was) => was === "none" ? was : cellText({ ...cellChoice(was), model: role });
+      const cell = (role, was) => was === "none" ? was : choiceText({ ...cellChoice(was), model: role });
       p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: "Describe the work it fits", plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
       redo();
     };
@@ -12784,6 +12784,19 @@ function workflowEditor(host, state, changed, opts = {}) {
     /** The parts changed outside the canvas (the Agents dialog): `full` redraws the library and the panel too. */
     partsEdited(full = true) {
       edited(full);
+    },
+    /** A person's own harness was removed: its id leaves every undo and redo step too, so none brings it back into a cell, and the panel is drawn again. */
+    harnessRemoved(id) {
+      const without = (step) => {
+        const s = JSON.parse(step);
+        syncPlaybooks(s.parts);
+        dropFromCells(s.parts, id);
+        return JSON.stringify(s);
+      };
+      history.past = history.past.map(without);
+      history.future = history.future.map(without);
+      history.now = without(history.now);
+      edited();
     },
     collapse() {
       openSections.clear();
@@ -13916,6 +13929,7 @@ function boot() {
         el("span", { class: "vl-annot", text: [found, row2.in ? "in the install" : "not installed into"].filter(Boolean).join(" · ") }),
         row2.own ? el("button", { type: "button", class: "row-x", title: "Remove this harness", "aria-label": `Remove the harness ${row2.name}`, onclick: () => {
           removeHarness(state, row2.id);
+          if (editor) editor.harnessRemoved(row2.id);
           redrawHarnesses(i ? `Install into ${rows[i - 1].name}` : void 0);
         } }, "×") : null
       ),

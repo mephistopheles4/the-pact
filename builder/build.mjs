@@ -845,7 +845,7 @@ export function loadBuilder(file, pact) {
  * Returns one refusal per item the renderer refuses, carrying its FAIL lines.
  */
 export function partsThroughRenderer(root, parts) {
-  // The trial has no harnesses of the person's, so each name a cell holds is handed over as one: loadBuilder reports an unknown one.
+  // This trial render doesn't know the person's own harnesses, so it passes every id a cell names as one; loadBuilder reports an unknown id.
   const own = parts ? unknownInCells(parts, []).map(([, id]) => ({ id })) : [];
   return [
     ...renderThrough(root, changedParts(root, parts).map(([m, text]) => ({ id: m, mark: m, op: 'replace', text })), e => (e.mark === 'sensitive' ? { cfg: { schema: 1, sensitive: sensitiveSetting(parts), harnesses: { own } }, blocks: [] } : { cfg: { schema: 1, edits: [{ mark: e.mark, op: e.op, file: 'b.md' }] }, blocks: [['b.md', `${e.text}\n`]] }), 'part'),

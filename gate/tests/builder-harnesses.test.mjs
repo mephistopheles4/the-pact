@@ -96,22 +96,27 @@ test('C24: an own harness added on the page is listed, saves as the installer re
   assert.equal(Object.hasOwn(configOf(s), 'harnesses'), false, 'an added harness removed again leaves nothing to save');
 });
 
-// PACT-376: a cell may name an own harness while it is described; removing it takes its id out of every cell.
+// PACT-376 C4: a cell may name an own harness while it is described; removing it takes its id out of every cell.
 test('PACT-376: an own harness named in cells passes, and once removed the cells drop it and the save renders', t => {
   const s = L.initialState();
   assert.equal(L.addHarness(s, OWN), null);
   s.parts.tiers[0].build = 'executor model, medium (claude: low, mine: high)';
   s.parts.sensitive.build = 'executor model, medium (mine: high)';
+  const stage = s.parts.workflowGraph.stages.find(x => x.id === 'plan');
+  stage.cells = { ...stage.cells, quick: 'planning model, low (mine: high)' };
+  stage.sensitiveText = 'planning model, high (mine: low)';
   assert.deepEqual(L.problems(s).filter(p => p.level === 'error'), []);
   installerRenders(t, s);
   L.removeHarness(s, 'mine');
   assert.equal(s.parts.tiers[0].build, 'executor model, medium (claude: low)');
   assert.equal(s.parts.sensitive.build, 'executor model, medium');
-  assert.deepEqual(L.problems(s).filter(p => p.where === 'tiers' || p.where === 'sensitive'), []);
+  assert.equal(stage.cells.quick, 'planning model, low');
+  assert.equal(stage.sensitiveText, 'planning model, high');
+  assert.deepEqual(L.problems(s).filter(p => ['tiers', 'sensitive', 'workflow'].includes(p.where)), []);
   installerRenders(t, s);
 });
 
-// PACT-376: the page knows this machine's own harnesses only when the builder wrote it here.
+// PACT-376 C4: the page knows this machine's own harnesses only when the builder wrote it here.
 test('PACT-376 bad case: a cell naming a harness nobody described stops a save on a page that read this machine, and warns on one that did not', t => {
   const m = machine(t, MACHINE_FILES);
   assert.equal(m.cli(['--builder', EXAMPLE]).status, 0);

@@ -52,7 +52,7 @@ const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA)
 
 import {
   COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
-  acrossColumn, acrossRows, agentModelOf, cellChoice, cellText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
+  acrossColumn, acrossRows, agentModelOf, cellChoice, choiceText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
   enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
@@ -2607,7 +2607,7 @@ function workflowEditor(host, state, changed, opts = {}) {
     effort.value = e0;
     effort.disabled = m0 === 'none';
     const take = () => {
-      set(model.value === 'none' ? 'none' : cellText({ model: model.value, effort: effort.value, apps }));
+      set(model.value === 'none' ? 'none' : choiceText({ model: model.value, effort: effort.value, apps }));
       edited();
     };
     model.addEventListener('change', take);
@@ -2736,7 +2736,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       while (p.tiers.some(t => t.id === `tier-${n}`)) n++;
       const last = p.tiers[p.tiers.length - 1];
       // A new cell takes its stage's role, at the last tier's effort.
-      const cell = (role, was) => (was === 'none' ? was : cellText({ ...cellChoice(was), model: role }));
+      const cell = (role, was) => (was === 'none' ? was : choiceText({ ...cellChoice(was), model: role }));
       p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
       redo();
     };
@@ -2953,6 +2953,19 @@ function workflowEditor(host, state, changed, opts = {}) {
     /** The parts changed outside the canvas (the Agents dialog): `full` redraws the library and the panel too. */
     partsEdited(full = true) {
       edited(full);
+    },
+    /** A person's own harness was removed: its id leaves every undo and redo step too, so none brings it back into a cell, and the panel is drawn again. */
+    harnessRemoved(id) {
+      const without = step => {
+        const s = JSON.parse(step);
+        syncPlaybooks(s.parts);
+        dropFromCells(s.parts, id);
+        return JSON.stringify(s);
+      };
+      history.past = history.past.map(without);
+      history.future = history.future.map(without);
+      history.now = without(history.now);
+      edited();
     },
     collapse() {
       openSections.clear();
@@ -4125,6 +4138,7 @@ function boot() {
         el('span', { class: 'vl-annot', text: [found, row.in ? 'in the install' : 'not installed into'].filter(Boolean).join(' · ') }),
         row.own ? el('button', { type: 'button', class: 'row-x', title: 'Remove this harness', 'aria-label': `Remove the harness ${row.name}`, onclick: () => {
           removeHarness(state, row.id);
+          if (editor) editor.harnessRemoved(row.id);
           redrawHarnesses(i ? `Install into ${rows[i - 1].name}` : undefined);
         } }, '×') : null),
       el('div', { class: 'harness-fields' }, ...ROLES.map(role => modelField(row, role))),

@@ -200,7 +200,7 @@ function parseChoice(text, efforts) {
   return { model: m[1], effort: m[2], apps };
 }
 
-/** The cell `parseChoice` reads back as the same three. */
+/** Writes a cell from { model, effort, apps }; `parseChoice` reads it back. */
 function choiceText({ model, effort, apps }) {
   return `${model}, ${effort}${apps.length ? ` (${apps.map(([id, e]) => `${id}: ${e}`).join(', ')})` : ''}`;
 }

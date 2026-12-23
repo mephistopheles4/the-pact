@@ -118,8 +118,9 @@ harness's capabilities were last verified, and against what evidence.
   written, with a warning. A cell can give one harness its own effort in
   brackets, as in `executor model, medium (claude: low, antigravity: high)`:
   each name is a harness's id, known or your own, given once, and a harness it
-  doesn't name takes the first effort. The rules of each harness a table names
-  say so after the models line. A name no harness has gets a warning when it
+  doesn't name takes the first effort. When a table names a harness, that
+  harness's rules tell the session, after the models line, to take the effort in
+  the brackets. A name no harness has gets a warning when it
   stands in a table saved as text, and is refused in the `sensitive` key and by
   a Scriptorium save into a folder. An `agentModels` key that names no pact agent warns.
   Refusals: `harness-shape`, and `agent-effort` for an agent file with no valid
@@ -573,7 +574,9 @@ parts:
   mixed with the default, unless it holds `"base": "default"`: then each
   part, `sensitive` key or workflow your file leaves alone comes from the
   default, read beside it, so a later change to the default reaches you, and
-  a block line names the base with each of its block files. The block lists
+  a block line names the base with each of its block files. With a tier table
+  of your own and the default's workflow, the two tables can name different
+  efforts; a save from the Scriptorium writes both. The block lists
   each setting and edit, `WARN` lines naming whether each comes from you or
   from the base, and a rendered hash the apply command carries. A `NOTE:`
   line names any block of yours that is the default's byte for byte: the
