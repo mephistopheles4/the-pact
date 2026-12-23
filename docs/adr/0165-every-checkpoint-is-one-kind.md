@@ -1,5 +1,7 @@
 # Every checkpoint is one kind
 
+Amended by [0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) (2026-12-23): the pact adds stops of its own again.
+
 PACT-50, standard tier. It reverses the part of [0164](0164-the-one-list-is-checkpoints-and-no-stop-is-hard.md) that kept a list of acts, headed Checkpoints, which waited for the owner's confirmation at level 2.
 
 ## Decision

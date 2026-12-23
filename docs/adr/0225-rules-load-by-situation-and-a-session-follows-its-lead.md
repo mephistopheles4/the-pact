@@ -1,6 +1,6 @@
 # The rules load by situation, and a session follows its lead
 
-PACT-382. Replaces [0055](0055-the-pact-is-silent-on-messages-between-sessions.md)'s D6, and the part of its D1 that adds no rule about messages; D2 to D5 hold.
+PACT-382. Replaces [0055](0055-the-pact-is-silent-on-messages-between-sessions.md)'s D6, and the part of its D1 that adds no rule about messages; D2 to D5 hold. Amends [0101](0101-every-lens-runs-in-a-pair-and-a-cost-can-limit-the-review.md) (the security pair, required lenses and a typed skill's lenses don't count toward Lens pairs), [0128](0128-the-pact-names-no-lead-session-and-keeps-chat-only-where-it-closes-a-gap.md) (the pact names a lead again, and a lead can pass on the owner's word), [0147](0147-review-rounds-stop-at-two-a-stage.md) (reopening a stage is a checkpoint, once) and [0165](0165-every-checkpoint-is-one-kind.md) (the pact adds stops of its own again).
 
 ## Decision
 

@@ -1,5 +1,7 @@
 # The pact is silent on messages between sessions
 
+Amended by [0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) (2026-12-23): D6, and the part of D1 that adds no rule about messages, are replaced: a session answers to whoever leads it.
+
 The gated `tracker-authors` clause no longer counts a "checked relay" from a lead session as the owner's decision, and the pact adds no rule about messages between sessions in its place. Claude Code's harness and the lead skill that is running govern them. Two sentences keep the "Owner decision, from chat" mark honest, and the OK to run outsiders' code stays typed by the owner. This supersedes [ADR 0036](0036-only-the-owners-tracker-text-counts.md) in part: its Q7, its "checked relay" bullet, and its rejected option on relays. The ADR number is 0055 because 0052 to 0054 were taken by the time of the build.
 
 ## What changed

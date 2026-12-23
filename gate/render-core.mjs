@@ -342,7 +342,7 @@ const SECURITY_DOUBT = Object.freeze({
 // default), or the render refuses.
 const USAGE_TEMPLATE = n => [
   '- **Usage.** Before anything expensive, check my weekly usage if you can,',
-  `  and tell me the figure and a rough cost. When it is above ${n}%, it's a`,
+  `  and show the figure and a rough cost. When it is above ${n}%, it's a`,
   '  checkpoint.',
 ];
 // A setting's project line, for the project rules file: it reads as the lower

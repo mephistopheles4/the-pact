@@ -229,7 +229,7 @@ limit, and none holds them back.
 <!-- pact:end stop-and-escalate -->
 <!-- pact:begin usage-pause -->
 - **Usage.** Before anything expensive, check my weekly usage if you can,
-  and tell me the figure and a rough cost. When it is above 75%, it's a
+  and show the figure and a rough cost. When it is above 75%, it's a
   checkpoint.
 <!-- pact:end usage-pause -->
 <!-- pact:begin usage-pause-session -->
