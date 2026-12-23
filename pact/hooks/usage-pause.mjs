@@ -43,7 +43,7 @@
 //       and a snapshot written since starts it again, unless it is recent and
 //       only lacks the window.
 //
-//   node usage-pause.mjs refresh <harness>
+//   node usage-pause.mjs refresh <harness> <program>...
 //       Started by the hook on Claude Code and Antigravity, in the background,
 //       when the figures are over 30 minutes old, or over 5 once one is past
 //       80%. Runs the harness's own usage command and writes the same snapshot:
@@ -52,9 +52,9 @@
 //                      with no transcript kept
 //         antigravity  agy usage --json, which starts no conversation
 //       Neither calls a model. All sessions share one check: at most one starts
-//       for each harness in those 30 or 5 minutes, and it is over within a
-//       minute, so two never run side by side. An answer without figures
-//       writes nothing.
+//       for each harness in those 30 or 5 minutes, whether or not it worked,
+//       and it is over within a minute. An answer without figures writes
+//       nothing. The hook names the programs to ask.
 //
 // <pact home> is the folder above this script's own (<pact home>/hooks/). The
 // snapshot holds figures and bucket ids only, never the account's email. The
@@ -66,7 +66,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HARNESSES = ['claude', 'antigravity'];
@@ -246,6 +246,7 @@ const COMMANDS = {
       /** @param {string} kind */
       const w = kind => {
         const row = report.rate_limits.limits.find((/** @type {any} */ l) => l.kind === kind);
+        if (row && num(row.percent) === null) throw new Error('a row without a figure');
         const at = Date.parse(row?.resets_at) / 1000;
         return windowOf(num(row?.percent), Number.isFinite(at) ? at : null);
       };
@@ -264,22 +265,49 @@ const COMMANDS = {
     args: ['usage', '--json'],
     read: out => {
       const buckets = JSON.parse(out).command.data.groups.flatMap((/** @type {any} */ g) => g.buckets);
+      if (buckets.some((/** @type {any} */ b) => b.disabled !== true && num(b.remaining_fraction) === null)) return null;
       return fromAntigravity({ quota: Object.fromEntries(buckets.map((/** @type {any} */ b) => [b.id, b])) });
     },
   },
 };
 
+/** Whether `path` is `folder` or in it. @param {string} path @param {string} folder */
+const within = (path, folder) => {
+  const r = relative(folder, path);
+  return r === '' || (!isAbsolute(r) && r.split(sep)[0] !== '..');
+};
+
 /**
- * Each copy of a harness's program on this machine, by full path: a bare name
- * would let Windows look in the session's folder first.
- * @param {string} harness
+ * The folders a session works in, each as the repository around it when there
+ * is one, by their real paths.
+ * @param {any} input
  */
-function programs(harness) {
+function workFolders(input) {
+  const named = [process.cwd(), process.env.CLAUDE_PROJECT_DIR, input.cwd, ...(Array.isArray(input.workspacePaths) ? input.workspacePaths : [])];
+  return named.filter(d => typeof d === 'string' && isAbsolute(d) && existsSync(d)).map(d => {
+    const real = realpathSync(d);
+    for (let at = real; ; at = dirname(at)) {
+      if (existsSync(join(at, '.git'))) return at;
+      if (at === dirname(at)) return real;
+    }
+  });
+}
+
+/**
+ * The copies of a harness's program to ask, by full path: those in its usual
+ * places, then the first on the PATH that is not in a folder the session works
+ * in, where a downloaded project could have put it. A bare name would let
+ * Windows look in the session's folder first.
+ * @param {string} harness
+ * @param {string[]} folders
+ */
+function programs(harness, folders) {
   const { places, file } = COMMANDS[harness];
   const win = process.platform === 'win32';
-  const onPath = (process.env.PATH ?? '').split(delimiter).map(d => join(d, file));
-  const all = [...places(win), ...onPath].filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p));
-  return [...new Set(all)].filter(p => statSync(p, { throwIfNoEntry: false })?.isFile());
+  /** @param {string[]} paths */
+  const there = paths => paths.filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p)).filter(p => statSync(p, { throwIfNoEntry: false })?.isFile());
+  const onPath = there((process.env.PATH ?? '').split(delimiter).map(d => join(d, file))).filter(p => !folders.some(f => within(realpathSync(dirname(p)), f)));
+  return [...new Set([...there(places(win)), ...onPath.slice(0, 1)])];
 }
 
 /** The Claude Code process this hook runs for: the desktop app and the IDE extension bring a program of their own, in no fixed place. */
@@ -306,22 +334,24 @@ export function programOf(pid) {
 
 /**
  * Starts one background refresh of a harness's figures, unless one started in
- * the last minute or in this slot of `every` seconds. The slot's file, made
+ * the last `every` seconds. Its file, named for the slot of that length and made
  * only when it isn't there, settles which of several sessions starts it.
  * @param {string} harness
  * @param {number} t
  * @param {number} every
+ * @param {any} input
  */
-function startRefresh(harness, t, every) {
-  if (programs(harness).length === 0 && (harness !== 'claude' || claudePid() === null)) return;
+function startRefresh(harness, t, every, input) {
+  const asked = programs(harness, workFolders(input));
+  if (asked.length === 0 && (harness !== 'claude' || claudePid() === null)) return;
   const dir = join(USAGE_DIR, 'refresh');
   mkdirSync(dir, { recursive: true });
   const earlier = readdirSync(dir).filter(f => f.startsWith(`${harness}-`)).map(f => join(dir, f));
-  if (earlier.some(f => Math.abs(t - statSync(f).mtimeMs / 1000) < 60)) return;
+  if (earlier.some(f => Math.abs(t - statSync(f).mtimeMs / 1000) < every)) return;
   const slot = join(dir, `${harness}-${every}-${Math.floor(t / every)}`);
   writeFileSync(slot, '', { flag: 'wx' });
   for (const f of earlier) rmSync(f, { force: true });
-  spawn(process.execPath, [fileURLToPath(import.meta.url), 'refresh', harness], { cwd: USAGE_DIR, detached: true, stdio: 'ignore', windowsHide: true })
+  spawn(process.execPath, [fileURLToPath(import.meta.url), 'refresh', harness, ...asked], { cwd: USAGE_DIR, detached: true, stdio: 'ignore', windowsHide: true })
     .on('error', () => {})
     .unref();
 }
@@ -329,8 +359,9 @@ function startRefresh(harness, t, every) {
 /**
  * Runs a harness's usage command, on each copy of its program in turn until one gives figures.
  * @param {string | undefined} harness
+ * @param {string[]} asked
  */
-function refresh(harness) {
+function refresh(harness, asked) {
   if (harness === undefined || !Object.hasOwn(COMMANDS, harness)) return;
   const { version, since, args, read } = COMMANDS[harness];
   const end = Date.now() + REFRESH_LIMIT * 1000;
@@ -338,7 +369,7 @@ function refresh(harness) {
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE_CODE_(CHILD|MESSAGING|SESSION|SDK|EMIT)/.test(k))), [REFRESH_MARK]: '1' };
   const pid = harness === 'claude' ? claudePid() : null;
   const running = pid === null ? null : programOf(pid);
-  for (const exe of new Set([...(running === null ? [] : [running]), ...programs(harness)])) {
+  for (const exe of new Set([...(running === null ? [] : [running]), ...asked])) {
     /** @param {string[]} a */
     const ask = a => {
       const left = end - Date.now();
@@ -443,7 +474,7 @@ export function hook(input, args) {
   const every = hot ? REFRESH_EVERY_HOT : REFRESH_EVERY;
   if (Object.hasOwn(COMMANDS, harness) && (at === null || t - at > every)) {
     try {
-      startRefresh(harness, t, every);
+      startRefresh(harness, t, every, input);
     } catch {
       // Another session started it, or it can't start: the figures there are still count.
     }
@@ -502,7 +533,7 @@ if (isMain()) {
   try {
     const [mode, ...rest] = process.argv.slice(2);
     if (mode === 'snapshot') snapshot(rest);
-    else if (mode === 'refresh') refresh(rest[0]);
+    else if (mode === 'refresh') refresh(rest[0], rest.slice(1));
     else if (mode === 'hook') {
       const answer = hook(JSON.parse(readFileSync(0, 'utf8')), rest);
       if (answer !== null) {
