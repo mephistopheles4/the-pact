@@ -404,7 +404,7 @@ test('release-please draft: a draft for the version at this commit passes and ma
 
 // Reads: the fewest and the most times the step may ask for the gate. Real time counts towards the 40 minutes too, so the deadline takes a range.
 for (const [name, given, says, reads = [0, 1]] of [
-  ['a red gate at its first red answer', { gate: ['in_progress ', 'completed failure'] }, /gates/, [2, 2]],
+  ['a red gate at its first red answer', { gate: ['in_progress ', 'completed failure'] }, /gate/, [2, 2]],
   ['a gate still running after 40 minutes of asking every 30 seconds', { gate: ['in_progress '] }, /40 minutes/, [75, 81]],
   ['a version that differs from package.json', { message: 'chore(main): release 1.3.0 (#990)' }, /package\.json/],
   ['a message that names no version', { message: 'chore(main): release soon' }, /merge commit/],
