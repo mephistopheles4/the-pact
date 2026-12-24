@@ -5,7 +5,7 @@
 // copies of the default and the hook names.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PACT_HOOKS } from '../shared.mts';
@@ -14,7 +14,6 @@ import { installedBytes } from './gate-files.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
-const SOURCE = join(REPO, 'pact', 'hooks', 'compact-handoff.mjs');
 const SID = 'abc-123';
 
 /** A temp home with the script installed in it, and a transcript whose last assistant entry holds `used` tokens of context (split across the three usage fields). */
@@ -22,7 +21,7 @@ function setup(t, used = 0, { deps = true, loader = true } = {}) {
   const h = tempDir(t, 'pact-hook-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'compact-handoff.mjs');
-  writeFileSync(script, installedBytes('pact/hooks/compact-handoff.mjs'));
+  writeFileSync(script, installedBytes('pact/hooks/compact-handoff.mts'));
   // PACT-297: the hook reads headings with the pact's packages, through the loader and the deps folder beside hooks/.
   if (loader) writeFileSync(join(h, '.pact', 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   if (deps) symlinkSync(join(REPO, 'pact', 'deps'), join(h, '.pact', 'deps'), 'junction');

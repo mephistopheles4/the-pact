@@ -934,9 +934,7 @@ puts them in `~/.pact/deps/node_modules`, beside their manifest and lockfile.
   that folder or has a plain file in it open, the apply stops partway, before
   the settings and hooks are written. It says where the packages are and what to
   do: close the programs, then run the dry run and apply again. That finishes
-  it, and a session can do it. Only a Codex session with agent identity on can't
-  when `node_modules` is missing: its guard needs those packages, so run it
-  outside Codex.
+  it, and a session can do it, in any harness.
 - **Drift.** A tree that differs from what the lockfile makes, holds a link, or
   is missing is installed again by the next apply.
 - **No backup.** The backups don't hold the packages: undoing an apply or
@@ -1384,8 +1382,12 @@ format, get the active rules from a `pact-guard` hook the install adds.
   modules it imports (`env-glob.mjs`, `github-commands.mjs`),
   `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean>, "providers": { ... } }`
   when `agent-identity` is on, `providers` naming each provider the install
-  set up), and the wrappers (`claude.mjs`, `codex.mjs`,
-  `antigravity.mjs`). In Codex and Antigravity (and matching `harnesses.own`
+  set up), the wrappers (`claude.mjs`, `codex.mjs`,
+  `antigravity.mjs`), and, with Codex's agent identity set up, `toml.cjs`, a copy
+  of the TOML parser from the pact's packages. The guard reads Codex's settings
+  with it while those packages won't load, such as when
+  `~/.pact/deps/node_modules` is missing, so a Codex session can still run the
+  install that puts them back. In Codex and Antigravity (and matching `harnesses.own`
   entries), the install adds one `pact-guard` hook in each harness's hooks file
   (`~/.codex/hooks.json`, `~/.gemini/config/hooks.json`, run before shell
   commands and in Antigravity also before input typed into a running program). In
@@ -1406,6 +1408,12 @@ format, get the active rules from a `pact-guard` hook the install adds.
 - **A Windows home from Linux or macOS,** such as a WSL install into it,
   refuses (`guard-windows-home`) while a guard would be written: a home that
   holds `AppData` is a Windows one, and Windows couldn't run that hook.
+- **Tried before it installs.** The dry run and the apply run the new guard once,
+  from the install's temp folder, on `ls`, with the rules this install would
+  write. A guard that breaks, gives no answer or blocks it refuses
+  (`guard-trial`), and nothing is written. It asks once, as Claude Code, without
+  the identity state check, so it doesn't catch a fault in the part only Codex
+  or Antigravity uses.
 - **Trust it in Codex.** Codex runs a hook only once you trust it: open
   `/hooks` and trust `pact-guard`, the one from `~/.codex/hooks.json`: another
   hooks file can use the name. Until then Codex runs unguarded, and `codex exec`

@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
-import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
+import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { REPO } from './text.mts';
 
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
@@ -55,6 +55,45 @@ function three(t) {
   return h;
 }
 
+// #PACT-419: before its first write, the install runs the new guard once on a harmless command.
+test('bad case: a guard that breaks, gives no answer or blocks a harmless command refuses the dry run and the apply, and nothing is written', async t => {
+  const plants: [string, string, (text: string) => string, RegExp][] = [
+    ['breaks', 'pact/guard/guard.mts', s => `${s}\nthrow new Error('planted');\n`, /^REFUSED: .* it stopped with an error\. /m],
+    ['no answer', 'pact/guard/guard.mts', s => `${s}\nprocess.exit(0);\n`, /^REFUSED: .* it gave no answer\. /m],
+    ['blocks', 'pact/guard/guard.mts', s => s.replace(/^(export function answerCall\(.*\{)$/m, "$1\n  return { decision: 'deny', id: 'planted-row' };"), /^REFUSED: .* it blocked the command \(rule planted-row\)\. /m],
+    // The rules this install would write, so a row of the commit's own that blocks the command shows.
+    ['a row blocks', 'gates/install-core.mts', s => s.replace(/^(export const GUARD_RULES: .*\[)$/m, "$1\n  deny('planted-rule', 'cleaner', 'ls', WHY_WORKTREE),"), /^REFUSED: .* it blocked the command \(rule planted-rule\)\. /m],
+  ];
+  const seeded = [CODEX, AG, '.pact/config.json'];
+  for (const [name, rel, plant, says] of plants) {
+    const repo = makeRepo(t, root => {
+      const p = at(root, rel);
+      const text = readFileSync(p, 'utf8');
+      assert.notEqual(plant(text), text, name);
+      writeFileSync(p, plant(text));
+    });
+    const h = three(t);
+    const state = () => [listTree(h), seeded.map(f => readFileSync(at(h, f), 'utf8'))];
+    const before = state();
+    for (const apply of [false, true]) {
+      const r = await installInProcess(repo, h, { apply });
+      refused(r, says);
+      assert.ok(r.stdout.includes(core.nextFor('guard-trial')), r.out);
+    }
+    assert.deepEqual(state(), before, name);
+  }
+});
+
+// #PACT-419: each way the run can end, a slow one included, which no test waits for.
+for (const [name, ran, says] of [
+  ['a run cut off for time', { status: null, stdout: '', error: Object.assign(new Error(), { code: 'ETIMEDOUT' }) }, 'gave no answer'],
+  ['a run that would not start', { status: null, stdout: '', error: Object.assign(new Error(), { code: 'ENOENT' }) }, 'stopped with an error'],
+  ['a break after an answer', { status: 1, stdout: 'null' }, 'stopped with an error'],
+  ['a block with a rule id that is not one', { status: 0, stdout: '{"decision":"ask","id":"A b"}' }, 'blocked the command.'],
+] as [string, Parameters<typeof core.checkGuardTrial>[0], string][]) test(`the guard's trial run: ${name}`, () => {
+  assert.throws(() => core.checkGuardTrial(ran), e => e instanceof core.Refusal && e.rule === 'guard-trial' && e.message.includes(says));
+});
+
 test('C15, C16: one apply writes the guard and merges each hook beside the person\'s, prints Codex\'s trust step, and the next run has nothing to do', async t => {
   const repo = makeRepo(t);
   const h = three(t);
@@ -98,7 +137,7 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 
   // A changed guard script is installed with the hook entry as it was, so no new trust.
-  writeFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), `${readFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), 'utf8')}// changed\n`);
+  writeFileSync(join(repo, 'pact', 'guard', 'guard.mts'), `${readFileSync(join(repo, 'pact', 'guard', 'guard.mts'), 'utf8')}// changed\n`);
   commitAll(repo);
   const update = await applyBoundInProcess(repo, h);
   passed(update);
@@ -339,7 +378,7 @@ const APP_PINS = {
     antigravity: { app_id: 2000003, slug: 'example-owner-antigravity', bot_login: 'example-owner-antigravity[bot]', bot_id: 3000003 },
   },
 };
-const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json'].sort();
+const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json', 'toml.cjs'].sort();
 
 const asClaude = (hook, input, opts = {}) => spawnSync(hook.command, hook.args, {
   input: typeof input === 'string' ? input : JSON.stringify(input),
@@ -496,6 +535,13 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   });
   assert.equal(codexOverride.status, 2, `${codexOverride.stdout}${codexOverride.stderr}`);
   assert.match(codexOverride.stderr, /cleaner-override/, codexOverride.stderr);
+
+  // #PACT-456: with the packages folder gone, the same hook still answers a Codex call, by the parser file beside it.
+  renameSync(at(h, '.pact/deps/node_modules'), at(h, '.pact/deps/aside'));
+  const [bareOk, bareToken] = [codexRun('node gates/install.mjs'), codexRun('git credential fill')];
+  assert.deepEqual([bareOk.status, bareOk.stderr], [0, '']);
+  assert.deepEqual([bareToken.status, bareToken.stderr], [codexToken.status, codexToken.stderr]);
+  renameSync(at(h, '.pact/deps/aside'), at(h, '.pact/deps/node_modules'));
 
   // Re-running dry run is clean once the sibling gitconfigs are as the identity step writes them; gh-app's helper line would be replaced.
   for (const p of ['codex', 'antigravity']) put(h, `.pact/gh-app-${p}.gitconfig`, core.identityGitconfigText({ userHome: h, binary: at(h, 'gh-app-auth'), app: APP_PINS.apps[p], xdg: false }));
@@ -1203,6 +1249,8 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   assert.ok(text.startsWith(`${owner.replace('[tui]', 'allow_login_shell = false\n[tui]')}\n[shell_environment_policy.set]\n`), text);
   for (const [k, v] of core.identityEnvWanted(h, 'codex')) assert.ok(text.includes(`\n${k} = ${core.tomlString(v)}\n`), k);
   if (!WIN) assert.equal(statSync(at(h, CODEX_CONFIG)).mode & 0o777, 0o600, 'the mode is kept');
+  // #PACT-456: the guard's parser file is recorded, and goes with the guard below.
+  assert.ok(record(h).files.some(f => f.path === '.pact/guard/toml.cjs'));
   assert.deepEqual(record(h).entries.filter(core.isCodexEnvEntry).map(e => e.key.split('.').at(-1)).sort(), [...core.IDENTITY_ENV_KEYS, core.CODEX_LOGIN_KEY].sort());
   assert.ok(record(h).entries.filter(core.isCodexEnvEntry).every(e => e.harness === 'codex'), 'C7: status reads these entries as Codex\'s');
   assert.deepEqual(stepRuns(h).map(r => r.provider), ['claude', 'codex']);
@@ -1229,6 +1277,7 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   assert.ok(off.stdout.indexOf('merged .codex/config.toml') >= 0 && off.stdout.indexOf('merged .codex/config.toml') < off.stdout.indexOf('deleted .pact/gh-config/hosts.yml'), off.out);
   assert.deepEqual(record(h).entries.filter(core.isCodexEnvEntry), []);
   assert.equal(stepRuns(h).length, 2, 'no step on off');
+  assert.deepEqual(guardFiles(h), []);
 });
 
 // PACT-287: with no gh-app-auth config for Codex, its agent identity is left out, with the setup command.

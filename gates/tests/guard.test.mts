@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { renderHarnesses } from '../harness-render.mts';
@@ -24,7 +25,7 @@ import { countWork } from './work.mts';
 
 const WIN = process.platform === 'win32';
 const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mts')).href);
-const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href);
+const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mts')).href);
 const ALL = core.guardRules(['cleaner']);
 
 // ------------------------------------------------------------ the rule table
@@ -408,7 +409,7 @@ function installed(t, rules = ALL, name = 'a (b) hom\u00e9') {
   const home = join(tempDir(t, 'pact-guard-'), name);
   const dir = join(home, '.pact', 'guard');
   mkdirSync(dir, { recursive: true });
-  for (const name of GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
+  for (const name of GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   writeFileSync(join(dir, 'rules.json'), core.guardTableText(rules));
   if (WIN) for (const format of core.GUARD_FORMATS) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   const cwd = join(home, 'work');
@@ -1385,14 +1386,52 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
   assert.equal(at.ask('ls', 'codex'), null, 'the names in a value or a comment are not keys');
 });
 
-test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with DEPS_NEXT, never allowed, and Claude Code and Antigravity answer as before', async t => {
-  const at = identityHome(t);
-  // The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs.
+/** The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs, with `toml` as the guard's own parser file when given, and without the loader when `loader` is false. */
+async function guardAlone(t, toml?: Buffer | string, loader = true) {
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
-  for (const name of GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
-  writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
-  const lone = await import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
+  for (const name of GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
+  if (loader) writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
+  if (toml !== undefined) writeFileSync(join(bare, 'guard', 'toml.cjs'), toml);
+  return import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
+}
+
+// #PACT-456: the parser's one file, taken from the package the lockfile pins, works with nothing beside it.
+test('with no pact packages, the guard reads Codex\'s settings with its own parser file: each answer is the one the packages give', async t => {
+  const at = identityHome(t);
+  const parser = readFileSync(createRequire(join(REPO, 'pact', 'deps', 'package.json')).resolve('smol-toml'));
+  const lone = await guardAlone(t, parser);
+  const noLoader = await guardAlone(t, parser, false);
+  const project = join(at.work, '.codex', 'config.toml');
+  mkdirSync(dirname(project));
+  const good = at.toml();
+  for (const [what, command, config, projectText, id] of [
+    ['the install\'s dry run', 'node gates/install.mjs', good, '', null],
+    ['the install\'s apply', `node gates/install.mjs --apply --commit ${'a'.repeat(40)} --rendered-hash ${'b'.repeat(64)}`, good, '', null],
+    ['a push', 'git push', good, '', null],
+    ['a token read', 'gh app-auth token', good, '', 'identity-app-auth'],
+    ['a table row', 'git -c credential.helper=x push', good, '', 'identity-git-config'],
+    ['a lost setting', 'ls', at.toml(new Map([...at.codexSet].slice(1))), '', 'identity-state'],
+    ['a login shell', 'ls', at.toml(at.codexSet, 'allow_login_shell = true\n'), '', 'identity-state'],
+    ['a config file that is not TOML', 'ls', `${good}x = = 1\n`, '', 'identity-state'],
+    ['a project that sets the environment', 'ls', good, '[profiles.p.shell_environment_policy]\ninherit = "all"\n', 'identity-state'],
+  ] as [string, string, string, string, string | null][]) {
+    writeFileSync(at.codexConfig, config);
+    writeFileSync(project, projectText);
+    const r = at.ask(command, 'codex', { answer: lone.answerCall });
+    assert.deepEqual(r, at.ask(command, 'codex'), what);
+    assert.deepEqual(at.ask(command, 'codex', { answer: noLoader.answerCall }), r, `${what}, with no loader either`);
+    assert.equal(r?.id ?? null, id, what);
+  }
+});
+
+for (const [what, toml, loader, next] of [
+  ['no parser file', undefined, true, DEPS_NEXT],
+  ['a parser file that will not load', 'exports.parse = (', true, DEPS_NEXT],
+  ['neither loader nor parser file', undefined, false, 'in their own terminal, and restart this session.'],
+] as [string, string | undefined, boolean, string][]) test(`PACT-315 claims 3, 4: with no pact packages and ${what}, a Codex call is denied with its next step, never allowed, and Claude Code and Antigravity answer as before`, async t => {
+  const at = identityHome(t);
+  const lone = await guardAlone(t, toml, loader);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
   for (const provider of ['claude', 'antigravity']) {
     for (const command of ['ls', 'git push', 'git worktree remove w']) assert.deepEqual(call(lone, provider, command), call(guard, provider, command), `${provider}: ${command}`);
@@ -1400,7 +1439,7 @@ test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with D
   assert.equal(call(guard, 'codex'), null, 'with its packages, the Codex call passes');
   const r = call(lone, 'codex');
   checkDeny(r, 'identity-state', 'codex with no packages');
-  assert.ok(r.reason.includes('config.toml') && r.reason.endsWith(DEPS_NEXT), r.reason);
+  assert.ok(r.reason.includes('config.toml') && r.reason.endsWith(next), r.reason);
 });
 
 test('PACT-287: the table records the set-up providers, and refuses a providers block or a row of any other shape', () => {
@@ -1479,7 +1518,7 @@ const assertLinearWork = (label, work, run, make, size) => {
     assert.ok(growth > GROWTH_FLOOR && growth < GROWTH_LIMIT, `${label}: twice the input takes ${growth.toFixed(2)}× the ${kind} (${one[kind]}, then ${two[kind]}), not between ${GROWTH_FLOOR}× and ${GROWTH_LIMIT}×`);
   }
 };
-const GUARD_URL = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href;
+const GUARD_URL = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mts')).href;
 /** The characters a unit is repeated to; a shape grows by 9 to 18 characters with each `k`, so a sixteenth of it is about as long. */
 const COUNTED = 32 * 1024;
 
@@ -1576,7 +1615,7 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
 function identityInstalled(t, opts?) {
   const at = identityHome(t, opts);
   const dir = dirname(at.tableFile);
-  for (const name of GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
+  for (const name of GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   if (WIN) for (const format of ['claude', ...core.GUARD_FORMATS]) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   // The pact's loader and packages beside the guard folder, as the install leaves them, for Codex's TOML parser (PACT-315).
   writeFileSync(join(at.pactDir, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
@@ -1877,7 +1916,7 @@ function codexAllows(rulesText, tokens) {
 // #PACT-378 C2, C3: each taught command, taken from the text that teaches it, passes the guard alone and meets its
 // harness's allow rule; chained in Antigravity it is refused. A home that needs quotes is PACT-390's case.
 for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
-  const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mjs')).href);
+  const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mts')).href);
   const guarded = ['claude', ...core.GUARD_FORMATS];
   assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');
 

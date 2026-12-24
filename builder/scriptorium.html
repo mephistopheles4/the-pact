@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-MzYF0WTE6+y4snBACJERLca6IhAspVaQWbsQcIzaE30='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-9Z9hpF84NQv2Fcp7saFN7FWLIn+3NKUZ8WHtSyR7H1M='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4337,7 +4337,7 @@ __export(harnesses_exports, {
   resolveHarnesses: () => resolveHarnesses
 });
 
-// pact/guard/github-commands.mjs
+// pact/guard/github-commands.mts
 var GH_EXEC = /* @__PURE__ */ Object.freeze(["gh", "app-auth", "exec", "--repo"]);
 var REPO_PREFIX = "github.com/";
 var REPO_PATTERN = "[A-Za-z0-9-]+/[A-Za-z0-9._-]+";
@@ -4593,6 +4593,7 @@ var RETIRED_DENY = /* @__PURE__ */ Object.freeze([
 var GUARD_FORMATS = /* @__PURE__ */ Object.freeze(["codex", "antigravity"]);
 var GUARD_DEST = ".pact/guard/";
 var GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
+var GUARD_TOML_DEST = `${GUARD_DEST}toml.cjs`;
 var RENDERED_REL = "rendered/";
 var TOOL_TABLES = /* @__PURE__ */ Object.freeze({
   "antigravity-md": /* @__PURE__ */ Object.freeze({ Read: "read_file", Bash: "run_command", WebSearch: "search_web" })

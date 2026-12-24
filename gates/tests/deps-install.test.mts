@@ -97,8 +97,8 @@ const intoPlace = (_: string, to: string) => to.endsWith(LIVE);
 for (const [label, stops, had, says, holds] of [
   ["the old packages can't be moved aside", from => from.endsWith(LIVE), true, /^REFUSED: ~\/\.pact\/deps\/node_modules could not be moved aside: .* It was left as it was\. /m, 'node_modules'],
   ["the new packages can't be moved in and the old ones are put back", (from, to) => from.includes('.deps-next') && intoPlace(from, to), true, /^REFUSED: the new packages .*; the old ones were put back\. /m, 'node_modules'],
-  ["neither the new packages nor the old ones can be moved in", intoPlace, true, /^REFUSED: .* ~\/\.pact\/deps\/node_modules is missing now, and the old packages are in ~\/\.pact\/deps\/\.deps-old\. .* outside Codex\. /m, '.deps-old'],
-  ["the new packages can't be moved in and there were no old ones", intoPlace, false, /^REFUSED: .* ~\/\.pact\/deps\/node_modules is missing now, and there were no old packages to put back\. .* outside Codex\. /m, null],
+  ["neither the new packages nor the old ones can be moved in", intoPlace, true, /^REFUSED: .* ~\/\.pact\/deps\/node_modules is missing now, and the old packages are in ~\/\.pact\/deps\/\.deps-old\. /m, '.deps-old'],
+  ["the new packages can't be moved in and there were no old ones", intoPlace, false, /^REFUSED: .* ~\/\.pact\/deps\/node_modules is missing now, and there were no old packages to put back\. /m, null],
 ] as [string, (from: string, to: string) => boolean, boolean, RegExp, string | null][]) {
   test(`PACT-455: when ${label}, the apply stops, says how the packages stand and gives the step that works, and that step finishes the install`, async t => {
     const repo = sharedRepo();

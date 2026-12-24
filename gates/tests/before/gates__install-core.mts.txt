@@ -6,11 +6,11 @@
 // paths, it does so without regard to case, except the hook key (#482), which
 // folds case on Windows only.
 //
-// Nothing here runs on import. Imports ../pact/guard/env-glob.mjs and
-// ../pact/guard/github-commands.mjs only.
+// Nothing here runs on import. Imports ../pact/guard/env-glob.mts and
+// ../pact/guard/github-commands.mts only.
 
-import { envGlob } from '../pact/guard/env-glob.mjs';
-import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mjs';
+import { envGlob } from '../pact/guard/env-glob.mts';
+import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mts';
 
 export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
 // Retired lens names (#302), warned about and never deleted: the render warns when a block or a project qualities list names one, and the plan says so when a live agent file is named for one. Not RETIRED below, the old builders a first install does delete. A test holds this equal to the renderer's list; the builder page keeps a third copy in builder/parts.mjs.
@@ -242,6 +242,9 @@ export const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-command
 const GUARD_DEST = '.pact/guard/';
 export const GUARD_TABLE_REL = 'pact/guard/rules.json';
 export const GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
+/** The guard's own copy of the TOML parser, for a Codex call while ~/.pact/deps/node_modules is missing (PACT-456); made by the install as rules.json is. */
+export const GUARD_TOML_REL = 'pact/guard/toml.cjs';
+export const GUARD_TOML_DEST = `${GUARD_DEST}toml.cjs`;
 export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // The builder kit (#203 S6; #262), the install's own copy of seam A's list in
 // gates/shared.mts: installed under pact/builder/ in the repo's own layout
@@ -518,6 +521,7 @@ const INTERNAL_RULES = Object.freeze([
   'agent-override', 'agent-toml', 'agent-too-big', 'agent-tools', 'agent-utf8',
   'copy-set-gate', 'copy-set-mismatch', 'copy-set-twice',
   'deps-lock', 'deps-tree',
+  'guard-trial',
   'harness-known',
   'hook-command-path', 'hook-script-path',
   'kit-incomplete',
@@ -2423,6 +2427,22 @@ export const guardTableText = (rules, identity = null) => {
   const providers = named.length > 0 ? { providers: Object.fromEntries(named.map(p => [p, true])) } : {};
   return `${JSON.stringify(identity?.enabled ? { rules, identity: { enabled: true, posterOn: Boolean(identity.posterOn), ...providers } } : { rules }, null, 2)}\n`;
 };
+
+/** The one harmless command the install runs the new guard on before its first write (PACT-419). */
+export const TRIAL_COMMAND = 'ls';
+/** Refuses a new guard whose trial run did anything but let the command through: a guard that breaks blocks every command. */
+export function checkGuardTrial(ran: { status: number | null, stdout: string, error?: Error }): void {
+  const stop = (what: string) => refuse('guard-trial', `the commit's guard was run on \`${TRIAL_COMMAND}\`, which it should let through, and it ${what}.`);
+  if (ran.error && 'code' in ran.error && ran.error.code === 'ETIMEDOUT') stop('gave no answer');
+  if (ran.error || ran.status !== 0) stop('stopped with an error');
+  let answer;
+  try {
+    answer = JSON.parse(ran.stdout);
+  } catch {
+    stop('gave no answer');
+  }
+  if (answer !== null) stop(`blocked the command${/^[a-z0-9-]{1,64}$/.test(answer.id) ? ` (rule ${answer.id})` : ''}`);
+}
 
 /** The checks the guard makes in code while agent-identity is on, beside its rows, as the dry run names them. */
 export const IDENTITY_CHECKS = Object.freeze(['identity-state', 'identity-app-auth', 'identity-token-reach', 'identity-antigravity-gh', 'identity-antigravity-git']);

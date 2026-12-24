@@ -1507,7 +1507,7 @@ test('PACT-254 S5.1, PACT-287: agent identity is set up for each taken provider 
 test('PACT-186 C3: the install\'s placeholder equals the guard\'s; Claude Code\'s launcher names a Node only when asked', async () => {
   const node = 'C:\\Program Files\\nodejs\\node.exe';
   // The guard's copy, which its hook compares hosts.yml with.
-  assert.equal((await import('../../pact/guard/guard.mjs')).GH_PLACEHOLDER_HOSTS, core.GH_PLACEHOLDER_HOSTS);
+  assert.equal((await import('../../pact/guard/guard.mts')).GH_PLACEHOLDER_HOSTS, core.GH_PLACEHOLDER_HOSTS);
   const texts = core.ghEnvTexts();
   assert.deepEqual([...texts.keys()], core.GH_ENV_FILES.map(([, dest]) => dest));
   assert.equal(texts.get('.pact/gh-config/hosts.yml'), core.GH_PLACEHOLDER_HOSTS);

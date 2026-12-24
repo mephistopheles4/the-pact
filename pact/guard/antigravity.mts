@@ -75,7 +75,7 @@ try {
     if (what === null || (kind && typeof what[kind] !== 'string')) failed('call');
     else if (kind) {
       code = 'guard';
-      const guard = await import('./guard.mjs');
+      const guard = await import('./guard.mts');
       code = 'internal';
       const met = guard.answerCall({
         command: what.command,
