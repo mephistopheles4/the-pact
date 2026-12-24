@@ -459,14 +459,13 @@ for (const [name, app] of Object.entries(APPS)) {
     assert.equal(snap(ctx, name).weekly.used_pct, 96);
   });
 
-  test(`PACT-364 C7: ${name} is checked every 30 minutes, every 5 once a figure is past 80%, and no sooner after a failed check`, t => {
+  test(`PACT-364 C7: ${name} is checked every 30 minutes, every 5 once the 5-hour one is past 80%, and no sooner after a failed check`, t => {
     const window = used => ({ used_pct: used, resets_at: NOW() + 86400 });
     // The figures, their age in seconds, the pace, and whether a check starts.
     for (const [figures, age, every, starts] of [
-      [{ weekly: window(80) }, 1700, 1800, false],
-      [{ weekly: window(80) }, 1900, 1800, true],
-      [{ weekly: window(81) }, 200, 300, false],
-      [{ weekly: window(81) }, 400, 300, true],
+      [{ five_hour: window(80), weekly: window(99) }, 1700, 1800, false],
+      [{ five_hour: window(80), weekly: window(99) }, 1900, 1800, true],
+      [{ five_hour: window(81) }, 200, 300, false],
       [{ five_hour: window(81) }, 400, 300, true],
     ]) {
       const ctx = setup(t);

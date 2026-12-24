@@ -5,7 +5,7 @@ PACT-364. It goes with [ADR 0211](0211-usage-figures-come-from-the-harness-and-o
 ## Decision
 
 - **When Claude Code's or Antigravity's figures are old, the usage hook starts the app's own usage command in the background:** `claude -p /usage` or `agy usage --json`. The hook doesn't wait for it.
-- **Old means over 30 minutes, or over 5 once a figure is past 80%.** All sessions share one check for each app.
+- **Old means over 30 minutes, or over 5 once the 5-hour figure is past 80%.** The weekly figure never changes the pace. All sessions share one check for each app.
 - **The pact itself still contacts no service and touches no sign-in.** The app does both, as when its owner types the command.
 - **An answer without figures writes nothing.** The session then gets the one-time message that the pact can't see its usage.
 
@@ -22,5 +22,9 @@ Neither desktop app runs a status line, and that was the only place the figures 
 ## What it costs
 
 - **The pact now starts a program by itself.** The [threat model](../threat-model.md#code-that-runs) names what holds it and what is accepted.
-- Up to 80%, a figure can be half an hour old, so a very fast burn can pass a line between two checks.
+- While the 5-hour figure is at 80% or less, the figures can be half an hour old. So the pact can notice up to half an hour late that a line was passed, the weekly one included.
 - Antigravity's app brings no `agy`, so with the app alone the pact still can't see usage there.
+
+## How this was decided
+
+- **2026-12-23.** The weekly figure no longer speeds the checks up. Past 80% it stays there until the week resets, so it could mean checks every 5 minutes for days, and it moves slowly. The owner, asked whether only the 5-hour limit should: "yeah, that should be how it works."
