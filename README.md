@@ -16,6 +16,12 @@ Your words are the source code. An agent ships exactly what you said.
 
 <p align="center"><b>He meant the repo.</b></p>
 
+```sh
+npx @mephistopheles4/the-pact@latest
+```
+
+Run it from your home folder, and read [Install](#install) first.
+
 Faust signed a pact with no way out. This one has escape clauses written in: the agent logs its pick at every seam for the human to review, and stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook. This repo holds the terms, and the familiars, its agents, bound by them.
 
 ## Words are code
