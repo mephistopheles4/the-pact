@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync as clefRm, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { spawn, spawnSync } from 'node:child_process';
+import { fork, spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createServer, request } from 'node:http';
 import { Server } from 'node:net';
@@ -1342,6 +1342,49 @@ test('ensure: a caller that saw no supervisor, then finds the lock free, starts 
   assert.equal(existsSync(f.run.lock), false, 'the caller let go of the lock it took');
 });
 
+// PACT-399: the supervisor is held once its server has its key and before run.json is written, the first moments of a start.
+test('stop: during a start it leaves the key alone, then ends that start, and the next ensure is not held back', async t => {
+  const f = fixture(t);
+  f.stoppers.push(() => stopFixture(f));
+  const go = join(f.root, 'go');
+  const held = join(f.root, 'held');
+  f.stoppers.push(() => writeFileSync(go, ''));
+  const preload = join(f.root, 'hold-listen.mjs');
+  writeFileSync(preload, `import { existsSync, writeFileSync } from 'node:fs';
+import { Server } from 'node:http';
+const { listen } = Server.prototype;
+Server.prototype.listen = function (...args) {
+  writeFileSync(${JSON.stringify(held)}, '');
+  const timer = setInterval(() => {
+    if (!existsSync(${JSON.stringify(go)})) return;
+    clearInterval(timer);
+    listen.apply(this, args);
+  }, 5);
+  return this;
+};
+`);
+  const { file, args } = wrapperFor(f)();
+  await ensure(f, { supervisorCommand: () => ({ file, args: ['--import', pathToFileURL(preload).href, ...args] }) });
+  await until(() => existsSync(held), 'the supervisor is about to listen');
+  const { pid } = await f.recorded();
+  const early = await clef.stopRun({ dir: f.dir, waitMs: 0 });
+  assert.equal(early.code, 1);
+  assert.match(early.lines.join('\n'), /^NEXT: /m);
+  assert.ok(existsSync(f.run.key), 'the starting server keeps its key');
+  // The call looks at run.lock and run.json before it returns, so this stop has seen the start still under way.
+  const stopping = clef.stopRun({ dir: f.dir });
+  writeFileSync(go, '');
+  assert.deepEqual(await stopping, { lines: ['stopped'], code: 0 });
+  await gone(pid, 'the server went with its supervisor');
+  for (const p of [f.run.run, f.run.key, f.run.fail, f.run.lock]) assert.equal(existsSync(p), false);
+  assert.equal((await ensure(f, { wait: 20 })).out.state, 'ready');
+});
+
+// PACT-399: no folder means no lock to take, which is not another caller holding it.
+test('stop: with no clef folder, none is running', async t => {
+  assert.deepEqual(await clef.stopRun({ dir: join(fixtureDir(t), 'none'), waitMs: 0 }), { lines: ['none running'], code: 0 });
+});
+
 // ------------------------------------------------------------ the keeper
 
 /** A fake keeper process: its sends are recorded, and a send's callback runs on the next turn. */
@@ -1396,6 +1439,35 @@ test('keep: the channel closing sends the server SIGKILL and the keeper leaves',
   p.emit('disconnect');
   assert.deepEqual(srv.signals, ['SIGKILL']);
   assert.deepEqual(p.exits, [0]);
+});
+
+// PACT-410: the supervisor was killed before the keeper could send the server's pid.
+test('keep: a {pid} that cannot be sent sends the server SIGKILL and the keeper leaves', async () => {
+  const p = fakeProc();
+  const srv = fakeServer();
+  p.send = (m, cb) => queueMicrotask(() => cb?.(new Error('the channel is closed')));
+  clef.keep({ proc: p, spawnFn: () => srv });
+  p.emit('message', MSG);
+  await afterImmediates();
+  assert.deepEqual(srv.signals, ['SIGKILL']);
+  assert.deepEqual(p.exits, [0]);
+});
+
+// PACT-410: the same over a real channel, closed while the keeper is still loading, as a supervisor's death closes it.
+test('keep: a channel closed before the keeper reads its message leaves no server behind', async t => {
+  const f = fixture(t);
+  writeFileSync(f.run.key, `${randomHex()}\n`);
+  f.stoppers.push(async () => process.kill(JSON.parse(readFileSync(f.record, 'utf8')).pid, 'SIGKILL'));
+  const keeper = fork(CLEF_PATH, ['keep'], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'], execArgv: [] });
+  // The server holds the keeper's stdout, so the pipe ends only once both have gone.
+  let piped = true;
+  keeper.stdout.resume().once('close', () => (piped = false));
+  let code = null;
+  keeper.once('exit', c => (code = c));
+  keeper.send({ file: process.execPath, args: [f.stub, f.cfg, '--port', '0', '--api-key-file', f.run.key], cwd: f.root, env: clef.serveEnv(process.env, process.platform, f.p.runtime) }, () => keeper.disconnect());
+  await until(() => code !== null, 'the keeper leaves');
+  assert.equal(code, 0, 'the keeper did not crash');
+  await until(() => !piped, 'the server is gone');
 });
 
 test('keep: SIGTERM sends the server SIGTERM, then SIGKILL after the wait', t => {
@@ -1709,7 +1781,7 @@ test('stop on the keeper line: a stop under another holder\'s lock leaves run.ke
   const f = fixture(t);
   writeFileSync(f.run.key, `${randomHex()}\n`);
   writeFileSync(f.run.lock, `${process.pid}\n`);
-  await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 300 });
+  await clef.stopRun({ dir: f.dir, line: 'keeper', waitMs: 0 });
   assert.ok(existsSync(f.run.key));
 });
 
