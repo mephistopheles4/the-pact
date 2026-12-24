@@ -399,6 +399,7 @@ You need:
 - **Node 24.15 or later, with its own npm 10 or later.** The install script is a
   Node script, and refuses an older Node. It installs the pact's packages with
   the npm that came with that Node, found beside it, never one on `PATH`.
+  Node 25 installs too, but three of those packages don't list it as supported.
 - **git.** The install reads the clone's committed files through git.
 - **GitHub CLI (`gh`), signed in as you,** only with `agent-identity` on: the
   apply installs gh-app-auth with it ([agent identity](agent-identity.md)).
