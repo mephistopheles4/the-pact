@@ -23,7 +23,7 @@ A PreToolUse hook refuses a host run of the gate's tests while `athanor --versio
 
 ## Limits
 
-- A bare `node --test` passes, as it skips the runner and its cap ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)).
+- A `node --test` that names nothing under `gates/tests` passes, and runs without the runner's cap ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)).
 - Codex isn't wired. `.codex/hooks.json` needs a trusted project and a trust step by hand for each hook's hash.
 - It adds a Node start, about a tenth of a second on the Windows host, to every shell call in this repo.
 - **Accepted:** the command starts a bare `node`, so a valid `NODE_OPTIONS` preload still loads. Standard input has no size cap, so a call of many MB can reach the 15 s timeout.

@@ -15,7 +15,7 @@ The `gate` workflow runs the install dry run and the `full` tier on Windows as w
 
 ## The lockdown test
 
-`gates/tests/workflow.test.mjs` holds the workflow file to an exact allow-list: its jobs, their pinned runners, steps and lines, its triggers and its concurrency group. No other workflow file may define a job or check named for one of its four `gate` jobs.
+`gates/tests/workflow.test.mjs` holds the workflow file to an exact allow-list: its jobs, their pinned runners, steps and lines, its triggers and its concurrency group. No other workflow file may define a job or check named `gate`, `gate-macos`, `gate-windows` or `gate-node26`, the last being the same run on Node 26, which is not Test evidence.
 
 ## Required on main
 
@@ -28,7 +28,7 @@ CI runs only on a pull request or a push to `main`, so the session pushes and op
 
 ## Why
 
-- **CI runs `full`, not `fast`,** because `fast` leaves the install tier out, and some install-tier tests can't run on Windows. With `fast` in CI, no run before a merge reached them. A step for the install tier alone was not taken: the runner has no such tier, and `full` is one step with one result line.
+- **CI runs `full`, not `fast`,** because `fast` leaves the install tier out, and some install-tier tests run only on Linux, so a local Windows run skips them. With `fast` in CI, no run before a merge reached them. A step for the install tier alone was not taken: the runner has no such tier, and `full` is one step with one result line.
 - **Nothing ran the suite on Windows before a merge** except a session on the owner's machine, so every Test, install and merge waited on a local Windows run (#348).
 - **The repo is public,** so standard hosted runners cost no minutes. The cost is wall time: a pull request waits for the slowest job.
 - **A required Windows check** blocks a change that breaks Windows even when no one ran it locally.
@@ -47,4 +47,4 @@ GitHub retires a Windows image label in time. When `windows-2025` stops reportin
 - **2026-10-19** on #348: spec revision 6, with `windows-2025`, pinned; the check required after its first green run on `main`; CI's jobs as the Test evidence; and the push and draft PR before Test. The owner's proceed was relayed by the head chef.
 - **2026-10-19** on #351, each relayed by the head chef: `shell: bash` kept, the committed skip list, the exact allow-list, the concurrency wording, the real Claude folder on the dry run, and the reviewed skips of the unreadable-file cases, which the runner's elevated account reads past.
 - **2026-11-08** (#474): a read of main's ruleset showed `gate-windows` required, with GitHub Actions as its source. The head chef's session had added it through the API, under the owner's account, on the owner's approval in chat.
-- **2026-12-23.** PACT-402: why CI runs `full` moved here from ADR 0081, which is deleted. PACT-403: the page names today's jobs, steps, time limit and required checks. The push no longer waits for the security pair, and it drops the list of planted bad cases, most of which PACT-114 cut.
+- **2026-12-23.** PACT-402: why CI runs `full` moved here from ADR 0081, which is deleted. PACT-403: the page names today's jobs, steps, time limit and required checks. The push no longer waits for the security pair, and the page drops the list of planted bad cases, most of which PACT-114 cut.

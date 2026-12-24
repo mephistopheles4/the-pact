@@ -17,3 +17,7 @@ The Qualities part, and a project's own list, no longer say they are ranked. Row
 - **Giving the order a job:** at a trade-off point with no business driver, the higher-ranked quality would be the session's recommended side (#278). Not taken: the owner chose to drop the ranking instead (chat, 2026-10-13).
 
 [ADR 0068](0068-qualities-a-list-each-lens-checks-against.md) says what the list is and how a lens gets its rows.
+
+## How this was decided
+
+- **2026-12-23.** PACT-403: ADR 0068 no longer calls the list ranked, so this page points to it instead of amending it.

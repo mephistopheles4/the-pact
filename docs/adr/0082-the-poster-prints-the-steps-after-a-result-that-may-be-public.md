@@ -30,4 +30,4 @@ The `RESULT:` line is last, so nothing that reads it breaks. Exit 0 prints no `N
 ## How this was decided
 
 - **#294,** for exits 1 and 3.
-- **2026-12-23.** PACT-403: the page folds in ADR 0167, which gave exit 2 its lines, and ADR 0185, which split exit 3 and lets a session post once more without the owner.
+- **2026-12-23.** PACT-403: the page folds in ADR 0167, which gave exit 2 its lines, and ADR 0185, which split exit 3 and lets a session post once more without the owner. Since ADR 0167, the `owner/` and `as/` rules have lines too, and exit 4 has one for a missing package.

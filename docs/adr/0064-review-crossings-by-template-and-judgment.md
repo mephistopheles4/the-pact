@@ -1,6 +1,6 @@
 # Review crossings go by template and judgment, with no cross script
 
-No script joins a pair's reports. A session lays out each lens review from the pact's own text, puts the places both lenses flagged first by its own judgment, and posts it. Nothing parses a report and nothing refuses one for its shape.
+No script joins a pair's reports. A session lays out each lens review from the pact's own text, puts the places both lenses flagged (crossings) first by its own judgment, and posts it. Nothing parses a report and nothing refuses one for its shape.
 
 - **The lens's report** follows the template in `pact/review.md`: For the owner, Findings, Trade-offs, Not checked, and Verdict last. It is prose and lists, with no JSON block.
 - **The round's layout** is in `pact/posting.md`, "The review record": one comment per round, opening with a layer for people ([ADR 0117](0117-a-review-comment-opens-with-a-human-layer-and-folds-its-data.md)); then, for a pair, the places both lenses flagged, then each lens's own findings, then the Lens dispositions table, then each report verbatim in its own fold.
@@ -9,7 +9,7 @@ No script joins a pair's reports. A session lays out each lens review from the p
 
 ## Why
 
-The owner's view: the script made more friction than it helped. In #260's measure, its refusals were the largest single source of lens reruns, 11 each for `adversarial-lens` and `data-lens`. Guards that check the shape of text give way to model judgment, while guards on what can run stay.
+The owner's view: the cross script, which joined a pair's reports and refused malformed ones, made more friction than it helped. In #260's measure, its refusals were the largest single source of lens reruns, 11 each for `adversarial-lens` and `data-lens`. Guards that check the shape of text give way to model judgment, while guards on what can run stay.
 
 ## Why a report doesn't open with its verdict
 

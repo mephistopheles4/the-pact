@@ -30,4 +30,4 @@ The controls bind an installer, not a test. [ADR 0217](0217-the-install-runner-i
 ## How this was decided
 
 - **2026-10-08** in mephistopheles4/the-pact#140, spec revision 10, signed off by the owner. The owner chose "Cores now" (D2), after the session's estimate that in-process rows save about 10 s of `fast` and need a security-route change to gate code. Built in #155 (T9), on the security route.
-- **2026-12-23.** PACT-403: the page follows the Node install, which runs the cores in-process and keeps the five controls. The tests that held a core quiet on import, a wrapper to its four statements and the two ways of running equal went with PACT-114 (2026-11-26), so the page no longer claims them.
+- **2026-12-23.** PACT-403: the page follows the Node install, which runs the cores in-process and keeps the five controls. The tests that held a core quiet on import, a wrapper to its four statements and the two ways of running equal went with PACT-114 (2026-11-26), so the page no longer claims them. Control 2 is the allow-listed environment: the bootstrap no longer refuses when `NODE_OPTIONS` is set, as ADR 0039 says it does.

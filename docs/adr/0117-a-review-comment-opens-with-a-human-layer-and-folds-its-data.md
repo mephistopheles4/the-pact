@@ -1,4 +1,4 @@
-# A review comment opens with a human layer and folds its data
+# A review comment opens with a human layer and folds its reports
 
 A posted review round opens with a layer for people: a title line with the verdict and how many rows are for the owner, a signal table with one row per lens, one to three Mermaid diagrams, and a count line. The record sits below it: for a pair, the places both lenses flagged and each lens's own findings, then the Lens dispositions table, then each report verbatim in its own fold. The layout is in `pact/posting.md`, "The review record".
 
