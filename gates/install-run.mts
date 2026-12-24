@@ -822,7 +822,7 @@ async function main() {
   // An agent the record lists that is now yours needs the record rewritten without it.
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
-  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || handoffsPlan.record !== codexHandoffsRecorded || handoffsPlan.createdTable !== codexHandoffsCreatedTable || stale || yoursListed || !record);
+  const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || depsWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || handoffsPlan.record !== codexHandoffsRecorded || handoffsPlan.createdTable !== codexHandoffsCreatedTable || stale || yoursListed || !record);
 
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
@@ -1225,8 +1225,9 @@ export async function run(caller: { argv: string[], env: NodeJS.ProcessEnv, writ
     if (e instanceof core.Refusal) say(`REFUSED: ${e.why} ${writing ? left : staged && !e.rule.startsWith('backup-') ? core.STAGING_LEFT : e.outcome}`);
     else say(`REFUSED: the install failed while it ran. ${writing ? left : staged ? core.STAGING_LEFT : 'Nothing was changed.'}`);
     // PACT-209: the next step, straight after the REFUSED line. A run that began writing has one only, the owner's,
-    // unless its last step, a folder grant, ran out of time: a second run finishes that (PACT-444).
-    say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing && !(e instanceof core.Refusal && e.rule === 'antigravity-acl-time') ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
+    // unless a second run finishes it: a folder grant ran out of time (PACT-444), or the packages were in use (PACT-455).
+    const again = e instanceof core.Refusal && ['antigravity-acl-time', 'deps-busy'].includes(e.rule);
+    say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing && !again ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
     say('RESULT: refused');
     exitCode = 1;
   } finally {
