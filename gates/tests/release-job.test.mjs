@@ -1,4 +1,4 @@
-// Pull request title, version-move (PACT-238 C3) and lens-block (PACT-73) check rules, and pagination.
+// Pull request title, version-move (PACT-238 C3), lens-block (PACT-73) and ticket (PACT-428) check rules, and pagination.
 // Promote tests were removed with the deleted promote helper in PACT-238 T3.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -20,14 +20,15 @@ const verifiedCommit = (authorId = BOT_ID, committerId = WEB_FLOW_ID, message = 
   commit: { message, verification: { verified } },
 });
 
-// PACT-73: a body whose lens block is filled.
+// PACT-73, PACT-428: a body whose lens block is filled and that closes the tickets these tests name in a title.
 const LENSES = [
   '- Spec pair: ran, PACT-73 spec round 1',
   '- QA pair: ran, PACT-73 Test round 1',
   '- Standards pair: skipped, one line of prose changed',
   '- Security pair: skipped, nothing on the sensitive list',
 ];
-const LENS_BODY = `## Lenses\n\n${LENSES.join('\n')}\n`;
+const LENS_BLOCK = `## Lenses\n\n${LENSES.join('\n')}\n`;
+const LENS_BODY = `Closes PACT-73, PACT-238\n\n${LENS_BLOCK}`;
 const TEMPLATE = readFileSync(new URL('../../.github/pull_request_template.md', import.meta.url), 'utf8');
 
 test('check-pr-title: accepts Conventional Commit titles and rejects non-conventional ones', () => {
@@ -241,13 +242,22 @@ test('check-pr-title: allows single-step verified release-please version bumps a
 });
 
 /** The verdict on a pull request that breaks no other rule, with `body` and whatever else `pull` sets. */
-const judgeBody = (body, pull = {}) => judge({
+const judgeBody = (body, pull = {}, subjects = []) => judge({
   pull: { title: 'feat(PACT-73): change', body, draft: false, user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' }, ...pull },
   files: [],
-  commits: [],
+  commits: subjects.map(s => verifiedCommit(OTHER_ID, WEB_FLOW_ID, s)),
   ownerId: OWNER_ID,
   actorId: OTHER_ID,
 });
+
+// PACT-428: pull request 1013's title and commits, which finished four tickets and closed one.
+const FOUR = [
+  'fix(PACT-268): the cleaner sees a branch in use in any letter case',
+  'fix(PACT-356): a guard hook that fails blocks the call in Claude Code and Codex',
+  "test(PACT-300): the guard's work is counted, so a square-time scan fails on every machine",
+  "docs(PACT-357): the cleaner's worktree match says why it stays",
+];
+const FOUR_PULL = { title: 'fix(PACT-357): four small cleaner and guard tickets' };
 
 // PACT-73 C1, C6: a filled block passes as typed, with Windows line ends, with a bracketed link, as the filled template, and as the poster posts it.
 test('check-pr-title: a pull request that says ran or skipped for each lens pair passes', () => {
@@ -260,7 +270,7 @@ test('check-pr-title: a pull request that says ran or skipped for each lens pair
     intent: { text: 'Name each lens pair.', status: 'pending' },
   });
   assert.match(posted, /Show me which lenses ran\.[\s\S]*Name each lens pair\.[\s\S]*Signed: pr-PACT-73$/);
-  const filled = TEMPLATE.replace(/pair:(?=\r?$)/gm, 'pair: ran, PACT-73 Test round 1');
+  const filled = TEMPLATE.replace('Closes PACT-', 'Closes PACT-73').replace(/pair:(?=\r?$)/gm, 'pair: ran, PACT-73 Test round 1');
   const link = LENS_BODY.replace('ran, PACT-73 Test round 1', 'ran, <https://example.com/1>');
   for (const body of [LENS_BODY, LENS_BODY.replaceAll('\n', '\r\n'), link, filled, posted]) assert.equal(judgeBody(body).ok, true, JSON.stringify(body));
 });
@@ -289,12 +299,47 @@ test('bad case: check-pr-title refuses a lens pair that is missing, unfilled or 
 });
 
 // PACT-73 C4, C7: a draft and the two bots that write their own bodies need no block, and still face the older rules. Neither the release bot's login nor its title and branch is enough alone.
-test('check-pr-title: a draft, the release pull request and Dependabot need no lens block', () => {
+test('check-pr-title: a draft, the release pull request and Dependabot need no lens block or ticket line', () => {
   const release = { title: 'chore(main): release 1.1.0', user: { id: BOT_ID, login: 'github-actions[bot]' }, head: { ref: 'release-please--branches--main' } };
   const dependabot = { user: { id: OTHER_ID, login: 'dependabot[bot]' } };
-  for (const pull of [{ draft: true }, release, dependabot]) assert.equal(judgeBody('', pull).ok, true, JSON.stringify(pull));
+  for (const pull of [{ draft: true }, release, dependabot]) assert.equal(judgeBody('', pull, FOUR).ok, true, JSON.stringify(pull));
   for (const pull of [{ draft: true }, dependabot]) assert.equal(judgeBody('', { ...pull, title: 'bad title' }).rule, 'pr-title/format', JSON.stringify(pull));
   for (const part of [{ head: { ref: 'feat' } }, { user: { id: OTHER_ID, login: 'dev' } }]) assert.equal(judgeBody('', { ...release, ...part }).rule, 'pr-title/lenses', JSON.stringify(part));
+});
+
+test('bad case: check-pr-title refuses a worked-on ticket the body neither closes nor keeps open, and prints both lines ready to paste', () => {
+  const judgeFour = line => judgeBody(`${line}\n\n${LENS_BLOCK}`, FOUR_PULL, FOUR);
+  for (const [line, left] of [
+    ['', 'PACT-357, PACT-268, PACT-356, PACT-300'],
+    ['Closes PACT-357', 'PACT-268, PACT-356, PACT-300'],
+    ['Closes PACT-357, PACT-268, PACT-356\nPart of PACT-300, which stays open: <why>', 'PACT-300'],
+    ['Closes PACT-357, PACT-268, PACT-356\nPart of PACT-300', 'PACT-300'],
+    ['Closes PACT-357, PACT-268, PACT-356\nPart of PACT-300, which stays open: ', 'PACT-300'],
+    ['Closes PACT-357, PACT-268, PACT-356\nThis never closes PACT-300', 'PACT-300'],
+    ['Closes PACT-357, PACT-268, PACT-356, PACT-3000', 'PACT-300'],
+  ]) {
+    const r = judgeFour(line);
+    assert.equal(r.rule, 'pr-title/tickets', line);
+    assert.match(r.lines[0], new RegExp(`: ${left}$`), line);
+    assert.ok(r.lines[1].startsWith('NEXT: ') && r.lines[1].includes(`"Closes ${left}"`) && r.lines[1].includes(`"Part of ${left}, which stays open: <why>"`), r.lines[1]);
+  }
+  // Pull request 1012's title names two more tickets after its scope; a ticket counts in any letter case.
+  const twelve = judgeBody(`Closes PACT-410\n\n${LENS_BLOCK}`, { title: 'fix(pact-410): a stop waits for a start (PACT-399, pact-217)' });
+  assert.match(twelve.lines[0], /: PACT-399, PACT-217$/);
+});
+
+test('check-pr-title: a pull request that closes each worked-on ticket or says it stays open passes', () => {
+  for (const line of [
+    'Closes PACT-357, PACT-268, PACT-356, PACT-300',
+    'Closes PACT-357, PACT-268 and PACT-356.\r\nCloses PACT-300',
+    '- Closes PACT-268, PACT-356, PACT-300\n- Part of PACT-357, which stays open: six pull requests are left',
+  ]) assert.equal(judgeBody(`${line}\n\n${LENS_BLOCK}`, FOUR_PULL, FOUR).ok, true, line);
+});
+
+test('check-pr-title: a ticket named only as background, or in no ticket at all, needs no line', () => {
+  const background = ['PACT-73: take in main (PACT-362)', "docs(PACT-73): carry PACT-403's text of 0067", "Merge PACT-393's branch (pull request 992)", 'fix: a slip\n\nfix(PACT-9): quoted'];
+  assert.equal(judgeBody(`${LENS_BODY}\nFollows PACT-156 and PACT-416.\n`, {}, background).ok, true);
+  assert.equal(judgeBody(LENS_BLOCK, { title: 'docs: fix a typo' }).ok, true);
 });
 
 test('check-pr-title main: passes a reopened release-please PR end to end and refuses head-SHA drift', async () => {
