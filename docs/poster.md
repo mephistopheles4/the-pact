@@ -417,7 +417,7 @@ fields are also scanned, each as its own field, so a refusal names it:
 
 | Field | Value | Checked by |
 | --- | --- | --- |
-| `repo` | `owner/name`; the owner must be the `gh` login, by name and by what GitHub returns for the repo | `post/pattern`, `owner/repo`, `owner/github` |
+| `repo` | `owner/name`, whoever owns it; the owner must be the one GitHub returns for the repo, capitals aside | `post/pattern`, `owner/github` |
 | `as` | A login the `gh` login must equal; needed when `GH_TOKEN` or `GITHUB_TOKEN` is set | `post/pattern`, `as/differs`, `as/missing` |
 | `kind` | One of the nine kinds (Kinds, above); not on an edit | `post/pattern`, `post/kind`, `post/field` |
 | `title` | One line of 1 to 120 characters, no space at either end | `post/length`, `post/pattern` |
@@ -529,8 +529,7 @@ nothing sent.
 | `usage/missing-value` | `--post` with no file after it |
 | `usage/missing-option` | `--post` is missing |
 | `owner/head` | `head` names another owner than the repo's |
-| `owner/repo` | The repo's owner, by name, isn't the `gh` login |
-| `owner/github` | The owner GitHub returns for the repo isn't the `gh` login: the name was renamed or moved |
+| `owner/github` | The owner GitHub returns for the repo isn't the one `repo` names: it was renamed or moved |
 | `as/missing` | A token is set in the environment and `as` isn't given |
 | `as/differs` | `as` isn't the `gh` login |
 | `post/json` | The post file isn't JSON, or its top level isn't an object; `where` is always `post file` |
