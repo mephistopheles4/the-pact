@@ -779,12 +779,13 @@ test('PACT-293 C3: the key store calls under the mint lease get only the time le
   const w = world(t);
   await setUp(w);
   const left = [];
-  const credStore = { ...w.io.credStore, read: target => (left.push(timeLeft()), w.io.credStore.read(target)) };
-  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
-  // On a clock that stands still, every call sees the whole 80 s, however slow the run.
+  // The clock moves only here, 1 s in each store call, so the time left is exact however slow the run.
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const timed = fn => (...args) => (left.push(timeLeft()), t.mock.timers.tick(1000), fn(...args));
+  const credStore = { ...w.io.credStore, read: timed(w.io.credStore.read), write: timed(w.io.credStore.write) };
+  const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
   assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, w.out.join(''));
-  assert.ok(left.length > 0 && left.every(ms => ms === 80_000), String(left));
+  assert.deepEqual(left, [80_000, 79_000], 'the read, then the write with what the read left');
   assert.equal(timeLeft(), Infinity, 'the deadline ends with the lease');
 });
 

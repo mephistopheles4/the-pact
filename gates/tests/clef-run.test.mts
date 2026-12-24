@@ -122,14 +122,15 @@ function fixture(t, cfgExtra = {}) {
   writeFileSync(stub, STUB);
   writeFileSync(cfg, JSON.stringify({ record, requests, ...cfgExtra }));
   const forwarded = () => (existsSync(requests) ? readFileSync(requests, 'utf8').split('\n').filter(Boolean).length : 0);
-  const exe = { exe: process.execPath, exePrefix: [stub, cfg], pdeathsig: false };
+  // On macOS serve runs its server through the keeper, whose own limit to name it is 10 s; this one only ends a hang.
+  const exe = { exe: process.execPath, exePrefix: [stub, cfg], pdeathsig: false, keeperPidMs: 60_000 };
   const recorded = () => until(() => JSON.parse(readFileSync(record, 'utf8')), 'the stub records its arguments');
   const setCfg = extra => writeFileSync(cfg, JSON.stringify({ record, requests, ...cfgExtra, ...extra }));
   return { root, cfgHome, dir, p, stub, cfg, record, exe, recorded, setCfg, forwarded, stoppers, run: clef.runPaths(dir) };
 }
 
 async function startServe(t, f, opts = {}) {
-  const h = await clef.serve({ dir: f.dir, ...f.exe, idleMs: 60_000, checkMs: 60_000, pollMs: 50, keeperPidMs: 60_000, ...opts });
+  const h = await clef.serve({ dir: f.dir, ...f.exe, idleMs: 60_000, checkMs: 60_000, pollMs: 50, ...opts });
   f.stoppers.push(() => h.stop('test'));
   return h;
 }
