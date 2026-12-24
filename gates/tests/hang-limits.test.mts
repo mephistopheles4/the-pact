@@ -98,7 +98,7 @@ test('PACT-445: a test file kept alive after its tests is ended and named, and t
   assert.ok(existsSync(join(r.dir, 'pid')), r.out);
   const pid = Number(readFileSync(join(r.dir, 'pid'), 'utf8'));
   assert.match(r.out, new RegExp(`^\\W*${pid} \\(parent \\d+\\) `, 'm'));
-  if (process.platform === 'darwin') assert.match(r.out, /stacks of \d+:\r?\n.*\S/);
+  if (process.platform === 'darwin') assert.match(r.out, /stacks of \d+:\s+Analysis of sampling [^]*?Call graph:\n.*Thread_/);
   await until(() => !alive(pid), 'the left child to be ended');
 });
 
