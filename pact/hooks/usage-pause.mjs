@@ -76,6 +76,8 @@ const WEEKLY_RE = /week|7d|seven/i;
 const FIVE_HOUR_RE = /5h|five|hour/i;
 const MAX_AGE = 3600;
 const UNSEEN_WAIT = 60;
+/** Seconds a reset time may move and still be the same window's: Codex moves one by a few between replies, and two windows are hours apart. */
+const SAME_WINDOW = 600;
 const MAX_UNKNOWN = 16;
 // The owner's pace: seconds between checks, and between them once the 5-hour
 // figure is past HOT. The weekly one doesn't count: past HOT, it stays there
@@ -525,7 +527,7 @@ export function hook(input, args) {
     const limit = lines[kind];
     if (limit === null || !w || num(w.used_pct) === null || num(w.resets_at) === null) continue;
     if (w.resets_at <= t || w.used_pct < limit) continue;
-    if (heard[kind] === w.resets_at) continue;
+    if (Math.abs(w.resets_at - (num(heard[kind]) ?? 0)) <= SAME_WINDOW) continue;
     next[kind] = w.resets_at;
     said.push(`Your ${name} usage is at ${Math.floor(w.used_pct)}% used, past the pact's pause line of ${limit}%; it resets at ${new Date(w.resets_at * 1000).toISOString()}.`);
   }
