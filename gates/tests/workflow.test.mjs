@@ -491,7 +491,7 @@ function weeklyAuditProblems(src, gateSrc) {
 }
 
 // PACT-412 C1: the release-please workflow holds write permissions only for its one step, which keeps the release PR and makes the release and its tag with github.token.
-const RELEASE_PLEASE_ACTION = 'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7';
+const RELEASE_PLEASE_ACTION = new RegExp(`^googleapis/release-please-action@${SHA}$`);
 const RELEASE_PLEASE_ALLOW = 'is not exactly the release-please workflow';
 function releasePleaseProblems(src) {
   const code = codeOf(src);
@@ -506,6 +506,8 @@ function releasePleaseProblems(src) {
   } catch (e) {
     return [...out, `is not in the YAML the check reads: ${e.message}`];
   }
+  // Any full commit of the one action, so Dependabot can move it.
+  const uses = w.jobs?.['release-please']?.steps?.[0]?.uses;
   const want = {
     name: 'release-please',
     on: { push: { branches: ['main'] }, workflow_dispatch: null },
@@ -517,11 +519,11 @@ function releasePleaseProblems(src) {
         'runs-on': 'ubuntu-24.04',
         'timeout-minutes': '10',
         permissions: { contents: 'write', 'pull-requests': 'write', issues: 'write' },
-        steps: [{ uses: RELEASE_PLEASE_ACTION, with: { token: '${{ github.token }}' } }],
+        steps: [{ uses, with: { token: '${{ github.token }}' } }],
       },
     },
   };
-  if (!sameSet(w, want)) out.push(RELEASE_PLEASE_ALLOW);
+  if (!RELEASE_PLEASE_ACTION.test(uses ?? '') || !sameSet(w, want)) out.push(RELEASE_PLEASE_ALLOW);
   return out;
 }
 
@@ -820,6 +822,19 @@ test('bad case: release-please.yml with one more step is refused', () => {
   const broken = src.replace('    steps:\n', '    steps:\n      - run: curl -s https://example.invalid\n');
   assert.notEqual(broken, src, 'the plant changed the file');
   assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
+});
+
+// PACT-412 C1: an update of the action keeps the gate green, and nothing looser than a full commit of that action does.
+test('release-please.yml may pin its action to any full commit, and to nothing else', () => {
+  const files = realFolder();
+  const src = files.get('release-please.yml');
+  const withPin = pin => {
+    const changed = src.replace(/uses: \S+/, `uses: ${pin}`);
+    assert.notEqual(changed, src, 'the plant changed the file');
+    return folderProblems(new Map([...files, ['release-please.yml', changed]]));
+  };
+  assert.deepEqual(withPin(`googleapis/release-please-action@${'a'.repeat(40)}`), []);
+  for (const pin of ['googleapis/release-please-action@v5.0.1', `someone/release-please-action@${'a'.repeat(40)}`]) assert.ok(withPin(pin).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`), pin);
 });
 
 test('bad case: pr-title.yml checking out head.sha is refused', () => {
