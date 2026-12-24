@@ -675,7 +675,8 @@ rules an older pact added, where its record lists them.
   follow links (in Command Prompt `dir /AL "%USERPROFILE%\.claude"`; in
   PowerShell `Get-ChildItem -Force "$HOME\.claude" | Where-Object LinkType`;
   elsewhere `ls -l ~/.claude`), and look inside only once `sessions` shows as
-  no link. Remove a folder link in Command Prompt with
+  no link. Check that no Claude Code session is running before you remove a
+  folder link. Remove one in Command Prompt with
   `rmdir "<link>"` (no `/S`); from PowerShell run that same line as
   `cmd /c rmdir "<link>"`, since PowerShell's own `rmdir` is `Remove-Item`,
   which may list the target first. Elsewhere `rm <link>` with no trailing
