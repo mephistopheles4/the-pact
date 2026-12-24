@@ -3221,7 +3221,7 @@ export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent
 // Old identity files the upgrade removes (PACT-287 S3.D12).
 export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
 
-// ------------------------------------------------------------ each harness runs the app's forms outside its sandbox
+// ------------------------------------------------------------ each harness runs the app's forms with no prompt
 
 /** Codex's rules file the identity step writes: Codex runs what it allows outside its sandbox, with no prompt. */
 export const CODEX_IDENTITY_RULES_REL = '.codex/rules/pact-identity.rules';

@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-2OSyjpymGE/3gyGHUyu2oQ+YCmE/Fw6PRQM8J1OpEf4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-MicN/2e+RCeFa1nwiYLc1h7QxrScCVu9u8d+5wk4MeU='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4768,9 +4768,7 @@ var GRANT_SAFE_SQUOTED = `[^;&|\`$<>\\r\\n${GRANT_SQUOTE_CHARS}\\\\]`;
 var GRANT_ARG_BODY = `(?:${GRANT_SAFE_UNQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_UNQUOTED})|"(?:${GRANT_SAFE_DQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_DQUOTED}))*"|'(?:${GRANT_SAFE_SQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_SQUOTED}))*')+`;
 var GRANT_TAIL_BODY = `(?:${GRANT_NO_PAREN}+|${GRANT_ARG_BODY})`;
 var GRANT_TAIL = `${GRANT_TAIL_BODY}$)`;
-var GRANT_OLD_TAIL = `${GRANT_TAIL_BODY}$))`;
 var GRANT_GIT_TAIL = `(?:${GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$)`;
-var GRANT_OLD_GIT_TAIL = `(?:${GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$))`;
 var IDENTITY_OLD_KEY_FOLDER = ".local/share/the-pact-gh-app";
 var IDENTITY_OLD_KEY_STEPS = /* @__PURE__ */ Object.freeze([
   "NOTE: the old gh-app keys stay in your key stores; remove them only after an agent push and a PR have worked as the app in every harness, and on your own sign-off (docs/agent-identity.md):",
