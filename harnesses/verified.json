@@ -14,7 +14,7 @@
       "rules": { "status": "checked", "claim": "A session had the rules file's text in its context from its first turn.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-every-harness-part-has-a-record.md", "form": [
         ".claude/CLAUDE.md: text"
       ] },
-      "agents": { "status": "unproved", "claim": "scout started from its file with only the tools its list names. disallowedTools was read in the docs, not run.", "issue": "PACT-421", "form": [
+      "agents": { "status": "checked", "claim": "Each agent ran with its file's model and effort; only scout's model differs from the main session's. A tools list gave an agent only those tools, and disallowedTools took away the ones it names.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/agents/<name>.md: description: string",
         ".claude/agents/<name>.md: disallowedTools: string",
         ".claude/agents/<name>.md: effort: string",
@@ -22,12 +22,12 @@
         ".claude/agents/<name>.md: name: string",
         ".claude/agents/<name>.md: tools[]: string"
       ] },
-      "commands": { "status": "unproved", "claim": "The header keys were read in the docs, not run as a check.", "issue": "PACT-421", "form": [
+      "commands": { "status": "checked", "claim": "The model was told only of the commands without disable-model-invocation. One with it still loaded, with its argument, when given as the prompt.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/commands/pact/<name>.md: argument-hint: string",
         ".claude/commands/pact/<name>.md: description: string",
         ".claude/commands/pact/<name>.md: disable-model-invocation: boolean"
       ] },
-      "guard": { "status": "unproved", "claim": "A hook with onFailure set was seen to block. The entry as a whole, and the deny and ask rules, were not run as a check.", "issue": "PACT-421", "form": [
+      "guard": { "status": "checked", "claim": "The hook refused a guarded command in Bash and PowerShell and let another run. With its launcher or its script missing, it blocked the call. With hooks off, the two deny rules and the ask rule tried in Bash still held. The PowerShell tool was switched on for the run.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: hooks.PreToolUse[].hooks[].args[]: string",
         ".claude/settings.json: hooks.PreToolUse[].hooks[].command: string",
         ".claude/settings.json: hooks.PreToolUse[].hooks[].onFailure: string",
@@ -37,7 +37,7 @@
         ".claude/settings.json: permissions.ask[]: string",
         ".claude/settings.json: permissions.deny[]: string"
       ] },
-      "usage": { "status": "unproved", "claim": "No logged run of the installed hook on each of its events.", "issue": "PACT-421", "form": [
+      "usage": { "status": "checked", "claim": "The installed hook put its note into context from the figures the status line had written, with a made-up token and a stand-in server.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: hooks.PostToolUse[].hooks[].args[]: string",
         ".claude/settings.json: hooks.PostToolUse[].hooks[].command: string",
         ".claude/settings.json: hooks.PostToolUse[].hooks[].timeout: number",
@@ -47,7 +47,7 @@
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].type: string"
       ] },
-      "hand-off": { "status": "unproved", "claim": "No logged run of the installed hook on each of its events.", "issue": "PACT-421", "form": [
+      "hand-off": { "status": "checked", "claim": "The nudge came, Claude Code compacted at the installed window, the summary request held the PreCompact text, and the hand-off file came back into context.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: autoCompactWindow: number",
         ".claude/settings.json: hooks.PostToolUse[].hooks[].args[]: string",
         ".claude/settings.json: hooks.PostToolUse[].hooks[].command: string",
@@ -71,15 +71,15 @@
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].type: string"
       ] },
-      "status-line": { "status": "unproved", "claim": "No logged run.", "issue": "PACT-421", "form": [
+      "status-line": { "status": "checked", "claim": "In the interactive screen its command wrote both usage figures to the pact's folder, with a made-up token and a stand-in server.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: statusLine.command: string",
         ".claude/settings.json: statusLine.type: string"
       ] },
-      "allow-rules": { "status": "missing", "claim": "The install writes no allow rule for Claude Code, where auto mode decides.", "issue": "PACT-421" },
-      "github-app": { "status": "unproved", "claim": "The docs say env in settings.json reaches the session. No logged run.", "issue": "PACT-421", "form": [
+      "allow-rules": { "status": "missing", "claim": "Not needed: the pact turns on no sandbox in Claude Code for a rule to let a command out of, and auto mode decides the rest.", "issue": "PACT-421" },
+      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, in the default permission mode. No live GitHub call was made.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: env.<name>: string"
       ] },
-      "auto-mode": { "status": "unproved", "claim": "No logged run.", "issue": "PACT-421", "form": [
+      "auto-mode": { "status": "checked", "claim": "A session started in auto mode with no question about it, the other first-start questions being answered beforehand. What skipAutoPermissionPrompt changes was not seen. Auto mode's safety check needs a real sign-in and did not run.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: permissions.defaultMode: string",
         ".claude/settings.json: skipAutoPermissionPrompt: boolean"
       ] }
