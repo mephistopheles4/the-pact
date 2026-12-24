@@ -5,7 +5,7 @@
 // on import, and no error's text leaves here unhandled by the runner.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { depsRequire } from '../pact/deps-load.mjs';
 import * as deps from './deps.mjs';
@@ -235,12 +235,6 @@ export function strayCopies(dest) {
         return false;
       }
     });
-}
-
-/** Sets a plain file's permission bits to `mode` where they differ; a link is left alone (PACT-254 S5.4). */
-export function setMode(p, mode) {
-  const st = lstatSync(p);
-  if (st.isFile() && (st.mode & 0o777) !== mode) chmodSync(p, mode);
 }
 
 /** A link's target as a path to compare: no `\\?\` prefix and no closing separator, which Windows may add to a junction's. */

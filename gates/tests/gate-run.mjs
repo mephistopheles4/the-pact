@@ -3,7 +3,7 @@
 // module's wrapper gives: the exit code, stdout and stderr. The test helpers'
 // gate-module runners call it. A case stays a child run
 // when it varies the environment, runs a planted copy of a module, or runs
-// under a test preload; runWrapper starts one as the install does.
+// under a test preload; childSeamA starts seam A's.
 //
 // The test helpers' gate-module runners live here too (#151): renderStage,
 // runSeamA and childSeamA.
@@ -12,22 +12,16 @@
 // (#155); it touches no file and starts no process. Ordinary test code
 // since #189, proved by use; weakening it could let every in-process case pass.
 import { spawnSync } from 'node:child_process';
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { check as project } from '../project-core.mjs';
 import { check as render } from '../render-core.mjs';
 import { check as review } from '../review-core.mjs';
 import { check as seamA } from '../seam-a-core.mjs';
-import { gateCode } from './gate-files.mjs';
 import { SEAM_A, lastLine } from './text.mjs';
 
-const GATE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CORES = Object.freeze({ project, render, review, 'seam-a': seamA });
-
-/** The four gate modules with a core, by file stem. */
-export const MODULES = Object.freeze(Object.keys(CORES).sort());
 
 /** Call `fn` with this process's stdout and stderr writes caught: { value, stdout, stderr }. Restored even on a throw. */
 function catchingWrites(fn) {
@@ -75,19 +69,6 @@ export function runCore(name, argv) {
   return runCheck(CORES[name], argv);
 }
 
-/** A stage for wrapper runs: the gate's own files, under `<root>/gates`, as the install stages it. */
-export function stageGate(root) {
-  mkdirSync(root, { recursive: true });
-  cpSync(GATE, join(root, 'gates'), { recursive: true, filter: gateCode });
-  // PACT-290: the pact's packages beside it, as the install's stage holds them after npm ci.
-  cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
-  // PACT-297: and the one loader the gate imports them through.
-  cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(root, 'pact', 'deps-load.mjs'));
-  // PACT-378: and the taught commands the renderer reads.
-  cpSync(join(GATE, '..', 'pact', 'guard', 'github-commands.mjs'), join(root, 'pact', 'guard', 'github-commands.mjs'));
-  return root;
-}
-
 /**
  * This process's environment for a child gate run: no NODE_OPTIONS, and no
  * test-runner context, in any letter case (Windows reads names either way).
@@ -98,62 +79,7 @@ export function childEnv(env = process.env) {
   return out;
 }
 
-/**
- * Gate module `name`'s wrapper, run as a child as the install runs it: from
- * `stage`'s copy of the gate, with the stage as the working folder and
- * NODE_OPTIONS removed. stdout is kept as bytes as well as text, for a
- * byte-for-byte compare.
- */
-export function runWrapper(stage, name, argv) {
-  const r = spawnSync(process.execPath, [join(stage, 'gates', `${name}.mjs`), ...argv], { cwd: stage, env: childEnv() });
-  const stdout = r.stdout ? r.stdout.toString('utf8') : '';
-  const stderr = r.stderr ? r.stderr.toString('utf8') : '';
-  return { code: r.status, stdout, stderr, out: stdout + stderr, bytes: r.stdout ?? Buffer.alloc(0), error: r.error };
-}
-
-/**
- * The preload options node takes on its command line, each as `--x v` or
- * `--x=v`, and the config-file options, whose file can set a preload that
- * then shows in neither `execArgv` nor NODE_OPTIONS.
- */
-const PRELOAD = /^(?:--import|--require|-r|--loader|--experimental-loader|--experimental-config-file|--experimental-default-config-file)(?:=|$)/;
-
-/**
- * Why this process can't run the parity guard, or null when it can. The
- * in-process side runs under whatever this process preloaded, and the child
- * side, started as the install starts it, under none; so a preload here could
- * make the two sides agree for the wrong reason. Any NODE_OPTIONS refuses,
- * and a preload option among this process's own options. node's test runner
- * passes its other options to each test file, so those are allowed.
- */
-export function preloadRefusal(env = process.env, execArgv = process.execArgv) {
-  if (Object.keys(env).some(k => /^NODE_OPTIONS$/i.test(k))) return 'NODE_OPTIONS is set in this process';
-  const hit = execArgv.find(a => PRELOAD.test(a));
-  if (hit) return `this process was started with a preload option (${hit.split('=')[0]})`;
-  return null;
-}
-
-/**
- * Each way the two runs of one input differ, as plain sentences; empty when
- * they agree. The child's stdout must equal, byte for byte, both the
- * in-process lines and the in-process stdout the helpers read; neither side
- * may write to stderr; and each exit code must equal `failed`.
- */
-export function parityProblems(inProcess, child) {
-  const out = [];
-  if (child.error) return [`the wrapper did not run: ${child.error.message}`];
-  if (!child.bytes.equals(Buffer.from(`${inProcess.lines.join('\n')}\n`, 'utf8'))) out.push('the lines differ');
-  if (!child.bytes.equals(Buffer.from(inProcess.stdout, 'utf8'))) out.push('the in-process stdout differs');
-  if (inProcess.out !== inProcess.stdout + inProcess.stderr) out.push('the in-process out is not its stdout and stderr');
-  if (child.stderr !== '') out.push('the wrapper wrote to stderr');
-  if (inProcess.stderr !== '') out.push('the core wrote to stderr in-process');
-  if (child.code !== (inProcess.failed ? 1 : 0)) out.push(`the exit code ${child.code} does not match failed: ${inProcess.failed}`);
-  if (inProcess.code !== (inProcess.failed ? 1 : 0)) out.push(`the in-process exit code ${inProcess.code} does not match failed: ${inProcess.failed}`);
-  return out;
-}
-
 // ------------------------------------------------------------ the test helpers' runners (#151)
-
 
 /**
  * Run the real renderer on the stage's rules file and put its output in its

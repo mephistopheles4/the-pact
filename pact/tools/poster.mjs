@@ -179,8 +179,6 @@ export function parseRepo(s) {
 export const isLogin = s => typeof s === 'string' && LOGIN_RE.test(s);
 export const isNumber = s => typeof s === 'string' && NUMBER_RE.test(s) && Number.isSafeInteger(Number(s));
 export const isBranch = s => typeof s === 'string' && BRANCH_RE.test(s) && !s.startsWith('-') && !s.includes('..');
-export const isLabel = s => typeof s === 'string' && LABEL_RE.test(s);
-export const isSigned = s => typeof s === 'string' && SIGNED_RE.test(s);
 
 /** An id from an answer, as text, when it is a safe positive integer that passes the number rule; else null. */
 export function idText(v) {

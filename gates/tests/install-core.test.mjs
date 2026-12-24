@@ -2063,13 +2063,13 @@ const APP = { app_id: 2000001, slug: 'example-owner-claude', bot_login: 'example
 const pinJson = (apps = { claude: APP }, owner = { login: 'example-owner', id: 1000001 }) => json({ owner, apps });
 
 // #603 C5, #PACT-122 #PACT-119 C8: strict pin parsing matches the runtime validator, rejecting BOM, bad logins, zero/negative ids, uppercase slugs, and unknown or malformed provider apps.
-test('the identity pin read takes the exact pin shape with a claude app, and nothing looser', () => {
-  assert.deepEqual(core.identityPinApp(pinJson()), APP);
-  assert.deepEqual(core.identityPinApp(pinJson({ claude: APP, codex: { app_id: 2000002, slug: 'o-codex', bot_login: 'o-codex[bot]', bot_id: 3000002 } })), APP);
+test('the identity pin read takes the exact pin shape, and nothing looser', () => {
+  const owner = { login: 'example-owner', id: 1000001 };
+  const codex = { app_id: 2000002, slug: 'o-codex', bot_login: 'o-codex[bot]', bot_id: 3000002 };
+  for (const apps of [{ claude: APP }, { codex }, { claude: APP, codex }]) assert.deepEqual(core.identityPin(pinJson(apps)), { owner, apps });
   for (const [name, text] of [
     ['not json', '{'],
     ['bom before json', `\ufeff${pinJson()}`],
-    ['no claude app', pinJson({ codex: APP })],
     ['an extra field on the app', pinJson({ claude: { ...APP, extra: 1 } })],
     ['a missing field', pinJson({ claude: { app_id: 1, slug: 'a', bot_login: 'a[bot]' } })],
     ['a bot login that is not the slug', pinJson({ claude: { ...APP, bot_login: 'other[bot]' } })],
@@ -2087,7 +2087,7 @@ test('the identity pin read takes the exact pin shape with a claude app, and not
     ['a zero app id', pinJson({ claude: { ...APP, app_id: 0 } })],
     ['a negative bot id', pinJson({ claude: { ...APP, bot_id: -1 } })],
     ['a string app id', pinJson({ claude: { ...APP, app_id: '2000001' } })],
-  ]) assert.equal(core.identityPinApp(text), null, name);
+  ]) assert.equal(core.identityPin(text), null, name);
 });
 
 // #603 C5, PACT-287: a home folder with a line break can't be written into the gitconfig, so the install refuses it.
