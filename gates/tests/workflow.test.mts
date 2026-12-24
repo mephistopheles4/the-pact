@@ -82,7 +82,7 @@ const JOB_IDS = 'holds other jobs than audit, gate, gate-macos, gate-windows and
 // PACT-322: the three required jobs run the key store's real-backend tests, which PACT_KEYRING_TESTS=1 turns on; on Linux the
 // suite runs under a D-Bus session with gnome-keyring unlocked, since the runner has no desktop session.
 const KEYRING_ENV = { PACT_KEYRING_TESTS: '1' };
-const LINUX_FULL = `sudo apt-get update -qq\nsudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools\ndbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && ${FULL}'\n`;
+const LINUX_FULL = `fetch() { sudo timeout -k 5 45 apt-get -qq "$@" || sudo timeout -k 5 45 apt-get -qq "$@"; }\nfetch update\nfetch install -y --no-install-recommends --download-only gnome-keyring libsecret-tools\nsudo apt-get install -y -qq --no-install-recommends --no-download gnome-keyring libsecret-tools\ndbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && ${FULL}'\n`;
 // Each job's id, runner, Node version, full-tier line, dry-run step, the steps after the full tier (a run line, or { run, env }) and the full tier's env.
 const GATE_JOBS = [
   ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, CHECKS_FETCH, TYPECHECK, MDLINT, ESLINT, SIGS], KEYRING_ENV],
