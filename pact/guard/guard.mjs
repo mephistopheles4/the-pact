@@ -1628,15 +1628,17 @@ const REDIRECT = /[<>](?!&[\d-])/;
 /** The words of gh and git whose value is a message, read behind `gh app-auth exec`: the program, its subcommand and the flag. */
 const MESSAGE_FLAG = /^(?:gh (?:pr|issue|release) (?:-[bnt]|--(?:body|notes|title))|git (?:commit|tag) (?:-m|--message))$/;
 /**
- * What a search program's flags say about its pattern: the next word is it, this word holds it, a file does or none is
- * taken, the next word is something else. A cluster holds no g, G, t or T, whose value is the rest of the word.
+ * What a search program's flags say about its pattern: the next word is it, this word holds it, no other word is it (a
+ * file or a flag spelled another way gives it, or none is taken), the next word is something else.
  */
 const SEARCH_FLAGS = {
-  pattern: /^(?:-[A-FH-SU-Za-dh-su-z]{0,4}e|--regexp|--expression)$/,
-  joined: /^(?:-[A-FH-SU-Za-dh-su-z]{0,4}e.|--(?:regexp|expression)=|\/[cC]:)/,
-  none: /^(?:-[A-FH-SU-Za-dh-su-z]{0,4}f|--files?$|--file=|\/[gG]:)/,
+  pattern: /^(?:-[A-Za-z]{0,4}e|--regexp)$/,
+  joined: /^(?:-e.|--regexp=|\/[cC]:)/,
+  none: /^(?:-[A-Za-z]*[ef]|--(?:reg|exp)[a-z]*=|--files?(?:=|$)|\/[gG]:)/,
   value: /^--(?:include|exclude(?:-dir)?)$/,
 };
+/** In rg and ag, a short flag whose value is the rest of the word, so an e or f in it is no flag. */
+const VALUE_REST = /^-[A-Za-dh-su-z]*[gGtT]/;
 const RG_VALUE = /^(?:-[gtT]|--(?:i?glob|type(?:-not)?|colou?r))$/;
 const SELECT_STRING_FLAGS = {
   pattern: /^-pattern$/i,
@@ -1690,8 +1692,8 @@ function patternWords(tokens, raws, at) {
     } else if (flags.joined.test(t)) {
       given = true;
       found.add(i);
-    } else if (flags.none.test(t)) given = true;
-    else if (flags.value.test(t) || (prog === 'rg' && RG_VALUE.test(t))) i = lastOf(i + 1);
+    } else if (flags.none.test(t) && !((prog === 'rg' || prog === 'ag') && VALUE_REST.test(t))) given = true;
+    else if ((prog === 'rg' ? RG_VALUE : isPs || /grep$/.test(prog) ? flags.value : /(?!)/).test(t)) i = lastOf(i + 1);
     else if (first === -1 && !t.startsWith('-') && !(/^\d+$/.test(t) && tokens[i - 1].startsWith('-')) && !(prog === 'findstr' && t.startsWith('/'))) {
       first = i;
       i = lastOf(i);
@@ -1717,7 +1719,8 @@ function textInUse(tokens, raws, row) {
   const inFolder = new RegExp(`[\\\\/]${name}|${name}[\\w*?{},.-]{0,64}[\\\\/]`);
   const bareFolder = new RegExp(`(?:^|[=@:])${name}(?:-data|[\\w-]*[*?{[].*)?$`);
   const expands = new RegExp(`(?:\\$\\{?(?:env:)?|%)${name}`, 'i');
-  const assigns = new RegExp(`(?<!\\w)${name}\\}?\\s*=`);
+  // The name after an escape, as in A=1\nNAME=x, starts a word too.
+  const assigns = new RegExp(`(?:(?<!\\w)|(?<=[\\\\\`][nrt\\d]))${name}\\}?\\s*=`);
   const unquoted = raws.map(r => r.replace(/'[^']*'|"[^"]*"/g, ''));
   const redirected = unquoted.some(u => REDIRECT.test(u));
   const behindAppAuth = tokens[at - 1] === '--' && tokens.includes('app-auth');

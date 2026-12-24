@@ -270,12 +270,13 @@ flowchart LR
   - *Guard rules (a speed bump):* with signet on, the guard's hook stops, in every harness, a direct `pass-cli` or `op` call, by the program's base name in any letter case and past wrappers, and a command that uses either token's variable, signet's folders and store items, `signet.mjs setup` or the installed key store. These name rows match only as written, so another letter case goes around them.
   - *A mention passes:* a name row leaves out the words that only mention its name: a search pattern, quoted text, the words of `git`, `gh` or a command that prints text and, for setup and the key store, of one that lists or reads files. A command the guard doesn't know is refused when it holds a name. These kinds of use pass:
     - a search for a name in what another command prints or a file holds, even when what it finds is saved to a file;
-    - a name, an assignment or code sent through a pipe, to a shell too, held in a variable, or written to a file and run later;
-    - an assignment put together from parts, made in place by `sed`, or written in another form than `NAME=`;
+    - a name, an assignment or code sent through a pipe, to a shell too, held in a variable, put in by `$( )`, or written to a file and run later;
+    - an assignment put together from parts, made in place by `sed`, written in another form than `NAME=`, or saved by a redirect that stands apart from it, as on a group or a loop;
     - quoted text, code or an item's label given to a program the guard doesn't know;
     - a command that `git`, `gh` or a search program runs from its own words, a file a `sed` script opens, and one `git` or `gh` opens at a quoted relative path with a space;
+    - signet's folder by its bare name, given to a search program after a flag the guard doesn't read;
     - a variable that `git` or `gh` reads by its bare name, with no shell expanding it;
-    - storing a value under the name as a GitHub secret;
+    - giving a value under the name to `git` or `gh`: a GitHub secret or variable, a workflow input, a post or a commit message;
     - the body of a heredoc or here-string, which the hook doesn't read.
   - *When the hook doesn't run:* Claude Code's deny rules hold only the direct `pass-cli` and `op` calls. They match text and can't tell a use from a mention, so nothing there stops a command that uses a name. In Codex and Antigravity nothing of signet's rows holds without the hook.
   - *What goes around all of them:* a quoted program name, a nested shell, an editor tool or an unguarded harness ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
