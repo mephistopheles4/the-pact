@@ -7,7 +7,7 @@
 // Pure decisions over files handed in: importing this file touches nothing.
 import { depsRequire } from '../../pact/deps-load.mjs';
 
-export const RECORD = 'harnesses/verified.json';
+const RECORD_FILE = 'harnesses/verified.json';
 const TABLE = 'gates/tests/harness-parts.mjs';
 
 /** The parts whose place is a key: [file, key path, part]. The first row whose path starts the key's wins. */
@@ -41,6 +41,7 @@ const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 function leaves(value, at) {
   if (Array.isArray(value)) return value.length ? value.flatMap(v => leaves(v, `${at}[]`)) : [`${at}[]`];
   if (!isObject(value)) return [`${at}: ${value === null ? 'null' : typeof value}`];
+  if (at && Object.keys(value).length === 0) return [`${at}: {}`];
   return Object.entries(value).flatMap(([k, v]) => leaves(v, `${at ? `${at}.` : ''}${NAME_MAPS.includes(at) ? '<name>' : k}`));
 }
 
@@ -59,17 +60,23 @@ function fileForm(shown, rel, text) {
   return doc === null ? [`${shown}: text`] : leaves(doc, '').map(l => `${shown}: ${l}`);
 }
 
-/** The form of a Codex rules file: each call's name and its argument names. The pact writes the text, one argument a line or all on one. */
-const rulesForm = (rel, text) => [...text.matchAll(/^(\w+)\(([\s\S]*?)\)$/gm)].map(([, call, body]) => `${rel}: ${call}(${[...body.matchAll(/(?:^|, )\s*(\w+) = /gm)].map(m => m[1]).sort().join(', ')})`);
+/** The form of a Codex rules file: each call's name and its argument names, one argument a line or all on one; and whether any other text is left. @param {string} rel @param {string} text */
+function rulesForm(rel, text) {
+  const bare = text.replace(/\r/g, '').replace(/^\s*#.*$/gm, '').replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const call = /^(\w+)\(([\s\S]*?)\)$/gm;
+  const lines = [...bare.matchAll(call)].map(([, name, body]) => `${rel}: ${name}(${[...body.matchAll(/(?:^|, )\s*(\w+) = /gm)].map(m => m[1]).sort().join(', ')})`);
+  return { lines, unread: lines.length === 0 || bare.replace(call, '').trim() !== '' };
+}
 
-/** The parts one hook entry serves, from the scripts it starts. @param {any} entry */
-function hookParts(entry) {
-  const words = (entry.hooks ?? [entry]).flatMap(h => [h.command, ...(h.args ?? [])]).join(' ').replaceAll('\\', '/');
+/** The parts one hook serves, from the script it starts and that script's arguments. A name that starts with `hook ` is a hook no part claims. @param {any} hook @param {string} id its harness */
+function hookParts(hook, id) {
+  const words = [hook.command, ...(hook.args ?? [])].join(' ').replaceAll('\\', '/');
   const script = /\.pact\/([\w-]+)\/([\w-]+)\.(?:mjs|cmd)/.exec(words);
-  if (!script) return ['a hook that starts no script of the pact'];
-  if (script[1] === 'guard') return ['guard'];
+  if (!script) return ['hook that starts no script of the pact'];
+  if (script[1] === 'guard' && script[2] === id) return ['guard'];
   if (script[2] !== 'run') return [`hook ${script[2]}`];
-  return [...new Set((words.match(/--[a-z-]+/g) ?? ['with no argument']).map(a => RUN_ARGS[a] ?? `hook run ${a}`))];
+  const args = words.slice(script.index + script[0].length).match(/--[a-z-]+/g);
+  return [...new Set((args ?? ['with no argument']).map(a => RUN_ARGS[a] ?? `hook run ${a}`))];
 }
 
 /**
@@ -96,14 +103,27 @@ export function partsOf(files, known) {
     else if (under(h.skills?.dir)) {
       const [, ...rest] = under(h.skills.dir).split('/');
       add(h.id, 'commands', fileForm(`${plain(h.skills.dir)}/<name> (${link ? 'link' : 'folder'})/${rest.join('/')}`, rel, text));
-    } else if (/^\.codex\/rules\/[^/]+\.rules$/.test(rel)) add(h.id, 'allow-rules', rulesForm(rel, text));
+    } else if (/^\.codex\/rules\/[^/]+\.rules$/.test(rel)) {
+      const { lines, unread } = rulesForm(rel, text);
+      add(h.id, 'allow-rules', lines);
+      if (unread) unknown.add(`${rel}: text that is no rule this test can read`);
+    }
     else if (rel === plain(h.hooks.file) || KEYS.some(([file]) => file === rel)) {
       const doc = documentOf(rel, text);
       if (rel === plain(h.hooks.file)) {
         // Claude Code and Codex keep every event under `hooks`; Antigravity keeps them under a group's name.
         for (const [group, events] of Object.entries(doc).filter(([k]) => h.hooks.format === 'antigravity' || k === 'hooks')) {
-          for (const [event, entries] of Object.entries(events)) for (const e of entries) for (const part of hookParts(e)) add(h.id, part, leaves([e], `${group}.${event}`).map(l => `${rel}: ${l}`));
-          delete doc[group];
+          if (!isObject(events)) continue;
+          for (const [event, entries] of Object.entries(events)) {
+            // What is no list, or an empty one, stays in the document and is reported as unknown.
+            if (!Array.isArray(entries) || entries.length === 0) continue;
+            // Hooks that share an entry are judged one by one, so a new one can't hide behind a known one.
+            for (const one of entries.flatMap(e => (e.hooks?.length ? e.hooks.map(x => ({ ...e, hooks: [x] })) : [e]))) {
+              for (const part of hookParts(one.hooks?.[0] ?? one, h.id)) add(h.id, part, leaves([one], `${group}.${event}`).map(l => `${rel}: ${l}`));
+            }
+            delete events[event];
+          }
+          if (Object.keys(events).length === 0) delete doc[group];
         }
       }
       for (const l of leaves(doc, '')) {
@@ -145,19 +165,21 @@ const eventsOf = lines => new Set(lines.map(l => /: [\w-]+\.([A-Z]\w*)\[\]/.exec
  */
 export function check({ forms, unknown }, record, exists) {
   const ids = Object.keys(forms);
-  const out = unknown.map(u => `no part covers ${u}\nNEXT: add it to the table in ${TABLE}, then record its part for every harness in ${RECORD}.`);
+  const out = unknown.map(u => `no part covers ${u}\nNEXT: add it to the table in ${TABLE}, then record its part for every harness in ${RECORD_FILE}.`);
   const parts = new Set(ids.flatMap(id => [...Object.keys(forms[id]), ...Object.keys(record[id]?.parts ?? {})]));
   for (const part of [...parts].sort()) {
     for (const id of ids) {
       const entry = record[id]?.parts?.[part];
       const now = forms[id][part];
       const say = (why, more = []) => out.push([
-        `${part} on ${id}: ${why} (${RECORD})`,
+        `${part} on ${id}: ${why} (${RECORD_FILE})`,
         ...more,
         ...(now ? [`  its form now: ${JSON.stringify(now)}`] : []),
-        now
-          ? `NEXT: try the part on the real ${id} and record that under ${id}.parts in ${RECORD}, or record it as unproved with the issue that tracks ${id}'s gaps.`
-          : `NEXT: build the part for ${id}, or record it as missing under ${id}.parts in ${RECORD}, with the issue that tracks ${id}'s gaps.`,
+        part.startsWith('hook ')
+          ? `NEXT: say which part this hook serves, in hookParts or RUN_ARGS in ${TABLE}, then record that part for every harness in ${RECORD_FILE}.`
+          : now
+            ? `NEXT: try the part on the real ${id} and record that under ${id}.parts in ${RECORD_FILE}, or record it as unproved with the issue that tracks ${id}'s gaps.`
+            : `NEXT: build the part for ${id}, or record it as missing under ${id}.parts in ${RECORD_FILE}, with the issue that tracks ${id}'s gaps. If the pact no longer has this part on any harness, delete its entries.`,
       ].join('\n'));
       if (!entry) {
         say(now ? 'it ships with no record' : 'it is not written there, and no record says so');

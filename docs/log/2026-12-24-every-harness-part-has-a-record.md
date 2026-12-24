@@ -13,8 +13,8 @@ PACT-379. CI now fails when the install writes a part into a harness with no rec
 | --- | --- | --- | --- |
 | `rules` | checked | checked | checked |
 | `agents` | unproved | unproved | checked |
-| `commands` | unproved | unproved | checked |
-| `guard` | unproved | checked | checked |
+| `commands` | unproved | unproved | unproved |
+| `guard` | unproved | unproved | checked |
 | `usage` | unproved | unproved | unproved |
 | `hand-off` | unproved | unproved | unproved |
 | `status-line` | unproved | missing | unproved |
@@ -22,7 +22,7 @@ PACT-379. CI now fails when the install writes a part into a harness with no rec
 | `github-app` | unproved | unproved | missing |
 | `auto-mode` | unproved | missing | missing |
 
-The `checked` entries come from earlier logs, but for Claude Code's `rules`: the session that wrote this, on Claude Code 2.1.354 on Windows, had the text of `~/.claude/CLAUDE.md` in its context from its first turn. No probe was run for the rest.
+The `checked` entries come from earlier logs, but for Claude Code's `rules`: the session that wrote this, on Claude Code 2.1.354 on Windows, had the text of `~/.claude/CLAUDE.md` in its context from its first turn. This change ran no new probe.
 
 ## Record
 

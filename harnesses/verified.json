@@ -117,7 +117,7 @@
         ".agents/skills/<name> (link)/SKILL.md: name: string",
         ".agents/skills/<name> (link)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
       ] },
-      "guard": { "status": "checked", "claim": "The installed entry refused a guarded command on 0.159.0 (docs/log/2026-11-25-codex-and-the-windows-guard.md). onFailure, added since, was run on 0.173.0 with a hook whose script is missing, and blocked the call.", "date": "2026-12-23", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-23-a-failed-guard-hook-blocks-the-call.md", "form": [
+      "guard": { "status": "unproved", "claim": "The installed entry refused a guarded command on 0.159.0. onFailure, added since, was run on 0.173.0 with a hook whose script is missing, and blocked the call. The entry as it is now was not run whole.", "issue": "PACT-422", "form": [
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].command: string",
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].onFailure: string",
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].statusMessage: string",
@@ -135,7 +135,7 @@
         ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
         ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].type: string"
       ] },
-      "hand-off": { "status": "unproved", "claim": "The events were probed before the build. The installed hook was not run.", "issue": "PACT-422", "form": [
+      "hand-off": { "status": "unproved", "claim": "The events were probed before the build. The installed hook was not run. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "issue": "PACT-422", "form": [
         ".codex/config.toml: sandbox_workspace_write.writable_roots[]: string",
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].command: string",
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].statusMessage: string",
@@ -190,7 +190,7 @@
         ".gemini/config/agents/<name>.md: name: string",
         ".gemini/config/agents/<name>.md: tools[]: string"
       ] },
-      "commands": { "status": "checked", "claim": "A real skill folder was listed and ran. With disable-model-invocation: true it was kept from the model, and ran when typed. An installed home, agents/openai.yaml included, ran on agy 1.2.14 (docs/log/2026-11-25-antigravity.md).", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md", "form": [
+      "commands": { "status": "unproved", "claim": "A real skill folder was listed and ran. With disable-model-invocation: true it was kept from the model, and ran when typed. No log says what agents/openai.yaml does there.", "issue": "PACT-423", "form": [
         ".gemini/config/skills/<name> (folder)/SKILL.md: description: string",
         ".gemini/config/skills/<name> (folder)/SKILL.md: disable-model-invocation: boolean",
         ".gemini/config/skills/<name> (folder)/SKILL.md: name: string",
@@ -207,7 +207,7 @@
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].timeout: number",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].type: string"
       ] },
-      "hand-off": { "status": "unproved", "claim": "PreInvocation was seen to fire. The installed hook was not run.", "issue": "PACT-423", "form": [
+      "hand-off": { "status": "unproved", "claim": "PreInvocation was seen to fire. The installed hook was not run. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "issue": "PACT-423", "form": [
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].command: string",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].timeout: number",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].type: string",

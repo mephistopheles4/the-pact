@@ -104,10 +104,11 @@ This section covers installing the pact itself, not other packages or tools.
   Never build a feature, tool, hook or install step for only some of them. A
   combination it doesn't work on is a bug: file it and fix it, and don't
   record it as out of scope. Where this machine can't run a combination, its
-  test runs in CI; if neither can, the record says so. A part the install
-  writes, or doesn't, for a harness has an entry under `parts` in
-  [`harnesses/verified.json`](harnesses/verified.json), or
-  `gates/tests/harness-parts.test.mjs` fails.
+  test runs in CI; if neither can, the record says so. Each part of
+  the install (a hook, a rules file, an allow rule) has an entry for every
+  harness under `parts` in [`harnesses/verified.json`](harnesses/verified.json):
+  checked, unproved or missing. `gates/tests/harness-parts.test.mjs` fails when
+  one is absent or the part's form changed.
 - Each family of checks a change adds or tightens in the gate's code (`gates/`
   but its tests and CI's three checks, `.github/workflows/`,
   `.github/dependabot.yml`) needs one bad case

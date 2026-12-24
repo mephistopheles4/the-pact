@@ -21,11 +21,10 @@ const SETTINGS_ON = { 'usage-pause': 95, 'usage-pause-session': 90, 'auto-compac
 const app = (id, n) => ({ app_id: 2000000 + n, slug: `example-owner-${id}`, bot_login: `example-owner-${id}[bot]`, bot_id: 3000000 + n });
 const APPS = Object.fromEntries(KNOWN.map((h, i) => [h.id, app(h.id, i + 1)]));
 
-/** Every file under `dir` of the home, by its path there, a file reached through a linked folder marked. */
-function filesUnder(root, dir, link = false) {
-  if (!existsSync(join(root, dir))) return {};
-  return Object.assign({}, ...readdirSync(join(root, dir)).map(name => {
-    const rel = `${dir}/${name}`;
+/** Every file under `dir` of the home but the pact's own folder, by its path there, a file reached through a linked folder marked. */
+function filesUnder(root, dir = '', link = false) {
+  return Object.assign({}, ...readdirSync(join(root, dir)).filter(name => dir || name !== '.pact').map(name => {
+    const rel = dir ? `${dir}/${name}` : name;
     const linked = link || lstatSync(join(root, rel)).isSymbolicLink();
     try {
       return { [rel]: { text: readFileSync(join(root, rel), 'utf8'), link: linked } };
@@ -48,11 +47,14 @@ async function files(t) {
     '.pact/gh-app-claude.gitconfig': core.identityGitconfigText({ userHome: h, binary: join(h, 'gh-app-auth'), app: APPS.claude, xdg: false }),
     ...Object.fromEntries(core.GH_ENV_PROVIDERS.map(p => [core.ghAppAuthConfigRel(p), 'version: "1"\n'])),
     '.pact/config.json': JSON.stringify({ schema: 1, tools: core.PACT_TOOLS, commands: core.PACT_COMMANDS.filter(c => !core.DEFAULT_COMMANDS.includes(c)), settings: SETTINGS_ON }),
-    // The identity step's own file: the test repo stands in for that step, so its text comes from its builder.
-    [core.CODEX_IDENTITY_RULES_REL]: core.codexIdentityRulesText(),
   });
+  const planted = Object.keys(filesUnder(h));
   passed(await applyBoundInProcess(sharedRepo(), h, { env: { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined } }));
-  installed = Object.assign({}, ...['.claude', '.codex', '.gemini', '.agents'].map(d => filesUnder(h, d)));
+  installed = filesUnder(h);
+  // Not the install's: what this test put there, and the mark left by the stand-in for the identity step.
+  for (const rel of [...planted, 'identity-runs']) delete installed[rel];
+  // The real identity step writes this file, so its text comes from its builder.
+  installed[core.CODEX_IDENTITY_RULES_REL] = { text: core.codexIdentityRulesText() };
   return structuredClone(installed);
 }
 const exists = rel => existsSync(join(REPO, ...rel.split('/')));
@@ -94,9 +96,12 @@ test('an Antigravity hook with no record fails, and so does one written grouped 
 
 // PACT-379 C3: PACT-360's mistake, a hook built for Claude Code alone.
 test('a hook only Claude Code has names the other harnesses, as a new script and as a new event of a known hook', async t => {
-  const script = await files(t);
-  edit(script, CLAUDE, d => d.hooks.Stop.push({ hooks: [hook('new-thing.mjs')] }));
-  named(failures(script), [['hook new-thing', 'claude'], ['hook new-thing', 'codex'], ['hook new-thing', 'antigravity']]);
+  // In an entry of its own, and in one it shares with a known hook, as the install writes a second hook on an event.
+  for (const add of [d => d.hooks.Stop.push({ hooks: [hook('new-thing.mjs')] }), d => d.hooks.Stop[0].hooks.push(hook('new-thing.mjs'))]) {
+    const script = await files(t);
+    edit(script, CLAUDE, add);
+    named(failures(script), [['hook new-thing', 'claude'], ['hook new-thing', 'codex'], ['hook new-thing', 'antigravity']]);
+  }
   const event = await files(t);
   edit(event, CLAUDE, d => { d.hooks.PostCompact = [{ hooks: [hook('run.mjs', ['--handoff', '400000'])] }]; });
   assert.match(named(failures(event), [['hand-off', 'claude']])[0], /new hook event: PostCompact\. Do codex and antigravity need the same\?/);
@@ -105,15 +110,16 @@ test('a hook only Claude Code has names the other harnesses, as a new script and
 // PACT-379 C4: the record asks for no upkeep.
 test('an ordinary edit needs no new record: a deny rule, a command\'s folder and limit, an agent\'s description, the rules text', async t => {
   const found = await files(t);
-  const before = JSON.stringify(found);
   edit(found, CLAUDE, d => {
     d.permissions.deny.push('Bash(one more *)');
     d.hooks.Stop[0].hooks[0].command = '/opt/node/bin/node';
     d.hooks.Stop[0].hooks[0].args = ['/srv/elsewhere/.pact/hooks/run.mjs', '--handoff', '300000'];
   });
-  found['.codex/agents/scout.toml'].text = found['.codex/agents/scout.toml'].text.replace(/^description = .*$/m, 'description = "Something else."');
+  const scout = found['.codex/agents/scout.toml'];
+  const described = scout.text;
+  scout.text = described.replace(/^description = .*$/m, 'description = "Something else."');
+  assert.notEqual(scout.text, described);
   found['.gemini/AGENTS.md'].text += '\nOne more rule.\n';
-  assert.notEqual(JSON.stringify(found), before);
   assert.deepEqual(failures(found), []);
 });
 
@@ -121,9 +127,18 @@ test('an ordinary edit needs no new record: a deny rule, a command\'s folder and
 test('a file or a key no part covers fails and is named', async t => {
   const found = await files(t);
   found['.codex/prompts.json'] = { text: '{}' };
-  edit(found, CLAUDE, d => { d.outputStyle = 'x'; });
+  found['.newtool.json'] = { text: '{}' };
+  found['.codex/rules/new.rules'] = { text: '  prefix_rule(\n    pattern = ["x"],\n  )\n' };
+  edit(found, CLAUDE, d => { d.outputStyle = 'x'; d.sandbox = {}; d.hooks.Notification = []; });
   const out = failures(found);
-  assert.deepEqual(out.map(f => f.split('\n')[0]).sort(), ['no part covers .claude/settings.json: outputStyle: string', 'no part covers .codex/prompts.json']);
+  assert.deepEqual(out.map(f => f.split('\n')[0]).sort(), [
+    'no part covers .claude/settings.json: hooks.Notification[]',
+    'no part covers .claude/settings.json: outputStyle: string',
+    'no part covers .claude/settings.json: sandbox: {}',
+    'no part covers .codex/prompts.json',
+    'no part covers .codex/rules/new.rules: text that is no rule this test can read',
+    'no part covers .newtool.json',
+  ]);
 });
 
 // PACT-379 C6.
