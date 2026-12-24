@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-IjCVhede08E+TyfFEJlv5CgdZMDSPbm+cdnupRsMj3k='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-nZyEIxW+596F7pm6Hc7e4pUspeIvn/SjHfue0SJUJTY='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4423,12 +4423,19 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes. Either ending, as above.
   named("signet-setup", "code", "signet", ["signet.mjs setup"], WHY_SIGNET_SETUP),
   named("signet-setup-mts", "code", "signet", ["signet.mts setup"], WHY_SIGNET_SETUP),
-  // The installed key store, under .pact; this repo's own pact/tools/keystore.mts is left alone.
+  // The installed key store, under .pact, and the one in the launcher's clone there, which may be .mts (PACT-210); any other clone's is left alone.
   named(
     "signet-keystore",
     "code",
     "signet",
     [".pact", "keystore.mjs"],
+    `The installed key store holds signet's tokens, which a session never reaches. Use signet's run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.`
+  ),
+  named(
+    "signet-keystore-mts",
+    "code",
+    "signet",
+    [".pact", "keystore.mts"],
     `The installed key store holds signet's tokens, which a session never reaches. Use signet's run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.`
   ),
   named(
@@ -4438,8 +4445,15 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
     [".pact", "keystore.mjs"],
     `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`
   ),
+  named(
+    "identity-keystore-mts",
+    "code",
+    "agent-identity",
+    [".pact", "keystore.mts"],
+    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`
+  ),
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
-  // bump against a session steered by outside text, as the two rows above are (ADR 0175).
+  // bump against a session steered by outside text, as the rows above are (ADR 0175).
   named(
     "signet-keyring",
     "code",

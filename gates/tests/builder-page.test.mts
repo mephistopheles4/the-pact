@@ -2615,6 +2615,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   const self = cli([]);
   assert.equal(self.status, 1);
   assert.match(self.stdout, /never rebuilds its own page/);
+  assert.match(cli(['--nope']).stdout, /^usage: node builder\/build\.mjs /);
   const repo = tempDir(t, 'pact-kit-repo-');
   mkdirSync(join(repo, '.git'));
   mkdirSync(join(repo, 'deep'));

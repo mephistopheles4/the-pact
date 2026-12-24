@@ -128,13 +128,17 @@ export const GUARD_RULES: readonly GuardRule[] = Object.freeze([
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes. Either ending, as above.
   named('signet-setup', 'code', 'signet', ['signet.mjs setup'], WHY_SIGNET_SETUP),
   named('signet-setup-mts', 'code', 'signet', ['signet.mts setup'], WHY_SIGNET_SETUP),
-  // The installed key store, under .pact; this repo's own pact/tools/keystore.mts is left alone.
+  // The installed key store, under .pact, and the one in the launcher's clone there, which may be .mts (PACT-210); any other clone's is left alone.
   named('signet-keystore', 'code', 'signet', ['.pact', 'keystore.mjs'],
+    'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  named('signet-keystore-mts', 'code', 'signet', ['.pact', 'keystore.mts'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   named('identity-keystore', 'code', 'agent-identity', ['.pact', 'keystore.mjs'],
     `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`),
+  named('identity-keystore-mts', 'code', 'agent-identity', ['.pact', 'keystore.mts'],
+    `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`),
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
-  // bump against a session steered by outside text, as the two rows above are (ADR 0175).
+  // bump against a session steered by outside text, as the rows above are (ADR 0175).
   named('signet-keyring', 'code', 'signet', ['.pact', '@napi-rs', 'keyring'],
     'The installed keyring package reaches signet\'s tokens, which a session never reaches. NEXT: use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   named('identity-keyring', 'code', 'agent-identity', ['.pact', '@napi-rs', 'keyring'],

@@ -7,6 +7,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { EVENTS, config, files, live, oldGroups, pactGroup, runScript, script, usageScript, windowCfg, writeLive } from './compact-harness.mts';
+import { installedBytes } from './gate-files.mts';
 import { applyBound, applyBoundInProcess, home, install, installInProcess, sharedRepo } from './install-harness.mts';
 
 const passed = r => assert.equal(r.code, 0, r.out);
@@ -28,7 +29,7 @@ test('#482 C1: with no configuration, or one that leaves the key unset, the inst
     const { command } = s.hooks.PostToolUse[0].hooks[0];
     assert.ok(isAbsolute(command), command);
     assert.equal(realpathSync(command), realpathSync(process.execPath));
-    assert.deepEqual(readFileSync(script(h)), readFileSync(join(repo, 'pact', 'hooks', 'compact-handoff.mjs')));
+    assert.deepEqual(readFileSync(script(h)), installedBytes('pact/hooks/compact-handoff.mjs'));
   }
   assert.deepEqual(files(a).filter(p => p !== '.pact/config.json'), files(b).filter(p => p !== '.pact/config.json'));
 });

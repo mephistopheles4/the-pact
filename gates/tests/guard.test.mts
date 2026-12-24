@@ -106,7 +106,9 @@ const ONE = {
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
   'signet-setup-mts': 'node pact/tools/signet.mts setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
+  'signet-keystore-mts': 'node ~/.pact/source/0123abc/pact/tools/keystore.mts',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
+  'identity-keystore-mts': 'node ~/.pact/source/0123abc/pact/tools/keystore.mts',
   'signet-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
   'identity-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
 };
@@ -294,6 +296,7 @@ const NAME_USED = {
     'cat a.mjs>~/.pact/tools/keystore.mjs',
     'echo x >& ~/.pact/tools/keystore.mjs',
   ],
+  'signet-keystore-mts': ['node -e "import(process.env.HOME + \'/.pact/source/0123abc/pact/tools/keystore.mts\')"'],
   'signet-keyring': ['bun -e "const k = require(\'/h/.pact/deps/node_modules/@napi-rs/keyring\')"'],
 };
 const NAME_MENTIONED = [
@@ -324,7 +327,7 @@ const NAME_MENTIONED = [
 ];
 test('PACT-427: a row on a name refuses each command that uses it and passes one that only mentions it, for every harness and whichever switch holds the row', t => {
   const signet = core.guardRules(['signet']);
-  const identity = core.GUARD_RULES.filter(r => ['identity-keystore', 'identity-keyring'].includes(r.id));
+  const identity = core.GUARD_RULES.filter(r => ['identity-keystore', 'identity-keystore-mts', 'identity-keyring'].includes(r.id));
   assert.deepEqual(Object.keys(NAME_USED), signet.filter(r => r.mention).map(r => r.id));
   const at = installed(t, signet);
   const ask = (command, provider) => guard.answerCall({ command, provider, env: {}, tableFile: join(at.dir, 'rules.json') });
@@ -332,7 +335,7 @@ test('PACT-427: a row on a name refuses each command that uses it and passes one
     for (const [id, commands] of Object.entries(NAME_USED)) for (const command of commands) assert.deepEqual(ask(command, provider), rowDeny(id), `${provider}: ${command}`);
     for (const command of NAME_MENTIONED) assert.equal(ask(command, provider), null, `${provider}: ${command}`);
   }
-  for (const id of ['keystore', 'keyring']) for (const command of NAME_USED[`signet-${id}`]) assert.equal(guard.judge(command, identity)?.id, `identity-${id}`, command);
+  for (const id of ['keystore', 'keystore-mts', 'keyring']) for (const command of NAME_USED[`signet-${id}`]) assert.equal(guard.judge(command, identity)?.id, `identity-${id}`, command);
   for (const command of NAME_MENTIONED) assert.equal(guard.judge(command, identity), null, command);
   // With agent identity on, the gh behind `gh app-auth exec` is judged on its own too, where the quotes are no longer known.
   assert.equal(identityHome(t, { rules: core.guardRules(['signet', 'agent-identity']), posterOn: false }).ask("gh app-auth exec --repo github.com/o/r -- gh issue comment 1 -b '$OP_SERVICE_ACCOUNT_TOKEN is never printed'"), null);

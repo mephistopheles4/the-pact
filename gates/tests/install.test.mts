@@ -136,7 +136,8 @@ test('bad case: a Node older than the bootstrap\'s floor refuses', t => {
   assert.doesNotMatch(r.stdout, /^Install from commit /m, r.out);
 });
 
-// PACT-440: the launcher's builder choice stops before it deletes a package or starts npm. The preload makes it read Node 24.14.
+// PACT-440: the launcher's builder choice stops before it deletes a package or starts npm. The preload makes it read Node 24.14, and with type
+// stripping off, as on a Node too old for it, a .mts loaded before the refusal would crash instead.
 test('bad case (PACT-440): gates/launch-builder.mjs on Node 24.14 refuses, says to update Node, and touches no package', t => {
   const repo = makeRepo(t);
   const h = home(t);
@@ -145,13 +146,11 @@ test('bad case (PACT-440): gates/launch-builder.mjs on Node 24.14 refuses, says 
   writeFileSync(kept, 'x');
   const { NODE_OPTIONS: _, ...env } = process.env;
   const as = `data:text/javascript,${encodeURIComponent("Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '24.14.0' } });")}`;
-  const r = spawnSync(process.execPath, ['--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath, ['--no-experimental-strip-types', '--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 60000 });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['REFUSED: the builder needs Node 24.15 or later; this is Node 24.14.0. [node-old]', 'NEXT: update Node to 24.15 or later, then run the same command again.', 'RESULT: refused']);
   assert.ok(existsSync(kept), 'the packages were deleted before the refusal');
-  // A Node that can't run TypeScript fails on a static import before any line of the file runs.
   const text = readFileSync(join(repo, 'gates', 'launch-builder.mjs'), 'utf8');
-  assert.doesNotMatch(text, /^import .*\.mts'/m);
   assert.equal(/^const FLOOR = '([^']+)'/m.exec(text)?.[1], NODE_FLOOR);
   assert.equal(existsSync(join(h, '.pact')), false);
 });

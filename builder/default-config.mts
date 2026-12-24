@@ -14,7 +14,7 @@
 // their files equal. A preset that sets agent files can't be the default: the
 // default writes no agent file.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULT_PRESET_REL, changedParts, changedPlaybooks, checkBuilder, isKit } from './build.mts';
 import { sensitiveSetting } from './parts.mjs';
@@ -74,7 +74,7 @@ export function defaultUpToDate(root, files = defaultFiles(root)) {
 function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   if (argv.length > 1 || (argv.length === 1 && argv[0] !== '--check')) {
-    process.stdout.write('usage: node builder/default-config.mts [--check]\nNEXT: run it again with the options the usage line shows.\n');
+    process.stdout.write(`usage: node builder/${basename(fileURLToPath(import.meta.url))} [--check]\nNEXT: run it again with the options the usage line shows.\n`);
     process.exitCode = 2;
     return;
   }

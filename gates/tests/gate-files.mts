@@ -28,7 +28,9 @@ export const installedBytes = (rel: string): Buffer => plainFile(rel, readFileSy
  * two can't leave it reading, or planting into, a file that no longer holds it.
  */
 export function moduleFiles(gateDir, name) {
-  return [name, `${name}-core`].flatMap(n => ['.mts', '.mjs'].map(end => join(gateDir, `${n}${end}`))).filter(p => existsSync(p));
+  const files = [name, `${name}-core`].flatMap(n => ['.mts', '.mjs'].map(end => join(gateDir, `${n}${end}`))).filter(p => existsSync(p));
+  assert.ok(files.length > 0, `no gate module ${name}`);
+  return files;
 }
 
 /** The one file of module `name` that holds `text`; fails unless `text` occurs exactly once across the module's files. */
