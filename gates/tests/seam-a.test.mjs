@@ -270,6 +270,30 @@ test('reader: inheritMcp: false passes in a rendered agent alone; every other ba
   assert.equal(valueFails({ [A]: plainAgent('probe', ['inheritMcp: false']) }), true, A);
 });
 
+// PACT-368: the one nested block seam A takes is the pact's search server, in a rendered agent.
+test('reader: the pact-search block passes in a rendered agent alone; any other server, command, argument or key fails', t => {
+  const AG = 'rendered/antigravity/agents/probe.md';
+  const good = ['mcpServers:', '  - name: pact-search', '    command: "C:\\\\node\\\\node.exe"', '    args: ["C:/Users/a b/.pact/tools/search-mcp.mjs"]'];
+  const fails = (block, where = AG) => failRules(runSeamA(stage(t, { [where]: plainAgent('probe', block) })).stdout).some(r => ['block-list', 'indented'].includes(r));
+  const swap = (at, line) => good.map((l, i) => (i === at ? line : l));
+  assert.equal(fails(good), false);
+  for (const command of ['/usr/local/bin/node', 'node']) assert.equal(fails(swap(2, `    command: "${command}"`)), false, command);
+  assert.equal(fails(good, A), true, 'a source agent');
+  for (const [what, block] of [
+    ['another server', swap(1, '  - name: other')],
+    ['another program', swap(2, '    command: "/bin/sh"')],
+    ['a program whose name ends in node', swap(2, '    command: "/bin/notnode"')],
+    ['another script', swap(3, '    args: ["/home/a/other.mjs"]')],
+    ['the script in another folder', swap(3, '    args: ["/home/a/search-mcp.mjs"]')],
+    ['a folder whose name ends in .pact', swap(3, '    args: ["/home/a/x.pact/tools/search-mcp.mjs"]')],
+    ['an option as the argument', swap(3, '    args: ["--import=x/.pact/tools/search-mcp.mjs"]')],
+    ['a second argument', swap(3, '    args: ["--import", "/home/a/.pact/tools/search-mcp.mjs"]')],
+    ['another key', [...good, '    env: "x"']],
+    ['a second server', [...good, ...good.slice(1)]],
+    ['a cut block', good.slice(0, 3)],
+  ]) assert.equal(fails(block), true, what);
+});
+
 test('reader: a colon-space inside a plain value fails', t => {
   expectFail(t, { [A]: agent(['name: probe', 'description: a: b', READ_ONLY]) }, 'value');
 });

@@ -148,8 +148,9 @@ are unproved or missing there.
     can't hold an agent to one. Apps, plugins, memories and the
     permission-request tool are turned off, and the instructions open by saying to
     read only through shell commands that only read.
-  - *Antigravity* gets the agents with its own names for the six tools the pact
-    uses. An agent that omits `tools:` and restricts via `disallowedTools:` gets
+  - *Antigravity* gets the agents with its own names for the tools it has. Its
+    read-only agents search through the pact's own server, since Antigravity has
+    no search tool ([what Antigravity doesn't do](#what-antigravity-doesnt-do)). An agent that omits `tools:` and restricts via `disallowedTools:` gets
     the read and shell tools not disallowed. Claude MCP allowlist entries
     (`ToolSearch`, `mcp__*`) are omitted without warning because Antigravity
     subagents inherit configured MCP servers via `call_mcp_tool`. Any other tool
@@ -1493,21 +1494,29 @@ session runs unguarded.
 Seen on its command line, agy 1.2.14, on Windows
 ([the probe](log/2026-11-25-antigravity.md)), and updated for agy 1.5.31
 ([the browser probe](log/2026-12-18-behaviour-lens-browser-and-auto-mode.md)),
-and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re-verified.md)):
+and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re-verified.md)), its agents'
+tools again on agy 1.6.3 ([the search server](log/2026-12-24-antigravity-search-server.md)):
 
-- **Lenses can't search.** An agent gets fewer built-in tools than its file
-  lists: the searching and web page tools don't arrive, so a lens reads only
-  files it can name. Every agent also gets `send_message`, `manage_task`,
-  `list_resources` and `read_resource`, and every agent the install doesn't
-  render with `inheritMcp: false` gets `call_mcp_tool` (inheriting MCP
-  servers configured in the session, seen on agy 1.5.31 and 1.6.1); a lens's
-  `manage_task` was refused its session's program.
+- **It gives an agent no search or web page tool.** An agent reads only files it
+  can name (seen on agy 1.6.3), so the pact brings its own search: each
+  read-only agent's file starts `~/.pact/tools/search-mcp.mjs`, an MCP server
+  with two tools, `grep` and `glob`. It searches the folders open in Antigravity
+  with git, leaves out what `.gitignore` names, and never searches your home
+  folder, a folder above it or a drive's root. It runs outside Antigravity's
+  terminal sandbox, and asks nothing before a search. It needs git on `PATH`.
+  behaviour-lens doesn't get it: it searches from its shell. A home path holding
+  a character the install won't write into an agent file, such as an apostrophe,
+  leaves the search out, with a `WARN:`.
+- **Every agent gets tools its file doesn't list:** `send_message`,
+  `manage_task`, `list_resources` and `read_resource`, and `call_mcp_tool` for
+  the MCP servers it can reach. A lens's `manage_task` was refused its session's
+  program.
 - **behaviour-lens can write through an MCP server.** Through `call_mcp_tool`,
   an agent calls any tool of any MCP server the session has, one that writes
   included (seen on agy 1.6.1). The install renders `inheritMcp: false` into
-  every other agent, which takes that tool away (seen on agy 1.6.1, Windows;
-  whether it also takes `list_resources` and `read_resource` wasn't
-  checked); behaviour-lens keeps it for its browser checks.
+  every other agent, which leaves it the pact's search server alone (seen on
+  agy 1.6.3, Windows); behaviour-lens keeps the session's servers for its
+  browser checks.
 - **A session can still start your commands,** by reading the skill's file with
   a shell command. Don't take what it starts as your word for an
   install apply: nothing enforces that.

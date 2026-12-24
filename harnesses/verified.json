@@ -171,7 +171,7 @@
   },
   "antigravity": {
     "subagents": { "claim": "Antigravity can start a lens as an agent from ~/.gemini/config/agents/<name>.md.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
-    "tool-limits": { "claim": "An agent file's tools list limits its built-in tools, but every agent also gets send_message, manage_task, list_resources, read_resource and call_mcp_tool, and through call_mcp_tool a lens can write with any MCP server the session has; inheritMcp: false removes call_mcp_tool, and the install renders it into every agent but behaviour-lens.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
+    "tool-limits": { "claim": "An agent file's tools list limits its built-in tools, but every agent also gets send_message, manage_task, list_resources and read_resource, and call_mcp_tool for the MCP servers it reaches; inheritMcp: false with a mcpServers list leaves it that list's servers alone, so the install gives every agent but behaviour-lens the pact's search server and no other.", "date": "2026-12-24", "version": "agy 1.6.3", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-search-server.md" },
     "cleaner": { "claim": "The rules carry the cleaner's line, and the guard hook holds its deny and ask rules; read from the installed files, not an Antigravity run. In agy 1.6.1 auto mode on Windows, node from ~/.mise is hard-refused with Access is denied until AppContainer *S-1-15-2-1 RX/X ACLs are granted (Phase 1 S2); Linux WSL and macOS probes were not run in this session; signet.mjs run remains sandboxed with no unsandboxed grant.", "date": "2026-12-21", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-21-antigravity-auto-sandbox.md" },
     "archive": { "claim": "Absent: no tool or command a session can use archives it, so finis says to close the session; a person can archive one in the app or the CLI's Agent View.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "any", "how": "docs", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "native-rules": { "claim": "Absent: the guard's rules go in the hooks.json hook; Antigravity's own permission rules live in its app and CLI settings.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "any", "how": "docs", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
@@ -184,9 +184,12 @@
       "rules": { "status": "checked", "claim": "The global rules file loaded.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
         ".gemini/AGENTS.md: text"
       ] },
-      "agents": { "status": "checked", "claim": "An agent started from its file with its tools list, and inheritMcp: false took call_mcp_tool away. Two tool names it takes, find_by_name and grep_search, never arrive (PACT-368).", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md", "form": [
+      "agents": { "status": "checked", "claim": "scout, data-lens and adversarial-lens, each started from its installed file, searched through the pact-search server that file names, with no prompt, and were refused the session's own server. behaviour-lens, whose file names no server and has no inheritMcp line, searched from its shell and reached the session's.", "date": "2026-12-24", "version": "agy 1.6.3", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-search-server.md", "form": [
         ".gemini/config/agents/<name>.md: description: string",
         ".gemini/config/agents/<name>.md: inheritMcp: boolean",
+        ".gemini/config/agents/<name>.md: mcpServers[].args[]: string",
+        ".gemini/config/agents/<name>.md: mcpServers[].command: string",
+        ".gemini/config/agents/<name>.md: mcpServers[].name: string",
         ".gemini/config/agents/<name>.md: name: string",
         ".gemini/config/agents/<name>.md: tools[]: string"
       ] },

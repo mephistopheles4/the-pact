@@ -16,6 +16,7 @@ import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
 import * as cleaner from '../../pact/tools/cleaner.mjs';
 import * as poster from '../../pact/tools/poster.mjs';
+import * as searchMcp from '../../pact/tools/search-mcp.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
 import * as builder from '../../builder/build.mjs';
@@ -119,6 +120,14 @@ test('PACT-209: every clef refusal word has a NEXT line, and a usage refusal pri
   const code = await clef.main(['bogus'], { out: l => out.push(l), err: () => {}, env: {} });
   assert.equal(code, 2, out.join('\n'));
   assert.deepEqual(missingNext(out), [], out.join('\n'));
+});
+
+test('PACT-368: every search server refusal has a NEXT line, and a usage refusal prints it on standard error', async () => {
+  assert.deepEqual(unmapped(source('pact/tools/search-mcp.mjs'), /'(search\/[a-z-]+)'/g, w => Object.hasOwn(searchMcp.NEXT_FOR, w)), []);
+  const err = [];
+  const code = await searchMcp.main(['bogus'], { err: s => err.push(s) });
+  assert.equal(code, 2, err.join(''));
+  assert.deepEqual(missingNext(lines(err.join(''))), [], err.join(''));
 });
 
 test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one after its refusal', t => {

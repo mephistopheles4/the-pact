@@ -15,7 +15,7 @@
 // shared.mjs and ../pact/guard/github-commands.mjs only.
 
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mjs';
-import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';
+import { AGENT_EFFORTS, RENDERED_REL, Refusal, SEARCH_DEST, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';
 import { parseChoice } from './shared.mjs';
 import { BARE_PATH_RE, GH_FORM, POSTER_SCRIPT, gitForm, posterCommand } from '../pact/guard/github-commands.mjs';
 
@@ -30,7 +30,9 @@ const WORK_RE = /^<!-- pact:work -->\r?$/;
 const FRONT_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 // A Codex agent keeps its shell; these switches are what its file can turn off.
 const CODEX_AGENT_OFF = Object.freeze(['apps', 'plugins', 'memories', 'request_permissions_tool']);
-const READ_TOOLS = Object.freeze(['Read', 'Glob', 'Grep']);
+const SEARCH_TOOLS = Object.freeze(['Glob', 'Grep']);
+// An Antigravity agent searches through the pact's own server (PACT-368), whatever its instructions call the tools.
+const SEARCH_HINT = 'Here Glob and Grep are the tools `glob` and `grep` of the MCP server `pact-search`: call them with `call_mcp_tool`. Read is `read_file`.';
 // A codex-toml agent reads through its shell alone, whatever tools its source names.
 const SHELL_READS = 'You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.';
 const SKILL_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
@@ -267,7 +269,8 @@ const MCP_AGENTS = Object.freeze(['behaviour-lens']);
 /** @param {string} name */
 export const losesMcp = name => !MCP_AGENTS.includes(name);
 
-function antigravityAgent(name, text, model, table, warn) {
+/** @param {{ node: string, script: string } | null} search what starts the search server, or null when it can't be named */
+function antigravityAgent(name, text, model, table, warn, search) {
   const { values, rest } = frontmatter(text, `the agent ${name}`);
   const blocked = new Set(toolList(values.get('disallowedTools')));
   const asked = values.has('tools')
@@ -277,11 +280,16 @@ function antigravityAgent(name, text, model, table, warn) {
       : [];
   const known = asked.filter(t => Object.hasOwn(table, t));
   // An empty list, or none at all, may mean every tool.
-  if (!known.length || READ_TOOLS.some(t => asked.includes(t) && !known.includes(t))) refuse('agent-tools', `the agent ${name} would reach Antigravity with no tools, or without one of ${READ_TOOLS.join(', ')}.`);
-  for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t)) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
+  if (!known.length || (asked.includes('Read') && !known.includes('Read'))) refuse('agent-tools', `the agent ${name} would reach Antigravity with no tools, or without Read.`);
+  // An agent that keeps the session's servers searches with its shell: a server of its own would take the session's away (agy 1.6.3).
+  const searches = losesMcp(name) && search !== null && SEARCH_TOOLS.some(t => asked.includes(t));
+  const canSearch = searches || known.includes('Bash');
+  for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t) && !(canSearch && SEARCH_TOOLS.includes(t))) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
   const head = [`name: ${name}`, `description: ${values.get('description') ?? ''}`, ...(model === null ? [] : [`model: ${model}`]), `tools: [${[...new Set(known.map(t => table[t]))].join(', ')}]`];
   if (losesMcp(name)) head.push('inheritMcp: false');
-  return `---\n${head.join('\n')}\n---\n${rest}`;
+  // JSON's strings are YAML's too.
+  if (searches) head.push('mcpServers:', '  - name: pact-search', `    command: ${JSON.stringify(search.node)}`, `    args: [${JSON.stringify(search.script)}]`);
+  return `---\n${head.join('\n')}\n---\n${searches ? `\n${SEARCH_HINT}\n` : ''}${rest}`;
 }
 
 /** Map a valid agent effort to a harness's supported list: the highest supported effort <= request, else the lowest supported, or null when unrecognised. */
@@ -312,11 +320,11 @@ function agentModel(name, text, h, warn) {
 }
 
 /** One agent in a harness's format, as [file name, text]. */
-function agentFor(name, text, h, { model, byRole }, tables, warn) {
+function agentFor(name, text, h, { model, byRole }, tables, warn, search) {
   const { format } = h.agents;
   if (format === 'codex-toml') return [`${name}.toml`, codexAgent(name, text, model)];
   // With any model in the file, Antigravity ignores the one a session names (PACT-384), so a role's model goes in the rules alone.
-  if (format === 'antigravity-md') return [`${name}.md`, antigravityAgent(name, text, byRole ? null : model, tables[format], warn)];
+  if (format === 'antigravity-md') return [`${name}.md`, antigravityAgent(name, text, byRole ? null : model, tables[format], warn, search)];
   return [`${name}.md`, claudeAgent(text, model)];
 }
 
@@ -372,9 +380,10 @@ function skills(commands, readers, files) {
  * files' texts, whose tables may give a harness its own effort as the rules'
  * may, and `ids` every harness described, or null to check no name. `named` is
  * the agents' model names a harness's rules hold, by harness and agent, for a
- * harness whose agent files hold none.
+ * harness whose agent files hold none. `node` is the Node that Antigravity's
+ * agents start their search server with.
  */
-export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null }) {
+export function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null, node = 'node' }) {
   const files = new Map();
   const warnings = [];
   const inRules = new Map();
@@ -414,9 +423,15 @@ export function renderHarnesses({ rules, agents, commands, harnesses, tables = T
     named('~/.pact/work.md', work.match(MODEL_NAME_RE) ?? []);
 
     if (parts.agents) {
+      const script = literalHomePath(home, SEARCH_DEST, platform);
+      // With no home folder, as on the builder's page, the path shows as <home>/…
+      const search = parts.search && (script.isLiteral || home === null) ? { node, script: script.text } : null;
+      if (parts.search && home !== null && agents.size) {
+        warn(search ? `its read-only agents start ~/${SEARCH_DEST}, which reads and searches the open folder outside Antigravity's terminal sandbox; their files hold your literal home path and each answer starts with the open folder's, so sessions read both and may quote them.` : 'its read-only agents get no file search, since your home path holds a character the install does not write into an agent file.');
+      }
       for (const [name, source] of agents) {
         const { model } = models.get(name);
-        const [file, out] = agentFor(name, source, h, models.get(name), tables, warn);
+        const [file, out] = agentFor(name, source, h, models.get(name), tables, warn, search);
         files.set(`${root}/agents/${file}`, out);
         const asked = frontmatter(source, `the agent ${name}`).values.get('model');
         if (model !== null && !ROLES.includes(asked)) named(`${h.agents.dir}/${file}`, [model]);

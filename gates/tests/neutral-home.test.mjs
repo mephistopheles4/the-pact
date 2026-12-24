@@ -184,7 +184,8 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
   assert.doesNotMatch(lf(read(h, '.gemini/config/agents/behaviour-lens.md')), /^model:/m);
   assert.match(lf(read(h, '.gemini/config/agents/scout.md')), /^model: my-model$/m);
   assert.match(read(h, '.codex/agents/data-lens.toml'), /^model = "gpt-6\.3-astra"$/m);
-  assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^description: .*\ntools: \[view_file, find_by_name, grep_search/m);
+  assert.match(lf(read(h, '.gemini/config/agents/data-lens.md')), /^description: .*\ntools: \[read_file\]\ninheritMcp: false\nmcpServers:\n {2}- name: pact-search\n {4}command: ".*[\\/]node(?:\.exe)?"\n {4}args: \["(?!<home>).*\/\.pact\/tools\/search-mcp\.mjs"\]\n---$/m);
+  for (const f of ['search-mcp.mjs', 'program.mjs']) assert.ok(existsSync(at(h, `.pact/tools/${f}`)), f);
   // C9: the skill is the command's body with its no-archive branches, under a skill's frontmatter. Claude Code's archive branch is C3's.
   const finis = lf(read(h, '.pact/skills/pact-finis/SKILL.md'));
   assert.match(finis, /^---\nname: pact-finis\n(?:.*\n)disable-model-invocation: true\n---\n/);

@@ -53,7 +53,10 @@ const SCOUT = agent(['name: scout', 'description: Searches.', 'tools: [Read]', '
 // The line every codex-toml agent file opens its instructions with.
 const SHELL_READS = 'You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.';
 const AGENTS = new Map([['data-lens', LENS], ['scout', SCOUT]]);
-const TABLE = { Read: 'view_file', Glob: 'find_by_name', Grep: 'grep_search' };
+const TABLE = { Read: 'read_file' };
+// How a rendered Antigravity agent starts the pact's search server, with no home folder given (PACT-368).
+const SEARCH = ['mcpServers:', '  - name: pact-search', '    command: "node"', '    args: ["<home>/.pact/tools/search-mcp.mjs"]'];
+const SEARCH_HINT = 'Here Glob and Grep are the tools `glob` and `grep` of the MCP server `pact-search`: call them with `call_mcp_tool`. Read is `read_file`.';
 
 const command = (name, body) => `---\ndescription: The ${name} answer.\ndisable-model-invocation: true\n---\n\n# /${name}\n\n${body}`;
 const COMMANDS = new Map([
@@ -157,7 +160,7 @@ test('C5: a codex-toml agent maps role and effort, drops tools, and every agent 
 
 test('C5: an antigravity-md agent maps its tools, drops its model role and effort, and warns on each tool it has no name for', () => {
   const r = render([ANTI]);
-  assert.equal(file(r, 'rendered/antigravity/agents/data-lens.md'), agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'tools: [view_file, find_by_name, grep_search]', 'inheritMcp: false'], '# data-lens\n\nRead.\n'));
+  assert.equal(file(r, 'rendered/antigravity/agents/data-lens.md'), agent(['name: data-lens', 'description: Reads for leaks. Not for "style".', 'tools: [read_file]', 'inheritMcp: false', ...SEARCH], `${SEARCH_HINT}\n\n# data-lens\n\nRead.\n`));
   assert.match(r.warnings.join('\n'), /^antigravity: data-lens loses the tool WebFetch/m);
 });
 
@@ -174,10 +177,10 @@ test('C5: a harness’s own model for an agent wins over the one its role names,
   assert.match(file(named, 'rendered/antigravity/agents/scout.md'), /^model: my-model$/m);
 });
 
-test('C5: an antigravity agent whose tools come out empty or lose a read tool refuses', () => {
+test('C5: an antigravity agent whose tools come out empty or lose Read refuses', () => {
   const only = table => render([ANTI], { tables: { 'antigravity-md': table } });
   refuses(() => only({ Bash: 'run_command' }), 'agent-tools');
-  for (const gone of ['Read', 'Glob', 'Grep']) refuses(() => only(Object.fromEntries(Object.entries(TABLE).filter(([k]) => k !== gone))), 'agent-tools');
+  refuses(() => only({ WebFetch: 'x' }), 'agent-tools');
   // No tools line may mean every tool.
   refuses(() => render([ANTI], { agents: new Map([['data-lens', LENS.replace('tools: [Read, Glob, Grep, WebFetch]\n', '')]]) }), 'agent-tools');
 });
@@ -187,11 +190,11 @@ test('an antigravity harness takes no agents while the pact has no tool names fo
   assert.deepEqual([...r.files.keys()].filter(k => k.startsWith('rendered/antigravity/agents/')), []);
 });
 
-test("C5: the pact's own table gives each of its six tool names Antigravity's name for it", () => {
+test("C5: the pact's own table gives each tool Antigravity's command line has its name there, and warns on the rest", () => {
   const all = agent(['name: all', 'description: All.', 'tools: [Read, Glob, Grep, Bash, WebFetch, WebSearch, PowerShell]', 'model: executor'], '# all\n');
   const r = render([ANTI], { agents: new Map([['all', all]]), tables: undefined });
-  assert.match(file(r, 'rendered/antigravity/agents/all.md'), /^tools: \[view_file, find_by_name, grep_search, run_command, read_url_content, search_web\]$/m);
-  assert.deepEqual(r.warnings.filter(l => l.includes('loses')), ['antigravity: all loses the tool PowerShell, which the pact has no name for there']);
+  assert.match(file(r, 'rendered/antigravity/agents/all.md'), /^tools: \[read_file, run_command, search_web\]$/m);
+  assert.deepEqual(r.warnings.filter(l => l.includes('loses')), ['WebFetch', 'PowerShell'].map(x => `antigravity: all loses the tool ${x}, which the pact has no name for there`));
 });
 
 // A shell is a tool an agent has only when its source lists one: the table never turns a reader into a runner.
@@ -203,21 +206,36 @@ test("C5, PACT-348: each of the pact's agents renders for Antigravity, with a sh
   for (const [name, source] of sources) {
     const out = file(r, `rendered/antigravity/agents/${name}.md`);
     const tools = /^tools: \[(.*)\]$/m.exec(out)[1].split(', ');
-    for (const read of ['view_file', 'find_by_name', 'grep_search']) assert.ok(tools.includes(read), `${name} ${read}`);
+    assert.deepEqual(tools, ['read_file', ...(name === 'behaviour-lens' ? ['run_command'] : []), ...(name === 'adversarial-lens' ? ['search_web'] : [])], name);
     const wantsShell = /^tools:.*\bBash\b/m.test(source) || (!/^tools:/m.test(source) && /^disallowedTools:/m.test(source) && !/^disallowedTools:.*\bBash\b/m.test(source));
     assert.equal(tools.includes('run_command'), wantsShell, name);
     assert.doesNotMatch(out, /^model:/m, name);
     const cut = name !== 'behaviour-lens';
     assert.equal(/^---\n[^]*?^inheritMcp: false$[^]*?^---$/m.test(out), cut, `${name} inheritMcp`);
+    // PACT-368 C1: the agents cut off from the session's servers get the pact's search server, and no other agent does.
+    assert.equal(out.includes(`\n${SEARCH.join('\n')}\n---\n\n${SEARCH_HINT}\n`), cut, `${name} pact-search`);
+    assert.equal(/mcpServers|pact-search/.test(out), cut, `${name} pact-search`);
   }
   assert.ok(sources.has('behaviour-lens') && sources.has('data-lens') && sources.has('scout'), 'both sides of the MCP cut are checked');
+});
+
+// PACT-368 C1, C4
+test('PACT-368: an antigravity agent starts the search server by the Node and home folder given, and a home path the install will not write leaves it out with a warning', () => {
+  const at = (home, platform, node) => render([ANTI], { tables: undefined, home, platform, node });
+  const win = at('C:\\Users\\Alice Smith', 'win32', 'C:\\node\\node.exe');
+  assert.match(file(win, 'rendered/antigravity/agents/data-lens.md'), /^mcpServers:\n {2}- name: pact-search\n {4}command: "C:\\\\node\\\\node\.exe"\n {4}args: \["C:\/Users\/Alice Smith\/\.pact\/tools\/search-mcp\.mjs"\]\n---$/m);
+  assert.equal(win.warnings.filter(l => l.includes('their files hold your literal home path')).length, 1);
+  const odd = at("/home/o'connor", 'linux', '/usr/bin/node');
+  assert.doesNotMatch(file(odd, 'rendered/antigravity/agents/data-lens.md'), /mcpServers|pact-search/);
+  assert.ok(odd.warnings.some(l => l.startsWith('antigravity: its read-only agents get no file search')), odd.warnings.join('\n'));
+  assert.ok(odd.warnings.includes('antigravity: data-lens loses the tool Grep, which the pact has no name for there'));
 });
 
 // #PACT-282 C2
 test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and mcp__* while keeping other warnings and agent-tools refusals', () => {
   const browser = agent(['name: browser-lens', 'description: Checks browser.', 'tools: [Read, Glob, Grep, Bash, PowerShell, ToolSearch, mcp__Claude_Browser__*, mcp__chrome-devtools__*, mcp__playwright__*, CustomUnknown]', 'model: planning'], '# browser-lens\n');
   const r = render([ANTI], { agents: new Map([['browser-lens', browser]]), tables: undefined });
-  assert.match(file(r, 'rendered/antigravity/agents/browser-lens.md'), /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
+  assert.match(file(r, 'rendered/antigravity/agents/browser-lens.md'), /^tools: \[read_file, run_command\]$/m);
   const loses = r.warnings.filter(l => l.includes('loses'));
   assert.deepEqual(loses, [
     'antigravity: browser-lens loses the tool PowerShell, which the pact has no name for there',
@@ -228,7 +246,7 @@ test('PACT-282 C2: antigravity-md skips loses-tool warnings for ToolSearch and m
 
   const noShell = agent(['name: no-shell', 'description: Read only.', 'disallowedTools: Write, Bash', 'model: planning'], '# no-shell\n');
   const rNoShell = render([ANTI], { agents: new Map([['no-shell', noShell]]), tables: undefined });
-  assert.match(file(rNoShell, 'rendered/antigravity/agents/no-shell.md'), /^tools: \[view_file, find_by_name, grep_search\]$/m);
+  assert.match(file(rNoShell, 'rendered/antigravity/agents/no-shell.md'), /^tools: \[read_file\]$/m);
   const allBlocked = agent(['name: none', 'description: None.', 'disallowedTools: Read, Glob, Grep, Bash', 'model: planning'], '# none\n');
   refuses(() => render([ANTI], { agents: new Map([['none', allBlocked]]), tables: undefined }), 'agent-tools');
 });
@@ -245,7 +263,7 @@ test('PACT-282 C1-C3: real behaviour-lens inherits session MCP tools via disallo
   assert.match(claudeOut, /^disallowedTools: Write, Edit, NotebookEdit, Agent$/m);
 
   const antiOut = file(r, 'rendered/antigravity/agents/behaviour-lens.md');
-  assert.match(antiOut, /^tools: \[view_file, find_by_name, grep_search, run_command\]$/m);
+  assert.match(antiOut, /^tools: \[read_file, run_command\]$/m);
   assert.deepEqual(r.warnings.filter(l => l.includes('loses')), []);
 
   const codexOut = file(r, 'rendered/codex/agents/behaviour-lens.toml');
