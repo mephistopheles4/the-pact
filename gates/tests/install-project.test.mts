@@ -49,9 +49,9 @@ function userFile(homeDir, n) {
 }
 
 const projOptions = (proj, { apply = false, extra = [], ...rest } = {}) => ({ apply, extra: ['--project-folder', proj, ...extra], ...rest });
-const projInstall = (repo, homeDir, proj, opts) => installInProcess(repo, homeDir, projOptions(proj, opts));
+const projInstall = (repo, homeDir, proj, opts?) => installInProcess(repo, homeDir, projOptions(proj, opts));
 /** projInstall through the real bootstrap. */
-const projInstallSpawned = (repo, homeDir, proj, opts) => install(repo, homeDir, projOptions(proj, opts));
+const projInstallSpawned = (repo, homeDir, proj, opts?) => install(repo, homeDir, projOptions(proj, opts));
 
 function projectHash(r) {
   const m = /^ {2}rendered project rules file: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);

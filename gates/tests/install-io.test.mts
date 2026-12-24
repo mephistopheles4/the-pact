@@ -152,7 +152,7 @@ const backup = (h, entries, { ops = io.FS_OPS, now = NOW } = {}) => io.takeBacku
 const stateOf = h => (io.present(h) ? io.treeState(h) : 'absent');
 
 /** The real operations, with `name` failing whenever `when` holds for the path it acts on (a write or fsync: the path its handle opened). */
-function failing(name, when = () => true, base = io.FS_OPS) {
+function failing(name, when = () => true, base = io.FS_OPS): any {
   const opened = new Map();
   const ops = { ...base, open: (p, flags, mode) => {
     const fd = base.open(p, flags, mode);

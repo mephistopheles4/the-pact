@@ -2,7 +2,7 @@
 // A) and settings-install.test.mts (the install), so the two can't drift (#140,
 // T6). Since #265 the pact sets no ask rules; what is left is the list of the
 // rules it retired, which the install takes out of a live file.
-import { realOverlay } from './payload.mts';
+import { realOverlay } from './payload.mjs';
 
 export const OVERLAY = 'pact/settings.overlay.json';
 

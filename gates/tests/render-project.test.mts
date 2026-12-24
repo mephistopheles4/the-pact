@@ -30,7 +30,7 @@ function expectedFile(n) {
 }
 
 /** A Claude home folder, with a user file holding `user` when given. */
-function userHome(t, user) {
+function userHome(t, user?) {
   const h = tempDir(t, 'pact-render-home-');
   if (user !== undefined) {
     mkdirSync(join(h, '.pact'));
@@ -40,7 +40,7 @@ function userHome(t, user) {
 }
 
 /** A project folder, with a project file holding `content` when given. */
-function project(t, content) {
+function project(t, content?) {
   const p = tempDir(t, 'pact-render-project-');
   if (content !== undefined) {
     mkdirSync(join(p, '.claude'));
@@ -61,7 +61,7 @@ function render(t, home, proj, script = RENDER) {
   return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, dir, bytes };
 }
 
-function refusedWith(r, rule, reason) {
+function refusedWith(r, rule, reason?) {
   assert.equal(r.code, 1, r.out);
   assert.equal(lastLine(r.stdout), 'RESULT: fail', r.out);
   assert.match(r.stdout, new RegExp(`^FAIL ${rule}: `, 'm'), r.out);

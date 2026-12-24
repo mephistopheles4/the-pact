@@ -48,6 +48,7 @@ gates/seam-a.mjs
 gates/shared.mjs
 gates/strict-json.mjs
 gates/tests/builder-harnesses.test.mjs
+gates/tests/builder-install.test.mjs
 gates/tests/builder-page.test.mjs
 gates/tests/config-install.test.mjs
 gates/tests/copy-list.mjs
@@ -55,9 +56,11 @@ gates/tests/fixtures/render-faults.mjs
 gates/tests/gate-files.mjs
 gates/tests/gate-run.mjs
 gates/tests/guard.test.mjs
+gates/tests/harness-render.test.mjs
 gates/tests/harnesses.test.mjs
 gates/tests/install-core.test.mjs
 gates/tests/install-harness.mjs
+gates/tests/payload.mjs
 gates/tests/refusal-next.test.mjs
 gates/tests/run.mjs
 gates/tests/text.mjs

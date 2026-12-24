@@ -181,7 +181,7 @@ test('C4: each refusal exits non-zero and writes nothing', t => {
 
 // #464 T7 C2
 test('a case\'s with.txt adds repo files to its with arm only, and a bad path refuses', t => {
-  const cases = (first, last) => {
+  const cases = (first, last?) => {
     const d = tempDir(t, 'pact-evals-cases-');
     writeTree(d, { 'aaa/prompt.md': GOOD_CASE, 'zzz/prompt.md': GOOD_CASE, ...(first && { 'aaa/with.txt': first }), ...(last && { 'zzz/with.txt': last }) });
     return d;

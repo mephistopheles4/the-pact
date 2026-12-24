@@ -83,7 +83,7 @@ function makeRepo(t) {
     return wt(name);
   };
   const io = (over = {}) => ({ env, home, cwd: root, ...over });
-  const run = (argv, over) => {
+  const run = (argv, over?) => {
     const r = clean(argv, io(over));
     return { ...r, out: r.lines.join('\n') };
   };
@@ -174,7 +174,7 @@ function fakeIo(root, spec, { fail = {} } = {}) {
       note('readlink', p, false);
       const k = kinds.get(p);
       if (typeof k !== 'object') throw err('EINVAL');
-      return k.link;
+      return (k as any).link;
     },
     check: () => assert.deepEqual(bad, [], 'a call went through a link'),
   };
@@ -191,7 +191,7 @@ function spied(p, io, platform = process.platform) {
 }
 
 /** The path comes back as given, with no real-path call and no call through a link. */
-function expectGiven(p, io, platform) {
+function expectGiven(p, io, platform?) {
   const { seen, result } = spied(p, io, platform);
   assert.equal(result, resolve(p));
   assert.deepEqual(seen, []);
@@ -2629,7 +2629,7 @@ test('a deny rule for claude stop, or a settings.json that is not JSON, keeps no
 });
 
 /** An override run's setup: a finished session in a worktree that holds an untracked file, so it has an override tag. */
-function overrideSetup(t, during) {
+function overrideSetup(t, during?) {
   const f = makeRepo(t);
   const dir = finished(f, 'fin');
   writeFileSync(join(dir, 'new.txt'), 'x');
@@ -2740,7 +2740,7 @@ test('PACT-170 C2: packageLinks takes no link to a network path, a chain that le
   const base = tempDir(t, 'pact-cleaner-fake-');
   const root = join(base, 'wt');
   const nm = (...p) => join(root, 'node_modules', ...p);
-  const check = (spec, links, reparse = [], opts) => {
+  const check = (spec, links, reparse = [], opts?) => {
     const io = fakeIo(base, spec, opts);
     const out = cleaner.packageLinks(root, links, reparse, process.platform, io);
     io.check();
@@ -2898,7 +2898,7 @@ test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with t
   writeFileSync(join(vend, 'v', 'f.txt'), 'x');
   f.git(vend, 'update-index', '--add', '--cacheinfo', `160000,${f.git(vend, 'rev-parse', 'HEAD')},v`);
   f.add('nosub');
-  const hand = (name, locked, why) => `  kept: ${SUBMODULE_KEEP}\n${why ? `  not settled: ${why}\n` : ''}  to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:\n${locked ? `    git worktree unlock .claude/worktrees/${name}\n` : ''}    git worktree remove --force .claude/worktrees/${name}\n`;
+  const hand = (name, locked?, why?) => `  kept: ${SUBMODULE_KEEP}\n${why ? `  not settled: ${why}\n` : ''}  to remove it by hand, first run git status in it and in each submodule: --force deletes their changed and untracked files. Then, from the repository root:\n${locked ? `    git worktree unlock .claude/worktrees/${name}\n` : ''}    git worktree remove --force .claude/worktrees/${name}\n`;
   const r = f.run(['show']);
   assert.equal(r.code, 0, r.out);
   assert.equal(block(r.out, 'withsub'), `${hand('withsub', false, 'changed or untracked files, listed below')}  changed files:\n    "sub"\n  submodules:\n    "sub"\n`, r.out);
@@ -3707,7 +3707,7 @@ function behind(f) {
 }
 /** A worktree at origin/main, on a branch named as Claude Code names one, with no upstream. */
 const fromOrigin = (f, name, branch = `worktree-${name}`) => f.add(name, '--no-track', '-b', branch, 'refs/remotes/origin/main');
-const removeTagged = (f, over) => f.run(['remove', '--yes', tagsOf(f.run(['show'], over).out).join(',')], over);
+const removeTagged = (f, over?) => f.run(['remove', '--yes', tagsOf(f.run(['show'], over).out).join(',')], over);
 /** One stranded branch's lines in show's output, or null. */
 const stranded = (out, branch) => new RegExp(`^stranded branch ${branch} at [0-9a-f]{7}: its worktree is gone.*\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`)?.[0] ?? null;
 const HELD = 'another worktree, a rebase or a bisect uses it';
@@ -3925,7 +3925,7 @@ test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own
   assert.match(own, process.platform === 'linux' ? /^linux:[0-9a-f]+:pid:\[\d+\]$/ : /^[a-z0-9]+:[^A-Z]+$/);
   // A real process, ended: the default liveness check runs, not a stand-in.
   const { pid } = spawnSync(process.execPath, ['-e', '']);
-  const kept = (over, io) => {
+  const kept = (over, io?) => {
     rmSync(sessionsOf(f), { recursive: true, force: true });
     plantSession(f, w, { pid, kind: 'interactive', pidDomain: own, ...over });
     return block(f.run(['show'], io).out, 'w') === '  kept: in use\n';

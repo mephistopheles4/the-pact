@@ -40,7 +40,7 @@ test('PACT-378 C4: every document that teaches a GitHub command spells it as the
   for (const file of tracked.filter(f => !/^docs\/(?:log|adr|research)\//.test(f))) {
     // A command may break over two lines.
     const text = readFileSync(join(REPO, file), 'utf8').replace(/\s*\n\s*/g, ' ');
-    for (const [form, least] of Object.entries(COPIES[file] ?? {})) {
+    for (const [form, least] of Object.entries<any>(COPIES[file] ?? {})) {
       const n = found(text, CORRECT[form]).length;
       if (n < least) wrong.push(`${file}: ${n} correct ${form}, not ${least}`);
     }

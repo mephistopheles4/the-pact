@@ -60,5 +60,5 @@ test('PACT-293 C2: npm\'s .cmd runs by its absolute path with an mcp add-json ar
   if (!WIN) return;
   const bad = runProgram(found, ['a\nb'], { encoding: 'utf8', cwd: root, timeout: 60_000 });
   assert.equal(bad.status, null);
-  assert.equal(/** @type {{ code?: string }} */ (bad.error)?.code, 'ERR_INVALID_ARG_VALUE');
+  assert.equal((bad.error as { code?: string })?.code, 'ERR_INVALID_ARG_VALUE');
 });

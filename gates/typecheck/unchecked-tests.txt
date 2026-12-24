@@ -2,22 +2,18 @@
 # path per line. A test goes on when it moves from .mjs with complaints it had
 # all along, and comes off once it has none: check.mjs fails on a clean file
 # here. A new test never goes on, and nothing outside gates/tests/ may.
-gates/tests/adr.test.mts
 gates/tests/agent-settings-install.test.mts
 gates/tests/agent-settings.test.mts
 gates/tests/args.test.mts
 gates/tests/athanor-guard.test.mts
 gates/tests/audit.test.mts
 gates/tests/bootstrap.test.mts
-gates/tests/builder-install.test.mts
-gates/tests/builder-kit-install.test.mts
 gates/tests/cleaner.test.mts
 gates/tests/clef-binary.test.mts
 gates/tests/clef-macho.test.mts
 gates/tests/clef-run.test.mts
 gates/tests/clef-smoke.test.mts
 gates/tests/clef.test.mts
-gates/tests/commands-install.test.mts
 gates/tests/commands.test.mts
 gates/tests/compact-hook.test.mts
 gates/tests/compact-install.test.mts
@@ -28,14 +24,11 @@ gates/tests/default-config.test.mts
 gates/tests/deps.test.mts
 gates/tests/evals.test.mts
 gates/tests/guard-install.test.mts
-gates/tests/harness-render.test.mts
 gates/tests/hook-run.test.mts
-gates/tests/install-backup.test.mts
 gates/tests/install-edits.test.mts
 gates/tests/install-identity.test.mts
 gates/tests/install-io.test.mts
 gates/tests/install-node.test.mts
-gates/tests/install-project.test.mts
 gates/tests/install-smoke.test.mts
 gates/tests/install.test.mts
 gates/tests/keystore.test.mts
@@ -47,21 +40,16 @@ gates/tests/poster-edit.test.mts
 gates/tests/poster-key-signer.test.mts
 gates/tests/poster-post.mts
 gates/tests/poster.test.mts
-gates/tests/readme-figures.test.mts
 gates/tests/release-install.test.mts
 gates/tests/release-job.test.mts
 gates/tests/render-config.test.mts
 gates/tests/render-edits.test.mts
 gates/tests/render-project.test.mts
 gates/tests/render.test.mts
-gates/tests/retired-agent-install.test.mts
-gates/tests/retired-agent.test.mts
 gates/tests/review.test.mts
 gates/tests/seam-a.test.mts
 gates/tests/settings.test.mts
 gates/tests/signet.test.mts
-gates/tests/taught-commands.test.mts
-gates/tests/tools-install.test.mts
 gates/tests/tools.test.mts
 gates/tests/tree-check.test.mts
 gates/tests/typecheck.test.mts

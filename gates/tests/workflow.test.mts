@@ -613,7 +613,7 @@ function folderProblems(files) {
       out.push(`${name} can't be read by the check`);
     }
     const reserved = name === 'pr-title.yml' ? GATE_JOBS.map(([g]) => g) : [...GATE_JOBS.map(([g]) => g), 'pr-title'];
-    for (const [id, job] of Object.entries(isMap(w?.jobs) ? w.jobs : {})) {
+    for (const [id, job] of Object.entries<any>(isMap(w?.jobs) ? w.jobs : {})) {
       // The security pair's F1 and H1: a block scalar keeps its line break, and GitHub may match a check's name in any case.
       const named = isMap(job) && typeof job.name === 'string' ? job.name.trim().toLowerCase() : null;
       const hit = reserved.find(g => g === id.toLowerCase() || g === named);

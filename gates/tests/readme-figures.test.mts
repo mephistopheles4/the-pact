@@ -45,7 +45,7 @@ test('render() is the same on every call', () => {
 });
 
 test('each figure is a self-contained SVG: no style sheet, script, foreign object or outside link', () => {
-  for (const [name, svg] of Object.entries(render())) {
+  for (const [name, svg] of Object.entries<any>(render())) {
     assert.doesNotMatch(svg, /<style|<script|<foreignObject|<image|href=|url\((?!#)|@import|\r/i, name);
     const outside = svg.replace('xmlns="http://www.w3.org/2000/svg"', '');
     assert.doesNotMatch(outside, /https?:/, `${name} names an outside address`);

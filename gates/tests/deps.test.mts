@@ -174,7 +174,7 @@ test('bad case: nativeFile finds a native binary in an installed tree, and passe
     writeFileSync(join(root, 'pkg', 'build', 'parser.wasm'), '');
     return root;
   };
-  const plant = (/** @type {string} */ root, /** @type {string} */ rel) => {
+  const plant = (root: string, rel: string) => {
     mkdirSync(join(root, ...rel.split('/').slice(0, -1)), { recursive: true });
     writeFileSync(join(root, ...rel.split('/')), '');
   };
@@ -215,7 +215,7 @@ test('bad case: the install refuses, as deps-not-cached, when npm offline finds 
 });
 
 // PACT-396: each check of the package step refuses by its own rule. The npm here is a stand-in beside a planted node path.
-for (const [label, rule, { file, text, npm = {} }] of /** @type {[string, string, { file?: string, text?: string, npm?: { missing?: boolean, version?: string, makes?: string } }][]} */ ([
+for (const [label, rule, { file, text, npm = {} }] of ([
   ['an .npmrc beside the lockfile', 'deps-lock', { file: '.npmrc', text: 'registry=https://registry.example.org/' }],
   ['a lockfile that is not JSON', 'deps-lock', { file: 'package-lock.json', text: '{' }],
   ['a lockfile entry from another host', 'deps-lock', { file: 'package-lock.json', text: readFileSync(join(REPO, DEPS_DIR_REL, 'package-lock.json'), 'utf8').replace('https://registry.npmjs.org/', 'https://registry.example.org/') }],
@@ -223,7 +223,7 @@ for (const [label, rule, { file, text, npm = {} }] of /** @type {[string, string
   ['an npm older than 10', 'deps-npm-old', { npm: { version: '9.9.9' } }],
   ['a native binary in the tree', 'deps-native', { npm: { makes: "fs.mkdirSync('node_modules/a', { recursive: true }); fs.writeFileSync('node_modules/a/b.node', '');" } }],
   ['no tree from npm', 'deps-tree', { npm: { makes: '' } }],
-])) {
+] as [string, string, { file?: string, text?: string, npm?: { missing?: boolean, version?: string, makes?: string } }][])) {
   test(`bad case: the package step refuses ${label}, as ${rule}`, t => {
     const dir = tempDir(t);
     for (const f of DEPS_FILES) writeFileSync(join(dir, f), readFileSync(join(REPO, DEPS_DIR_REL, f)));

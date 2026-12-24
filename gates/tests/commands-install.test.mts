@@ -14,7 +14,7 @@ import { plantNoDefault } from './gate-files.mjs';
 const FINIS = ['---', 'description: Wrap this session up.', 'disable-model-invocation: true', '---', '', 'Wrap the session up, step by step.', ''].join('\n');
 
 /** A repo holding the finis command, with `more` run after it is planted. */
-function repoWithFinis(t, more) {
+function repoWithFinis(t, more?) {
   return makeRepo(t, root => {
     mkdirSync(join(root, 'pact', 'commands'), { recursive: true });
     writeFileSync(join(root, 'pact', 'commands', 'finis.md'), FINIS);
@@ -23,7 +23,7 @@ function repoWithFinis(t, more) {
 }
 
 /** A home folder whose configuration sets `commands` and optional `commandsOff`. */
-function homeWith(t, commands, commandsOff) {
+function homeWith(t, commands?, commandsOff?) {
   const h = home(t);
   mkdirSync(join(h, '.pact'), { recursive: true });
   const doc = { schema: 1, ...(commands !== undefined ? { commands } : {}), ...(commandsOff !== undefined ? { commandsOff } : {}) };

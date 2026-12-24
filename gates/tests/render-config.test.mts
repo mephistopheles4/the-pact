@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { renderStage, runCore } from './gate-run.mjs';
-import { stage } from './payload.mts';
+import { stage } from './payload.mjs';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
 import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
@@ -52,7 +52,7 @@ function sourceFile(t, content) {
   return p;
 }
 
-function refusedWith(r, rule, reason) {
+function refusedWith(r, rule, reason?) {
   assert.equal(r.code, 1, r.out);
   assert.equal(lastLine(r.stdout), 'RESULT: fail', r.out);
   assert.match(r.stdout, new RegExp(`^FAIL ${rule}: `, 'm'), r.out);
@@ -62,7 +62,7 @@ function refusedWith(r, rule, reason) {
 }
 
 /** The configured render the tests expect: the value in the usage line, the notice in its slot, open marks gone. */
-function expected(srcText, digest, value) {
+function expected(srcText, digest, value?) {
   assert.equal(srcText.split(USAGE_75).length, 2, 'the source no longer holds the usage line once');
   let s = value === undefined ? srcText : srcText.replace(USAGE_75, `When it is above ${value}%, it's a`);
   const slot = '<!-- pact:begin config-notice -->\n<!-- pact:end config-notice -->\n';
@@ -666,7 +666,7 @@ test('C3: user workflows render into workflow-<id>.md with WORKFLOW stdout lines
   assert.equal(patched, readFileSync(join(ok.dir, 'CLAUDE.md'), 'utf8'));
   assert.ok(ok.diff.toString('utf8').endsWith('--- default/workflow: newsletter (blocks/workflow-newsletter.md)\n+++ configured/workflow: newsletter\n@@ -0,0 +1,3 @@\n+# Newsletter\n+\n+When to use: Weekly digest.\n'));
 
-  const badCfg = (c, fn) => {
+  const badCfg = (c, fn?) => {
     const dir = tempDir(t, 'pact-render-wf-bad-');
     mkdirSync(join(dir, '.pact', 'blocks'), { recursive: true });
     writeFileSync(join(dir, '.pact', 'config.json'), `${JSON.stringify(c)}\n`);

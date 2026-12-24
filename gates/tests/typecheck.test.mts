@@ -121,7 +121,7 @@ test('typecheck: run as a script, a failure exits 1 and says so last', () => {
 
 /** Where a lock file takes a package from anywhere but its own name and version on npm's registry, or without a hash. */
 function lockProblems(lock) {
-  return Object.entries(lock.packages).flatMap(([path, { version, resolved, integrity }]) => {
+  return Object.entries<any>(lock.packages).flatMap(([path, { version, resolved, integrity }]) => {
     if (path === '') return [];
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
     const want = `https://registry.npmjs.org/${name}/-/${name.split('/').at(-1)}-${version}.tgz`;

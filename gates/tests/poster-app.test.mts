@@ -53,7 +53,7 @@ function makeHome(t, { apps = { claude: appEntry('claude') }, configs } = {}) {
   writeFileSync(join(home, '.keep'), '');
   writeTree(home, { '.pact/github.json': pinText(apps), 'bin/gh': '', 'bin/gh-app-auth': '' });
   writeFileSync(identityFile(home), recordText(home));
-  for (const [provider, entry] of Object.entries(configs ?? apps)) {
+  for (const [provider, entry] of Object.entries<any>(configs ?? apps)) {
     const rel = appConfigFile(home, provider).slice(home.length + 1).replaceAll('\\', '/');
     writeTree(home, { [rel]: JSON.stringify({ app_id: entry.app_id, bot: entry.bot_login, patterns: ['github.com/'], ...entry.config }) });
   }
@@ -74,7 +74,7 @@ function github(home, { target = TARGET, repoOwner = target.split('/')[0], items
     const path = env.GH_APP_AUTH_CONFIG ?? appConfigFile(home, 'antigravity');
     return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
   };
-  const runner = (env, file) => (args, input) => {
+  const runner = (env, file?) => (args, input) => {
     const ok = v => ({ ok: true, stdout: JSON.stringify(v), stderr: '' });
     const appAuth = file === appAuthOf(home);
     if (appAuth && args[0] === 'list') {

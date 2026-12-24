@@ -20,7 +20,7 @@ const ORPHAN_RE = ORPHAN.replaceAll('.', '\\.');
 function configure(h, config, blocks = {}) {
   mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify(config)}\n`);
-  for (const [name, text] of Object.entries(blocks)) writeFileSync(join(h, '.pact', 'blocks', name), text);
+  for (const [name, text] of Object.entries<any>(blocks)) writeFileSync(join(h, '.pact', 'blocks', name), text);
 }
 
 function plant(h, text = `---\nname: ${LENS}\n---\n${SENTINEL}\n`) {

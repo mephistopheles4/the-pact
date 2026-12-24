@@ -244,7 +244,7 @@ function world(t, opts = {}) {
 }
 
 /** A refusal the step printed: exit 1, its REFUSED line naming `rule`'s words, then that rule's NEXT line. */
-function refusedWith(w, code, rule, says) {
+function refusedWith(w, code, rule, says?) {
   assert.equal(code, 1, w.out.join('\n'));
   const at = w.out.findIndex(l => l.startsWith('REFUSED: '));
   assert.ok(at >= 0, w.out.join('\n'));
@@ -380,7 +380,7 @@ test('PACT-287 claim 5: a gh-app-auth key in the apply\'s own environment warns 
 });
 
 test('PACT-309: the gh-app-auth config path the install writes for a harness is no warning, from any provider\'s step; another path still is', { skip: realGit === null && 'no git on PATH' }, t => {
-  const win = (/** @type {string} */ p) => (process.platform === 'win32' ? p.replaceAll('/', '\\').toUpperCase() : p);
+  const win = (p: string) => (process.platform === 'win32' ? p.replaceAll('/', '\\').toUpperCase() : p);
   const own = world(t, { provider: 'codex', env: home => ({ GH_APP_AUTH_CONFIG: win(core.ghAppAuthConfigPath(home, 'claude')) }) });
   assert.equal(own.step(), 0, own.out.join('\n'));
   assert.ok(!own.out.some(l => l.includes('GH_APP_AUTH_CONFIG;')), own.out.join('\n'));

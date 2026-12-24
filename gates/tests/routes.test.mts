@@ -12,7 +12,7 @@ import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { expectedCopySet } from '../install-core.mjs';
 import { runCore } from './gate-run.mjs';
-import { realAgents } from './payload.mts';
+import { realAgents } from './payload.mjs';
 import { REPO, WAIT_RULE, assertPasses, moduleResult, waitProblems } from './text.mjs';
 import { read, tempDir } from './tree.mjs';
 

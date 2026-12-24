@@ -83,8 +83,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
     delete: tg => store.delete(tg),
     list: () => [...store.keys()],
   };
-  /** @type {any} */
-  const io = {
+  const io: any = {
     platform,
     env: { PATH: bin, ...env },
     home,

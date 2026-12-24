@@ -20,7 +20,7 @@ function script() {
   return body.split('\n').map(l => l.slice(indent.length)).join('\n');
 }
 
-const env = () => Object.fromEntries(Object.entries(childEnv()).filter(([k]) => !/^GIT_/i.test(k)));
+const env = (): any => Object.fromEntries(Object.entries(childEnv()).filter(([k]) => !/^GIT_/i.test(k)));
 
 function git(cwd, ...args) {
   const r = spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd, env: env(), encoding: 'utf8' });

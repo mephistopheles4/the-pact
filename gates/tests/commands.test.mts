@@ -12,7 +12,7 @@ import { DEFAULT_PARTS } from '../../builder/parts.mjs';
 import { BUILDER_KIT as INSTALL_KIT, BUILDER_KIT_PATTERNS as INSTALL_KIT_PATTERNS, DEFAULT_COMMANDS as INSTALL_DEFAULTS, PACT_COMMANDS as INSTALL_COMMANDS } from '../install-core.mjs';
 import { BUILDER_KIT, BUILDER_KIT_PATTERNS, DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
-import { stage } from './payload.mts';
+import { stage } from './payload.mjs';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
 import { tempDir } from './tree.mjs';
 

@@ -27,7 +27,7 @@ function inputs(t) {
   return { rules, diff, rulesFile: join(d, 'CLAUDE.md'), diffFile: join(d, 'config.diff') };
 }
 
-function review(t, folder, home, { fault, faultDir, own } = {}) {
+function review(t, folder, home?, { fault, faultDir, own } = {}) {
   const i = inputs(t);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
@@ -47,7 +47,7 @@ function wrote(r, folder) {
   assert.deepEqual(readFileSync(join(folder, 'config.diff')), r.diff);
 }
 
-function refusedWith(r, rule, reason) {
+function refusedWith(r, rule, reason?) {
   assert.equal(r.code, 1, r.out);
   assert.equal(lastLine(r.stdout), 'RESULT: fail', r.out);
   assert.match(r.stdout, new RegExp(`^FAIL ${rule}: `, 'm'), r.out);

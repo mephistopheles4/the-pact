@@ -7,11 +7,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { copyGate, plantModule } from './gate-files.mjs';
 import { childSeamA, runSeamA } from './gate-run.mjs';
-import { realOverlay, realPayload, stage } from './payload.mts';
+import { realOverlay, realPayload, stage } from './payload.mjs';
 import { GATE, READ_ONLY, agent, failRules, lastLine, plainAgent } from './text.mjs';
 import { tempDir } from './tree.mjs';
 
-function expectFail(t, files, rule, prep) {
+function expectFail(t, files, rule, prep?) {
   const root = stage(t, files);
   if (prep) prep(root);
   const r = runSeamA(root);
@@ -21,7 +21,7 @@ function expectFail(t, files, rule, prep) {
   return r;
 }
 
-function expectPass(t, files, prep) {
+function expectPass(t, files, prep?) {
   const root = stage(t, files);
   if (prep) prep(root);
   const r = runSeamA(root);

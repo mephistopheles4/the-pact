@@ -447,5 +447,5 @@ test('a configuration that still turns the coverage hint on installs in every ha
   assert.deepEqual([readFileSync(log, 'utf8'), readFileSync(repoList, 'utf8'), readFileSync(configFile, 'utf8')], ['{}\n', '[]\n', config]);
   const after = JSON.parse(readFileSync(recordFile, 'utf8'));
   assert.ok(!after.files.some(f => f.path === '.pact/tools/coverage.mjs'));
-  assert.deepEqual([...new Set(after.files.map(f => f.harness))].filter(x => ['claude', 'codex', 'antigravity'].includes(x)).sort(), ['antigravity', 'claude', 'codex'], 'all three harnesses installed');
+  assert.deepEqual([...new Set<any>(after.files.map(f => f.harness))].filter(x => ['claude', 'codex', 'antigravity'].includes(x)).sort(), ['antigravity', 'claude', 'codex'], 'all three harnesses installed');
 });

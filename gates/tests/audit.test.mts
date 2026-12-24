@@ -20,7 +20,7 @@ const REPORT = {
   },
 };
 const TODAY = '2026-12-18';
-const entry = over => ({ ghsa: GHSA, reason: 'No fixed version yet; the pact never parses untrusted YAML deeper than one level.', added: '2026-12-10', expires: '2027-01-09', ...over });
+const entry = (over?) => ({ ghsa: GHSA, reason: 'No fixed version yet; the pact never parses untrusted YAML deeper than one level.', added: '2026-12-10', expires: '2027-01-09', ...over });
 
 test('bad case: the audit gate fails on a high advisory nobody excepted, and names it', () => {
   assert.deepEqual(auditProblems(REPORT, { exceptions: [] }, TODAY), [{ rule: 'advisory', ghsa: GHSA, pkg: 'yaml', severity: 'high' }]);

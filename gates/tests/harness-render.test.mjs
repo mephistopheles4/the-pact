@@ -1,5 +1,5 @@
 // What each harness receives: PACT-105 C5-C9 and C29, over the pure
-// render in gates/harness-render.mjs. neutral-home.test.mts runs it in a real
+// render in gates/harness-render.mjs. neutral-home.test.mjs runs it in a real
 // install.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { choiceText, parseChoice } from '../shared.mjs';
 import { runCore } from './gate-run.mjs';
-import { realAgents } from './payload.mts';
+import { realAgents } from './payload.mjs';
 import { REPO, agent, assertPasses, lowestRulesCap, moduleResult, underRulesCap, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 

@@ -28,7 +28,7 @@ const SKILLS = [{ repo: 'someone/skills', commit: PIN, paths: ['skills/one', 'sk
 const STAGE_SKILLS = ['grill-with-docs', 'grimoire:eagle-eye', 'impeccable', 'diagnosing-bugs', 'arena', 'spec-driven-development', 'planning-and-task-breakdown', 'test-driven-development', 'incremental-implementation', 'browser-testing-with-devtools', 'pr', 'shipping-and-launch', 'documentation-and-adrs'];
 
 /** A throwaway clone-shaped root holding what the builder and the generator read, with `mutate` applied. */
-function root(t, mutate = () => {}) {
+function root(t, mutate: any = () => {}) {
   const r = tempDir(t, 'pact-default-root-');
   for (const d of ['pact', 'examples', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(r, d), { recursive: true });
   cpSync(join(REPO, 'gates'), join(r, 'gates'), { recursive: true, filter: gateCode });
@@ -46,7 +46,7 @@ const withPresetSkills = skills => r => {
 const onPage = (page, expr) => JSON.parse(vm.runInContext(`${[...page.matchAll(SCRIPT_RE)][2][1]}\n;JSON.stringify(${expr})`, vm.createContext({})));
 
 /** Render the pact's source against `home`, with the default folder `def` when given. */
-function render(t, home, def) {
+function render(t, home, def?) {
   const out = tempDir(t, 'pact-default-out-');
   const r = runCore('render', [join(REPO, 'pact', 'rules.md'), out, home, ...(def ? [def] : [])]);
   let bytes = null;

@@ -43,7 +43,7 @@ function adrResult(tree, neverUsed) {
     if (isMarked(tree[file])) fail('adr-mark', `${file} carries a line saying a later decision replaced or changed it`, 'edit the page so it says only what holds now and drop the line, or delete the page if nothing in it holds.');
   }
 
-  for (const [file, text] of Object.entries(tree)) {
+  for (const [file, text] of Object.entries<any>(tree)) {
     for (const m of text.matchAll(LINK)) {
       const to = posix.join(posix.dirname(file), m[1]);
       if (PAGE.test(to) && !(to in tree)) fail('adr-link', `${file} links to ${to}, which isn't there`, 'point the link at the page that replaced it, or make it plain text; in a dated log, link the file on GitHub at a commit that has it.');

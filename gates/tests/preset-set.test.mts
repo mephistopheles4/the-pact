@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { renderStage } from './gate-run.mjs';
-import { stage } from './payload.mts';
+import { stage } from './payload.mjs';
 import { REPO, SEAM_A, lastLine } from './text.mjs';
 import { tempDir } from './tree.mjs';
 

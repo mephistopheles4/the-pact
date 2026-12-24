@@ -41,7 +41,7 @@ function render(t, config, blocks = {}) {
   const h = tempDir(t, 'pact-retired-home-');
   mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify(config)}\n`);
-  for (const [rel, text] of Object.entries(blocks)) {
+  for (const [rel, text] of Object.entries<any>(blocks)) {
     const p = join(h, '.pact', 'blocks', ...rel.split('/'));
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, text);

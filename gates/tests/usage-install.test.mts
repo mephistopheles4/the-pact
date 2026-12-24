@@ -16,7 +16,7 @@ const compactScript = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
 const settings = values => ({ settings: values });
 const usageOff = settings({ 'usage-pause': false });
 /** The inner hooks in the live settings that run the usage hook, by event. */
-const usageHooks = h => Object.fromEntries(Object.entries(live(h).hooks ?? {}).map(([e, gs]) => [e, gs.flatMap(g => g.hooks).filter(x => x.args?.[0] === runScript(h) && x.args.includes('--weekly'))]).filter(([, hs]) => hs.length));
+const usageHooks = h => Object.fromEntries(Object.entries<any>(live(h).hooks ?? {}).map(([e, gs]) => [e, gs.flatMap(g => g.hooks).filter(x => x.args?.[0] === runScript(h) && x.args.includes('--weekly'))]).filter(([, hs]) => hs.length));
 const passed = r => assert.equal(r.code, 0, r.out);
 /** Both lines are in the output, `first` before `then`. */
 const before = (r, first, then) => {

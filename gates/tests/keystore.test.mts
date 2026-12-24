@@ -37,6 +37,7 @@ function fakeKeyring() {
     return fn();
   };
   class Entry {
+    declare key: string;
     constructor(service, account, options) {
       calls.push(['new', service, account, options]);
       this.key = `${service}|${account}`;
@@ -115,7 +116,7 @@ function world(platform) {
     tmp: '.',
     keyring: kr.keyring,
     fs: { mkdtempSync: () => 'run', rmSync: () => {}, lstatSync: () => { throw Object.assign(new Error('none'), { code: 'ENOENT' }); } },
-    spawn: (file, ...rest) => (file === '/usr/bin/security' ? sec.spawn(file, ...rest) : st.spawn(file, ...rest)),
+    spawn: (file, ...rest: [any, any]) => (file === '/usr/bin/security' ? sec.spawn(file, ...rest) : st.spawn(file, ...rest)),
   };
   return { io, kr, st, sec, store: makeStore(io, { namespace: 'signet' }) };
 }

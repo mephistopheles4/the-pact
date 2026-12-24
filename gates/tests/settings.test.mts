@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import { gateCode, moduleMatch } from './gate-files.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
-import { realHook, realOverlay, stage } from './payload.mts';
+import { realHook, realOverlay, stage } from './payload.mjs';
 import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mjs';
 import { tempDir } from './tree.mjs';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mts';
@@ -29,13 +29,13 @@ const BANNED = [
   'enabledMcpjsonServers',
 ];
 
-function checkOverlay(t, text, prep) {
+function checkOverlay(t, text, prep?) {
   const root = stage(t, { [OVERLAY]: text });
   if (prep) prep(root);
   return runSeamA(root);
 }
 
-function expectSettingsFail(t, text, rule, script) {
+function expectSettingsFail(t, text, rule, script?) {
   const root = stage(t, { [OVERLAY]: text });
   const r = runSeamA(root, script);
   assert.equal(lastLine(r.stdout), 'RESULT: fail', r.out);
@@ -379,7 +379,7 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
 const HOOK = 'pact/hooks/compact-handoff.mjs';
 const USAGE_HOOK = 'pact/hooks/usage-pause.mjs';
 const RUN_HOOK = 'pact/hooks/run.mjs';
-const withHook = extra => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run'), ...extra });
+const withHook = (extra?) => ({ [HOOK]: realHook(), [USAGE_HOOK]: realHook('usage-pause'), [RUN_HOOK]: realHook('run'), ...extra });
 const NONE = ['--commands', 'none', '--tools', 'none', '--usage', 'off', '--harness', 'claude:rules+agents+commands'];
 {
   const run = ({ files, argv }, t) => {

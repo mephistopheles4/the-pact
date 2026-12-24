@@ -15,7 +15,7 @@ const SCRIPTORIUM = ['---', 'description: Build your pact configuration.', 'disa
 const KIT_FROM_REPO = ['builder/build.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'builder/presets', 'examples/pact-config/builder.json', 'docs/brand/scriptorium/scriptorium-mark.svg'];
 
 /** A repo holding the builder and the scriptorium command, with `more` run after. */
-function repoWithKit(t, more) {
+function repoWithKit(t, more?) {
   return makeRepo(t, root => {
     for (const rel of KIT_FROM_REPO) cpSync(join(REPO, rel), join(root, rel), { recursive: true });
     mkdirSync(join(root, 'pact', 'commands'), { recursive: true });

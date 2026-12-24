@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runSeamA } from './gate-run.mjs';
-import { stage } from './payload.mts';
+import { stage } from './payload.mjs';
 import { OPEN_MARKS, RENDER, REPO, SEAM_A, lastLine, withoutOpenMarks } from './text.mjs';
 import { read, tempDir } from './tree.mjs';
 

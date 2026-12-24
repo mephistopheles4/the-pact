@@ -16,7 +16,7 @@ const DEF = join(REPO, DEFAULT_CONFIG_DIR);
 const defBlock = name => readFileSync(join(DEF, 'blocks', name));
 
 /** Render the pact's source against `home`, with the default folder `def` when given. */
-function render(t, home, def) {
+function render(t, home, def?) {
   const out = tempDir(t, 'pact-base-out-');
   const r = runCore('render', [join(REPO, 'pact', 'rules.md'), out, home, ...(def ? [def] : [])]);
   let text = null;
@@ -33,7 +33,7 @@ function homeWith(t, doc, blocks = {}) {
   const h = tempDir(t, 'pact-base-home-');
   mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), typeof doc === 'string' ? doc : JSON.stringify(doc));
-  for (const [name, bytes] of Object.entries(blocks)) writeFileSync(join(h, '.pact', 'blocks', name), bytes);
+  for (const [name, bytes] of Object.entries<any>(blocks)) writeFileSync(join(h, '.pact', 'blocks', name), bytes);
   return h;
 }
 

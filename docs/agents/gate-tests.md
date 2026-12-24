@@ -37,7 +37,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
       the install smoke file for a payload path.
     - **What an agent-file change picks.** The test helpers are split by
       what they touch, so an agent file picks only the tests that
-      read agents: those that import `payload.mts` or read them themselves.
+      read agents: those that import `payload.mjs` or read them themselves.
       Of the install files, only the smoke set and those are picked.
     - **Some changes still cost about a full suite.** The pact's rules file,
       `pact/rules.md`, is read by nearly every test. A fixture edit, or a
@@ -345,9 +345,9 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   installed `settings.json` holds the home's own path.
 - **Import helpers by what they touch,** and take only what the
   test uses. `text.mjs` touches nothing; `tree.mjs` touches the files a test
-  names; `gate-files.mjs` reads the gate's own files; `payload.mts` reads the
+  names; `gate-files.mjs` reads the gate's own files; `payload.mjs` reads the
   payload, agents included; `gate-run.mjs` runs gate modules; and
-  `install-harness.mjs` runs the install. A test that imports `payload.mts`
+  `install-harness.mjs` runs the install. A test that imports `payload.mjs`
   is picked for every agent-file change, so import it only to read the
   payload. A helper touches no file and starts no process when imported.
 - **Wait for the event, not for a time.** A test that sleeps, times a step,

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { stage } from './payload.mts';
+import { stage } from './payload.mjs';
 import { GATE, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withoutOpenMarks } from './text.mjs';
 import { read, tempDir, writeTree } from './tree.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
@@ -29,7 +29,7 @@ function homeWith(t, config, blocks = {}) {
   const h = tempDir(t, 'pact-edit-home-');
   mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), typeof config === 'string' || Buffer.isBuffer(config) ? config : JSON.stringify(config));
-  for (const [rel, text] of Object.entries(blocks)) {
+  for (const [rel, text] of Object.entries<any>(blocks)) {
     const p = join(h, '.pact', 'blocks', ...rel.split('/'));
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, text);
@@ -44,7 +44,7 @@ function exampleBlocks() {
   return out;
 }
 
-const cfg = (edits, settings) => ({ schema: 1, ...(settings ? { settings } : {}), edits });
+const cfg = (edits, settings?) => ({ schema: 1, ...(settings ? { settings } : {}), edits });
 
 function render(t, home, src = SOURCE, { fault, faultFile } = {}) {
   const dir = tempDir(t, 'pact-render-out-');

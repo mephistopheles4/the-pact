@@ -138,8 +138,8 @@ const ready = f => until(async () => {
 }, 'the supervisor gets ready');
 const started = f => until(() => clef.liveSupervisor(f.dir), 'the supervisor writes run.json');
 
-function call({ port, path = '/v1/systemone', method = 'POST', headers = {}, body, host = `127.0.0.1:${port}`, raw, chunked = false }) {
-  return new Promise((resolveP, reject) => {
+function call({ port, path = '/v1/systemone', method = 'POST', headers = {}, body, host = `127.0.0.1:${port}`, raw, chunked = false }: any) {
+  return new Promise<any>((resolveP, reject) => {
     const data = raw ?? (body === undefined ? null : Buffer.from(JSON.stringify(body)));
     const h = { host, ...headers };
     if (data) {
@@ -1135,7 +1135,7 @@ process.exitCode = r.code;
     await clef.stopRun({ dir: f.dir });
     clefRm(launches, { force: true });
     writeFileSync(f.run.lock, '2000000000\n');
-    const results = await Promise.all(Array.from({ length: 12 }, () => new Promise(resolveP => {
+    const results = await Promise.all(Array.from({ length: 12 }, () => new Promise<any>(resolveP => {
       const c = spawn(process.execPath, [runner], { stdio: ['ignore', 'pipe', 'inherit'] });
       let text = '';
       c.stdout.on('data', d => (text += d));

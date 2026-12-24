@@ -12,7 +12,7 @@ import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, P
 import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { pactData } from '../../builder/build.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
-import { stage } from './payload.mts';
+import { stage } from './payload.mjs';
 import { REPO, assertFails, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
 import { tempDir } from './tree.mjs';
 

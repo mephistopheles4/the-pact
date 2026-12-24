@@ -214,7 +214,7 @@ test('#272 C7: a refused apply prunes nothing, and the next verified apply prune
 // reaches it.
 // ADR 0094: a home install with no configuration renders the pact's default, so its apply carries the rendered hash.
 test('#272 C17: a run that ends after BACKUP STARTED, other than by the backup\'s own refusal, names the staging folder', async t => {
-  const at = (plant, more) =>
+  const at = (plant, more?) =>
     makeRepo(t, root => {
       edit(root, 'gates/install-run.mjs', '// @@TEST-BACKUP-STARTED-HOOK@@', plant);
       if (more) more(root);
