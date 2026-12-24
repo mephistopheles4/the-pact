@@ -2429,13 +2429,7 @@ export const guardTableText = (rules, identity = null) => {
 };
 
 /** The one harmless command the install runs the new guard on before its first write (PACT-419). */
-const TRIAL_COMMAND = 'ls';
-/** The trial's own program: loads the guard its first argument names, and prints its answer with the table the second names. */
-export const GUARD_TRIAL = `import { pathToFileURL } from 'node:url';
-const [guard, tableFile] = process.argv.slice(1);
-const { answerCall } = await import(pathToFileURL(guard).href);
-process.stdout.write(JSON.stringify(answerCall({ command: '${TRIAL_COMMAND}', provider: 'claude', env: {}, tableFile })));`;
-
+export const TRIAL_COMMAND = 'ls';
 /** Refuses a new guard whose trial run did anything but let the command through: a guard that breaks blocks every command. */
 export function checkGuardTrial(ran: { status: number | null, stdout: string, error?: Error }): void {
   const stop = (what: string) => refuse('guard-trial', `the commit's guard was run on \`${TRIAL_COMMAND}\`, which it should let through, and it ${what}.`);

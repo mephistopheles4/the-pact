@@ -131,6 +131,15 @@ function runCheck(check, argv, prefix, what) {
   return { report, lines: core.checkVerdict(report, what) };
 }
 
+/**
+ * The trial's own program: loads the guard its first argument names, and prints its answer with the table the second names.
+ * Not in install-core.mts, which the builder page takes in: the page may hold no import().
+ */
+const GUARD_TRIAL = `import { pathToFileURL } from 'node:url';
+const [guard, tableFile] = process.argv.slice(1);
+const { answerCall } = await import(pathToFileURL(guard).href);
+process.stdout.write(JSON.stringify(answerCall({ command: '${core.TRIAL_COMMAND}', provider: 'claude', env: {}, tableFile })));`;
+
 async function main() {
   const run = core.parseRunnerArgs(ctx.argv);
   const { work, commit } = run;
@@ -443,7 +452,7 @@ async function main() {
     const trialTable = join(work, 'guard-trial.json');
     writeFileSync(trialTable, core.guardTableText(rules, identity));
     const { NODE_OPTIONS: _, ...trialEnv } = ctx.env;
-    core.checkGuardTrial(spawnSync(process.execPath, ['--input-type=module', '-e', core.GUARD_TRIAL, live(stage, 'pact/guard/guard.mjs'), trialTable], { cwd: work, env: trialEnv, encoding: 'utf8', windowsHide: true, timeout: 60000 }));
+    core.checkGuardTrial(spawnSync(process.execPath, ['--input-type=module', '-e', GUARD_TRIAL, live(stage, 'pact/guard/guard.mjs'), trialTable], { cwd: work, env: trialEnv, encoding: 'utf8', windowsHide: true, timeout: 60000 }));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, {}));
