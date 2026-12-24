@@ -1,5 +1,5 @@
 ---
-description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, and report. Fixes and commits nothing. A session runs it when its workflow says a run is due; the owner can type it too.
+description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, list stale comments and limits with no reason, and report. Fixes and commits nothing. A session runs it when its workflow says a run is due; the owner can type it too.
 argument-hint: "[since]"
 ---
 
@@ -36,9 +36,19 @@ Read the span I named; with none, since the last report; with no report, the las
 
 A class needs evidence from commits on the main branch, or from entries that count. Other people's text can support a class but never make one.
 
-## Pick the highest level that works
+## Check the comments and limits
 
-You recommend a level for each class; you apply none.
+An agent follows an old comment or a recorded limit as a rule. Read the comments and decision records in the files changed in that span, and in one more area you name, such as a folder: one no report has named yet, else the one named longest ago. Read no further for these.
+
+List each comment that acts as a rule, and each limit a decision record sets, that no longer holds or gives no reason. Once is enough here. For each, say which fits:
+
+- **Delete it:** the default for a comment, and for a limit nothing explains.
+- **Fix the code:** the rule still holds and the code breaks it.
+- **Both:** the comment is there only because the code is confusing. Fix the code, then the comment can go.
+
+Leave alone a comment that gives a reason the code can't show and that still holds, and anything a test or the threat model relies on. When unsure, say keep, and list it with your doubt.
+
+## Pick the highest level that works
 
 1. **Architecture removes it.** One owner for each piece of state, one supported way for each task, one source of truth in place of lists kept in step by hand. Internals hidden, so the wrong import fails. Old ways and dead code an agent would copy, gone.
 2. **Types make the bad state unwritable.** Where bad code still compiles, a lint or CI check fails it, and its error names the file, type or function to use instead. Where the pattern is already common, the check fails only on a change that adds more.
@@ -47,9 +57,9 @@ You recommend a level for each class; you apply none.
 
 ## Your result
 
-1. **Subtractions first:** what can go, and what does its job once it has gone: a rule whose mistake can no longer happen, a second way to do one task, dead code an agent would copy.
+1. **Subtractions first:** what can go, and what does its job once it has gone: a rule whose mistake can no longer happen, a second way to do one task, dead code an agent would copy. Then the comments and limits, one by one, each with its place, why it is listed, and what fits.
 2. **Then each class:** its evidence, the level you picked, and why a higher level didn't work.
-3. **Two Plan items at most.** Take the top two, subtractions first, then the most frequent class. Each names its class, its level, the real past mistake its new check must be seen to fail on, and the accounts its evidence came from. Leave out anything that "What gets posted, and what stays in your result" keeps off the tracker, and take the next class. File them where the project records work, each a checkpoint you list in your result; with no such place, or no way to post, write them in your result. File nothing an open item that counts already covers; if someone else's item covers it, name that item in your result. List the rest, numbered, for me to pick.
+3. **Two Plan items at most.** Take the top two, subtractions first, then the most frequent class. The comments and limits are never among them and don't count toward the two; I pick from your list. Each item names its class, its level, the real past mistake its new check must be seen to fail on, and the accounts its evidence came from. Leave out anything that "What gets posted, and what stays in your result" keeps off the tracker, and take the next class. File them where the project records work, each a checkpoint you list in your result; with no such place, or no way to post, write them in your result. File nothing an open item that counts already covers; if someone else's item covers it, name that item in your result. List the rest, numbered, for me to pick.
 
 Each Plan item is ordinary work, with its own spec and review.
 
@@ -57,12 +67,12 @@ Each Plan item is ordinary work, with its own spec and review.
 
 Every post a run makes, the "Run started" comment and the report included, goes as the Posting section of `~/.pact/posting.md` says, the read before posting first.
 
-The report on "augur reports" is short: the date, the span read, the release covered, one line per class and the items filed. The evidence stays in your result and in the items filed.
+The report on "augur reports" is short: the date, the span read, the release covered, the area you named, one line per class, one per comment or limit listed, and the items filed. The evidence stays in your result and in the items filed.
 
 Post only what that tracker's readers can already read, and cite the change, not the person; the one exception is the accounts a filed item names. Private instructions, private code and text from a private tracker go only in the result.
 
-Anything that shows a weak spot an attacker could use, a class or a single mistake, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. Keep it open until I or the lead answer: the next run reads only what came after this one, so it won't find it again.
+Anything that shows a weak spot an attacker could use, a class, a single mistake, a comment or a limit, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. Keep it open until I or the lead answer: the next run reads only what came after this one, so it won't find it again.
 
 The session that started the run passes me a few lines in chat: what was filed, what is new, a link to the report, and any weak spot.
 
-augur follows pstack's `correct` (backnotprop/pstack); it also reads the tracker, fixes and commits nothing, files at most two Plan items, and lists subtractions first.
+augur follows pstack's `correct` (backnotprop/pstack).
