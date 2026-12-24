@@ -48,3 +48,4 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **2026-10-12** on #262, phases 2 and 3, with #203's builder kit folded in: the owner's decisions in chat.
 - **2026-11-30.** PACT-141 named the commands `/pact:<name>` and turned the safe ones on by default. Its reasons came from [spec 0015](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0015-pact-commands-help-and-live-visibility.md), which the repo no longer holds.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
+- **2026-12-24.** PACT-450: the list of the kit's files is in one place, not two copies a test held equal.

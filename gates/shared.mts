@@ -74,6 +74,10 @@ const BANNED_SETTINGS = Object.freeze(['mcpServers', 'statusLine', 'fileSuggesti
 // and a saved builder file loses the name when it loads. Not install-core's RETIRED, the old builders a first install
 // deletes. Only these constants are ever printed.
 const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
+// The agents a configuration may set, the eight lenses and scout (#262 S17), and the efforts it may give one.
+// Adding an agent is a spec change (AGENTS.md, Reviewing a change here).
+const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
+const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // Any agent model: a Claude Code alias (opus, sonnet, haiku, fable, inherit) or a full or provider model ID. One word: no
 // space or line break, at most 128 characters (#262).
 const AGENT_MODEL_RE = /^\S{1,128}$/;
@@ -82,6 +86,16 @@ const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[G
 const SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
 const SKILL_SEGMENT_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const SKILL_PATHS_MAX = 100;
+// The settings the pact retired (#564). A key naming one, in a user or a project file, is ignored when its value is true
+// or false, and refused otherwise. Only these constants are ever printed.
+const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
+// The usage pause's default, a percentage.
+const USAGE_PAUSE_DEFAULT = 75;
+// The auto-compact window (#482), in tokens: its default, least, most and step.
+const AUTO_COMPACT_DEFAULT = 400000;
+const AUTO_COMPACT_MIN = 100000;
+const AUTO_COMPACT_MAX = 1000000;
+const AUTO_COMPACT_STEP = 10000;
 // How many workflow playbooks a configuration may add.
 const WORKFLOWS_MAX = 12;
 // The builder kit (#203 S6; #262): what the builder reads, installed under
@@ -379,7 +393,15 @@ export {
   HARNESS_ID_RE,
   BANNED_SETTINGS,
   RETIRED_AGENTS,
+  AGENT_NAMES,
+  AGENT_EFFORTS,
   AGENT_MODEL_RE,
+  RETIRED_SETTINGS,
+  USAGE_PAUSE_DEFAULT,
+  AUTO_COMPACT_DEFAULT,
+  AUTO_COMPACT_MIN,
+  AUTO_COMPACT_MAX,
+  AUTO_COMPACT_STEP,
   SKILL_REPO_RE,
   SKILL_COMMIT_RE,
   SKILL_SEGMENT_RE,

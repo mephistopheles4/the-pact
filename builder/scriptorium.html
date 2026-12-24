@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-9Z9hpF84NQv2Fcp7saFN7FWLIn+3NKUZ8WHtSyR7H1M='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-aI3cm5qiMgZpVUx5xTTGFqSnBQAwdT8XTqTTGsQZfSE='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3349,6 +3349,7 @@ var PACT_COMMANDS = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS, "make-it
 var WORK_RENDER = "rendered/work.md";
 var HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 var RETIRED_AGENTS = /* @__PURE__ */ Object.freeze(["good-enough-lens"]);
+var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var AGENT_MODEL_RE = /^\S{1,128}$/;
 var SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;
 var SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
@@ -3429,13 +3430,12 @@ var TIER_KEYS = /* @__PURE__ */ Object.freeze(["quick", "standard", "thorough"])
 var TIERS_MAX = 6;
 var MODEL_NAMES = /* @__PURE__ */ Object.freeze(["planning model", "executor model", "light model"]);
 var CLAUDE_NAMES = /* @__PURE__ */ Object.freeze(["Opus", "Sonnet", "Haiku", "Fable"]);
-var EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var MODELS_CAP = 32;
 function modelOk(m) {
   return typeof m === "string" && (MODEL_NAMES.includes(m) || AGENT_MODEL_RE.test(m));
 }
 function cellChoice(v) {
-  const c = parseChoice(v, EFFORTS);
+  const c = parseChoice(v, AGENT_EFFORTS);
   return c && modelOk(c.model) ? c : null;
 }
 var modelChoiceOk = (v) => cellChoice(v) !== null;
@@ -4361,7 +4361,6 @@ var GH_GRANT_START = `${reEscape(`${GH_EXEC.join(" ")} ${REPO_PREFIX}`)}${REPO_P
 var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${REPO_PREFIX}owner/repo ${DASHES} gh pr view 1`;
 
 // gates/install-core.mts
-var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var TOOLS_DEST = ".pact/tools/";
 var SEARCH_DEST = `${TOOLS_DEST}search-mcp.mjs`;
 var HOOKS_DEST = ".pact/hooks/";
@@ -10917,7 +10916,7 @@ var COLUMN_ROLE = /* @__PURE__ */ Object.freeze({ plan: "planning", build: "exec
 var COLUMN_MODEL = /* @__PURE__ */ Object.freeze({ plan: MODEL_NAMES[0], build: MODEL_NAMES[1], light: MODEL_NAMES[2] });
 var ROUTE_CELLS = /* @__PURE__ */ Object.freeze(["plan", "build"]);
 var appIds = (state) => describedHarnesses(state).map((h) => h.id);
-var effortsOf = (h) => h.efforts || EFFORTS;
+var effortsOf = (h) => h.efforts || AGENT_EFFORTS;
 function cellEfforts(cell, ids) {
   const c = cellChoice(cell);
   if (!c) return null;

@@ -30,7 +30,7 @@
 // sensitive part has no mark there: it is the paragraph every workflow with
 // the route carries (PACT-374).
 
-import { AGENT_MODEL_RE, RETIRED_AGENTS, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, RETIRED_AGENTS, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -46,7 +46,6 @@ export const TIERS_MAX = 6;
 export const MODEL_NAMES = Object.freeze(['planning model', 'executor model', 'light model']);
 // Claude Code's short names, which an agent file takes in lower case.
 const CLAUDE_NAMES = Object.freeze(['Opus', 'Sonnet', 'Haiku', 'Fable']);
-export const EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 export const MODELS_CAP = 32;
 
 /** Whether `m` is a model a table cell takes: a role, or one word of the gate's shape. */
@@ -56,7 +55,7 @@ export function modelOk(m) {
 
 /** A tier's or the route's cell taken apart, { model, effort, apps }, or null for any other text; `choiceText` writes it back. */
 export function cellChoice(v) {
-  const c = parseChoice(v, EFFORTS);
+  const c = parseChoice(v, AGENT_EFFORTS);
   return c && modelOk(c.model) ? c : null;
 }
 export { choiceText };
