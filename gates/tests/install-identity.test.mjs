@@ -209,11 +209,10 @@ function world(t, opts = {}) {
     writeFileSync(join(ext, 'manifest.yml'), `owner: AmadeusITGroup\nname: gh-app-auth\nhost: github.com\ntag: v0.2.0\nispinned: ${pinned}\npath: ${binary}\n`);
   };
   if (opts.installed) putInstall(opts.installed === 'pinned');
-  const app = { name: APP.slug, app_id: APP.app_id, installation_id: 0, private_key_source: opts.source ?? 'keyring', patterns: [opts.pattern ?? 'github.com/some-owner/'], priority: 5 };
+  const app = { name: APP.slug, app_id: APP.app_id, installation_id: 77, private_key_source: opts.source ?? 'keyring', patterns: ['github.com/some-owner/'], priority: 5 };
   const answers = {
-    'users/some-owner': { login: OWNER.login, id: OWNER.id, type: 'User' },
     [`users/${encodeURIComponent(APP.bot_login)}`]: { login: APP.bot_login, id: APP.bot_id, type: 'Bot' },
-    [`apps/${APP.slug}`]: { id: APP.app_id, slug: APP.slug, owner: { id: opts.appOwner ?? OWNER.id }, events: opts.events ?? [], permissions: opts.permissions ?? { contents: 'write', pull_requests: 'write', metadata: 'read' } },
+    [`apps/${APP.slug}`]: { id: opts.idOnGitHub ?? APP.app_id, slug: APP.slug, owner: opts.appOwner === undefined ? OWNER : opts.appOwner, events: opts.events ?? [], permissions: opts.permissions ?? { contents: 'write', pull_requests: 'write', metadata: 'read' } },
   };
   const calls = [];
   const out = [];
@@ -225,7 +224,8 @@ function world(t, opts = {}) {
     const [a, b] = args;
     if (a === 'extension' && b === 'install') return putInstall(opts.installPins ?? true), done('');
     if (a === 'extension' && b === 'remove') return opts.removeFails ? done('', 1) : (rmSync(ext, { recursive: true, force: true }), done(''));
-    if (a === 'app-auth' && b === 'list') return done(JSON.stringify({ github_apps: [app], pats: null }));
+    if (a === 'app-auth' && b === 'list') return done(JSON.stringify({ github_apps: opts.entries?.(app) ?? [app], pats: opts.pats ?? null }));
+    if (a === 'app-auth' && b === 'exec') calls.at(-1).config = readFileSync(core.ghAppAuthConfigPath(home, provider), 'utf8');
     if (a === 'app-auth' && b === 'exec') return opts.installReadFails ? done('', 1) : done(JSON.stringify({ total_count: 1, repository_selection: opts.selection ?? 'selected', repositories: [] }));
     if (a === 'api' && Object.hasOwn(answers, b)) return done(JSON.stringify(answers[b]));
     return done('', 1);
@@ -273,7 +273,7 @@ test('PACT-287 claim 2: the step installs gh-app-auth pinned, checks its digest 
   const list = w.gh('app-auth', 'list')[0];
   assert.equal(list.env.GH_APP_AUTH_CONFIG, core.ghAppAuthConfigPath(w.home, 'claude'));
   const exec = w.gh('app-auth', 'exec')[0];
-  assert.deepEqual(exec.args.slice(0, 6), ['app-auth', 'exec', '--repo', 'github.com/some-owner/the-pact', '--', 'gh']);
+  assert.deepEqual(exec.args.slice(0, 6), ['app-auth', 'exec', '--repo', 'github.com/Some-Owner/the-pact', '--', 'gh']);
   assert.equal(exec.env.GH_CONFIG_DIR, core.ghConfigDir(w.home));
   for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(exec.env[k], '');
   // A second run keeps the owner's lines below the marker, and an existing pinned install is not reinstalled.
@@ -389,11 +389,14 @@ test('PACT-309: the gh-app-auth config path the install writes for a harness is 
   assert.ok(other.out.some(l => /^WARN: your environment sets GH_APP_AUTH_CONFIG;/.test(l)), other.out.join('\n'));
 });
 
-test('PACT-287 claim 19: the step refuses an app of another owner and one with an event', t => {
+test('PACT-287 claim 19: the step refuses an app whose owner GitHub doesn\'t name, one with an event or another id, and a config with a second app or a token', t => {
   for (const [opts, rule, says] of [
-    [{ appOwner: 1 }, 'identity-app-owner'],
+    [{ appOwner: null }, 'identity-read'],
     [{ events: ['push'] }, 'identity-app-events'],
-    [{ pattern: 'github.com/some-owner/*' }, 'identity-config-pattern'],
+    [{ idOnGitHub: 5 }, 'identity-app-id', /app id|app's id/],
+    [{ pats: [{}] }, 'identity-config', /exactly one app and nothing else/],
+    [{ entries: app => [app, { ...app, app_id: 5 }] }, 'identity-config'],
+    [{ entries: app => [app, { ...app, private_key_source: 'filesystem' }] }, 'identity-key-storage'],
   ]) {
     const w = world(t, opts);
     refusedWith(w, w.step(), rule, says);
@@ -426,13 +429,16 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   const text = readFileSync(file, 'utf8');
   const doc = JSON.parse(text);
   const literal = literalHomePath(w.home, '.pact/gh-app-antigravity.gitconfig', process.platform);
-  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null, { legacy: true })]);
+  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null, { legacy: true })]);
   // The git grant runs push, fetch or pull right after the form, and nothing else.
   // The gh grant takes the form with `--` bare or double-quoted, the way Codex on Windows needs it.
-  const ghGrant = new RegExp(core.antigravityIdentityGrants('some-owner', null)[0].slice('command(regex:'.length, -1));
+  const ghGrant = new RegExp(core.antigravityIdentityGrants(null)[0].slice('command(regex:'.length, -1));
   for (const dash of ['--', '"--"']) assert.ok(ghGrant.test(`gh app-auth exec --repo github.com/some-owner/r ${dash} gh pr list`), dash);
+  // It takes any one repository, whoever owns it, and nothing but one repository.
+  assert.ok(ghGrant.test('gh app-auth exec --repo github.com/some-org/r -- gh pr list'));
+  for (const repo of ['some-org', 'some-org/r/x', 'some-org/r;x', '../r']) assert.equal(ghGrant.test(`gh app-auth exec --repo github.com/${repo} -- gh pr list`), false, repo);
   assert.equal(ghGrant.test("gh app-auth exec --repo github.com/some-owner/r '-' gh pr list"), false);
-  const gitGrant = new RegExp(core.antigravityIdentityGrants('some-owner', '/h/g')[1].slice('command(regex:'.length, -1));
+  const gitGrant = new RegExp(core.antigravityIdentityGrants('/h/g')[1].slice('command(regex:'.length, -1));
   for (const ok of ['push origin x', 'fetch', 'pull --rebase']) assert.ok(gitGrant.test(`git -c "include.path=/h/g" ${ok}`), ok);
   for (const no of ['commit -m x', 'status', '-C x push', 'pushx']) assert.equal(gitGrant.test(`git -c "include.path=/h/g" ${no}`), false, no);
   assert.deepEqual([doc.plugins, doc.userSettings.globalPermissionGrants.deny, doc.userSettings.other], [{ p: { v: 1 } }, ['x'], true]);
@@ -443,7 +449,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   mkdirSync(dirname(cliFile), { recursive: true });
   assert.equal(w.step(), 0, w.out.join('\n'));
   const cliText1 = readFileSync(cliFile, 'utf8');
-  assert.deepEqual(JSON.parse(cliText1).permissions.allow, core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null));
+  assert.deepEqual(JSON.parse(cliText1).permissions.allow, core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null));
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(file, 'utf8'), text, 'a second run changes nothing');
   assert.equal(readFileSync(cliFile, 'utf8'), cliText1, 'a second run keeps settings.json stable');
@@ -462,7 +468,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
     assert.equal(w.step(), 0, w.out.join('\n'));
     assert.equal(lstatSync(cliFile).isSymbolicLink(), true, 'symlink preserved');
     assert.equal(JSON.parse(readFileSync(targetFile, 'utf8')).model, 'keep');
-    assert.deepEqual(JSON.parse(readFileSync(targetFile, 'utf8')).permissions.allow, core.antigravityIdentityGrants('some-owner', literal.isLiteral ? literal.text : null));
+    assert.deepEqual(JSON.parse(readFileSync(targetFile, 'utf8')).permissions.allow, core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null));
     rmSync(cliFile);
   }
   // Invalid JSON in settings.json leaves it untouched with a warning.
@@ -479,7 +485,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
 test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over hand-copied rules, strip BOM, preserve other keys, and delete empty permissions', () => {
   const posterPath = 'C:/Users/alice/.pact/tools/poster.mjs';
   const gitconfigPath = 'C:/Users/alice/.pact/gh-app-antigravity.gitconfig';
-  const [ghRule, gitRule] = core.antigravityIdentityGrants('some-owner', gitconfigPath);
+  const [ghRule, gitRule] = core.antigravityIdentityGrants(gitconfigPath);
   const [posterRule] = core.antigravityPosterGrant(posterPath);
   assert.ok(ghRule.startsWith('command(regex:^gh app-auth exec ') && ghRule.endsWith('$)'), ghRule);
   assert.ok(gitRule.startsWith('command(regex:^git -c ') && gitRule.endsWith('$)'), gitRule);
@@ -502,7 +508,7 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
   assert.equal(core.antigravitySettingsAllowNext(exactCli, [ghRule, gitRule], core.isIdentityGrant)?.changed, false);
   assert.equal(core.antigravitySettingsAllowNext(exactCli, [posterRule], core.isPosterGrant)?.changed, false);
 
-  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants('some-owner', gitconfigPath, { legacy: true });
+  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants(gitconfigPath, { legacy: true });
   const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
   // Non-tautological literal prefix/suffix assertions for legacy config.json form.
   for (const r of [ghLegacy, gitLegacy, posterLegacy]) {
@@ -549,9 +555,9 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
 test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquoted/pseudo-quoted ones and forbidden chars, and replace old rules', () => {
   const gitconfigPath = 'C:/Users/alice/.pact/gh-app-antigravity.gitconfig';
   const posterPath = 'C:/Users/alice/.pact/tools/poster.mjs';
-  const [ghRule, gitRule] = core.antigravityIdentityGrants('some-owner', gitconfigPath);
+  const [ghRule, gitRule] = core.antigravityIdentityGrants(gitconfigPath);
   const [posterRule] = core.antigravityPosterGrant(posterPath);
-  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants('some-owner', gitconfigPath, { legacy: true });
+  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants(gitconfigPath, { legacy: true });
   const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
 
   for (const r of [ghRule, gitRule, posterRule, ghLegacy, gitLegacy, posterLegacy]) {
@@ -710,15 +716,12 @@ test('PACT-390: the poster rule takes the quoted path, only of the same tool in 
   }
 });
 
-test('PACT-287 claim 19: the step takes an app with any permission the owner granted, and an installation on all repositories, and says which', { skip: realGit === null && 'no git on PATH' }, t => {
-  for (const opts of [{ permissions: { contents: 'write', administration: 'write', workflows: 'write' } }, { selection: 'all' }]) {
-    const w = world(t, opts);
-    assert.equal(w.step(), 0, w.out.join('\n'));
-    assert.ok(w.out.some(l => new RegExp(`installed on ${opts.selection ?? 'selected'} repositories$`).test(l)), w.out.join('\n'));
-  }
+test('PACT-287 claim 19: the step takes an app with any permission the owner granted', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { permissions: { contents: 'write', administration: 'write', workflows: 'write' } });
+  assert.equal(w.step(), 0, w.out.join('\n'));
 });
 
-test('PACT-287 claim 19: the installation read runs on the clone\'s own repository when its origin is under the pinned owner, and its refusal names the repository', { skip: realGit === null && 'no git on PATH' }, t => {
+test('PACT-287 claim 19: the read as the app runs on the clone\'s own repository when its origin is under the pinned owner; where it fails, the step warns, names the repository and what to do next, and still sets the app up', { skip: realGit === null && 'no git on PATH' }, t => {
   const clone = (t2, origin) => {
     const dir = tempDir(t2, 'pact-id-clone-');
     git(dir, join(dir, 'none.gitconfig'), 'init', '-q');
@@ -727,20 +730,44 @@ test('PACT-287 claim 19: the installation read runs on the clone\'s own reposito
   };
   const own = world(t, { clone: clone(t, 'https://github.com/Some-Owner/my-pact.git') });
   assert.equal(own.step(), 0, own.out.join('\n'));
-  assert.equal(own.gh('app-auth', 'exec')[0].args[3], 'github.com/some-owner/my-pact');
-  const other = world(t, { clone: clone(t, 'https://github.com/someone-else/fork.git') });
+  assert.equal(own.gh('app-auth', 'exec')[0].args[3], 'github.com/Some-Owner/my-pact');
+  assert.ok(own.out.some(l => l.endsWith('read GitHub as pact-agent[bot] on Some-Owner/my-pact')), own.out.join('\n'));
+  // It tries the entry the step wrote, not setup's.
+  assert.match(own.gh('app-auth', 'exec')[0].config, /installation_id: 0\n/);
+  const other = world(t, { clone: clone(t, 'https://github.com/someone-else/fork.git'), selection: 'all' });
   assert.equal(other.step(), 0, other.out.join('\n'));
-  assert.equal(other.gh('app-auth', 'exec')[0].args[3], 'github.com/some-owner/the-pact');
+  assert.equal(other.gh('app-auth', 'exec')[0].args[3], 'github.com/Some-Owner/the-pact');
+  assert.ok(other.out.some(l => l.endsWith('the app is installed on all repositories there')), other.out.join('\n'));
   assert.equal(core.identityCheckRepo('git@github.com:some-owner/x.git', 'Some-Owner'), 'x');
   assert.equal(core.identityCheckRepo('https://example.org/some-owner/x.git', 'some-owner'), 'the-pact');
-  // Bad case: the read fails, and the refusal says where the app must be installed.
+  // Where the app works is GitHub's to say, so a failed read is no refusal.
   const missing = world(t, { clone: clone(t, 'https://github.com/Some-Owner/my-pact.git'), installReadFails: true });
-  assert.equal(missing.step(), 1);
-  const at = missing.out.findIndex(l => l.startsWith('REFUSED: '));
-  assert.match(missing.out[at], /on some-owner\/my-pact failed\.$/);
-  assert.match(missing.out[at + 1], /^NEXT: the owner installs the app on some-owner\/my-pact, .*must be installed there\.$/);
-  assert.equal(existsSync(join(missing.home, '.pact', 'github.json')), false);
+  assert.equal(missing.step(), 0, missing.out.join('\n'));
+  const at = missing.out.findIndex(l => l.includes('WARN: could not read GitHub as pact-agent[bot] on Some-Owner/my-pact.'));
+  assert.ok(at >= 0, missing.out.join('\n'));
+  assert.match(missing.out[at + 1], /^NEXT: if there is no such repository, ignore this\. If the app should work on Some-Owner\/my-pact, install it there on GitHub; .*"Roll back to an older version"\.$/);
+  assert.equal(existsSync(join(missing.home, '.pact', 'github.json')), true);
 });
+
+// PACT-304: GitHub alone decides where the app works, so the config names no account and no installation.
+for (const provider of ['claude', 'codex', 'antigravity']) {
+  test(`PACT-304: for ${provider} the step writes one entry for all of github.com with no installation, records its bytes, and keeps what setup wrote for going back`, { skip: realGit === null && 'no git on PATH' }, t => {
+    const file = home => core.ghAppAuthConfigPath(home, provider);
+    const kept = home => join(home, '.pact', 'gh-app-auth', 'setup', `${provider}.yml`); // as the guide's command names it
+    const entry = (installation, pattern) => `version: "1"\ngithub_apps:\n  - name: "pact-agent"\n    app_id: ${APP.app_id}\n    installation_id: ${installation}\n    private_key_source: keyring\n    patterns:\n      - "${pattern}"\n`;
+    // Setup run again adds its entry beside the install's: the two become one, and the newer setup entry is the one kept.
+    let entries = app => [app];
+    const w = world(t, { provider, entries: app => entries(app) });
+    for (const [list, installation] of [[entries, 77], [app => [{ ...app, installation_id: 0, patterns: ['github.com/'] }, app, { ...app, installation_id: 88 }], 88], [app => [{ ...app, installation_id: 0, patterns: ['github.com/'] }], 88]]) {
+      entries = list;
+      assert.equal(w.step(), 0, w.out.join('\n'));
+      const text = readFileSync(file(w.home), 'utf8');
+      assert.equal(text, entry(0, 'github.com/'));
+      assert.equal(JSON.parse(readFileSync(join(w.home, ...core.IDENTITY_RECORD_REL.split('/')), 'utf8'))[provider].config, sha(text));
+      assert.equal(readFileSync(kept(w.home), 'utf8'), entry(installation, 'github.com/some-owner/'));
+    }
+  });
+}
 
 test('PACT-287 claim 4: a failing read-back leaves the agent gitconfig before it in place, writes no pin and leaves no temp file', t => {
   const w = world(t, { gitFails: true });

@@ -1653,7 +1653,7 @@ for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) t
   const grantRe = g => new RegExp(g.replace(/^command\((?:unsandboxed\()?regex:/, '').replace(g.includes('unsandboxed') ? /\)\)$/ : /\)$/, ''));
   const posterPath = `${slash(at.home)}/.pact/tools/poster.mjs`;
   // Both of Antigravity's files: the current grants and the ones its config file still takes.
-  const grants = [false, true].map(legacy => [...core.antigravityIdentityGrants('some-owner', at.gitconfig('antigravity'), { legacy }), ...core.antigravityPosterGrant(posterPath, { legacy })].map(grantRe));
+  const grants = [false, true].map(legacy => [...core.antigravityIdentityGrants(at.gitconfig('antigravity'), { legacy }), ...core.antigravityPosterGrant(posterPath, { legacy })].map(grantRe));
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(overlay.permissions?.allow ?? [], [], 'the settings overlay now has allow rules: match them in `allows.claude`');
   const allows = {
