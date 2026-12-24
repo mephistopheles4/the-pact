@@ -23,4 +23,4 @@ A configuration's `agents` key may set the model and effort of every agent the p
 - **A seal that leaves out the model and effort lines.** Rejected for now: it is a grimoire change and changes what every familiar's seal promises. Moving `scout` beside the lenses needs neither.
 - **A token-shape scan on the model value** (data-lens F2). Dismissed: the scan lives in `cross/`, which the install never stages. With the notice fix, a key-shaped model reaches only the person's own files and the dry run, which is shared by verdict and counts only.
 
-Supersedes [ADR 0027](0027-every-pact-lens-is-configurable-with-opinionated-defaults.md) in part: `scout` is no longer locked, models and efforts are no longer the two-by-three list, and a security-set lens's setting is no longer marked.
+Replaces ADR 0027, which is deleted: it locked `scout`, took two models and three efforts, and marked a security-set lens's setting. What it said of the rendering holds: a setting changes only the model and effort lines of the agent's file, so none adds a tool, and the renderer and the install each check that.

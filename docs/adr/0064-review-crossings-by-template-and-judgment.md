@@ -1,6 +1,6 @@
 # Review crossings go by template and judgment, with no cross script
 
-The cross script is gone. A session lays out each lens review from a template in the review procedure (`claude/review.md`), puts crossings first by judgment, and posts it. Nothing parses a report and nothing refuses one. Each lens ends its report with a plain list in place of the `lens-findings` JSON block. This supersedes [ADR 0053](0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md) in part, for how a pair is joined. It replaces ADR 0054, for who places the verdict (#264).
+The cross script is gone. A session lays out each lens review from a template in the review procedure (`claude/review.md`), puts crossings first by judgment, and posts it. Nothing parses a report and nothing refuses one. Each lens ends its report with a plain list in place of the `lens-findings` JSON block. This supersedes [ADR 0053](0053-review-is-lenses-in-pairs.md) in part, for how a pair is joined. It replaces ADR 0054, for who places the verdict (#264).
 
 ## What changed
 
