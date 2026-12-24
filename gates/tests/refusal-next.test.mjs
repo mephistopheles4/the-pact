@@ -148,6 +148,8 @@ test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one
   for (const r of ['harness-known', 'verdict-failed']) assert.ok(own.includes(r), r);
   for (const r of rules.filter(x => x.startsWith('harness-') && x !== 'harness-known')) assert.match(core.nextFor(r) ?? '', /harnesses in ~\/\.pact\/config\.json/, r);
   assert.match(core.nextFor('dest-link') ?? '', /in place of the link/);
+  assert.match(core.nextFor('dest-skip') ?? '', /your own app entry/);
+  assert.throws(() => core.checkLinks({ blocked: [{ why: 'path through a link', path: '.claude/skills/pact-help' }] }), { rule: 'dest-link' });
   assert.match(core.nextFor('project-check') ?? '', /in the project folder/);
   // Driven: GIT_DIR set refuses before the bootstrap reads or writes anything.
   const cwd = tempDir(t, 'pact-refusal-next-');
