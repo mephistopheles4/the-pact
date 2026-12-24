@@ -270,7 +270,7 @@ test('check-pr-title: a pull request that says ran or skipped for each lens pair
     intent: { text: 'Name each lens pair.', status: 'pending' },
   });
   assert.match(posted, /Show me which lenses ran\.[\s\S]*Name each lens pair\.[\s\S]*Signed: pr-PACT-73$/);
-  const filled = TEMPLATE.replace('PACT-<n>', 'PACT-73').replace(/pair:(?=\r?$)/gm, 'pair: ran, PACT-73 Test round 1');
+  const filled = TEMPLATE.replace('Closes PACT-', 'Closes PACT-73').replace(/pair:(?=\r?$)/gm, 'pair: ran, PACT-73 Test round 1');
   const link = LENS_BODY.replace('ran, PACT-73 Test round 1', 'ran, <https://example.com/1>');
   for (const body of [LENS_BODY, LENS_BODY.replaceAll('\n', '\r\n'), link, filled, posted]) assert.equal(judgeBody(body).ok, true, JSON.stringify(body));
 });
