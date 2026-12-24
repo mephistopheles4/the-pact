@@ -641,12 +641,17 @@ export function readWindowsAcl(target, env) {
   return { ok: !r.error && r.status === 0, stdout: r.stdout ?? '', status: r.status };
 }
 
+// PACT-444: a grant is written to every file under the folder. On CI's Windows runners the Node folder, 1,995 files,
+// took under 0.8 s, idle or with the suite running, yet one grant there was cut off, most likely by the 15 s
+// limit it had. This one leaves room for a stall like that, and for a Node folder that holds many global packages.
+const GRANT_LIMIT_MS = 60000;
+
 /**
  * Grants `*S-1-15-2-1:<grant>` (RX or X only) on `target` via `%SystemRoot%\System32\icacls.exe` without a shell.
  * @param {string} target @param {string} grant @param {NodeJS.ProcessEnv} env
- * @returns {{ ok: boolean, status: number | null }}
+ * @returns {{ ok: boolean, status: number | null, timedOut: boolean }}
  */
-export function grantWindowsAcl(target, grant, env) {
-  const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });
-  return { ok: !r.error && r.status === 0, status: r.status };
+export function grantWindowsAcl(target, grant, env, limit = GRANT_LIMIT_MS) {
+  const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: limit });
+  return { ok: !r.error && r.status === 0, status: r.status, timedOut: /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code === 'ETIMEDOUT' };
 }

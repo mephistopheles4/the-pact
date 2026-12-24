@@ -439,6 +439,8 @@ export const NEXT_FOR = Object.freeze({
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
   'identity-antigravity-config': "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
   'antigravity-acl': "NEXT: grant read-and-execute (RX) or traverse (X) for ALL APPLICATION PACKAGES (*S-1-15-2-1) to the target the line names, or run the install from a shell with permission to update ACLs, then run the dry run again: node gates/install.mjs.",
+  // PACT-444: icacls marks a folder's files first and the folder last, so a run cut short still counts as pending and the next one grants it all.
+  'antigravity-acl-time': 'NEXT: run the dry run again and apply with the exact command it prints; it takes up the grants that are left. If it stops here again, stop and tell the owner.',
   'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
   'identity-digest': 'NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.',
   'identity-digest-unpinned': 'NEXT: stop and tell the owner: this commit pins no digest for this platform\'s gh-app-auth, so a pact change must add it before the switch can be on here.',
@@ -3560,14 +3562,15 @@ export function aclTargetPlanned(target, home, plannedRels, depsWill = false) {
 
 /**
  * Applies pending Windows AppContainer ACL grants via callbacks, throwing `Refusal('antigravity-acl', ...)`
- * with the target path redacted to `~` if any grant fails (PACT-351 S2).
+ * with the target path redacted to `~` if any grant fails (PACT-351 S2), or `'antigravity-acl-time'` if it ran out of time.
  * @param {readonly { path: string, grant: string }[]} pending
- * @param {{ present: (p: string) => boolean, grant: (p: string, g: string) => { ok: boolean, status: number | null }, home: string, say: (line: string) => void }} ops
+ * @param {{ present: (p: string) => boolean, grant: (p: string, g: string) => { ok: boolean, status: number | null, timedOut?: boolean }, home: string, say: (line: string) => void }} ops
  */
 export function applyAntigravityWindowsAcls(pending, { present, grant, home, say }) {
   for (const t of pending) {
     if (!present(t.path)) continue;
     const res = grant(t.path, t.grant);
+    if (res.timedOut) refuse('antigravity-acl-time', `icacls ran out of time granting ${t.grant} for ${APP_CONTAINER_SID} on ${redactHomePath(t.path, home)}.`);
     if (!res.ok) refuse('antigravity-acl', `icacls could not grant ${t.grant} for ${APP_CONTAINER_SID} on ${redactHomePath(t.path, home)} (exit ${res.status ?? 'none'}).`);
     say(`granted ${t.grant} for ${APP_CONTAINER_SID} on ${redactHomePath(t.path, home)}`);
   }

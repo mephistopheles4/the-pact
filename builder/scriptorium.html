@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-RZb5FNF/QpcJJOIF9IDd1hqFcKsQU8P2oYezt+G8B8c='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-MRnDCr09QbXiJBtxsrokm3VuNiS6S8Ch6O/Y8b5jXEQ='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4637,6 +4637,8 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "identity-manifest": `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
   "identity-antigravity-config": "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
   "antigravity-acl": "NEXT: grant read-and-execute (RX) or traverse (X) for ALL APPLICATION PACKAGES (*S-1-15-2-1) to the target the line names, or run the install from a shell with permission to update ACLs, then run the dry run again: node gates/install.mjs.",
+  // PACT-444: icacls marks a folder's files first and the folder last, so a run cut short still counts as pending and the next one grants it all.
+  "antigravity-acl-time": "NEXT: run the dry run again and apply with the exact command it prints; it takes up the grants that are left. If it stops here again, stop and tell the owner.",
   "identity-digest-remove": "NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.",
   "identity-digest": "NEXT: stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release, so the install removed it. Run the install again only once the owner has checked why.",
   "identity-digest-unpinned": "NEXT: stop and tell the owner: this commit pins no digest for this platform's gh-app-auth, so a pact change must add it before the switch can be on here.",

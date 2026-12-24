@@ -1214,8 +1214,9 @@ export async function run(caller) {
     const staged = backupStarted && !writing;
     if (e instanceof core.Refusal) say(`REFUSED: ${e.why} ${writing ? left : staged && !e.rule.startsWith('backup-') ? core.STAGING_LEFT : e.outcome}`);
     else say(`REFUSED: the install failed while it ran. ${writing ? left : staged ? core.STAGING_LEFT : 'Nothing was changed.'}`);
-    // PACT-209: the next step, straight after the REFUSED line. A run that began writing has one only: the owner's.
-    say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
+    // PACT-209: the next step, straight after the REFUSED line. A run that began writing has one only, the owner's,
+    // unless its last step, a folder grant, ran out of time: a second run finishes that (PACT-444).
+    say(writing && left === core.PROJECT_LEFT ? core.PROJECT_PARTIAL_NEXT : writing && !(e instanceof core.Refusal && e.rule === 'antigravity-acl-time') ? core.PARTIAL_NEXT : (e instanceof core.Refusal && core.nextForRun(e.rule, named)) || core.FAILED_NEXT);
     say('RESULT: refused');
     exitCode = 1;
   } finally {

@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
+import { grantWindowsAcl } from '../install-io.mjs';
 import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepoFor, WIN } from './install-harness.mjs';
 
 test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of sensitive folders, and shared user bin dirs', () => {
@@ -243,6 +244,14 @@ test('PACT-351 S2: applyAntigravityWindowsAcls skips absent targets, logs redact
   );
   assert.deepEqual(failCalls, [[tools, '(OI)(CI)(RX)']], 'must stop on first failure');
   assert.deepEqual(failSaid, []);
+
+  assert.throws(
+    () => core.applyAntigravityWindowsAcls(
+      [{ path: tools, grant: '(OI)(CI)(RX)' }],
+      { present: () => true, grant: () => ({ ok: false, status: null, timedOut: true }), home: homeDir, say: () => {} },
+    ),
+    err => err instanceof core.Refusal && err.rule === 'antigravity-acl-time' && /ran out of time/.test(err.why) && err.why.includes('~/.pact/tools'),
+  );
 });
 
 test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json and hooks written before verify', async t => {
@@ -265,9 +274,17 @@ test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json a
   assert.ok(!/^OK\s+/m.test(res.stdout), 'verify step must not run after ACL refusal');
 });
 
+// PACT-444 C2, C4: the first apply gives the real icacls 1 ms for ~/.pact/tools, less than it needs to start, so it is cut off. The grants come after every
+// write, and this refusal, unlike any other there, sends the person to a second run.
 // PACT-371: every other install test answers for icacls, so this one runs the real program: what the apply grants, the next dry run reads back.
-test('an apply with Antigravity in grants its Windows ACLs with the real icacls, and the next dry run has none left to grant', { skip: !WIN && 'icacls is a Windows program' }, async t => {
-  const repo = makeRepo(t, undefined, { acl: 'real' });
+test('an apply whose Windows ACL grant runs out of time says to run the install again, and that run grants with the real icacls and leaves none to grant', { skip: !WIN && 'icacls is a Windows program' }, async t => {
+  const repo = makeRepo(t, root => {
+    const p = join(root, 'gates', 'install-run.mjs');
+    const s = readFileSync(p, 'utf8');
+    assert.equal(s.split('// @@TEST-ACL-HOOK@@').length, 2);
+    const plant = "const cut = join(home, '.pact', 'cut-once');\n  const real = grantAcl;\n  if (existsSync(cut)) grantAcl = (target, grant) => { if (!target.endsWith('tools')) return real(target, grant); unlinkSync(cut); return io.grantWindowsAcl(target, grant, ctx.env, 1); };";
+    writeFileSync(p, s.replace('// @@TEST-ACL-HOOK@@', () => plant));
+  }, { acl: 'real' });
   const h = home(t);
   for (const d of ['.gemini/config', '.pact']) mkdirSync(join(h, d), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), JSON.stringify({ schema: 1, tools: ['cleaner'] }));
@@ -275,6 +292,13 @@ test('an apply with Antigravity in grants its Windows ACLs with the real icacls,
   const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, grantsTools, dry.out);
+  writeFileSync(join(h, '.pact', 'cut-once'), '');
+  const cut = await applyBoundInProcess(repo, h);
+  refused(cut, /icacls ran out of time granting .* on ~\/\.pact\/tools\./);
+  assert.ok(cut.stdout.includes(core.nextFor('antigravity-acl-time') ?? 'no NEXT line'), cut.out);
+  assert.ok(!cut.stdout.includes(core.PARTIAL_NEXT), cut.out);
+  assert.equal(grantWindowsAcl(join(h, 'missing'), '(RX)', process.env).timedOut, false, 'a plain failure is not one of time');
+  assert.match((await installInProcess(repo, h)).stdout, grantsTools);
   passed(await applyBoundInProcess(repo, h));
   const again = await installInProcess(repo, h);
   passed(again);
