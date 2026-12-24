@@ -921,7 +921,7 @@ const OPT_COMMANDS = Object.freeze([
   { name: 'chronicle', defaultOn: true, what: '"Catch me up": concise summary of current workflow, stage, tier, checkpoints taken, key changes, and what is next.' },
   { name: 'inscribe', defaultOn: true, what: 'Project setup: asks a few questions, each of which you can skip, and writes the project\'s key files, such as its threat model, after showing them.' },
   { name: 'winnow', defaultOn: true, what: 'Security audit: lists the project\'s guards and which of them stop no attacker in its threat model, for you to pick what to cut. Changes nothing.' },
-  { name: 'augur', defaultOn: true, what: '"What do agents keep getting wrong here?": groups repeated mistakes into classes, ranks each by the level that would make it impossible, and files at most two as Plan items. A session runs it when due. Changes and commits nothing.' },
+  { name: 'augur', defaultOn: true, what: '"What do agents keep getting wrong here?": groups repeated mistakes into classes, ranks each by the level that would make it impossible, and files at most two as Plan items. Also lists comments and limits that are stale or give no reason. A session runs it when due. Changes and commits nothing.' },
   { name: 'make-it-so', defaultOn: false, what: '"Accept all recommendations": carries out every recommendation in the last message.' },
 ]);
 const ALWAYS_COMMAND = { name: 'scriptorium', what: 'Always installed: the builder is part of the pact.' };

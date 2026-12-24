@@ -1,13 +1,14 @@
-// PACT-238 C3: pull request title and version-move check rules and pagination.
+// Pull request title, version-move (PACT-238 C3) and lens-block (PACT-73) check rules, and pagination.
 // Promote tests were removed with the deleted promote helper in PACT-238 T3.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { judge, main as prTitleMain, makeApi } from '../../.github/scripts/check-pr-title.mjs';
+import { judge, main as prTitleMain, makeApi, NEXT_FOR } from '../../.github/scripts/check-pr-title.mjs';
+import { renderBody } from '../../pact/tools/poster.mjs';
 
 const sha = c => c.repeat(40);
 
-// PACT-238 C3: pull request title and version-move check rules and pagination.
 const OWNER_ID = 100;
 const BOT_ID = 200;
 const OTHER_ID = 300;
@@ -19,9 +20,19 @@ const verifiedCommit = (authorId = BOT_ID, committerId = WEB_FLOW_ID, message = 
   commit: { message, verification: { verified } },
 });
 
+// PACT-73: a body whose lens block is filled.
+const LENSES = [
+  '- Spec pair: ran, PACT-73 spec round 1',
+  '- QA pair: ran, PACT-73 Test round 1',
+  '- Standards pair: skipped, one line of prose changed',
+  '- Security pair: skipped, nothing on the sensitive list',
+];
+const LENS_BODY = `## Lenses\n\n${LENSES.join('\n')}\n`;
+const TEMPLATE = readFileSync(new URL('../../.github/pull_request_template.md', import.meta.url), 'utf8');
+
 test('check-pr-title: accepts Conventional Commit titles and rejects non-conventional ones', () => {
   const ok = judge({
-    pull: { title: 'feat(PACT-238): add release-please', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
+    pull: { title: 'feat(PACT-238): add release-please', body: LENS_BODY, user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
     files: [{ filename: 'README.md' }],
     commits: [verifiedCommit(OTHER_ID, WEB_FLOW_ID, 'feat(PACT-238): add release-please')],
     ownerId: OWNER_ID,
@@ -67,7 +78,7 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
   });
   assert.equal(ownerAuthoredRunByOther.rule, 'pr-title/breaking-owner');
   const ownerBang = judge({
-    pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
+    pull: { title: 'feat(PACT-238)!: breaking', body: LENS_BODY, user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
     events: [{ event: 'renamed', actor: { id: OWNER_ID } }],
@@ -227,6 +238,63 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     headVersions: { 'package.json': '1.1.0', '.release-please-manifest.json': '1.0.0' },
   });
   assert.equal(partialBump.rule, 'pr-title/version-step');
+});
+
+/** The verdict on a pull request that breaks no other rule, with `body` and whatever else `pull` sets. */
+const judgeBody = (body, pull = {}) => judge({
+  pull: { title: 'feat(PACT-73): change', body, draft: false, user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' }, ...pull },
+  files: [],
+  commits: [],
+  ownerId: OWNER_ID,
+  actorId: OTHER_ID,
+});
+
+// PACT-73 C1, C6: a filled block passes as typed, with Windows line ends, with a bracketed link, as the filled template, and as the poster posts it.
+test('check-pr-title: a pull request that says ran or skipped for each lens pair passes', () => {
+  const posted = renderBody({
+    surface: 'pull-request',
+    kind: 'pull-request',
+    sessionPart: LENS_BODY,
+    signer: 'pr-PACT-73',
+    quote: [{ text: 'Show me which lenses ran.', source: 'chat', role: 'both', when: '2026-12-24' }],
+    intent: { text: 'Name each lens pair.', status: 'pending' },
+  });
+  assert.match(posted, /Show me which lenses ran\.[\s\S]*Name each lens pair\.[\s\S]*Signed: pr-PACT-73$/);
+  const filled = TEMPLATE.replace(/pair:(?=\r?$)/gm, 'pair: ran, PACT-73 Test round 1');
+  const link = LENS_BODY.replace('ran, PACT-73 Test round 1', 'ran, <https://example.com/1>');
+  for (const body of [LENS_BODY, LENS_BODY.replaceAll('\n', '\r\n'), link, filled, posted]) assert.equal(judgeBody(body).ok, true, JSON.stringify(body));
+});
+
+// PACT-73 C2, C3: each way a pair goes unaccounted for is refused by name, with the format on the NEXT line.
+test('bad case: check-pr-title refuses a lens pair that is missing, unfilled or named twice', () => {
+  const qa = LENSES[1];
+  const all = ['Spec pair', 'QA pair', 'Standards pair', 'Security pair'];
+  for (const [label, body, named] of [
+    ['no body', null, all],
+    ['the unfilled template', TEMPLATE, all],
+    ['a missing pair', LENS_BODY.replace(`${qa}\n`, ''), ['QA pair']],
+    ['ran with no pointer', LENS_BODY.replace(qa, '- QA pair: ran, '), ['QA pair']],
+    ['skipped with no reason', LENS_BODY.replace(qa, '- QA pair: skipped, '), ['QA pair']],
+    ['the format copied unfilled', LENS_BODY.replace(qa, '- QA pair: ran, <where its record is>'), ['QA pair']],
+    ['another word before ran', LENS_BODY.replace(qa, '- QA pair: not ran, forgot'), ['QA pair']],
+    ['a pair named twice', `${LENS_BODY}${qa}\n`, ['QA pair']],
+    ['a filled line beside an unfilled one', `${LENS_BODY}  * QA pair:\n`, ['QA pair']],
+  ]) {
+    const r = judgeBody(body);
+    assert.equal(r.rule, 'pr-title/lenses', label);
+    assert.deepEqual(all.filter(p => r.lines[0].includes(p)), named, label);
+    assert.equal(r.lines.at(-1), NEXT_FOR['pr-title/lenses'], label);
+  }
+  assert.match(NEXT_FOR['pr-title/lenses'], /"- QA pair: ran, <where its record is>" or "- QA pair: skipped, <why>"/);
+});
+
+// PACT-73 C4, C7: a draft and the two bots that write their own bodies need no block, and still face the older rules. Neither the release bot's login nor its title and branch is enough alone.
+test('check-pr-title: a draft, the release pull request and Dependabot need no lens block', () => {
+  const release = { title: 'chore(main): release 1.1.0', user: { id: BOT_ID, login: 'github-actions[bot]' }, head: { ref: 'release-please--branches--main' } };
+  const dependabot = { user: { id: OTHER_ID, login: 'dependabot[bot]' } };
+  for (const pull of [{ draft: true }, release, dependabot]) assert.equal(judgeBody('', pull).ok, true, JSON.stringify(pull));
+  for (const pull of [{ draft: true }, dependabot]) assert.equal(judgeBody('', { ...pull, title: 'bad title' }).rule, 'pr-title/format', JSON.stringify(pull));
+  for (const part of [{ head: { ref: 'feat' } }, { user: { id: OTHER_ID, login: 'dev' } }]) assert.equal(judgeBody('', { ...release, ...part }).rule, 'pr-title/lenses', JSON.stringify(part));
 });
 
 test('check-pr-title main: passes a reopened release-please PR end to end and refuses head-SHA drift', async () => {

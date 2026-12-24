@@ -26,11 +26,11 @@ jobs:
           persist-credentials: false
       - name: Compare the llama.cpp pin with its newest build
         run: |
-          pin=$(grep -A1 "repo: 'ggml-org/llama.cpp'" pact/tools/clef.mjs | grep -o "b[0-9]\+" | head -1)
+          pin=$(grep -h -A1 "repo: 'ggml-org/llama.cpp'" pact/tools/clef.m[jt]s | grep -o "b[0-9]\+" | head -1)
           latest=$(curl -fsS 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30' | jq -r '[.[].tag_name | select(test("^b[0-9]+$"))] | max_by(.[1:] | tonumber) // empty' 2>/dev/null) || latest=''
           if [ -z "$pin" ] || [ -z "$latest" ]; then
             echo "REFUSED: could not read the pin ('$pin') or the newest build ('$latest')"
-            echo "NEXT: run clef-pins again by hand; if it fails again, check the SERVER pin in pact/tools/clef.mjs and GitHub's status. Never add a token (ADR 0200)."
+            echo "NEXT: run clef-pins again by hand; if it fails again, check the SERVER pin in clef, in pact/tools, and GitHub's status. Never add a token (ADR 0200)."
             exit 1
           fi
           if [ "$pin" = "$latest" ]; then line="current: ggml-org/llama.cpp $pin"; else line="NEWER: ggml-org/llama.cpp $pin -> $latest (report only: the pin PR picks a build at least 14 days old, ADR 0166)"; fi

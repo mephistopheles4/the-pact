@@ -12,8 +12,10 @@
 // refs/heads/main, never a tag or other ref of that name.
 // The runner starts this same Node (process.execPath) with --test, the cap of
 // four files at once, and an explicit file list, with NODE_OPTIONS and
-// NODE_TEST_CONTEXT cleared. It never reports a pass it didn't earn: an empty
-// pick, a refused name or a usage error exits 2 without starting node, and a
+// NODE_TEST_CONTEXT cleared. A test file ends .test.mts, or .test.mjs until it
+// moves to TypeScript (PACT-210); a name that only looks like a test's is
+// refused, since a file the runner passed over would leave the run green. It
+// never reports a pass it didn't earn: an empty pick, a refused name or a usage error exits 2 without starting node, and a
 // killed node, a node that didn't start or a non-zero status exits 1. Its own
 // lines go to stderr, so node's reporter output on stdout stays clean; the
 // last line names the tier, the file count and the result. --record writes
@@ -54,12 +56,15 @@ export const TEST_TIMEOUT_MS = 300_000;
 const HANG_LIMITS = new URL('./hang-limits.mjs', import.meta.url).href;
 /** What node is given to run the picked test files: the preload, the per-test limit and the cap, then the reporters and files. */
 export const nodeArgs = (files, reporters = []) => [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gates/tests/${f}`)];
-export const TEST_SUFFIX = '.test.mjs';
-/** A top-level test-file name the runner accepts; anything else refuses the run. */
-export const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.mjs$/;
-export const HARNESS = 'install-harness.mjs';
+/** A top-level name that looks like a test file's: each one runs or refuses the run, so none is passed over in silence. */
+const TEST_LIKE = /^(?:.*[._-])?(?:test|spec)s?\.[cm]?[jt]sx?$|^test-.*\.[cm]?[jt]sx?$/i;
+/** A top-level test-file name the runner accepts; any other test-like name refuses the run. */
+const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.m[jt]s$/;
+/** A script's name without its ending, so the harness and the smoke set are found under either one. */
+const stem = name => name.replace(/\.m[jt]s$/, '');
+const HARNESS = 'install-harness';
 /** The install smoke set: the install's happy path, run for every payload change. */
-export const SMOKE = 'install-smoke.test.mjs';
+const SMOKE = 'install-smoke.test';
 export const DEFAULT_BASE = 'main';
 /** The gate's code is this folder outside the tests folder. */
 const GATE_DIR = 'gates';
@@ -71,7 +76,7 @@ const TESTS_DIR = 'gates/tests';
 export const CHANGED_WITH_FAST = true;
 /** More changed paths than this select every test, with no per-path mapping. */
 export const MAX_CHANGED = 2000;
-const MODULE_RE = /\.(?:mjs|cjs|js)$/;
+const MODULE_RE = /\.[cm]?[jt]s$/;
 /** A path as the runner prints it: any character outside a plain set replaced. */
 export const SHOWN = s => s.replace(/[^A-Za-z0-9._/ -]/g, '?');
 
@@ -200,7 +205,7 @@ function harnessChain(from, sources) {
     for (const spec of relativeImports(sources.get(at) ?? '')) {
       const to = posix.normalize(posix.join(posix.dirname(at), spec));
       if (to.startsWith('../') || seen.has(to) || !sources.has(to)) continue;
-      if (to === HARNESS) return [...chain, to];
+      if (stem(to) === HARNESS) return [...chain, to];
       seen.add(to);
       queue.push([...chain, to]);
     }
@@ -250,9 +255,9 @@ export function pathNames(path) {
 const under = (path, dir) => path === dir || path.startsWith(`${dir}/`);
 
 /**
- * The files a tier runs, each with its reason. `entries` are the top-level
- * entries whose names end in the test suffix, as { name, file } (file: a
- * regular file). `sources` maps each module under the tests folder, by its
+ * The files a tier runs, each with its reason. `entries` are the tests
+ * folder's top-level entries, as { name, file } (file: a regular file); those
+ * that don't look like a test are left out. `sources` maps each module under the tests folder, by its
  * posix path relative to that folder, to its text. For changed, `copyList` is
  * the install's copy list as { dirs, files }, `changed` the changed paths,
  * repo-relative with forward slashes, and `withFast` whether the fast tier
@@ -263,8 +268,8 @@ export function pick({ tier, entries, sources, copyList, changed = [], withFast 
   if (!TIERS.includes(tier)) throw new Error(`unknown tier: ${tier}`);
   const refused = [];
   const tests = [];
-  for (const e of [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-    if (!PLAIN_NAME.test(e.name)) refused.push({ name: e.name, why: 'a name outside the plain set' });
+  for (const e of entries.filter(x => TEST_LIKE.test(x.name)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    if (!PLAIN_NAME.test(e.name)) refused.push({ name: e.name, why: 'not a plain name ending .test.mts or .test.mjs' });
     else if (!e.file) refused.push({ name: e.name, why: 'not a regular file' });
     else tests.push(e.name);
   }
@@ -283,6 +288,7 @@ export function pick({ tier, entries, sources, copyList, changed = [], withFast 
   }
 
   if (!copyList) throw new Error('changed needs the copy list');
+  const smoke = tests.find(t => stem(t) === SMOKE);
   const payloadDirs = copyList.dirs.filter(d => d !== GATE_DIR);
   const isPayload = p => payloadDirs.some(d => under(p, d)) || copyList.files.includes(p);
   const reached = new Map(tests.map(t => [t, reach(t, sources)]));
@@ -338,8 +344,8 @@ export function pick({ tier, entries, sources, copyList, changed = [], withFast 
     }
     // Rule 4: a payload path also runs the install smoke set.
     if (isPayload(path)) {
-      if (!tests.includes(SMOKE)) throw new Error(`the install smoke set, ${SMOKE}, is missing`);
-      add(SMOKE, `install smoke set: payload ${shown}`);
+      if (smoke === undefined) throw new Error(`the install smoke set, ${SMOKE}, is missing`);
+      add(smoke, `install smoke set: payload ${shown}`);
     }
     // Rule 6: a path no rule maps runs the fast tier (the smoke set is already in for a payload path).
     if (!mapped) {
@@ -385,7 +391,7 @@ export function junitSkips(xml) {
 }
 
 /** A skip line's shape: a plain test-file name, a space, and a name in printable ASCII. */
-export const SKIP_LINE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.mjs [\x20-\x7E]+$/;
+const SKIP_LINE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.m[jt]s [\x20-\x7E]+$/;
 
 /**
  * A skip list's lines, sorted, and the numbers of the lines out of their
@@ -433,7 +439,7 @@ const REPO = resolve(HERE, '..', '..');
 // The next steps the runner's refusals name (PACT-209): fixed words on a NEXT: line straight above the RESULT line.
 export const NEXT_FOR = Object.freeze({
   usage: 'NEXT: fix the command line as the run: line says, against the usage line, and run again; a --base that does not resolve needs a fetch first (git fetch origin) or a local ref.',
-  names: 'NEXT: give each named test file a plain name ending .test.mjs, as a regular file, then run again.',
+  names: 'NEXT: give each named test file a plain name ending .test.mts, or .test.mjs for one not moved yet, as a regular file, then run again.',
   empty: 'NEXT: nothing to run: run the fast or full tier, or a --base your change differs from.',
   record: 'NEXT: give --record a file in a folder that exists and may be written, and run again.',
   deps: 'NEXT: run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root, then run again.',
@@ -498,6 +504,12 @@ function readSources(dir, rel = '') {
   }
   return out;
 }
+
+/** What a tests folder holds, as pick takes it: its top-level names, all of them, and the text of every module in it. */
+export const readTests = dir => ({
+  entries: readdirSync(dir, { withFileTypes: true }).map(e => ({ name: e.name, file: e.isFile() })),
+  sources: readSources(dir),
+});
 
 /** `p` with links, junctions and short (8.3) names resolved, through its nearest existing ancestor. */
 function realish(p) {
@@ -618,10 +630,7 @@ export async function main(argv) {
     base = `, base ${SHOWN(given ?? DEFAULT_BASE)} (${set.base.slice(0, 7)}), merge-base ${set.mergeBase.slice(0, 7)}, ${changed.length} changed paths`;
   }
 
-  const entries = readdirSync(HERE, { withFileTypes: true })
-    .filter(e => e.name.endsWith(TEST_SUFFIX))
-    .map(e => ({ name: e.name, file: e.isFile() }));
-  const { files, refused, unmapped } = pick({ tier, entries, sources: readSources(HERE), copyList: { dirs: COPY_DIRS, files: COPY_FILES }, changed });
+  const { files, refused, unmapped } = pick({ tier, ...readTests(HERE), copyList: { dirs: COPY_DIRS, files: COPY_FILES }, changed });
   say(`run: tier ${tier}${base ?? ''}, cap ${CAP}${reporter ? `, reporter ${reporter}` : ''}${list ? ', list only' : ''}`);
   // PLAIN_REASON bounds the reason, so it prints as given.
   if (parsed.opts.hostFallback !== null) say(`host fallback: ${parsed.opts.hostFallback}`);
