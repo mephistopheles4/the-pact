@@ -26,15 +26,15 @@ This section covers installing the pact itself, not other packages or tools.
 
 ## Running the gate's tests
 
-- **One runner, three tiers,** from the repo root with `NODE_OPTIONS` cleared:
+- **Local runs go through athanor:** `athanor run` is the full suite,
+  `athanor run fast` leaves out the install tests, and `athanor run changed` adds
+  what your change can reach (`"--" --list` lists its pick). One test file:
+  `athanor run "--" bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>`,
+  with `MSYS_NO_PATHCONV=1` before it in Git Bash.
+- **When athanor can't run,** run `fast` or `full`, never `changed`, on the host
+  from the repo root, with the fallback reason its hook asks for:
   `$env:NODE_OPTIONS = $null; node gates/tests/run.mjs <tier>` in PowerShell,
   or `env -u NODE_OPTIONS node gates/tests/run.mjs <tier>` in a POSIX shell.
-  `full` is the full suite; `fast` leaves out the install tests; `changed`
-  adds what your change can reach (`--base <ref>`, `--list`).
-- **Local runs go through athanor** (`athanor run`, `athanor run fast`,
-  `athanor run changed`, with `-- --list` to list its pick). When athanor
-  can't run, run `fast` or `full` on the host, with the fallback reason its
-  hook asks for. `changed` never runs there: run `fast` instead.
 - **The full suite runs** at Test, by CI's three jobs on the reviewed head; and
   locally after a rebase or merge that brought in other work, and after a
   final change set (through athanor). An install relies on CI's three jobs
