@@ -21,7 +21,7 @@ Which lenses are offered at which stage is in each playbook's stage table. The r
 
 - **The list is auth, crypto and data migrations,** each read literally, as direct work on that surface. A person or a project can add labels, and a project can't take one away. The list stands above the stage table of each playbook that has the route ([ADR 0222](0222-the-sensitive-work-list-lives-in-the-workflow-files.md)).
 - **Only a label match counts.** A session never widens the list by its own judgment, and a lens never raises the route from its own reading.
-- **The route** is the thorough tier, with the security pair on the spec and on the diff.
+- **The route,** in Software Delivery, is the thorough tier, with the security pair on the spec and on the diff. The other playbooks' tables say what it is there.
 - **One later offer.** When the work matches and the route wasn't taken, the security pair is offered once more: at Test in Software Delivery, at Polish & Check in Social Media Post and at Check in Website. That also catches a match the session missed in the tier proposal.
 - **A high security finding is an offer to reopen the stage** ([ADR 0147](0147-review-rounds-stop-at-two-a-stage.md)).
 
