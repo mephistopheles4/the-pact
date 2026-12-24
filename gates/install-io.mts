@@ -617,7 +617,7 @@ function freeName(dir, name) {
  * older leftover that can't be deleted keeps its name, and this swap takes the
  * next free one; the caller runs sweepDeps after it. A link anywhere refuses
  * before any write. When the first rename fails (a file held open on Windows), nothing changed; when the second fails,
- * the first is undone. Returns a refusal's rule and words, or null.
+ * the first is undone. When no packages are left in place, the words say so. Returns a refusal's rule and words, or null.
  */
 export function swapDeps({ depsHome, stageDeps, want, env, cli }: { depsHome: string, stageDeps: string, want: string, env: Record<string, string | undefined>, cli: string }) {
   const nm = join(depsHome, 'node_modules');
@@ -639,13 +639,19 @@ export function swapDeps({ depsHome, stageDeps, want, env, cli }: { depsHome: st
     try {
       renameSync(nm, old);
     } catch {
-      return { rule: 'deps-busy', why: '~/.pact/deps/node_modules could not be moved aside: a program holds a file in it open. It was left as it was.' };
+      return { rule: 'deps-busy', why: '~/.pact/deps/node_modules could not be moved aside: a program may be using it. It was left as it was.' };
     }
   }
   try {
     renameSync(join(next, 'node_modules'), nm);
   } catch {
-    if (had) renameSync(old, nm);
+    const missing = (olds: string) => ({ rule: 'deps-busy', why: `the new packages could not be moved into place: a program may be using ~/.pact/deps. ~/.pact/deps/node_modules is missing now, and ${olds}.` });
+    if (!had) return missing('there were no old packages to put back');
+    try {
+      renameSync(old, nm);
+    } catch {
+      return missing(`the old packages are in ~/.pact/deps/${basename(old)}`);
+    }
     return { rule: 'deps-busy', why: 'the new packages could not be moved into ~/.pact/deps/node_modules; the old ones were put back.' };
   }
   return null;

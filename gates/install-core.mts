@@ -494,7 +494,7 @@ export const NEXT_FOR = Object.freeze({
   'deps-npm-failed': `NEXT: npm failed with the code the line names; fix what it names (a proxy, the cache folder, disk space), ${DRY_AGAIN}`,
   'deps-link': `NEXT: put a plain folder in place of the link the line names under ~/.pact/deps, or delete it, ${DRY_AGAIN}`,
   'deps-native': `NEXT: the install takes a native binary only from an @napi-rs/keyring platform package on gates/deps.mts's KEYRING_PLATFORMS list, at node_modules' top level; take the package the line names out of pact/deps, or add it to that list in a reviewed change, ${DRY_AGAIN}`,
-  'deps-busy': "NEXT: close every session or program that runs a pact tool or hook (they hold ~/.pact/deps open), then run the dry run again and apply with the exact command it prints.",
+  'deps-busy': "NEXT: close what uses ~/.pact/deps, such as a running pact tool or a terminal open in that folder, or let it finish. Then run the dry run again and apply with the exact command it prints, which finishes this install. If it stops here again, restart the computer and do the same.",
   'args-fetch-apply': 'NEXT: give --fetch to the dry run only; the apply installs from the cache the dry run filled, offline.',
   'unlisted-live': MOVE_NEXT,
   'unrecorded-target': MOVE_NEXT,

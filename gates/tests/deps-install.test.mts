@@ -1,12 +1,15 @@
 // The packages' swap at install level (PACT-453): a program that still holds an old native module open, which on
-// Windows can be moved but not deleted, neither stops an apply nor the ones after it.
+// Windows can be moved but not deleted, neither stops an apply nor the ones after it. And what the install says when
+// the packages can't be moved, or are all that would change (PACT-455): a step the reader can take without the owner.
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import fs, { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { applyBoundInProcess, home, passed, sharedRepo, WIN } from './install-harness.mts';
+import * as core from '../install-core.mts';
+import { applyBoundInProcess, home, installInProcess, passed, sharedRepo, WIN } from './install-harness.mts';
 import { REPO } from './text.mts';
 
 /** This platform's keyring binary, as npm installed it in the checkout. */
@@ -70,4 +73,66 @@ test('PACT-453: with a program holding old native modules open, an update of the
   assert.doesNotMatch(last.stdout, /^installed ~\/\.pact\/deps\/node_modules/m, last.out);
   assert.deepEqual([left(), warned(last.stdout)], [[], []], last.out);
   assert.deepEqual(shimState(last.stdout), [false, false], last.out);
+});
+
+const LIVE = join('.pact', 'deps', 'node_modules');
+
+/** Runs `fn` while each rename that `stops` picks fails as Windows fails it when a program holds the folder. */
+async function withStuck<T>(stops: (from: string, to: string) => boolean, fn: () => Promise<T>) {
+  const real = fs.renameSync;
+  fs.renameSync = (from, to) => {
+    if (stops(String(from), String(to))) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    real(from, to);
+  };
+  syncBuiltinESMExports();
+  try {
+    return await fn();
+  } finally {
+    fs.renameSync = real;
+    syncBuiltinESMExports();
+  }
+}
+
+const intoPlace = (_: string, to: string) => to.endsWith(LIVE);
+for (const [label, stops, had, says, holds] of [
+  ["the old packages can't be moved aside", from => from.endsWith(LIVE), true, /^REFUSED: ~\/\.pact\/deps\/node_modules could not be moved aside: .* It was left as it was\. /m, 'node_modules'],
+  ["the new packages can't be moved in and the old ones are put back", (from, to) => from.includes('.deps-next') && intoPlace(from, to), true, /^REFUSED: the new packages .*; the old ones were put back\. /m, 'node_modules'],
+  ["neither the new packages nor the old ones can be moved in", intoPlace, true, /^REFUSED: .* ~\/\.pact\/deps\/node_modules is missing now, and the old packages are in ~\/\.pact\/deps\/\.deps-old\. /m, '.deps-old'],
+  ["the new packages can't be moved in and there were no old ones", intoPlace, false, /^REFUSED: .* ~\/\.pact\/deps\/node_modules is missing now, and there were no old packages to put back\. /m, null],
+] as [string, (from: string, to: string) => boolean, boolean, RegExp, string | null][]) {
+  test(`PACT-455: when ${label}, the apply stops, says how the packages stand and gives the step that works, and that step finishes the install`, async t => {
+    const repo = sharedRepo();
+    const h = home(t);
+    const depsHome = join(h, '.pact', 'deps');
+    if (had) {
+      mkdirSync(join(h, LIVE), { recursive: true });
+      writeFileSync(join(h, LIVE, 'old'), '');
+    }
+    const cut = await withStuck(stops, () => applyBoundInProcess(repo, h));
+    assert.notEqual(cut.code, 0, cut.out);
+    assert.match(cut.stdout, says);
+    assert.deepEqual(['node_modules', '.deps-old'].filter(n => existsSync(join(depsHome, n, 'old'))), holds === null ? [] : [holds], cut.out);
+    assert.equal(existsSync(join(h, LIVE)), holds === 'node_modules', cut.out);
+    const end = cut.stdout.slice(cut.stdout.search(/^REFUSED: /m));
+    assert.equal(end.split(/\r?\n/)[1], core.nextFor('deps-busy'), end);
+    assert.match(end, /^NEXT: .*run the dry run again and apply .*If it stops here again, /m, end);
+    assert.doesNotMatch(end, /tell the owner/, end);
+    const done = await applyBoundInProcess(repo, h, { fresh: true });
+    passed(done);
+    assert.match(done.stdout, /^installed ~\/\.pact\/deps\/node_modules/m, done.out);
+  });
+}
+
+test('PACT-455: a dry run where only the packages would change says so, and not that there is nothing to do', async t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  passed(await applyBoundInProcess(repo, h));
+  const dry = async () => {
+    const r = await installInProcess(repo, h);
+    passed(r);
+    return [/^Packages: \S+ will be installed/m, /^Nothing to do\./m, /^Prompt: skip \(nothing;/m].map(re => re.test(r.stdout));
+  };
+  assert.deepEqual(await dry(), [false, true, true]);
+  rmSync(join(h, LIVE), { recursive: true });
+  assert.deepEqual(await dry(), [true, false, false]);
 });
