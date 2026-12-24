@@ -2,14 +2,23 @@
 // AGENTS.md, its agents, and the settings overlay. A test that imports this file reads every agent file, so the runner
 // picks it for any change to one. The agent list is read on first use, never
 // at import.
-import { cpSync, readFileSync, readdirSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { plainFile } from '../plain-copy.mts';
 import { REPO } from './text.mts';
 import { read, tempDir, writeTree } from './tree.mts';
 
-/** Today's payload, copied from the repo, as the stage holds it. */
+/** Today's payload, copied from the repo, its scripts as the install's plain copy holds them (PACT-210). */
 export function realPayload(root) {
   cpSync(join(REPO, 'pact'), join(root, 'pact'), { recursive: true });
+  for (const dir of ['pact', 'pact/tools', 'pact/hooks', 'pact/guard']) {
+    for (const f of readdirSync(join(root, dir)).filter(f => /\.m[jt]s$/.test(f))) {
+      const from = `${dir}/${f}`;
+      const { rel, bytes } = plainFile(from, readFileSync(join(root, from)));
+      rmSync(join(root, from));
+      writeFileSync(join(root, rel), bytes);
+    }
+  }
   cpSync(join(REPO, 'AGENTS.md'), join(root, 'AGENTS.md'));
 }
 

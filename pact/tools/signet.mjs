@@ -37,8 +37,8 @@ import { isAbsolute, join, parse, resolve } from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { DEPS_NEXT, depsRequire } from '../deps-load.mjs';
-import { readArgs } from './args.mjs';
-import { absoluteEntries, findProgram as lookUp } from './program.mjs';
+import { readArgs } from './args.mts';
+import { absoluteEntries, findProgram as lookUp } from './program.mts';
 import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, makeStore, startDeadline, tidyKeyFolder, timeLeft } from './keystore.mjs';
 
 // The harness names. A provider may also take any name the rule below takes.

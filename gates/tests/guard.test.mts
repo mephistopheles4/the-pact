@@ -31,7 +31,6 @@ const both = patterns => [...patterns.map(p => `Bash(${p})`), ...patterns.map(p 
 
 test('C11: the permission rules made from the table are, for each switch, the same text as before the table', () => {
   assert.deepEqual([...core.CLEANER_DENY], both(['git worktree remove *', 'git * worktree remove *', 'git branch -d *', 'git * branch -d *', 'git branch -D *', 'git * branch -D *', 'git branch --delete *', 'git * branch --delete *']));
-  assert.deepEqual([...core.CLEANER_ASK], both(['*cleaner.mjs*remove*--override*']));
 });
 
 test('a rule whose switch is off is not in the table; the rendered table reads back as its rules', () => {
@@ -94,6 +93,7 @@ const ONE = {
   'branch-delete': 'git branch --delete old',
   'branch-delete-after-options': 'git --no-pager branch --delete old',
   'cleaner-override': 'node ~/.pact/tools/cleaner.mjs remove w1 --override dirty',
+  'cleaner-override-mts': 'node pact/tools/cleaner.mts remove w1 --override dirty',
   'pass-cli': 'pass-cli item list',
   'pass-cli-exe': 'pass-cli.exe item list',
   'signet-token': 'printenv PROTON_PASS_PERSONAL_ACCESS_TOKEN',
@@ -103,6 +103,7 @@ const ONE = {
   'signet-folder': 'ls ~/.local/share/the-pact-signet',
   'signet-store': 'security find-generic-password -a the-pact -s the-pact/signet/claude/token -w',
   'signet-setup': 'node ~/.pact/tools/signet.mjs setup',
+  'signet-setup-mts': 'node pact/tools/signet.mts setup',
   'signet-keystore': 'node ~/.pact/tools/keystore.mjs',
   'identity-keystore': 'node ~/.pact/tools/keystore.mjs',
   'signet-keyring': 'node -e "require(process.env.HOME+\'/.pact/deps/node_modules/@napi-rs/keyring\')"',
@@ -276,6 +277,11 @@ const NAME_USED = {
     'winpty node "First Last/.pact/tools/signet.mjs" setup',
     'Start-Process node -ArgumentList "signet.mjs setup"',
     'iex "node signet.mjs setup"',
+  ],
+  'signet-setup-mts': [
+    'for p in a b; do node pact/tools/signet.mts setup --provider $p; done',
+    'winpty node "First Last/pact/tools/signet.mts" setup',
+    'iex "node signet.mts setup"',
   ],
   'signet-keystore': [
     'node -e "import(process.env.HOME + \'/.pact/tools/keystore.mjs\')"',

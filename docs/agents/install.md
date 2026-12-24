@@ -28,8 +28,11 @@ how every session in every repo behaves. So:
   command to run next. Drift waits for the owner: never overwrite it.
 - **The install is gated.** A small bootstrap stages HEAD's files (never the
   working tree) in a temp folder and starts the runner from there, so every
-  check runs committed code. The runner runs the pact's own check, seam A, on
-  the staged files, and copies only the files that check listed. It refuses
+  check runs committed code. The runner writes a plain copy of
+  the staged files beside them (`gates/plain-copy.mts`): each `.mts` script as
+  `.mjs`, its types blanked out and its loads pointed at `.mjs`. It runs the
+  pact's own check, seam A, on that copy, and copies only the files that check
+  listed. It refuses
   when the check fails or can't run. The dry run shows the Node it used
   and whether the gate changed since the last install. The gate checks
   install mechanics only: what each file is and where it goes, that each
@@ -127,11 +130,11 @@ how every session in every repo behaves. So:
   to `permissions.deny` and records the ones it added
   in the record's `entries`; with it off, the install removes only rules both
   recorded and on its list.
-  `parseRecord` refuses `entries` that are not a list of settings entries. The install adds `CLEANER_ASK`'s two
-  rules (`*cleaner.mjs*remove*--override*`, as a `Bash(...)` and a `PowerShell(...)` rule) to
+  `parseRecord` refuses `entries` that are not a list of settings entries. The install adds `CLEANER_ASK`'s four
+  rules (`*cleaner.mjs*remove*--override*` and the same for `cleaner.mts`, each as a `Bash(...)` and a `PowerShell(...)` rule) to
   `permissions.ask`, recorded the same way; `cleanerAskPlan` is `denyPlan`
   over the ask list, and `mergeSettings` applies it after the retired-ask filter. With `settings.json` not strict JSON and the
-  cleaner on, a `WARN:` line names both rules. Each plan filters its record
+  cleaner on, a `WARN:` line names all four. Each plan filters its record
   by its own list. `TERMINAL_ASK` (`mcp__terminal__run_in_terminal`, ADR 0194) is planned the same way by
   `terminalAskPlan`, on while Claude Code is in, and recorded beside the cleaner's ask rules; `joinPlans`
   hands both to the merge. Neither list is in the overlay or the allow-list. The ask rules' misses are listed in ADR 0151. The

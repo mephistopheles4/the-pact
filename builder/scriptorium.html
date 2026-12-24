@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-vfFdRHR5tXbg5mjZ0Khpw63xWfRZNMpF7j/AXXXnUvo='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-XVXs2anLf4jz2z4loFQ2A3atxYgRLN96t6F+HRd+OH4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3348,7 +3348,7 @@ var DEFAULT_COMMANDS = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "sc
 var PACT_COMMANDS = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS, "make-it-so"]);
 var CLEANER_PATTERNS = ["git worktree remove *", "git * worktree remove *", "git branch -d *", "git * branch -d *", "git branch -D *", "git * branch -D *", "git branch --delete *", "git * branch --delete *"];
 var CLEANER_DENY = /* @__PURE__ */ Object.freeze([...CLEANER_PATTERNS.map((p) => `Bash(${p})`), ...CLEANER_PATTERNS.map((p) => `PowerShell(${p})`)]);
-var CLEANER_ASK_PATTERNS = ["*cleaner.mjs*remove*--override*"];
+var CLEANER_ASK_PATTERNS = ["*cleaner.mjs*remove*--override*", "*cleaner.mts*remove*--override*"];
 var CLEANER_ASK = /* @__PURE__ */ Object.freeze([...CLEANER_ASK_PATTERNS.map((p) => `Bash(${p})`), ...CLEANER_ASK_PATTERNS.map((p) => `PowerShell(${p})`)]);
 var CELL_RE = /^([^,]+), ([a-z]+)(?: *\(([^()]*)\))?$/;
 var CELL_APP_RE = /^ *([a-z][a-z0-9-]{0,31}) *: *([a-z]+) *$/;
@@ -4379,6 +4379,8 @@ var WHY_BRANCH = 'A local branch is deleted only through the cleaner, which chec
 var WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 var WHY_OP = `A session reaches 1Password only through signet, which runs op as the agent's service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.`;
 var WHY_SIGNET_STORE = `Signet's folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.`;
+var WHY_OVERRIDE = `--override removes a worktree the cleaner's checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.`;
+var WHY_SIGNET_SETUP = `Signet's setup is the owner's to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.`;
 var START_AGY = " To start Antigravity, clear GH_APP_AUTH_CONFIG alone, in a Bash shell: env -u GH_APP_AUTH_CONFIG agy <args>.";
 var WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_FORM}.`;
 var WHY_GH_EXTENSION = "gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh's extensions to the owner; the install keeps gh-app-auth pinned.";
@@ -4394,14 +4396,9 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
   deny("branch-delete-after-options", "cleaner", "git * branch --delete", WHY_BRANCH),
   // One contains pattern with a gap on every side, since quotes, `env -u NODE_OPTIONS`, `node.exe`, `& node` and
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
-  rule2(
-    "cleaner-override",
-    "ask",
-    "cleaner",
-    "contains",
-    ["cleaner.mjs", "remove", "--override"],
-    `--override removes a worktree the cleaner's checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.`
-  ),
+  // The tool has either ending: the installed one is .mjs, and a clone's may be .mts (PACT-210).
+  rule2("cleaner-override", "ask", "cleaner", "contains", ["cleaner.mjs", "remove", "--override"], WHY_OVERRIDE),
+  rule2("cleaner-override-mts", "ask", "cleaner", "contains", ["cleaner.mts", "remove", "--override"], WHY_OVERRIDE),
   // signet's, against a steered session and a session's mistake: a session runs pass-cli only through
   // signet, never sets or prints the agent token's variable or opens signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
@@ -4423,14 +4420,9 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
   named("signet-folder", "folder", "signet", ["the-pact-signet"], WHY_SIGNET_STORE),
   // The store's own item names, the-pact/signet/<p>/token and what an older signet saved: the Keychain and Credential Manager hold no folder.
   named("signet-store", "name", "signet", ["the-pact/signet"], WHY_SIGNET_STORE),
-  // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
-  named(
-    "signet-setup",
-    "code",
-    "signet",
-    ["signet.mjs setup"],
-    `Signet's setup is the owner's to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.`
-  ),
+  // One part holding both words, so they must sit side by side: a reason that holds the word setup passes. Either ending, as above.
+  named("signet-setup", "code", "signet", ["signet.mjs setup"], WHY_SIGNET_SETUP),
+  named("signet-setup-mts", "code", "signet", ["signet.mts setup"], WHY_SIGNET_SETUP),
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
   named(
     "signet-keystore",
@@ -6659,7 +6651,7 @@ var PACT = (
   ],
   "settings": "{\n  \"permissions\": {\n    \"defaultMode\": \"auto\"\n  },\n  \"skipAutoPermissionPrompt\": true,\n  \"statusLine\": { \"type\": \"command\", \"command\": \"node __PACT_USAGE_SCRIPT__ snapshot claude\" },\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"__PACT_NODE__\", \"args\": [\"__PACT_RUN_SCRIPT__\", \"--handoff\", \"__PACT_WINDOW__\", \"--weekly\", \"__PACT_USAGE_WEEKLY__\", \"--session\", \"__PACT_USAGE_SESSION__\"], \"timeout\": 15 }\n        ]\n      }\n    ],\n    \"UserPromptSubmit\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"__PACT_NODE__\", \"args\": [\"__PACT_RUN_SCRIPT__\", \"--handoff\", \"__PACT_WINDOW__\", \"--weekly\", \"__PACT_USAGE_WEEKLY__\", \"--session\", \"__PACT_USAGE_SESSION__\"], \"timeout\": 15 }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"__PACT_NODE__\", \"args\": [\"__PACT_RUN_SCRIPT__\", \"--handoff\", \"__PACT_WINDOW__\"], \"timeout\": 15 }\n        ]\n      }\n    ],\n    \"PreCompact\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"__PACT_NODE__\", \"args\": [\"__PACT_RUN_SCRIPT__\", \"--handoff\", \"__PACT_WINDOW__\"], \"timeout\": 15 }\n        ]\n      }\n    ],\n    \"SessionStart\": [\n      {\n        \"matcher\": \"compact\",\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"__PACT_NODE__\", \"args\": [\"__PACT_RUN_SCRIPT__\", \"--handoff\", \"__PACT_WINDOW__\"], \"timeout\": 15 }\n        ]\n      }\n    ]\n  }\n}\n",
   "cleanerDeny": "Bash(git worktree remove *)\nBash(git * worktree remove *)\nBash(git branch -d *)\nBash(git * branch -d *)\nBash(git branch -D *)\nBash(git * branch -D *)\nBash(git branch --delete *)\nBash(git * branch --delete *)\nPowerShell(git worktree remove *)\nPowerShell(git * worktree remove *)\nPowerShell(git branch -d *)\nPowerShell(git * branch -d *)\nPowerShell(git branch -D *)\nPowerShell(git * branch -D *)\nPowerShell(git branch --delete *)\nPowerShell(git * branch --delete *)",
-  "cleanerAsk": "Bash(*cleaner.mjs*remove*--override*)\nPowerShell(*cleaner.mjs*remove*--override*)"
+  "cleanerAsk": "Bash(*cleaner.mjs*remove*--override*)\nBash(*cleaner.mts*remove*--override*)\nPowerShell(*cleaner.mjs*remove*--override*)\nPowerShell(*cleaner.mts*remove*--override*)"
  },
  "harness": {
   "known": [

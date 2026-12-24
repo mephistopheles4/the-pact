@@ -63,7 +63,7 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   assert.match(dry.stdout, TRUST, dry.out);
   assert.match(dry.stdout, /^\.codex\/hooks\.json: would be merged\r?\n {2}pact-guard hook: added\r?$/m, dry.out);
   assert.match(dry.stdout, /^\.gemini\/config\/hooks\.json: would be merged\r?$/m, dry.out);
-  assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*cleaner-override \(ask\)\r?$/m, dry.out);
+  assert.match(dry.stdout, /^Guard rules \(\.pact\/guard\/rules\.json\): worktree-remove \(deny\), .*cleaner-override \(ask\), cleaner-override-mts \(ask\)\r?$/m, dry.out);
   assert.deepEqual(guardFiles(h), [], 'a dry run writes nothing');
   const r = await applyBoundInProcess(repo, h);
   passed(r);
@@ -704,6 +704,26 @@ test('PACT-307: an identity apply in this process prints and runs what the boots
     assert.ok(stepRuns(real).length > 0, 'the step ran');
     assert.deepEqual(runs(here), runs(real));
   }
+});
+
+// PACT-210: the identity step runs as its own process from the commit's files, where the program finder has the repo's ending.
+test('PACT-210: with Codex in, an identity apply plans config.toml, and each provider\'s step finds a program', async t => {
+  const probe = "const { writeFileSync } = await import('node:fs'); const { pathToFileURL } = await import('node:url'); const [script, home, provider] = process.argv.slice(1); let said; try { said = (await import(pathToFileURL(script).href)).findProgram('node', process.env, process.platform) ? 'found' : 'no node on PATH'; } catch (e) { said = e.message; } writeFileSync(home + '/finder-' + provider, said);";
+  const head = 'stepRun = (node, script, env, home, provider) => { ';
+  const repo = makeRepo(t, root => {
+    const p = join(root, 'gates', 'install.mjs');
+    const s = readFileSync(p, 'utf8');
+    assert.equal(s.split(head).length, 2, 'the bootstrap holds the stand-in once');
+    writeFileSync(p, s.replace(head, () => `${head}spawnSync(node, ['--input-type=module', '-e', ${JSON.stringify(probe)}, script, home, provider], { env }); `));
+  });
+  const h = await seedIdentityHome(t);
+  put(h, CODEX, { hooks: {} });
+  const dry = install(repo, h, { env: NO_SESSION });
+  passed(dry);
+  assert.match(dry.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dry.out);
+  passed(applyBound(repo, h, { env: NO_SESSION }));
+  assert.match(readFileSync(at(h, POLICY), 'utf8'), /GH_CONFIG_DIR/);
+  for (const provider of ['claude', 'codex']) assert.equal(readFileSync(at(h, `finder-${provider}`), 'utf8'), 'found', provider);
 });
 
 test('PACT-287: agent identity writes the placeholder login and nine keys with the identity step run once, shows no path value, reports drift by name, and on off removes what it wrote and names the owner\'s steps', async t => {

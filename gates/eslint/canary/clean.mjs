@@ -8,4 +8,4 @@ const old = new Date(Date.now() - 60_000);
 const re = /setTimeout\(/;
 const r = spawnSync('git', ['status'], { timeout: 60_000 });
 const copy = readFileSync(join(root, 'gates', 'install.mjs'), 'utf8');
-writeTree(home, { 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8') });
+writeTree(home, { 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mts'), 'utf8') });

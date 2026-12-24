@@ -34,8 +34,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, startDeadline, tidyKeyFolder } from './keystore.mjs';
 import { depsRequire } from '../deps-load.mjs';
-import { readArgs } from './args.mjs';
-import { findProgram as lookUp, startProgram } from './program.mjs';
+import { readArgs } from './args.mts';
+import { findProgram as lookUp, startProgram } from './program.mts';
 
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const NS = 'linear-app';
@@ -787,7 +787,7 @@ export const agConfig = io => join(io.home, '.gemini', 'antigravity', 'mcp_confi
 const AG_BACKUP = '.bak-linear-app';
 
 /**
- * A harness program from PATH's absolute entries alone (program.mjs): `<name>.exe` on Windows on
+ * A harness program from PATH's absolute entries alone (program.mts): `<name>.exe` on Windows on
  * any entry first, then npm's `<name>.cmd`, which startProgram runs through cmd.exe. The file to run, and the
  * arguments that go first.
  */

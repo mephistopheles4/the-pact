@@ -2,7 +2,7 @@
 // the words, and the reader hands them back as the tools have always read them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readArgs } from '../../pact/tools/args.mjs';
+import { readArgs } from '../../pact/tools/args.mts';
 
 const types = { post: 'string', 'dry-run': 'boolean' };
 

@@ -38,7 +38,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { posix } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
-import { readArgs } from '../../pact/tools/args.mjs';
+import { readArgs } from '../../pact/tools/args.mts';
 import { treeMatchesLock } from '../deps.mjs';
 import { COPY_DIRS, COPY_FILES } from './copy-list.mts';
 

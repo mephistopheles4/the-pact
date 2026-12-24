@@ -56,7 +56,7 @@ as the only one Codex takes by its path ([install.md](install.md)). `show` can s
 names, such as a filter, so there that program runs outside the sandbox too
 ([threat model](threat-model.md)).
 
-The ask rule on the override matches any text that holds `cleaner.mjs`,
+The ask rule on the override matches any text that holds `cleaner.mjs` or `cleaner.mts`,
 `remove` and `--override` in that order, unsplit (see
 [Overriding a keep](#overriding-a-keep)).
 
@@ -308,7 +308,7 @@ with `--override`, so the permission prompt shows the repository.
 **The ask rule.** In Claude Code, the install adds a permission ask rule on `remove
 --override`, in `Bash(...)` and `PowerShell(...)` forms, to `permissions.ask` so Claude Code asks
 you before the command runs, even in auto mode. In Codex and Antigravity, the
-install writes the same `cleaner-override` rule into the cross-harness guard
+install writes the same rules, `cleaner-override` and `cleaner-override-mts`, into the cross-harness guard
 hook (`~/.pact/guard/rules.json`), where Antigravity prompts (`force_ask`) and
 Codex denies (telling the session to ask you to run it in a terminal). It is a
 speed bump, not a boundary: in Claude Code an
@@ -625,12 +625,12 @@ writes the same deny rules into the cross-harness guard hook
 It records the ones it added in `install.json`'s `entries`, and
 turning the cleaner off removes only those; a rule you wrote yourself stays.
 
-The install also adds two ask rules, `Bash(*cleaner.mjs*remove*--override*)` and its
-`PowerShell(...)` twin, to Claude Code's `permissions.ask`, recorded there too and removed the same way,
-and writes the matching `cleaner-override` rule into `~/.pact/guard/rules.json` for Codex and Antigravity
+The install also adds four ask rules, `Bash(*cleaner.mjs*remove*--override*)` and the same for
+`cleaner.mts`, each with a `PowerShell(...)` twin, to Claude Code's `permissions.ask`, recorded there too and removed the same way,
+and writes the matching `cleaner-override` and `cleaner-override-mts` rules into `~/.pact/guard/rules.json` for Codex and Antigravity
 (prompting via `force_ask` in Antigravity and denying in Codex).
 They make Claude Code and Antigravity ask before a `remove --override` runs. They are a speed bump: a spelling that
-splits `cleaner.mjs`, `remove` or `--override` apart, or runs the tool through a wrapper that hides
+splits the tool's name, `remove` or `--override` apart, or runs the tool through a wrapper that hides
 them, gets past. If `settings.json` is not strict JSON the install leaves it alone and warns.
 
 They are a speed bump with the classifier behind them, not a gate: other

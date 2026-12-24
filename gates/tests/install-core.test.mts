@@ -161,7 +161,7 @@ test('the commit tree: only the staged set is checked, and gates/tests is droppe
 // PACT-395: over the real tree, so a new folder in gates/ fails here until someone decides whether it ships.
 test("the install stages the gate's own files and nothing else git tracks in gates/", () => {
   const tracked = execFileSync('git', ['ls-files', '-z', 'gates'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
-  const own = tracked.filter(p => /^gates\/([a-z-]+\.mjs|settings-allowlist\.json)$/.test(p));
+  const own = tracked.filter(p => /^gates\/([a-z-]+\.m[jt]s|settings-allowlist\.json)$/.test(p));
   assert.ok(own.length > 20 && own.length < tracked.length);
   assert.deepEqual(tracked.filter(core.isStaged), own);
 });
@@ -1392,20 +1392,20 @@ test('the changes are told from the overlay\'s side, rules escaped, and a live v
 });
 
 // #523 C20: the cleaner's ask plan works as the deny plan does, over the ask list and the cleanerAsk record.
-test('the ask plan: on, it adds the two rules and records them, a second run adds nothing; off, it drops only rules both recorded and fixed, and the owner\'s identical rule stays', () => {
+test('the ask plan: on, it adds the rules and records them, a second run adds nothing; off, it drops only rules both recorded and fixed, and the owner\'s identical rule stays', () => {
   const live = core.readSettings(json({ permissions: { ask: ['Bash(mine)'] } }));
   const on = core.cleanerAskPlan(live, ['cleaner'], []);
   assert.deepEqual(on, { add: [...core.CLEANER_ASK], drop: [], record: [...core.CLEANER_ASK] });
   const had = core.readSettings(json({ permissions: { ask: ['Bash(mine)', ...core.CLEANER_ASK] } }));
   assert.deepEqual(core.cleanerAskPlan(had, ['cleaner'], [...core.CLEANER_ASK]), { add: [], drop: [], record: [...core.CLEANER_ASK] }, 'a second run adds nothing');
-  // Off drops both recorded rules.
+  // Off drops the recorded rules.
   assert.deepEqual(core.cleanerAskPlan(had, [], [...core.CLEANER_ASK]), { add: [], drop: [...core.CLEANER_ASK], record: [] });
   // The owner's identical rule, never recorded, stays: the bad case.
   const owned = core.readSettings(json({ permissions: { ask: [core.CLEANER_ASK[0]] } }));
   const first = core.cleanerAskPlan(owned, ['cleaner'], []);
-  assert.deepEqual(first.add, [core.CLEANER_ASK[1]]);
-  assert.deepEqual(first.record, [core.CLEANER_ASK[1]], 'the rule the owner wrote is not recorded');
-  assert.deepEqual(core.cleanerAskPlan(owned, [], first.record), { add: [], drop: [], record: [] }, 'off: the owner\'s rule stays, and the other was never there');
+  assert.deepEqual(first.add, core.CLEANER_ASK.slice(1));
+  assert.deepEqual(first.record, core.CLEANER_ASK.slice(1), 'the rule the owner wrote is not recorded');
+  assert.deepEqual(core.cleanerAskPlan(owned, [], first.record), { add: [], drop: [], record: [] }, 'off: the owner\'s rule stays, and the others were never there');
   assert.deepEqual(core.cleanerAskPlan(owned, [], []), { add: [], drop: [], record: [] });
   // The merge puts the added rules in the ask list, sorted, after the retired filter, and drops only the dropped.
   const overlay = core.readSettings(json({ permissions: { defaultMode: 'auto' } }));

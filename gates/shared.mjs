@@ -50,9 +50,9 @@ const SEARCH_FILES = Object.freeze(['search-mcp', 'program']);
 // this one by a test.
 const CLEANER_PATTERNS = ['git worktree remove *', 'git * worktree remove *', 'git branch -d *', 'git * branch -d *', 'git branch -D *', 'git * branch -D *', 'git branch --delete *', 'git * branch --delete *'];
 const CLEANER_DENY = Object.freeze([...CLEANER_PATTERNS.map(p => `Bash(${p})`), ...CLEANER_PATTERNS.map(p => `PowerShell(${p})`)]);
-// The cleaner's ask rules (#523 S3b), for the builder page to show: one pattern with a wildcard on every side,
-// in its Bash and PowerShell forms. The install keeps its own copy (install-core.mjs), held to this one by a test.
-const CLEANER_ASK_PATTERNS = ['*cleaner.mjs*remove*--override*'];
+// The cleaner's ask rules (#523 S3b), for the builder page to show: one pattern for each ending the tool can have,
+// with a wildcard on every side, in its Bash and PowerShell forms. The install keeps its own copy (install-core.mjs), held to this one by a test.
+const CLEANER_ASK_PATTERNS = ['*cleaner.mjs*remove*--override*', '*cleaner.mts*remove*--override*'];
 const CLEANER_ASK = Object.freeze([...CLEANER_ASK_PATTERNS.map(p => `Bash(${p})`), ...CLEANER_ASK_PATTERNS.map(p => `PowerShell(${p})`)]);
 // The builder kit (#203 S6; #262): what the builder reads, installed under
 // pact/builder/ in the repo's own layout whenever /scriptorium installs. Seam

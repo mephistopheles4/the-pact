@@ -112,8 +112,8 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpa
 import { homedir, hostname } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readArgs } from './args.mjs';
-import { findProgram, runProgram } from './program.mjs';
+import { readArgs } from './args.mts';
+import { findProgram, runProgram } from './program.mts';
 import { depsRequire } from '../deps-load.mjs';
 
 // Letters and digits in any script, combining marks after the first character (macOS gives names decomposed), and
@@ -228,7 +228,7 @@ if (!BIDI.every(ch => esc(ch) !== ch)) throw new Error('the escape table misses 
 
 // ---------------------------------------------------------------- git
 
-/** git's absolute path from PATH's absolute entries (program.mjs), or null. */
+/** git's absolute path from PATH's absolute entries (program.mts), or null. */
 export function findGit(env, platform = process.platform) {
   return findProgram('git', { env, platform });
 }

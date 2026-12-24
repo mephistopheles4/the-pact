@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, guardRules, guardTableText } from '../install-core.mjs';
+import { plainFile } from '../plain-copy.mts';
 import { applyBound, applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mts';
 import { tempDir } from './tree.mts';
 
@@ -65,7 +66,7 @@ async function refusedUnchanged(repo, h, says) {
 }
 
 // #280 C2, C4
-test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs byte for byte, and the installed copy refuses with no arguments and starts no gh', async t => {
+test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs as the plain copy holds it, and the installed copy refuses with no arguments and starts no gh', async t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['poster']);
   // The file's one install through the real bootstrap.
@@ -73,7 +74,7 @@ test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs by
   assert.match(dry.stdout, /^Tools:\r?\n {2}poster: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool poster; it installs to \.pact\/tools\/poster\.mjs and posts and edits on GitHub as your gh account\. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^Add: \d+\r?\n(?: {2}.*\r?\n)* {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
-  assert.deepEqual(readFileSync(join(h, ...LIVE)), readFileSync(join(repo, 'pact', 'tools', 'poster.mjs')));
+  assert.deepEqual(readFileSync(join(h, ...LIVE)), plainFile('pact/tools/poster.mjs', readFileSync(join(repo, 'pact', 'tools', 'poster.mjs'))).bytes);
   const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.ok(record.files.some(f => f.path === '.pact/tools/poster.mjs'), 'the record lists the tool');
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^- \*\*Post through the poster,\*\*/m, 'the rules file carries its rule');
@@ -231,7 +232,7 @@ test('the cleaner on adds its deny rules beside the owner\'s and records them; o
 });
 
 // #523 C20: end to end, the ask rules come and go with the cleaner, and the dry run says so.
-test('the cleaner on adds its two ask rules and records them; off removes only recorded ones; an untouched settings.json draws a WARN naming both', async t => {
+test('the cleaner on adds its ask rules and records them; off removes only recorded ones; an untouched settings.json draws a WARN naming each', async t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['cleaner']);
   const own = 'Bash(mine)';
@@ -240,17 +241,17 @@ test('the cleaner on adds its two ask rules and records them; off removes only r
   const record = () => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   const dry = await installInProcess(repo, h);
   passed(dry);
-  assert.ok(dry.stdout.includes(`  + permissions.ask: ${CLEANER_ASK[1]}`), dry.out);
+  for (const rule of CLEANER_ASK.slice(1)) assert.ok(dry.stdout.includes(`  + permissions.ask: ${rule}`), dry.out);
   assert.ok(!dry.stdout.includes(`  + permissions.ask: ${CLEANER_ASK[0]}`), 'a rule the owner already has is not added');
   await installed(repo, h);
   // PACT-240: the terminal ask rule comes with Claude Code, beside the cleaner's, in the same record.
   assert.deepEqual(ask(), [own, ...CLEANER_ASK, ...TERMINAL_ASK].sort());
-  assert.deepEqual(recorded(h, 'permissions.ask'), [CLEANER_ASK[1], ...TERMINAL_ASK], 'an identical rule the owner wrote before is not recorded');
+  assert.deepEqual(recorded(h, 'permissions.ask'), [...CLEANER_ASK.slice(1), ...TERMINAL_ASK].sort(), 'an identical rule the owner wrote before is not recorded');
   await installed(repo, h);
-  assert.deepEqual(recorded(h, 'permissions.ask'), [CLEANER_ASK[1], ...TERMINAL_ASK], 'a second install keeps the record');
+  assert.deepEqual(recorded(h, 'permissions.ask'), [...CLEANER_ASK.slice(1), ...TERMINAL_ASK].sort(), 'a second install keeps the record');
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   const off = await installed(repo, h);
-  assert.ok(off.stdout.includes(`  - permissions.ask: ${CLEANER_ASK[1]}`), off.out);
+  for (const rule of CLEANER_ASK.slice(1)) assert.ok(off.stdout.includes(`  - permissions.ask: ${rule}`), off.out);
   assert.deepEqual(ask(), [own, CLEANER_ASK[0], ...TERMINAL_ASK].sort(), 'the cleaner off leaves the terminal rule');
   assert.deepEqual(recorded(h, 'permissions.ask'), [...TERMINAL_ASK]);
 
@@ -264,7 +265,7 @@ test('the cleaner on adds its two ask rules and records them; off removes only r
   // settings.json that is not strict JSON is left untouched (the install refuses to merge into it); the cleaner on, the dry run and the apply name the rules that are missing.
   const lax = homeWith(t, ['cleaner']);
   writeFileSync(join(lax, '.claude', 'settings.json'), '{"permissions": {},}\n');
-  const warn = new RegExp(`^WARN: settings\\.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${CLEANER_ASK.map(r => r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(', ')}\\r?$`, 'm');
+  const warn = new RegExp(`^WARN: settings\\.json is left untouched, so the cleaner's ask rules on remove --override are not added: ${CLEANER_ASK.map(r => r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(', ')}\\r?$`, 'm');
   const laxDry = await installInProcess(repo, lax);
   passed(laxDry);
   assert.match(laxDry.stdout, warn, laxDry.out);
@@ -351,15 +352,16 @@ test('settings.json that is not strict JSON keeps the retired rules in the recor
 const KEYSTORE_LIVE = ['.pact', 'tools', 'keystore.mjs'];
 
 // PACT-167 C3: signet alone brings the key store with it, and its WARN line; turned off, both go.
-test('signet alone: signet and the key store install byte for byte with its WARN line, gh-app does not, and turning signet off removes both', async t => {
+test('signet alone: signet and the key store install as the plain copy holds them, with its WARN line, gh-app does not, and turning signet off removes both', async t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['signet']);
+  const plain = file => plainFile(`pact/tools/${file}`, readFileSync(join(repo, 'pact', 'tools', file))).bytes;
   const dry = await installed(repo, h);
   assert.ok(dry.stdout.includes('  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass'), dry.out);
-  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), readFileSync(join(repo, 'pact', 'tools', 'signet.mjs')));
-  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), readFileSync(join(repo, 'pact', 'tools', 'keystore.mjs')));
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), plain('signet.mjs'));
+  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), plain('keystore.mjs'));
   // PACT-289: the argument reader comes with signet too, recorded like the key store.
-  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'args.mjs')), readFileSync(join(repo, 'pact', 'tools', 'args.mjs')));
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'args.mjs')), plain('args.mts'));
   assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.some(f => f.path === '.pact/tools/args.mjs'), 'the record lists the argument reader');
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'gh-app.mjs')), 'signet does not turn gh-app on');
   writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);

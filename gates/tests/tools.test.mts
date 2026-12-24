@@ -385,9 +385,9 @@ test('the cleaner\'s deny rules are the sixteen fixed rules', () => {
   assert.ok(Object.isFrozen(SHARED_DENY));
 });
 
-// #523 C19: the cleaner's two ask rules, pinned, held equal in both files, and matching the spellings the docs give.
-test('the cleaner\'s ask rules are the two fixed rules, equal in both files, and match the override\'s spellings under a glob where * is any run of characters', () => {
-  assert.deepEqual([...CLEANER_ASK], ['Bash(*cleaner.mjs*remove*--override*)', 'PowerShell(*cleaner.mjs*remove*--override*)']);
+// #523 C19: the cleaner's ask rules, one for each ending the tool can have, pinned, held equal in both files, and matching the spellings the docs give.
+test('the cleaner\'s ask rules are the fixed rules for either ending, equal in both files, and match the override\'s spellings under a glob where * is any run of characters', () => {
+  assert.deepEqual([...CLEANER_ASK], ['Bash(*cleaner.mjs*remove*--override*)', 'Bash(*cleaner.mts*remove*--override*)', 'PowerShell(*cleaner.mjs*remove*--override*)', 'PowerShell(*cleaner.mts*remove*--override*)']);
   assert.ok(Object.isFrozen(CLEANER_ASK));
   assert.deepEqual([...SHARED_ASK], [...CLEANER_ASK]);
   assert.ok(Object.isFrozen(SHARED_ASK));
@@ -406,7 +406,8 @@ test('the cleaner\'s ask rules are the two fixed rules, equal in both files, and
   ];
   const miss = ['node "$HOME/.pact/tools/cleaner.mjs" show', 'node "$HOME/.pact/tools/cleaner.mjs" remove --yes 0123456789'];
   for (const rule of CLEANER_ASK) {
-    for (const c of hit) assert.ok(glob(rule).test(c), `${rule} should match ${c}`);
-    for (const c of miss) assert.ok(!glob(rule).test(c), `${rule} should not match ${c}`);
+    const named = c => (rule.includes('cleaner.mts') ? c.replace('cleaner.mjs', 'cleaner.mts') : c);
+    for (const c of hit) assert.ok(glob(rule).test(named(c)), `${rule} should match ${named(c)}`);
+    for (const c of miss) assert.ok(!glob(rule).test(named(c)), `${rule} should not match ${named(c)}`);
   }
 });

@@ -1,11 +1,11 @@
-// program.test.mts (PACT-293 C1, C2): pact/tools/program.mjs finds a program
+// program.test.mts (PACT-293 C1, C2): pact/tools/program.mts finds a program
 // only in PATH's absolute entries, and runs npm's .cmd on Windows with its
 // arguments intact.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findProgram, runProgram } from '../../pact/tools/program.mjs';
+import { findProgram, runProgram } from '../../pact/tools/program.mts';
 import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
