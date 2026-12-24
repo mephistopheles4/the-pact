@@ -642,8 +642,8 @@ export function readWindowsAcl(target, env) {
 }
 
 // PACT-444: a grant is written to every file under the folder. On CI's Windows runners the Node folder, 1,995 files,
-// took under 0.8 s, idle or with the suite running, yet one grant there was still going at 15 s. The limit
-// leaves room for a stall like that, and for a Node folder that holds many global packages.
+// took under 0.8 s, idle or with the suite running, yet one grant there was cut off, most likely by the 15 s
+// limit it had. This one leaves room for a stall like that, and for a Node folder that holds many global packages.
 const GRANT_LIMIT_MS = 60000;
 
 /**
