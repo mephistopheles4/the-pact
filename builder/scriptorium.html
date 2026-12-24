@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-9JGveQdER+LscW8QmbSGK4L9ELGKWNff8JU9OrJUeVA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-XgJLsJO1+HtOL3a3pvPBkZmlMkoxIR9vvbTJNgCqKBE='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4596,6 +4596,8 @@ var DRY_AGAIN = "then run the dry run again: node gates/install.mjs.";
 var APPLY_AGAIN = "NEXT: run the dry run again and apply with the exact command it prints.";
 var SETTINGS_NEXT = `NEXT: fix the settings file the line names so it is a strict JSON object of the shape Claude Code reads, ${DRY_AGAIN}`;
 var LINK_NEXT = `NEXT: put a plain folder or file with the same content in place of the link the line names, ${DRY_AGAIN}`;
+var HARNESS_NEXT = `NEXT: fix what the line above names under harnesses in ~/.pact/config.json, ${DRY_AGAIN}`;
+var DEST_NEXT = `NEXT: give your own app entry paths no other app uses and the pact doesn't protect, under harnesses in ~/.pact/config.json, ${DRY_AGAIN} With no app entry of your own, stop and tell the owner.`;
 var PATH_NEXT = "NEXT: give a full path on this machine, outside any repository, with only the characters the line lists, and run again.";
 var MOVE_NEXT = `NEXT: move the file the line names out of the way (keep a copy if it is yours), ${DRY_AGAIN} For an install from before ~/.pact, docs/install.md has the one-time removal.`;
 var IDENTITY_SETUP = `NEXT: the owner runs gh-app-auth setup with the command the dry run printed, in their own terminal, or turns agent-identity off; ${DRY_AGAIN}`;
@@ -4617,6 +4619,10 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "backup-staging-left": `NEXT: check each staging folder the line names, keep any settings you need from it, delete it, ${DRY_AGAIN}`,
   "blocks-unreadable": `NEXT: check that you may read the configuration blocks folder, ${DRY_AGAIN}`,
   "config-link": LINK_NEXT,
+  "dest-link": LINK_NEXT,
+  "dest-skip": DEST_NEXT,
+  "dest-twice": DEST_NEXT,
+  "project-check": "NEXT: fix what the FAIL line above names in the project folder you gave, then run the project install again.",
   "project-link": "NEXT: put a plain folder or file in place of the link the line names, then run the project install again.",
   "command-skill-clash": `NEXT: rename or remove the skill the line names from your home folder, ${DRY_AGAIN}`,
   "guard-windows-home": "NEXT: run the install with the Node of the system that home belongs to: a Windows Node for a Windows home.",
@@ -4658,8 +4664,17 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "codex-handoffs-value": `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   "codex-handoffs-unreadable": `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   "codex-handoffs-deps": "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gates/install.mjs --fetch.",
-  "verdict-config": `NEXT: fix what the FAIL line above names in your configuration, ~/.pact/config.json or its files in ~/.pact/blocks, ${DRY_AGAIN}`,
+  "verdict-config": `NEXT: fix what the FAIL line above names in your configuration: ~/.pact/config.json, its files in ~/.pact/blocks, or a project's .claude/pact-config.json, ${DRY_AGAIN}`,
   "render-work": `NEXT: keep exactly one <!-- pact:work --> line in the rules: take any such line out of your configuration's block files, ${DRY_AGAIN}`,
+  "harness-field": HARNESS_NEXT,
+  "harness-format": HARNESS_NEXT,
+  "harness-gone": HARNESS_NEXT,
+  "harness-id": HARNESS_NEXT,
+  "harness-path": HARNESS_NEXT,
+  "harness-shape": HARNESS_NEXT,
+  "harness-unknown": HARNESS_NEXT,
+  "render-block": `NEXT: close each pact:if or pact:unless block in your configuration's block files, ~/.pact/blocks, and put none inside another, ${DRY_AGAIN} With no block files of your own, stop and tell the owner.`,
+  "rules-cap": `NEXT: shorten your configuration's block files, ~/.pact/blocks, or correct that app's rules.cap if ~/.pact/config.json sets one, ${DRY_AGAIN} With neither of your own, stop and tell the owner.`,
   "render-work-differs": `NEXT: move the harness-only text (pact:if or pact:unless) above the <!-- pact:work --> line, or drop its marks, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
   "deps-not-cached": "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
@@ -4860,6 +4875,14 @@ function checkFields(entry, id, ctx) {
   }
   return out;
 }
+function knownFields(entry, ctx) {
+  try {
+    return checkFields(entry, entry.id, ctx);
+  } catch (e) {
+    if (e instanceof Refusal) refuse("harness-known", `in the commit's ${KNOWN_REL}, ${e.why}`);
+    throw e;
+  }
+}
 var EMPTY = /* @__PURE__ */ Object.freeze({ rules: null, agents: null, skills: null, commands: null, hooks: null, models: null, agentModels: null, agentModelNames: null, efforts: null, defaultInstall: true, capabilities: [] });
 function parseKnown(text) {
   let doc;
@@ -4901,7 +4924,7 @@ function resolveHarnesses({ known, own = [], home, platform, inWorkTree }) {
     mine.set(id, entry);
   }
   const out = known.map((base) => {
-    const described = { ...EMPTY, ...checkFields(base, base.id, { home, platform, inWorkTree: null }), id: base.id, own: false, overrides: [] };
+    const described = { ...EMPTY, ...knownFields(base, { home, platform, inWorkTree: null }), id: base.id, own: false, overrides: [] };
     const entry = mine.get(base.id);
     if (!entry) return described;
     mine.delete(base.id);
