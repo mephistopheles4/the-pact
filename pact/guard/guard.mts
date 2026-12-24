@@ -2228,15 +2228,15 @@ let parseOnce: ((text: string) => any) | null = null;
  */
 function tomlParser() {
   if (parseOnce !== null) return parseOnce;
-  const { createRequire } = process.getBuiltinModule('node:module');
+  const modules = process.getBuiltinModule('node:module');
   let next = STATE_NEXT;
   try {
-    const loader = createRequire(import.meta.url)('../deps-load.mts');
+    const loader = modules.createRequire(import.meta.url)('../deps-load.mts');
     next = loader.DEPS_NEXT;
     parseOnce = loader.depsRequire('smol-toml').parse;
   } catch {
     try {
-      parseOnce = createRequire(import.meta.url)('./toml.cjs').parse;
+      parseOnce = modules.createRequire(import.meta.url)('./toml.cjs').parse;
     } catch {
       throw new TomlMissing(next);
     }
