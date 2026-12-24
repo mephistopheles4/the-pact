@@ -380,7 +380,7 @@ export function gitEnv(env) {
   return { ...out, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' };
 }
 
-/** git's absolute path from PATH's absolute entries, never the current folder (program.mjs), or null. */
+/** git's absolute path from PATH's absolute entries (program.mjs), or null. */
 export function findGit(env, platform = process.platform) {
   try {
     return findProgram('git', { env, platform });

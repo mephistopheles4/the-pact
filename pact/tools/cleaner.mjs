@@ -227,7 +227,7 @@ if (!BIDI.every(ch => esc(ch) !== ch)) throw new Error('the escape table misses 
 
 // ---------------------------------------------------------------- git
 
-/** git's absolute path from PATH's absolute entries, never the current folder (program.mjs), or null. */
+/** git's absolute path from PATH's absolute entries (program.mjs), or null. */
 export function findGit(env, platform = process.platform) {
   return findProgram('git', { env, platform });
 }

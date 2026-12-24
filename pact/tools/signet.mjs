@@ -647,8 +647,8 @@ export function insideHere(io, dir) {
 }
 
 /**
- * A program on PATH (with PATHEXT on Windows, in the shell's order), never in the working folder or its tree
- * (program.mjs, then insideHere); a name with a separator is taken as given.
+ * A program on PATH (with PATHEXT on Windows, in the shell's order), passing over the entries insideHere
+ * finds (program.mjs); a name with a separator is taken as given.
  */
 export function findProgram(io, name) {
   if (/[\\/]/.test(name)) {
@@ -717,7 +717,7 @@ async function setup(io, p, b, { store, passCli }) {
     }
     if (hasState(io, p, row)) refuse('manager/other');
   }
-  // The program: an absolute --program (or --pass-cli), or PATH, never the working folder.
+  // The program: an absolute --program (or --pass-cli), taken wherever it is, or PATH.
   if (passCli !== undefined && !fullPath(io, passCli)) refuse('usage');
   const path = passCli ?? findProgram(io, b.program);
   // A PATH entry a project tool put inside the working folder (a clone's bin, a venv) can't supply the program the token goes to:
