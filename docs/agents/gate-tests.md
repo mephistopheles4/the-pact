@@ -279,7 +279,7 @@ CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) af
 
   The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `eslint: pass`.
 - **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing. It lints each canary file again as a `.mts` test, with a type added, and expects the same.
-- **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
+- **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, a short time handed to the product as a setting that the test must then beat (hand it the test's own clock, or a limit that only ends a hang), and whether each pin has its `// Pin:` reason. Review reads for these.
 - **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.
 
 ## The audit gate

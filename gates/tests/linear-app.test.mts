@@ -713,6 +713,8 @@ function holdLease(w, at) {
 test('PACT-293 C3: a live lease holds: the background mint quits, a foreground one waits, then goes through once it is free', { timeout: 120_000 }, async t => {
   const w = world(t);
   await setUp(w);
+  // The lease's age is read on a clock that stands still, so a slow run never ages it past 120 s.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   holdLease(w, new Date(Date.now() - 90_000));
   assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0);
   assert.equal(w.spawns.length, 0, 'the background mint quits before signet');
@@ -777,10 +779,13 @@ test('PACT-293 C3: the key store calls under the mint lease get only the time le
   const w = world(t);
   await setUp(w);
   const left = [];
-  const credStore = { ...w.io.credStore, read: target => (left.push(timeLeft()), w.io.credStore.read(target)) };
+  // The clock moves only here, 1 s in each store call, so the time left is exact however slow the run.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const timed = fn => (...args) => (left.push(timeLeft()), t.mock.timers.tick(1000), fn(...args));
+  const credStore = { ...w.io.credStore, read: timed(w.io.credStore.read), write: timed(w.io.credStore.write) };
   const io = { ...w.io, credStore, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
   assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 0, w.out.join(''));
-  assert.ok(left.length > 0 && left.every(ms => ms > 60_000 && ms <= 80_000), String(left));
+  assert.deepEqual(left, [80_000, 79_000], 'the read, then the write with what the read left');
   assert.equal(timeLeft(), Infinity, 'the deadline ends with the lease');
 });
 

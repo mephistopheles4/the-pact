@@ -133,12 +133,16 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
+      # Each download is ended after 45 s and tried once more, so a stalled mirror can't use up the suite's time; both
+      # took 7 to 13 s together in six runs of 2026-12-24. The install itself has no limit: ending it could leave dpkg half done.
       - name: Gate suite, full tier
         env:
           PACT_KEYRING_TESTS: '1'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools
+          fetch() { sudo timeout -k 5 45 apt-get -qq "$@" || sudo timeout -k 5 45 apt-get -qq "$@"; }
+          fetch update
+          fetch install -y --no-install-recommends --download-only gnome-keyring libsecret-tools
+          sudo apt-get install -y -qq --no-install-recommends --no-download gnome-keyring libsecret-tools
           dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gates/tests/run.mjs full'
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check

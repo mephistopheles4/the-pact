@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import * as mcp from '../../pact/tools/search-mcp.mjs';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
+import { until } from './wait.mts';
 
 type Tool = 'grep' | 'glob';
 type Over = Partial<Parameters<typeof mcp.search>[2]>;
@@ -197,7 +198,12 @@ test('PACT-368 C3: at the time limit the git that searches is stopped, and on Wi
   const bin = folder(t, { git: '#!/bin/sh\nexec /bin/sleep 600\n' }, { repo: false });
   chmodSync(join(bin, 'git'), 0o755);
   const { started: programs } = watch(t);
-  assert.match(await search('grep', { pattern: '^(a*)*(a*)*\\1\\2b' }, { roots: [root], env: WIN ? process.env : { PATH: bin }, limits: { ...LIMITS, ms: 1000 } as any }), /truncated: true \(stopped at 1 seconds/);
+  // The limit runs on the mocked clock, which moves only once git has started.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const answer = search('grep', { pattern: '^(a*)*(a*)*\\1\\2b' }, { roots: [root], env: WIN ? process.env : { PATH: bin }, limits: { ...LIMITS, ms: 1000 } as any });
+  await until(() => programs.length === 1, 'the search starts git');
+  t.mock.timers.tick(1000);
+  assert.match(await answer, /truncated: true \(stopped at 1 seconds/);
   assert.equal(programs.length, 1);
   assert.equal(resolve(programs[0].file), WIN ? resolve(own, 'git.exe') : join(bin, 'git'));
   assert.throws(() => process.kill(programs[0].pid, 0), { code: 'ESRCH' });
