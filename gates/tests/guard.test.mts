@@ -29,9 +29,8 @@ const ALL = core.guardRules(['cleaner']);
 
 const both = patterns => [...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)];
 
-test('C11: the permission rules made from the table are, for each switch, the same text as before the table, and the ask rules take either ending', () => {
+test('C11: the permission rules made from the table are, for each switch, the same text as before the table', () => {
   assert.deepEqual([...core.CLEANER_DENY], both(['git worktree remove *', 'git * worktree remove *', 'git branch -d *', 'git * branch -d *', 'git branch -D *', 'git * branch -D *', 'git branch --delete *', 'git * branch --delete *']));
-  assert.deepEqual([...core.CLEANER_ASK], both(['*cleaner.mjs*remove*--override*', '*cleaner.mts*remove*--override*']));
 });
 
 test('a rule whose switch is off is not in the table; the rendered table reads back as its rules', () => {

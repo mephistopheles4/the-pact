@@ -1,6 +1,8 @@
 // The plain copy through a whole install (PACT-210): the home gets the same paths and the same code whichever
-// ending the repo's scripts have, one install follows the other with no drift, and a refusal writes nothing.
+// ending the repo's scripts have, every installed tool loads, and a refusal writes nothing. Both repos here hold
+// today's installer.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -18,7 +20,7 @@ function three(t) {
   return h;
 }
 
-/** The repo as it was before its shipped scripts had types: each one plain, under its .mjs name. */
+/** Today's repo with each shipped script already plain, under its .mjs name. */
 const plainRepo = () => sharedRepoFor('plain', (root: string) => {
   const rels = readdirSync(at(root, 'pact'), { recursive: true }).map(f => `pact/${String(f).replaceAll('\\', '/')}`).filter(rel => /\.m[jt]s$/.test(rel));
   for (const from of [...rels, 'gates/install-identity.mjs']) {
@@ -32,10 +34,10 @@ const record = (h: string) => JSON.parse(readFileSync(at(h, '.pact/install.json'
 /** What an install put in the home, by path: the bytes of each script and the record's file list. */
 const landed = (h: string) => {
   const files: string[] = record(h).files.map(f => f.path).sort();
-  return { files, scripts: Object.fromEntries(files.filter(f => /\.[cm]?[jt]s$/.test(f) && !f.startsWith('.pact/builder/')).map(f => [f, readFileSync(at(h, f), 'utf8')])) };
+  return { files, scripts: Object.fromEntries(files.filter(f => /\.[cm]?[jt]s$/.test(f) && !f.startsWith('.pact/builder/gates/')).map(f => [f, readFileSync(at(h, f), 'utf8')])) };
 };
 
-test('the same paths and the same code land in all three harnesses whichever ending the repo has, and either install follows the other with no drift', async t => {
+test('the same paths and the same code land in all three harnesses whichever ending the repo has, one follows the other with no drift, and every installed tool loads', async t => {
   const typed = three(t);
   passed(await applyBoundInProcess(sharedRepo(), typed));
   const old = three(t);
@@ -46,7 +48,12 @@ test('the same paths and the same code land in all three harnesses whichever end
   assert.ok('.pact/tools/args.mjs' in now.scripts && '.pact/tools/program.mjs' in now.scripts, 'the control: both renamed scripts install');
   assert.deepEqual(now.files.filter(f => f.endsWith('.mts')), []);
   assert.deepEqual(listTree(typed).filter(f => f.endsWith('.mts')), []);
-  // Each commit's install over the other's.
+  const tools = now.files.filter(f => f.startsWith('.pact/tools/'));
+  assert.ok(tools.length > 5, 'the control: the tools are in');
+  // Loaded in a process of its own, from the installed files alone.
+  const loads = spawnSync(process.execPath, ['--input-type=module', '-e', "import { pathToFileURL } from 'node:url'; for (const f of process.argv.slice(1)) await import(pathToFileURL(f).href);", ...tools.map(f => at(typed, f))], { encoding: 'utf8', input: '' });
+  assert.equal(loads.status, 0, loads.stderr);
+  // One repo's install over the other's.
   for (const [repo, h] of [[plainRepo(), typed], [sharedRepo(), old]]) {
     const dry = await installInProcess(repo, h);
     passed(dry);

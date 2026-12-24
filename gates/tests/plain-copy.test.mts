@@ -1,12 +1,9 @@
 // The install's plain copy (PACT-210): a script's types out, its loads pointed at the installed .mjs, and each refusal.
 // The install as a whole is in plain-copy-install.test.mts.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { Refusal } from '../install-core.mjs';
 import { plainFile, plainFiles } from '../plain-copy.mts';
-import { REPO } from './text.mts';
 
 const plain = (rel: string, text: string) => {
   const r = plainFile(rel, Buffer.from(text));
@@ -35,16 +32,23 @@ test('each form of load is pointed at .mjs, in a script of either ending', () =>
 });
 
 test('a .mts name in an ordinary string, a comment or a package stays as written', () => {
-  for (const line of ["const at = './b.mts';", "const files = ['a.mts', '../b.mts'];", "read(join(dir, 'b.mts'));", '// see ./b.mts', "import x from 'pkg/b.mts';"]) {
+  for (const line of ["const at = './b.mts';", "const files = ['a.mts', '../b.mts'];", "read(join(dir, 'b.mts'));", "read('./b.mts');", '// see ./b.mts', "import x from 'pkg/b.mts';"]) {
     assert.deepEqual(plain('gates/a.mjs', `${line}\n`), ['gates/a.mjs', `${line}\n`], line);
   }
 });
 
-test('bad case: a load left ending .mts, types that cannot be blanked out, bytes that are not text, and two files with one name each refuse', () => {
+test('bad case: a load left ending .mts in each form the copy knows, types that cannot be blanked out, bytes that are not text, and two files with one name each refuse', () => {
   for (const load of [
     'const b = await import(`./b.mts`);',
     "const b = await import(/* why */ './b.mts');",
-    "const need = createRequire(import.meta.url);\nconst b = require('./b.mts');",
+    "const b = await import( // why\n  './b.mts');",
+    "const b = await import(('./b.mts'));",
+    "import { b } from /* why */ './b.mts';",
+    "const b = require('./b.mts');",
+    "const at = require.resolve('./b.mts');",
+    "const at = new URL('./b.mts', import.meta.url);",
+    'const b = createRequire(import.meta.url)(`./b.mts`);',
+    "const load = createRequire(import.meta.url);\nconst b = load('./b.mts');",
   ]) stopsWith('plain-load', () => plain('pact/a.mts', `${load}\n`));
   for (const text of ['enum A { B }\n', 'const a: = 1;\n']) stopsWith('plain-strip', () => plain('pact/a.mts', text));
   stopsWith('plain-strip', () => plainFile('pact/a.mts', Buffer.from([0xff, 0xfe])));
@@ -52,13 +56,4 @@ test('bad case: a load left ending .mts, types that cannot be blanked out, bytes
   stopsWith('plain-twice', () => plainFiles([['pact/a.mjs', one], ['pact/a.mts', one]]));
   stopsWith('plain-twice', () => plainFiles([['pact/A.mts', one], ['pact/a.mjs', one]]));
   assert.deepEqual([...plainFiles([['pact/a.mts', one], ['pact/b.mjs', one]]).keys()], ['pact/a.mjs', 'pact/b.mjs']);
-});
-
-test("every script the pact ships comes through, and no load in it ends .mts", () => {
-  const rels = ['pact', 'gates', 'builder'].flatMap(dir => readdirSync(join(REPO, dir), { recursive: true }).map(f => `${dir}/${String(f).replaceAll('\\', '/')}`))
-    .filter(rel => /\.m[jt]s$/.test(rel) && !/node_modules\/|^gates\/(?:tests|eslint|mdlint|typecheck)\//.test(rel));
-  assert.ok(rels.some(rel => rel.endsWith('.mts')), 'the control: a .mts script ships');
-  const out = plainFiles(rels.map(rel => [rel, readFileSync(join(REPO, ...rel.split('/')))]));
-  assert.equal(out.size, rels.length);
-  assert.ok([...out.keys()].every(rel => rel.endsWith('.mjs')));
 });

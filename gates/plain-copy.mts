@@ -8,11 +8,21 @@ import { isUtf8 } from 'node:buffer';
 import { stripTypeScriptTypes } from 'node:module';
 import { stops } from './install-core.mjs';
 
+// Both patterns match text, not syntax: a string or a comment worded as a load counts as one, and a load whose path is
+// worked out as it runs is not seen. The gate's tests load every installed tool, which catches a miss at load.
 // The loads the copy points at .mjs: import and export from, import(), and createRequire(...)('...').
 const LOAD = /(\bfrom\s*|\bimport\s*(?:\(\s*)?|\bcreateRequire\((?:[^()\n]|\([^()\n]*\))*\)\(\s*)(['"])(\.{1,2}\/[^'"\n]+)\.mts\2/g;
-// A load in any other form, such as one with a comment or a template in it: the copy would name a file that isn't there.
-const GAP = String.raw`(?:\s|/\*[^]*?\*/)*`;
-const LEFT = new RegExp(String.raw`(?:\bfrom|\bimport(?:${GAP}\()?|\brequire\w*${GAP}\(|\)${GAP}\()${GAP}(['"\`])\.{1,2}/[^'"\`\n]*\.mts\1`);
+// White space and comments, each of which ends at its own end.
+const GAP = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\n]*\n)*`;
+// A function createRequire made under a name of its own.
+const LOADER = /([\w$]+)\s*=\s*(?:[\w$]+\.)*createRequire\s*\(/g;
+
+/** Whether `text` holds a load in another form that still names a .mts: the copy would name a file that isn't there. */
+function leftLoad(text: string): boolean {
+  const loaders = [...text.matchAll(LOADER)].map(m => m[1].replaceAll('$', '\\$'));
+  const calls = [String.raw`\brequire`, String.raw`\bnew\s+URL`, String.raw`\b(?:require|import\.meta)\.resolve`, String.raw`\)`, ...loaders.map(name => String.raw`(?<![\w$.])${name}`)];
+  return new RegExp(String.raw`(?:\bfrom|\bimport|(?:\bimport|${calls.join('|')})${GAP}\((?:${GAP}\()*)${GAP}(['"\`])\.{1,2}/[^'"\`\n]*\.mts\1`).test(text);
+}
 
 /** One staged file as it installs: its path and bytes, a script's with the types blanked out and its loads pointed at .mjs. */
 export function plainFile(rel: string, bytes: Buffer): { rel: string; bytes: Buffer } {
@@ -30,7 +40,7 @@ export function plainFile(rel: string, bytes: Buffer): { rel: string; bytes: Buf
     }
   }
   const plain = bare.replace(LOAD, '$1$2$3.mjs$2');
-  if (LEFT.test(plain)) stops.plainLoad(rel);
+  if (leftLoad(plain)) stops.plainLoad(rel);
   return { rel: typed ? rel.replace(/\.mts$/, '.mjs') : rel, bytes: plain === text ? bytes : Buffer.from(plain, 'utf8') };
 }
 

@@ -707,8 +707,8 @@ test('PACT-307: an identity apply in this process prints and runs what the boots
 });
 
 // PACT-210: the identity step runs as its own process from the commit's files, where the program finder has the repo's ending.
-test('PACT-210: with Codex in, an identity apply plans config.toml, and each provider\'s step starts with the program finder loaded', async t => {
-  const probe = "const { writeFileSync } = await import('node:fs'); const { pathToFileURL } = await import('node:url'); const [script, home, provider] = process.argv.slice(1); let said; try { (await import(pathToFileURL(script).href)).findProgram('gh', {}, process.platform); said = 'loaded'; } catch (e) { said = e.message; } writeFileSync(home + '/finder-' + provider, said);";
+test('PACT-210: with Codex in, an identity apply plans config.toml, and each provider\'s step finds a program', async t => {
+  const probe = "const { writeFileSync } = await import('node:fs'); const { pathToFileURL } = await import('node:url'); const [script, home, provider] = process.argv.slice(1); let said; try { said = (await import(pathToFileURL(script).href)).findProgram('node', process.env, process.platform) ? 'found' : 'no node on PATH'; } catch (e) { said = e.message; } writeFileSync(home + '/finder-' + provider, said);";
   const head = 'stepRun = (node, script, env, home, provider) => { ';
   const repo = makeRepo(t, root => {
     const p = join(root, 'gates', 'install.mjs');
@@ -720,10 +720,10 @@ test('PACT-210: with Codex in, an identity apply plans config.toml, and each pro
   put(h, CODEX, { hooks: {} });
   const dry = install(repo, h, { env: NO_SESSION });
   passed(dry);
-  assert.match(dry.stdout, /config\.toml/, dry.out);
+  assert.match(dry.stdout, /^\.codex\/config\.toml: gh environment would be written\r?$/m, dry.out);
   passed(applyBound(repo, h, { env: NO_SESSION }));
   assert.match(readFileSync(at(h, POLICY), 'utf8'), /GH_CONFIG_DIR/);
-  for (const provider of ['claude', 'codex']) assert.equal(readFileSync(at(h, `finder-${provider}`), 'utf8'), 'loaded', provider);
+  for (const provider of ['claude', 'codex']) assert.equal(readFileSync(at(h, `finder-${provider}`), 'utf8'), 'found', provider);
 });
 
 test('PACT-287: agent identity writes the placeholder login and nine keys with the identity step run once, shows no path value, reports drift by name, and on off removes what it wrote and names the owner\'s steps', async t => {
