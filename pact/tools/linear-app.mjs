@@ -16,8 +16,8 @@
 //   node linear-app.mjs help
 //
 // <p> is claude, codex or antigravity. The client id and secret stay in the
-// password manager: ~/.pact/linear-app.json keeps only their references. No mode prints a
-// value or a token, but header, whose one line is the header itself;
+// password manager: ~/.pact/linear-app.json keeps their references, and the dates
+// of a failed revoke. No mode prints a value or a token, but header, whose one line is the header itself;
 // bridge relays Linear's MCP replies, and adds none of its own to them.
 // Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
 // Exit 2 for a usage fault, 1 for any other refusal.
@@ -286,7 +286,10 @@ function say(io, line, stream = 'out') {
 
 // ---------------------------------------------------------------- places
 
-/** The references, the server name per provider: ~/.pact/linear-app.json, written by setup alone. */
+/**
+ * The references, the server name and any `unrevoked` dates per provider: ~/.pact/linear-app.json, written by setup,
+ * by forget, and by a mint whose revoke of the old token failed.
+ */
 export const configFile = io => join(io.home, '.pact', 'linear-app.json');
 /** The lock folder, never inside the key store's own folder, whose existence would switch Linux to the file store. */
 const lockDir = io => join(io.home, '.pact', 'linear-app');
@@ -341,7 +344,7 @@ const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /**
  * linear-app.json's entries, each with both references in one manager's scheme, either manager: a
  * provider's manager is signet's, and no mode but setup and guide asks signet for it. A file that is missing reads as
- * none; one that is not the shape refuses.
+ * none; one that is not the shape refuses. An `unrevoked` record is left out once its token has expired.
  * @param {any} io
  */
 function readConfig(io) {
@@ -363,7 +366,11 @@ function readConfig(io) {
   for (const p of PROVIDERS) {
     const e = v[p];
     if (e === undefined) continue;
-    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && Object.values(MANAGERS).some(m => isRef(e.client_id_ref, m) && isRef(e.client_secret_ref, m))) out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
+    if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && Object.values(MANAGERS).some(m => isRef(e.client_id_ref, m) && isRef(e.client_secret_ref, m))) {
+      out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
+      const u = e.unrevoked;
+      if (isObject(u) && DAY_RE.test(u.on) && ISO_RE.test(u.until) && Date.parse(u.until) > io.now()) out[p].unrevoked = { on: u.on, until: u.until };
+    }
   }
   return out;
 }
@@ -373,6 +380,30 @@ function entryFor(io, p) {
   return e ?? refuse('config/missing');
 }
 
+/** Record that a provider's old token could not be revoked: the day, and when that token expires. Never the token. */
+function noteUnrevoked(io, p, until) {
+  try {
+    const cfg = readConfig(io);
+    if (!cfg[p]) return;
+    cfg[p].unrevoked = { on: new Date(io.now()).toISOString().slice(0, 10), until };
+    writeConfig(io, cfg);
+  } catch {
+    say(io, 'linear-app: the failed revoke could not be recorded in linear-app.json', 'err');
+  }
+}
+
+/** The way out for an old token that still works: another mint would not cancel it, a rotated client secret does. */
+const rotateNext = (p, entry) =>
+  `NEXT: rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
+
+/** Say that an earlier mint left an old token working, while it still does. */
+function sayUnrevoked(io, p, entry, stream) {
+  if (!entry.unrevoked) return;
+  const { on, until } = entry.unrevoked;
+  say(io, `linear-app: ${p}: an old token could not be revoked on ${on}; unless the client secret was rotated since, it works until ${until.slice(0, 10)}`, stream);
+  say(io, rotateNext(p, entry), stream);
+}
+
 function writeConfig(io, cfg) {
   io.fs.mkdirSync(join(io.home, '.pact'), { recursive: true });
   writeText(io, configFile(io), `${JSON.stringify(cfg, null, 2)}\n`);
@@ -380,6 +411,8 @@ function writeConfig(io, cfg) {
 
 // ---------------------------------------------------------------- the stored token
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/;
 const TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
 
 /** The provider's stored token record, or null when there is none or it is not the shape; the token is withheld from every line. */
@@ -611,7 +644,8 @@ async function childMint(io, p) {
     }
     // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
     const oldState = old && old.token !== token ? (lease.lost() ? 'left' : await revoke(io, old.token)) : 'none';
-    childSay(io, `ok ${expiresAt} old=${oldState}`);
+    const until = old && oldState === 'failed' ? ` until=${new Date(old.expires).toISOString()}` : '';
+    childSay(io, `ok ${expiresAt} old=${oldState}${until}`);
     return 0;
   } catch (e) {
     childSay(io, `refused ${e instanceof Refusal ? e.id : 'mint/failed'}`);
@@ -635,7 +669,7 @@ function childEnv(io, wait) {
   return env;
 }
 
-const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)$/;
+const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
 const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
 
 /** The signet command line that runs the child, with references only. */
@@ -671,6 +705,7 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
   const entry = entryFor(io, p);
   // A refusal's words follow the manager the references name; this mode asks signet nothing first.
   io.manager = managerOfRefs(entry);
+  if (wait) sayUnrevoked(io, p, entry, 'err');
   if (!(await waitFree(io, p, wait ? Math.min(LOCK_WAIT_MS, limit) : 0))) {
     if (!wait) return false;
     refuse('lock/held');
@@ -684,7 +719,8 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
     if (ok[2] === 'left') say(io, 'linear-app: old token left to expire: another mint took the lock');
     if (ok[2] === 'failed') {
       say(io, 'linear-app: old token revoke failed', 'err');
-      say(io, `NEXT: run linear-app.mjs mint --provider ${p} again, or rotate the client secret in Linear`, 'err');
+      say(io, rotateNext(p, entry), 'err');
+      if (ok[3]) noteUnrevoked(io, p, ok[3]);
     }
     return true;
   }
@@ -1134,7 +1170,8 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
     }
   }
   const cfg = readConfig(io);
-  cfg[p] = { name, client_id_ref: idRef, client_secret_ref: secretRef };
+  const unrevoked = cfg[p]?.unrevoked;
+  cfg[p] = { name, client_id_ref: idRef, client_secret_ref: secretRef, ...(unrevoked && { unrevoked }) };
   try {
     writeConfig(io, cfg);
   } catch {
@@ -1226,7 +1263,10 @@ async function status(io, only) {
       line = 'unknown (the store is not answering)';
     }
     say(io, `${p} token: ${line}`);
-    if (cfg[p]) say(io, `${p} entry: ${await entryLine(io, p, cfg[p].name)}`);
+    if (cfg[p]) {
+      say(io, `${p} entry: ${await entryLine(io, p, cfg[p].name)}`);
+      sayUnrevoked(io, p, cfg[p], 'out');
+    }
   }
   say(io, `store: ${io.credStore.kind ?? 'none'}`);
   if (io.platform === 'win32' && io.credStore.kind === 'credential-manager') say(io, ROAMING_NOTE);
