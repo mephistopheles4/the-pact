@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.3.0](https://github.com/mephistopheles4/the-pact/compare/v1.2.0...v1.3.0) (2026-12-24)
+
+
+### Features
+
+* **PACT-210:** the gate takes TypeScript, and new scripts are written in it ([#1028](https://github.com/mephistopheles4/the-pact/issues/1028)) ([329eead](https://github.com/mephistopheles4/the-pact/commit/329eead9d8ebbebd0080e7f8dd088c870b7afcf5))
+* **PACT-234:** the guide lists an item's field names ([#1032](https://github.com/mephistopheles4/the-pact/issues/1032)) ([f6905a5](https://github.com/mephistopheles4/the-pact/commit/f6905a5accce721882e1c1cdb52d9b84f03c59fc))
+* **PACT-304:** GitHub alone decides where the agent app works ([#1024](https://github.com/mephistopheles4/the-pact/issues/1024)) ([8222708](https://github.com/mephistopheles4/the-pact/commit/822270881c33053832fb573c48845570978babac))
+* **PACT-368:** file search for the read-only agents on Antigravity ([#1030](https://github.com/mephistopheles4/the-pact/issues/1030)) ([ed848b6](https://github.com/mephistopheles4/the-pact/commit/ed848b69a95939709ff45884afbea9f9db486bbd))
+* **PACT-392:** the coverage hint goes ([#1036](https://github.com/mephistopheles4/the-pact/issues/1036)) ([ee8cda5](https://github.com/mephistopheles4/the-pact/commit/ee8cda59f542a09682d13bec086542527d35ad03))
+* **PACT-400:** augur lists stale comments and limits with no reason ([#1027](https://github.com/mephistopheles4/the-pact/issues/1027)) ([1436bed](https://github.com/mephistopheles4/the-pact/commit/1436bedcd30ef50f2cdc9a25a38c2845a9ed541d))
+* **PACT-414:** the author checker reads pull requests only ([#1042](https://github.com/mephistopheles4/the-pact/issues/1042)) ([e3b1b53](https://github.com/mephistopheles4/the-pact/commit/e3b1b539b057b9e4acacf72e150259dc0fcab00e))
+* **PACT-429:** one Agents panel for models and efforts, and a simpler Settings ([#1059](https://github.com/mephistopheles4/the-pact/issues/1059)) ([a94aeb5](https://github.com/mephistopheles4/the-pact/commit/a94aeb504fcb92e8440c47d23dca35c85df7d61b))
+* **PACT-434:** doubt in a security review gets a second look ([#1045](https://github.com/mephistopheles4/the-pact/issues/1045)) ([750a54e](https://github.com/mephistopheles4/the-pact/commit/750a54ea8d69aa06479ac2682359c06bcd551169))
+* **PACT-437:** review titles count for whoever leads ([#1051](https://github.com/mephistopheles4/the-pact/issues/1051)) ([cdaef95](https://github.com/mephistopheles4/the-pact/commit/cdaef95973f0a73d597106233f2438d234c215ec))
+* **PACT-440:** the oldest Node the pact takes is 24.15, with three major package updates ([#1053](https://github.com/mephistopheles4/the-pact/issues/1053)) ([77fa0c4](https://github.com/mephistopheles4/the-pact/commit/77fa0c489061381d6c6dda579489f48e0fc8ace6))
+* **PACT-443:** every harness reads a project's pact settings ([#1060](https://github.com/mephistopheles4/the-pact/issues/1060)) ([c7f11b5](https://github.com/mephistopheles4/the-pact/commit/c7f11b573e62a6c227713c51c41ceba775bf12aa))
+* **PACT-5:** an edit is refused when the item changed since the session's read ([#1054](https://github.com/mephistopheles4/the-pact/issues/1054)) ([a2b7f51](https://github.com/mephistopheles4/the-pact/commit/a2b7f5190ed2b2bb44f4b983b8054df75a2497bc))
+* **PACT-73:** a pull request says which lens pairs ran ([#1029](https://github.com/mephistopheles4/the-pact/issues/1029)) ([1603ae4](https://github.com/mephistopheles4/the-pact/commit/1603ae4fd41e7ec8696760d2383278459c10dad9))
+
+
+### Bug Fixes
+
+* **PACT-211:** every docs/toc.mjs refusal says what to do next ([#1037](https://github.com/mephistopheles4/the-pact/issues/1037)) ([212f9dd](https://github.com/mephistopheles4/the-pact/commit/212f9dd36a9a6c59496e0236769bdbcf1a9b5ac9))
+* **PACT-220:** status and mint report an old token that could not be revoked ([#1035](https://github.com/mephistopheles4/the-pact/issues/1035)) ([fcf166d](https://github.com/mephistopheles4/the-pact/commit/fcf166d113690555944f17d2f9dd4b777d6653c2))
+* **PACT-304:** the poster refuses no repository for who owns it ([#1017](https://github.com/mephistopheles4/the-pact/issues/1017)) ([cd64682](https://github.com/mephistopheles4/the-pact/commit/cd6468213bf506578fe6db3b5e2281419182cecb))
+* **PACT-357:** four small cleaner and guard tickets ([#1013](https://github.com/mephistopheles4/the-pact/issues/1013)) ([e4d9f95](https://github.com/mephistopheles4/the-pact/commit/e4d9f954db5dc508f24403f78d0491f91a7cf04a))
+* **PACT-387:** a refusal your own file caused names that file ([#1044](https://github.com/mephistopheles4/the-pact/issues/1044)) ([b7de760](https://github.com/mephistopheles4/the-pact/commit/b7de760da654909b8622b5c5d385245adc04b7c1))
+* **PACT-410:** clef's server ends with its supervisor, and a stop waits for a start (PACT-399, PACT-217) ([#1012](https://github.com/mephistopheles4/the-pact/issues/1012)) ([06a46ba](https://github.com/mephistopheles4/the-pact/commit/06a46ba092f84433ebd6bcc9b75b5f5eb8114894))
+* **PACT-415:** forget clears op's old hash record ([#1038](https://github.com/mephistopheles4/the-pact/issues/1038)) ([489633c](https://github.com/mephistopheles4/the-pact/commit/489633ca76d4e49876f5d82895e57b7023b9e9ee))
+* **PACT-415:** signet keeps working after pass-cli or op is updated ([#1015](https://github.com/mephistopheles4/the-pact/issues/1015)) ([582df02](https://github.com/mephistopheles4/the-pact/commit/582df02cd017e1f68ece7a45ab722c3a19268ef8))
+* **PACT-416:** Antigravity's guard hook denies without Node on macOS and Linux ([#1057](https://github.com/mephistopheles4/the-pact/issues/1057)) ([8e5378d](https://github.com/mephistopheles4/the-pact/commit/8e5378dfb0a925aec371f3c28f528dbda8bc27c8))
+* **PACT-420:** the cleaner stops when it can't list the sessions folder ([#1049](https://github.com/mephistopheles4/the-pact/issues/1049)) ([c95b930](https://github.com/mephistopheles4/the-pact/commit/c95b930328a7cac039b843025804594041f0611c))
+* **PACT-425:** status reports a refused or left token that a mint leaves working ([#1048](https://github.com/mephistopheles4/the-pact/issues/1048)) ([fa8f936](https://github.com/mephistopheles4/the-pact/commit/fa8f93647e31130a4efb3c421d6d17bbbc8e1ed0))
+* **PACT-427:** signet's guard lets a command that only mentions a name through ([#1040](https://github.com/mephistopheles4/the-pact/issues/1040)) ([6fcb210](https://github.com/mephistopheles4/the-pact/commit/6fcb2104ff05c887c2e9d83ef8f5924e48d58d5d))
+* **PACT-433:** the guard reads a command's program after a shell keyword ([#1047](https://github.com/mephistopheles4/the-pact/issues/1047)) ([f2ecfd1](https://github.com/mephistopheles4/the-pact/commit/f2ecfd129b78c4f0f412c6757b4b76f499418cd2))
+* **PACT-441:** the identity rules let harmless commands through ([#1062](https://github.com/mephistopheles4/the-pact/issues/1062)) ([6994136](https://github.com/mephistopheles4/the-pact/commit/6994136f29197906e190d8661244621a6a35d2c9))
+* **PACT-442:** a reset time that moves by seconds is the same usage window ([#1056](https://github.com/mephistopheles4/the-pact/issues/1056)) ([515ed2f](https://github.com/mephistopheles4/the-pact/commit/515ed2fe2027166304b4b97634822b9d99625aff))
+* **PACT-444:** a slow folder grant no longer strands an install ([#1058](https://github.com/mephistopheles4/the-pact/issues/1058)) ([8911cba](https://github.com/mephistopheles4/the-pact/commit/8911cba166791a57e81e8b484a7afe81627a10fe))
+* **PACT-446:** a file that differs only in its line endings is no edit ([#1063](https://github.com/mephistopheles4/the-pact/issues/1063)) ([4dee511](https://github.com/mephistopheles4/the-pact/commit/4dee511414b917d96bc6b4def40277614ffdc1a9))
+* **PACT-448:** signet listens for stop signals before it starts the program ([#1067](https://github.com/mephistopheles4/the-pact/issues/1067)) ([72624fc](https://github.com/mephistopheles4/the-pact/commit/72624fc66fd69a5a5f526f8e16b4bd6c5bb8c976))
+
 ## [1.2.0](https://github.com/mephistopheles4/the-pact/compare/v1.1.0...v1.2.0) (2026-12-24)
 
 
