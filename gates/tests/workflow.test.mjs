@@ -527,7 +527,7 @@ function releasePleaseProblems(src) {
   return out;
 }
 
-// PACT-238 C3: the pr-title workflow runs read-only against base.sha and checks PR titles and version moves.
+// PACT-238 C3: the pr-title workflow runs read-only against base.sha and checks PR titles, version moves and the lens block (PACT-73 C5: again when a draft is marked ready).
 const PR_TITLE_ALLOW = 'is not exactly the pr-title workflow';
 const PR_TITLE_RUN = 'env -u NODE_OPTIONS node .github/scripts/check-pr-title.mjs';
 function prTitleProblems(src, gateSrc) {
@@ -551,7 +551,7 @@ function prTitleProblems(src, gateSrc) {
   const timeout = isMap(job) ? job['timeout-minutes'] : '';
   const want = {
     name: 'pr-title',
-    on: { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened'] } },
+    on: { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } },
     permissions: {},
     concurrency: { group: 'pr-title-${{ github.event.pull_request.number || github.sha }}', 'cancel-in-progress': 'true' },
     jobs: {
@@ -564,7 +564,7 @@ function prTitleProblems(src, gateSrc) {
           { uses: checkoutUse, with: { ref: '${{ github.event.pull_request.base.sha }}', 'persist-credentials': 'false' } },
           { uses: setupNodeUse, with: { 'node-version': '24' } },
           {
-            name: 'Check pull request title and version moves',
+            name: 'Check pull request title, version moves and lens block',
             env: {
               GITHUB_TOKEN: '${{ github.token }}',
               OWNER_ID: '${{ github.repository_owner_id }}',

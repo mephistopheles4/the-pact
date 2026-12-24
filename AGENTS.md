@@ -200,6 +200,11 @@ This section covers installing the pact itself, not other packages or tools.
   poster renders the owner's words below it and adds the signature, `pr-<KEY>-<n>`, the
   issue it works on, from the post's `signer`. With no poster, end the body
   with `Signed: pr-<KEY>-<n>` yourself.
+- **The body says which lens pairs ran.** Below those lines goes the template's
+  `## Lenses` block, one line per pair: `- QA pair: ran, <where>` or
+  `- QA pair: skipped, <why>`; if only one lens of a pair ran, say which after
+  "ran". Fill it before you report Test done or mark the PR ready: `pr-title`
+  refuses a ready PR without it, and the person merging judges the reasons.
 - A dated log only for a change to the pact text or the gate. It merges with
   the PR. More: [work records](docs/agents/work-records.md).
 
