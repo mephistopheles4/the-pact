@@ -177,12 +177,6 @@ const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 function runThrough(file, args, { cwd, env, onSignal }) {
   return new Promise(resolve => {
     let child;
-    try {
-      child = spawnAsync(file, args, { cwd, env, stdio: 'inherit', shell: false, windowsHide: false });
-    } catch {
-      resolve(127);
-      return;
-    }
     /** @type {Array<[NodeJS.Signals, () => void]>} */
     const handlers = SIGNALS.map(sig => [
       sig,
@@ -195,11 +189,19 @@ function runThrough(file, args, { cwd, env, onSignal }) {
         }
       },
     ]);
+    // Set before the start: a signal in between would end signet and leave the program running. The start does not
+    // yield, so a signal that comes during it is handled once there is a child to pass it to.
     for (const [sig, h] of handlers) process.on(sig, h);
     const done = status => {
       for (const [sig, h] of handlers) process.off(sig, h);
       resolve(status);
     };
+    try {
+      child = spawnAsync(file, args, { cwd, env, stdio: 'inherit', shell: false, windowsHide: false });
+    } catch {
+      done(127);
+      return;
+    }
     child.on('error', () => done(127));
     child.on('exit', (code, signal) => done(code ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 1)));
   });

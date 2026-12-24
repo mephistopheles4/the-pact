@@ -14,7 +14,7 @@ import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, co
 import { Refusal } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
 import { leaseFs, tempDir, writeTree } from './tree.mjs';
-import { afterImmediates } from './wait.mjs';
+import { afterImmediates, alive } from './wait.mjs';
 
 const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
 const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
@@ -842,28 +842,36 @@ test('the --child shim starts the command with only empty manager folders, NODE_
   assert.ok(!r.stdout.includes('dummy'));
 });
 
+/** The process id a file holds, if the file is there. */
+const pidOf = file => (file && existsSync(file) ? Number(readFileSync(file, 'utf8')) : undefined);
+/** Ends each process that still runs. */
+const end = (...pids) => {
+  for (const pid of pids) {
+    try {
+      if (pid) process.kill(pid, 'SIGKILL');
+    } catch {
+      // gone already
+    }
+  }
+};
+
 // A time limit, and the shim and the probe killed whatever happens: a lost signal fails the case instead of hanging the
 // run with two node processes left behind, as gate-macos once did (PACT-232).
 test('the --child shim passes SIGTERM on to the command', { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows', timeout: 90_000 }, async t => {
+  let child;
+  let pidFile = '';
+  // Set before the folder, whose cleanup takes the pid file with it: hooks run in the order they were set.
+  t.after(() => end(child?.pid, pidOf(pidFile)));
   const dir = tempDir(t, 'pact-signet-sig-');
   const probe = join(dir, 'probe.mjs');
-  const pidFile = join(dir, 'probe.pid');
+  pidFile = join(dir, 'probe.pid');
   writeFileSync(probe, `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nprocess.on('SIGTERM', () => { console.log('got SIGTERM'); process.exit(0); });\nconsole.log('ready');\nsetInterval(() => {}, 1000);\n`);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const child = spawn(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  t.after(() => {
-    for (const pid of [child.pid, existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : undefined]) {
-      try {
-        if (pid) process.kill(pid, 'SIGKILL');
-      } catch {
-        // gone already
-      }
-    }
-  });
+  child = spawn(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let text = '';
   let sent = false;
-  await new Promise(resolve => {
+  const endedBy = await new Promise(resolve => {
     child.stdout.on('data', d => {
       text += d;
       if (!sent && text.includes('ready')) {
@@ -871,10 +879,35 @@ test('the --child shim passes SIGTERM on to the command', { skip: process.platfo
         child.kill('SIGTERM');
       }
     });
-    child.on('exit', resolve);
+    // 'exit' can come while the last output is still unread, so the end is 'close'. A shim the signal itself
+    // ended leaves the command holding the output open, so 'close' would never come: that ends the wait here.
+    child.on('exit', (code, signal) => signal && resolve(signal));
+    child.on('close', (code, signal) => resolve(signal));
   });
+  assert.equal(endedBy, null, 'the signal ended the shim before it passed it on');
   assert.match(text, /got SIGTERM/);
 });
+
+// PACT-448: a signal that lands as the program starts. The preload sends it from inside the shim's own call to spawn, so
+// nothing depends on time: once just before the program exists, once just after.
+for (const when of ['before', 'after']) {
+  test(`a SIGTERM that reaches the --child shim just ${when} its program starts leaves no program running`, { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows', timeout: 90_000 }, async t => {
+    let shim;
+    let pidFile = '';
+    t.after(() => end(shim?.pid, pidOf(pidFile)));
+    const dir = tempDir(t, 'pact-signet-start-');
+    pidFile = join(dir, 'program.pid');
+    const preload = join(dir, 'preload.cjs');
+    const send = "process.kill(process.pid, 'SIGTERM');";
+    writeFileSync(preload, `const cp = require('node:child_process');\nconst real = cp.spawn;\ncp.spawn = (...a) => {\n  ${when === 'before' ? send : ''}\n  const c = real(...a);\n  require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));\n  ${when === 'after' ? send : ''}\n  return c;\n};\nrequire('node:module').syncBuiltinESMExports();\n`);
+    const env = { ...process.env };
+    delete env.NODE_OPTIONS;
+    shim = spawn(process.execPath, ['--require', preload, SIGNET, '--child', dir, '--', process.execPath, '-e', 'setInterval(() => {}, 1000)'], { env, stdio: 'ignore' });
+    const [code, signal] = await new Promise(resolve => shim.on('exit', (...how) => resolve(how)));
+    assert.deepEqual([code, signal], [143, null], 'signet waits for its program to end, and gives its status');
+    assert.equal(alive(pidOf(pidFile)), false, 'the program was ended');
+  });
+}
 
 // The setting is setup's default; with none, or no file, it is Proton Pass, and a value no row has
 // refuses setup alone, before any spawn or store call.
