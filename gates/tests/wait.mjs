@@ -1,7 +1,7 @@
 // The wait the gate's tests share (PACT-223, PACT-280). A test that sleeps a fixed time and then checks passes or fails by how
 // busy the runner is; one that waits for the thing it needs does not. Import this rather than write a loop of sleeps.
 //
-// No wait here takes a time from its caller. HANG_MS only ends a hang, and claims nothing: no test passes or fails by how long a
+// No wait here for a test takes a time from its caller. HANG_MS only ends a hang, and claims nothing: no test passes or fails by how long a
 // thing took, only by whether it came.
 
 // Taken before any test can mock the clock, so that the wait goes on in real time under t.mock.timers.
@@ -47,6 +47,16 @@ export const timersNow = () => ({ setTimeout: globalThis.setTimeout, clearTimeou
  * such as a prompt that drops keys sent sooner, this waits for that start and for nothing else.
  */
 export const afterImmediates = () => new Promise(done => setImmediate(done));
+
+/**
+ * Returns once the shared count in `ticks[0]` has stood still for `quietMs`, blocking its thread: for hang-watch.mts alone,
+ * whose thread must notice when the test file's own thread can't run. It takes its time from hang-limits.mts, which states what
+ * the time is measured from; like HANG_MS it only ends a hang.
+ */
+export function untilStill(ticks, quietMs) {
+  let seen = Atomics.load(ticks, 0);
+  while (Atomics.wait(ticks, 0, seen, quietMs) !== 'timed-out') seen = Atomics.load(ticks, 0);
+}
 
 /** One pass over the input that copies each character: work that grows in step with its length, whatever the characters. */
 const linearPass = input => {
