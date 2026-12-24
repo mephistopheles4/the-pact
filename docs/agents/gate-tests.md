@@ -211,7 +211,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   on the next guarded call of every session open in that folder, before the
   permission check. So every change to `.agents/`, `.claude/settings.json`, or
   `.claude/hooks/` is read closely.
-- **Why the command in `.agents/hooks.json` looks as it does.** JSON can't hold a comment, so the reason is here. Antigravity runs the command under `cmd /c` on Windows, from `.agents/`, and elsewhere perhaps under `sh -c` from the repo root. So the command finds the script from wherever it starts, and its `-e` text holds no whitespace and no `$`, backtick, backslash, `%`, `!`, `<` or `|`, which one of those shells could change. Keep both when you edit it, and change the copy in [`athanor-guard.test.mjs`](../../gates/tests/athanor-guard.test.mjs) too.
+- **Why the command in `.agents/hooks.json` looks as it does.** JSON can't hold a comment, so the reason is here. Antigravity runs the command under `cmd /c` on Windows, from `.agents/`, and elsewhere perhaps under `sh -c` from the repo root. So the command finds the script from wherever it starts, and its `-e` text holds no whitespace and no `$`, backtick, backslash, `%`, `!`, `<` or `|`, which one of those shells could change. Keep both when you edit it, and change the copy in [`athanor-guard.test.mts`](../../gates/tests/athanor-guard.test.mts) too.
 - **Keys stay out.** `.gitignore` ignores every `settings.json` and
   `settings.local.json` but `.claude/settings.json` (held to `hooks` alone by a
   gate test), and every `hooks.json` and `hooks.local.json` but
@@ -268,7 +268,7 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the pa
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mjs` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
+CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
 
 - **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
 
@@ -362,7 +362,7 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   stopwatch, a clock compared, a spawn or test timeout under 60 s, a local copy
   of `until`, `untilEnded` or `comes`, or shipped code read as text and
   matched where it is read, anywhere else. A copy that must agree with its source goes in
-  `gates/tests/source-pins.test.mjs`, with a `// Pin:` reason the owner
+  `gates/tests/source-pins.test.mts`, with a `// Pin:` reason the owner
   approves; review holds each pin to its reason. The lint does not read
   program text a test writes for a child process.
   Instead of a time, in this order:
