@@ -5,7 +5,7 @@ PACT-191. Replaces ADR 0038, the generated cloud copy; ADR 0088, the pinned Node
 ## Decision
 
 - **The pact no longer generates, tests or ships a copy for Claude Code cloud sessions.** `cloud-sessions/` is gone: the generator, `CLAUDE.cloud.md`, both setup scripts, the templates, the test drivers and the Node release keys. So is `gate/tests/cloud-sessions.test.mjs`. A change to the pact text no longer regenerates anything for the cloud, and the owner no longer re-pastes a setup script.
-- **Every rule about what a cloud session may do stays,** word for word: it never posts to Linear, the coverage hint and the decision model are never asked there, and the agent app's and signet's setups refuse there. The threat model's lines on cloud sandboxes and messages to cloud sessions stay too. A cloud session that still runs is held by those rules and by this repo's own `CLAUDE.md`, `AGENTS.md` and `.claude/`, which Claude Code loads; only the pact is not installed there.
+- **Every rule about what a cloud session may do stays,** word for word: it never posts to Linear, the decision model is never asked there, and the agent app's and signet's setups refuse there. The threat model's lines on cloud sandboxes and messages to cloud sessions stay too. A cloud session that still runs is held by those rules and by this repo's own `CLAUDE.md`, `AGENTS.md` and `.claude/`, which Claude Code loads; only the pact is not installed there.
 - **The `skills` configuration key stays,** with its checks. Nothing fetches the sources it names while the setup is retired.
 - **The threat model no longer lists the cloud setup's pins,** since nothing installs them.
 
@@ -34,3 +34,4 @@ If the gate's code has moved too far for the revert to apply, the setup is rebui
 ## How this was decided
 
 - **2026-12-23.** PACT-401: the steps back now restore the three deleted ADRs first.
+- **2026-12-24.** PACT-392: the coverage hint left the rules that stay, because [the pact removed it](0235-the-coverage-hint-is-removed.md).

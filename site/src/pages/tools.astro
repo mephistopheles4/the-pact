@@ -11,7 +11,7 @@ const sections = [
   ['poster', 'The poster'],
   ['signet', 'Signet'],
   ['signet-setup', 'Set signet up'],
-  ['others', 'Three more'],
+  ['others', 'Two more'],
   ['undo', 'Turn one off'],
 ];
 const tools = [
@@ -134,12 +134,11 @@ RESULT: shown 1 3f9a1c07be`;
 
   <section class="step one" id="others">
     <div>
-      <h2>Three more</h2>
+      <h2>Two more</h2>
       <p>These are off too, and fit fewer people:</p>
       <ul class="look">
         <li><a href={`${DOCS}linear-app.md`}><code>linear-app</code></a> lets the agent write to Linear as its own app. It needs signet. What the agent writes goes to Linear, with the app’s sign-in details.</li>
         <li><a href={`${DOCS}clef.md`}><code>clef</code></a> runs a small decision model on your machine. Its setup downloads the model.</li>
-        <li><a href={`${DOCS}coverage.md`}><code>coverage</code></a> asks a decision model whether a project’s threat model already covers a security finding. It asks <code>clef</code> on your machine. If you choose the hosted model instead, the finding and parts of your threat model are sent to it, for the repositories you list.</li>
       </ul>
     </div>
   </section>

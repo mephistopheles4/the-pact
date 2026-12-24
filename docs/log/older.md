@@ -5472,3 +5472,267 @@ Left for a follow-up: `claude/tools/poster.mjs` still accepts a `withheld, see c
 ### Record
 
 - The ticket: PACT-44 on Linear, with the owner's words its rows rest on.
+
+## The clef supervisor reads b12211's own reply shape
+
+**2026-11-23.** PACT-66, T4 of spec 0002. T2's answer check (C16) refused every real answer, so each call on the owner's machine got `502 no-answer`.
+
+The cause: llama.cpp b12211 answers `/v1/systemone` with `{ model, answers: { <id>: { type, ... } }, usage }`, and for a choice or yes/no answer adds `type` and `confidence` to each entry. T2's check read the whole reply as the bare answers and allowed no extra key, and its stub server sent the bare shape, so no test saw it. The first run of the six cases through the real server (C14) found it.
+
+The change, in `claude/tools/clef.mjs`:
+
+- `serverAnswer(questions, reply)` reads only `reply.answers`. `model` (a path) and `usage` are never looked at or passed on, and a reply with no `answers` object is `no-answer`.
+- `checkedAnswer` accepts `type` only when it equals the question's own type, and `confidence` only as a number from 0 to 1, and drops both. Any other key still refuses, so the checks on keys, ranges, ids and choices are as strict as before.
+- A `score` question is still refused when the server's value is outside 0 to 1. b12211 scores on the scale of its levels and wants a `criteria` list, which no caller of the pact sends; the answer stays fail-closed and a score is not part of this change.
+
+The spec's S7 ("What it returns") and C16 now say this, as a spec change for the owner to confirm: a reply with no `answers` object is `no-answer`, and an answer's own `type` and a `confidence` in [0,1] are checked and dropped.
+
+The stub server in `gate/tests/clef-run.test.mjs` now sends b12211's shape, and a `bare` mode sends the old one and gets `no-answer`. A new test, `serverAnswer`, checks the real reply from the machine and each bad wrapper.
+
+The installed `pact/tools/clef.mjs` is the old script until the owner applies the install; the supervisor stops itself when its script changes (S7).
+
+**Rolling back:** revert the commit; every answer is then `no-answer` again, so take `clef` off the tools list first.
+
+### Record
+
+- The ticket: PACT-66 on Linear, and its parent PACT-61.
+- The pull request: see the ticket.
+
+## Clef's owner doc, the threat-model class and the rollback check
+
+**2026-11-23.** PACT-65, T3 of spec 0002. It adds `docs/clef.md` (what `clef` fetches and from where, about 7 GB of disk, the commands, the CPU speed note, how a caller uses it, Linux built and unit-tested only, the licenses, the pin-bump and `CLAUDE_CONFIG_DIR` notes, and `clef stop` then `clef remove --yes` before turning it off); a paragraph in `docs/install.md`'s "Roll back to an older version" (take `clef` off the tools list and apply first); [ADR 0166](../adr/0166-a-pinned-download-is-at-least-14-days-old.md) for the 14-day pin age; and the threat-model edit below.
+
+**The threat model.** Under Code that runs it adds the llama.cpp build and the model (crosses), a control bullet for the decision model (the pin table, fixed redirect hosts, the tool's own archive readers, the fixed working folder and named environment, the listener's token, `Host` and `Origin` checks, the supervisor's answer check; the age rule and the security pair's read of each pin PR marked as held by rule alone; setup's kept files the machine's), and a residual sentence (a bad pinned build or model, a crafted model). Under Text into a session it adds a decision model's answer as a crossing, and, in that section's Also accepted, outside text in `state` moving its numbers with its placement call unbounded until T4. Under What leaves the machine it adds `clef setup --yes`'s requests to fixed hosts. The accepted class "What you install and CI run" now names the pinned llama.cpp build and decision model.
+
+**For the owner to confirm before merge** (a checkpoint, in PACT-65's status and PR 646): (1) the class widening; (2) the new route for a decision model's answer into a session, which no class covers; (3) that spec S11's clef-pilot answer check and S2 decision 5's bounds are not in the threat model yet, because they are T4's (`review.md` has the session ask the decision model for the placement call; the bound that the session places the finding too is the owner's call before T4, spec S12).
+
+**The cuts that make room** (the file was 2,984 words against a cap of 3,000; it is 3,000 now, at the cap). Each is listed because the security pair reads each cut as a control change; none removes a control's statement.
+
+1. The "Residual risk" section: its quadrant chart (class rank by likelihood and impact), its heading and its caption (101 words). It is a figure over the classes below it, which are unchanged; the chart can come back from git when the budget allows.
+2. The four `style` lines of the first flowchart (dashed subgraph borders; cosmetic).
+3. The public-copy URL of `review.md` in the opening paragraph; the path now links the repo's `claude/review.md`.
+4. The Text-into-session crosses parenthetical about the owner's private tracker, reworded shorter ("pinned" stands for "in the workspace the owner's local pin names"; `docs/agents/issue-tracker.md` holds the rule).
+5. Out of scope: reworded shorter, no item removed.
+6. "Open issues" became "Open gaps": the same four gaps in prose, without the GitHub issue numbers, since all four issues are closed on GitHub. Whether any of them lives on Linear is for the owner to say.
+
+The text edited sits on `main` after PACT-68's wording of checkpoints; PACT-45's threat-model text may land after this and need a merge.
+
+**The model's age.** It counts from the Hugging Face Hub's own record of the pinned file's last change: the `lastCommit` date the tree API returns for that file at the pinned commit. It no longer counts from the day this repo first recorded the file's sha256. For a `huggingface_hub` upload that is a server time; a commit pushed with git carries a date its pusher chose, and the Hub shows no field for the route. The 14-day rule is unchanged for every pin, and no code checks it: review holds it. The first model pin's file (`Clef-Flash-Q4_K_M.gguf`, sha256 `eef2968c…`) last changed on 2026-10-25, so the "not before 2026-12-06" line is gone from the spec, ADR 0166 and the doc. This loosens one control, a date a pusher can pick against a date the pact recorded itself, so the security pair read it. It added to the pin record: the route when the commit's title or message shows it, with a git or unshown route going to the owner; the pinned commit on `main` with a `ggml-org` member as author; and the security pair re-fetching the Hub's tree and `main` commits itself. The threat model's control bullet says a git push sets the Hub's date. Open for the owner: a date the pusher can't set (a scanner's first sighting of the hash) beside the Hub's would close the backdating gap; that is the owner's call.
+
+**The role name.** `review.md` and the threat model say "a decision model", not the product. Clef, the product, is named only where the tool is: the tools list and its install warning, `claude/tools/clef.mjs`, `docs/clef.md`, the reference and docs-index rows, the spec and the pin facts. Another System 1 model can then replace it with its own pin table and runner, with no change to those rules; a new runner, model source or runtime still changes the class "What you install and CI run" and its controls, and the security pair reads it. The `review.md` passage now says what the decision model is (a pact tool on the tools list, serving this machine's own address) and when to ask it (when that tool reports it ready).
+
+**The threat model's word cap.** The merge with main and the role rename took it to 3,023 words; it is 3,000 again, at the cap. Each cut is for the security pair to read as a control change, and none removes a control: the clause "the build parsing the model" from the Crosses sentence (the parser-bug risk stays in the Residual); the decision-model control bullet's wording tightened with the same controls; "spec 0002 S12" shortened to "S12"; "to fixed hosts" dropped from the Leaves-the-machine sentence (the control bullet still names fixed redirect hosts); and "by `clef setup --yes`" shortened to "at setup" in the Crosses sentence. `docs/reference.md`'s `clef` rows were trimmed to stay in its budget. Two reader findings that need a few words more at the cap are left for the owner: the base text's "pinned private tracker", and "unbounded until T4".
+
+**Cloud copy.** `review.md` changed, so `cloud-sessions/gen.mjs` rebuilt the cloud copy; after this merges, paste `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again.
+
+**Rolling back:** revert the merge. Take `clef` off the tools list and apply first if it is on ([install.md](../install.md#roll-back-to-an-older-version)).
+
+### Record
+
+- The ticket: PACT-65 on Linear, and its parent PACT-61.
+- The pull request: see the ticket.
+
+## `clef ensure` checks for a live supervisor again once it holds the lock
+
+**2026-11-23.** PACT-89. `gate-windows` failed intermittently on the test "callers at the same moment over a stale lock start exactly one supervisor" (PR 654, run 45208428545: two supervisors in round 0). Main's own run on 7dc2b97 passed.
+
+`ensure` checked for a live supervisor once, then took `run.lock`, and went on to delete `run.json` and start a supervisor. A caller whose check ran before another caller's supervisor had written `run.json`, and whose lock attempt ran after that supervisor had let go of the lock, passed both steps: it removed the live `run.json` and started a second supervisor on the same folder, which the lock exists to prevent.
+
+Now, once `ensure` holds the lock, it checks again. A live supervisor found there is returned as it is, the lock is released, and `run.json` is left alone. `ensure` takes the check as an optional `liveCheck` (default `liveSupervisor`), so a test can hold one caller between its two steps without relying on timing.
+
+**What is and isn't shown.** The new test fails with the second check taken out ("no second supervisor was started") and passes with it, and it needs no timing luck. It asserts that `ensure` went through `liveCheck` twice, so it cannot pass on code that ignores the seam. That the CI failure was this window is a hypothesis: it was reproduced on a Windows host only under heavy CPU load (3 of 40 runs, none of 40 idle), and no failing run was caught with a trace.
+
+**Rolling back:** revert the commit; the check returns to once, before the lock.
+
+## Clef runs on macOS, and the gate gains `gate-macos`
+
+**2026-11-23.** PACT-82, [spec 0003](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0003-clef-macos.md). `clef` was refused on macOS. It now sets up and serves on Apple Silicon, with Metal or with `--cpu`, from llama.cpp b12211's macOS arm64 build. Intel Macs are still refused.
+
+macOS has no way to end a child when its parent dies. So on macOS the supervisor forks a keeper, which starts the server and ends it when the supervisor's channel closes. A record, `run.server`, lets the next `ensure`, `stop`, setup or `remove` end a server whose supervisor and keeper were both killed, but only once the server refuses a request with no key and with a wrong key and then takes the run's key. The tar reader passes the pax headers macOS's tar writes. The pin step checks each Mach-O file.
+
+The gate workflow gains `gate-macos`, and Test evidence becomes three jobs ([ADR 0170](../adr/0170-test-evidence-and-installs-rely-on-three-ci-jobs.md)). `gate/tests/macos-skips.txt` lists the cases that can't run on macOS. `gate-macos` plants a real Claude folder for its dry run, as `gate-windows` does, and the spec's M7 now says so: it runs the install against a real folder, which makes the dry run stricter. A last step, `.github/scripts/clef-smoke.mjs`, runs the pinned macOS server once with `--device none --version`, but only when the change touches `claude/tools/clef.mjs` or the smoke script; otherwise it prints a skipped line.
+
+The threat model lists two new controls: the pin-time Mach-O check, and macOS's `TMPDIR` beside the fixed environment. Its word cap rises from 3,000 to 3,050 to fit them, with no cuts. The owner chose to approve it and leave the rewrite to PACT-39, which drops the word budgets.
+
+**Rolling back:** revert the PR. Setup on macOS refuses again, and the workflow goes back to two jobs.
+
+## The clef supervisor: ensure, serve, stop, status and remove
+
+**2026-11-23.** PACT-64, T2 of spec 0002. `claude/tools/clef.mjs` gains the supervisor and five modes. It starts nothing on its own: only `ensure` starts it, and nothing runs at login or boot.
+
+`ensure` takes `run.lock`, starts `clef serve` detached by `process.execPath` with no shell, from `runtime/<tag>/` of the clef folder it checked, and prints one JSON line (`ready`, `starting`, `not-set-up` with exit 3, `failed` with exit 4 inside ten minutes of a failed start). `ensure --wait n` also waits for a supervisor that is already starting. `serve` works out the clef folder as every mode does and runs only when its working folder is `runtime/<tag>` of that folder (else it refuses `clef-home` and records `run.fail` `exit` there, so `ensure` does not respawn without end); a folder of the right shape that is not the account's is refused. To work it out under an owner-set `CLAUDE_CONFIG_DIR`, `ensure` gives the supervisor that one variable besides the named list; the server never gets it. It binds `127.0.0.1` on a port the OS picks, starts the server on another loopback port from `runtime/<tag>/` with a fixed argument list (the key in `run.key`, `--no-webui`, `--no-slots`, `--cors-origins` with an origin no page has) and a named environment, and answers only `GET /health` and `POST /v1/systemone` to a caller with the token, a `Host` of `127.0.0.1:<port>`, no `Origin`, a JSON content type and a body under 256 KB. It builds the reply itself from checked numbers and choices; the server's own text never reaches a caller (`502 no-answer` otherwise). It stops after 30 minutes with no forwarded request, when the server exits, and when its own script changes or goes (checked before each request and every minute). A live supervisor is one whose `run.json` pid is alive and whose `/health`, asked with the token, returns the same `run`, `pid` and `serverPid`.
+
+The server is spawned non-detached, so on Windows the job object ends it with the supervisor. On Linux it starts through `/usr/bin/setpriv --pdeathsig KILL --`; `ensure`, `stop` and `setup` also end orphan servers under `<clef folder>/runtime/` found through `/proc`, only while holding `run.lock`. The sweep spares a server whose parent is the live supervisor's pid when one is passed in; `ensure` passes none, so its rule is looser than the spec's: a live server of another run under the same folder is also ended. Only one supervisor runs per clef folder, so this changes nothing in use. `setup` now refuses `clef-running` while a supervisor is live and `clef-setpriv` on Linux without `/usr/bin/setpriv`, and holds the lock while it works.
+
+`run.lock` is created exclusive. A lock whose pid is gone is stale and is taken over under a second exclusive step (the folder `run.lock.take`), which re-reads the lock first, so callers that all saw it stale start one supervisor. A start that fails after the server is spawned ends the server, clears the key and records `run.fail` with the word `exit`; a stop leaves a newer run's `run.key` and `run.json` alone.
+
+Builder picks. `remove` runs from the folder above the clef folder, since a working folder cannot be deleted on Windows; it retries the delete for a server that has just ended. A refused request's unread body is read and dropped for two seconds, so a caller sees the refusal and not a reset. On Windows the six names `HOMEDRIVE`, `HOMEPATH`, `LOGONSERVER`, `SYSTEMDRIVE`, `USERDOMAIN` and `USERNAME` reach the server although the list does not name them: Node (libuv) copies them from the caller's own environment when it builds a Windows environment block. `CLAUDE_CONFIG_DIR` is the one name added to the supervisor's environment beyond the spec's list (S7), for the reason above. A hand-run `serve` under a `CLAUDE_CONFIG_DIR` that points into a clone cannot check it against the starting folder; every other mode does, and `ensure` refuses that case for its own start. The argument `--cors-origins http://127.0.0.1.invalid` is added to the spec's list so that a web page cannot read the server's keyless `/health`. The test seams are parameters of the exported functions: the server program, `pdeathsig`, the timings, the supervisor's script (`scriptUrl`), the supervisor command, the `/proc` root, the kill function and the options `main` passes to `serve`. Two lock rules have no test that can fail on them without a seam: the lock's re-read after the takeover step, and the supervisor's five-second timer clear.
+
+Upstream facts, from the llama.cpp b12211 source: `--api-key-file` reads one key per line (`common/arg.cpp:3522`); `--no-webui` is an alias of `--no-ui` (`common/arg.cpp:3469`); `--no-slots` turns the slots endpoint off (`common/arg.cpp:3626`); with a key set only `/health` and `/v1/health` need none, and `/health` answers `{"status":"ok"}` (`tools/server/server-http.cpp:252-259`); CORS headers follow `--cors-origins`; with no search path given, backends load only from the compile-time backend folder (if one is set), the executable's folder and the working folder (`ggml/src/ggml-backend-reg.cpp:480-506`), and `GGML_BACKEND_PATH` is the one environment name that adds a library (`ggml-backend-reg.cpp:568-597`), which the supervisor never passes.
+
+**Rolling back:** take `clef` off the tools list and apply, then revert the merge. A running supervisor ends itself within a minute, because its script is gone. `clef stop` and `clef remove --yes` free the machine first.
+
+### Record
+
+- The ticket: PACT-64 on Linear, and its parent PACT-61.
+- The pull request: see the ticket.
+
+## The clef tool: the pin table, setup and verify
+
+**2026-11-23.** PACT-63, T1 of spec 0002 (a pinned llama-server runner for Clef). It puts `clef` on the pact tools list, off by default, and adds its script, `claude/tools/clef.mjs`, with the pin table, `setup` and `verify`. It runs no server: the supervisor is T2.
+
+`PACT_TOOLS` gains `clef` in `gate/shared.mjs` and in the install's copy, in the order `poster`, `cleaner`, `clef`, `gh-app`. The dry run's tools block lists it and warns when it is on: a download of about 25 to 39 MB from GitHub and about 6.7 GB from Hugging Face at setup, then a server on `127.0.0.1`. Scriptorium's row says the same. The renderer adds no rules-file text for it, so a tool with no part in `TOOL_PARTS` is skipped, as `gh-app` is. The cloud copy never installs it.
+
+The pin table names one llama.cpp build (b12211, published 2026-11-08) and one Clef-Flash model commit, with the size and sha256 of each archive, each kept file and the model. The shape check fixes both source repos, the tag shape, one plain segment for each asset and model file name, full commit and hash shapes, and a path check on every file name. URLs are built from the table and checked after building; redirects go only to the listed hosts, over `https:`, at most four times. A fetch stops at a byte past the pinned size, hashes the whole file from disk, and deletes it on any mismatch. The model fetch resumes with a `Range` request. The archive readers (zip, tar.gz) write only the entries the table names, never a link, and check each file again.
+
+Three changes from the Test round. `CLAUDE_CONFIG_DIR` picks the Claude home folder only as an absolute path (a relative one is refused `clef-home`), and the clef folder is refused `clef-home` when, with links resolved, it lies inside the folder the command started from or its `runtime`, `models` or `partial` folder is a link; a cloned repo's own settings can set the variable, `prune` deletes in those folders, and later tickets run what lies under them. The plan names the clef folder, quoted. The start-folder check binds only a value from the environment (a session started in the home folder still works), runs on the nearest existing parent before anything is made, uses native real paths, refuses when the start folder does not resolve, and on Windows needs a drive letter, which also refuses a network path. The default folder is taken from the account record (`os.userInfo()`), not from `HOME` or `USERPROFILE`, which a cloned repo's settings can also set; when the record cannot be read, the default folder is checked like a value from the environment. A `CLAUDE_CONFIG_DIR` the owner sets is refused when the session starts from a folder above it. The renderer's skip is a list, `TOOLS_WITHOUT_PART` (`gh-app`, `clef`), so any other tool with no part still fails the render. `setup --yes` hashes a file that is present at its pinned size before it skips it, and fetches it again on a mismatch; the dry run says only that the sizes match.
+
+Two things the first real run of `gate/tests/clef-files-list.mjs` showed that the spec did not expect. The Windows archives hold no llama.cpp LICENSE, only `LICENSE-LLVM-OpenMP`, which is kept. The Linux archives hold five libraries under their sonames as links, which the build needs by those names and which are never written. A table row may therefore carry a fourth item: a copy name, under which the same bytes are kept as a regular file. The kept sets are large because the spec keeps every file in the executable's folder (52 to 53 files, 64 to 106 MB on Windows).
+
+Why: the owner wants Ollama gone as Clef's runtime, with a small pinned runner the pact installs.
+
+**Rolling back:** take `clef` off the tools list and apply, then revert the merge. The clef folder is left on disk; `clef remove --yes` (T2) or deleting it frees the space.
+
+### Record
+
+- The ticket: PACT-63 on Linear, and its parent PACT-61 (the spec, the design rounds and the checkpoint log).
+- The pull request: see the ticket.
+
+## Long docs carry a generated table of contents
+
+**2026-11-23.** PACT-78. In this repo, each tracked Markdown reference doc of over 100 lines now carries a table of contents before its first H2. This follows Anthropic's guidance for reference files that a model may read only in part. Left out: the logs, the ADRs, the test fixtures, `README.md`, and the files sessions load whole: the rules file with its cloud copy, `AGENTS.md`, the agents and the commands. `docs/toc.mjs` writes it from the H2 and H3 headings ([ADR 0168](../adr/0168-long-docs-carry-a-generated-table-of-contents.md)).
+
+The pact text changes in one place: `claude/review.md`, installed as `~/.claude/pact/review.md`, gains its table, and so do the cloud setup script and the Scriptorium page, which embed it, regenerated in the same change. The gate's checks change in two: `gate/tests/toc.test.mjs` fails while a table is missing or stale, and the doc budgets and the threat model's cap count each doc without its table.
+
+Why: the owner found long docs hard to navigate, and none had a table. The rules file and `AGENTS.md` are left out because every session loads them whole, and `README.md` because it is written for people. Anthropic's guidance asks for a table only in reference files a model may read in part ([ADR 0168](../adr/0168-long-docs-carry-a-generated-table-of-contents.md)).
+
+**After merge:** paste `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again.
+
+**Rolling back:** revert the PR, reinstall through the dry run and the owner's apply, and paste `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again.
+
+### Record
+
+- The ticket: PACT-78 on Linear, which holds the spec and its review rounds. The PR is #654.
+
+## Next lines for usage refusals, and a nudge worded as a fact
+
+**2026-11-23.** PACT-52. The owner asked whether the pact's refusal exit codes and wording follow Claude Code's hook guidance and common command-line practice. The comparison found the hooks in line with the hooks reference and five small gaps. Two are fixed here; the other three stay as notes on the issue.
+
+The poster now prints a `NEXT:` line, straight above `RESULT:` (after any `NOTE:` line on refusals left unlisted), for each usage, field, file, text, fence, link and table rule it refuses, as it did for the edit, scan and intent rules before (PACT-48). The `owner/` and `as/` rules have none: their `where` names the login or the repo to fix. A missing `--post` beside an unknown option gets the one old-command line, not two. The cleaner prints one for each usage rule it refuses. Each line is fixed words and names no argument, path or value. Each rule has a test that trips it through the poster or the cleaner and sees its line, and a test reads the rule table in `docs/poster.md` so a new rule with no line and no case fails.
+
+The auto-compact nudge was an order ("Update your hand-off file now"). The hooks reference asks for factual statements in `additionalContext`, since text framed as an out-of-band command can trigger Claude's prompt-injection defences. It now says the hand-off file is how the session's place survives compaction, and is due an update, with what the file holds. The cloud copy carries the same hook, so `cloud-sessions/gen.mjs` was run. Once this merges, the owner pastes `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again.
+
+ADR 0082 said exits 0, 2 and 4 print no `NEXT:` line; [0167](https://github.com/mephistopheles4/the-pact/blob/1ddffab79693f906884290393e52ac9d7f66736e/docs/adr/0167-exit-2-prints-a-next-line-for-each-rule-it-refused.md) amends it.
+
+Left as notes on the issue: `RESULT: refused` is exit 2 in the poster and cleaner but exit 1 in the installer, the tracker checker and the builder (callers read the codes); the tools print to different streams; both hooks fail open and silent on an error (their comments say they never block).
+
+**Rolling back:** revert the merge, rerun `node cloud-sessions/gen.mjs` and reinstall from the dry run; the refusals then lose their `NEXT:` lines and the nudge goes back to its old wording. Paste the regenerated `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again.
+
+### Record
+
+- The ticket: PACT-52 on Linear.
+
+## Records quote the intent and the start
+
+**2026-11-23.** PACT-77. Records quote whatever started a task, so a session's own note could read like the owner's ask: PACT-72 began as a session's follow-up and was built overnight. The owner: "I think the quoting rules should say to capture the words verbatim that kicked off the intent, and also capture the verbatim that started the task directly. I think that would make it more accurate so we both know what happens."
+
+An issue, ticket, spec and pull request now carry two exact quotes of the owner: the words that started the intent and the words that started this task. In the poster's post file each passage of `quote` has a `role` (`intent`, `start`, or `both` for one passage that did both). When no owner words are behind one of them, `intent_none` or `start_none` says so in one line, and nothing is quoted for it. The poster refuses a post that fills a side with neither or with both, and a passage with no `role`. With both sides reasoned, `quote` may be left out. The body ends each source line with its role (`Started the intent.`, `Started the task.`, `Started the intent and the task.`) and shows a reason as `No owner words started the intent: <reason>` or `No owner words started the task: <reason>`; a body file may not write either line. Each quote stays limited as ADR 0131 set it: exactly, and only the sentences that started it. A `decision` keeps its one `quote` and takes none of the new fields. An item posted before the roles has no role line, and an edit carries what the item holds, byte for byte, as before.
+
+Changed: the Posting section of `claude/review.md`, the poster's schema and checks (`claude/tools/poster.mjs`), `docs/poster.md`, and the poster's tests (`poster-quotes.test.mjs` is new; the older poster tests give their issue, pull request and spec posts a role through `poster-roles.mjs`, and their edit fixtures and expected bodies carry it inline). No other rule changed; the rules file is untouched.
+
+**Rolling back:** revert the merge and reinstall from the dry run. An item posted with a role line can't be edited through an older poster, which reads it as an ask item with a changed quote; post a new comment instead.
+
+### Record
+
+- The ticket: PACT-77 on Linear.
+
+## Review diagrams on Linear
+
+**2026-11-23.** PACT-79. Review records moved to Linear, and the review comments posted there stopped carrying diagrams. The only diagram block `claude/review-diagrams.md` described was GitHub's `<div align="center">` wrapper, and nothing said whether Linear draws Mermaid. A session could read Linear as a place that can't draw diagrams and leave them out.
+
+The block bullet now names both places. On GitHub, the div wrapper stays as it was. On Linear, the `mermaid` fence goes alone, with no HTML around it. A test comment on PACT-79 posted both forms. The owner's screenshot showed that both draw, and that Linear shows the div tags as literal text above and below the diagram. A post handed to another session, as a cloud session hands its posts to its starter, takes the form of the place it will land. The no-diagram bullet now says GitHub and Linear both draw diagrams. No render-failure fallback was added: ADR 0138 keeps the correction comment cut.
+
+The poster is unchanged. Its `fence/unclosed` check never sees a Linear post, so an open fence there goes uncaught. That is reported as an accepted-risk candidate, not built.
+
+No `docs/rule-reasons.md` row: that file covers the rules file, and `review-diagrams.md` is not it. The cloud copy is regenerated. After merge, install from the dry run, and paste the new wrapper into the cloud environment's setup field by hand.
+
+**Rolling back:** revert the merge, rerun `node cloud-sessions/gen.mjs`, reinstall from the dry run, and paste the reverted wrapper into the cloud environment's setup field.
+
+### Record
+
+- The ticket, with the render test, the spec and its reviews: PACT-79 on Linear.
+
+## The cleaner stops a finished session
+
+**2026-11-23.** PACT-80. The cleaner removed a worktree only after its background session was stopped by hand, so clearing a finished session took two asks. It now reads a finished session from its status file (kind `bg`, status `idle`, a jobId that opens its sessionId, a positive pid, a file named `<pid>.json`), reads a worktree held by exactly one such session, whose lock is that session's own, as free, and on `remove` stops it with `claude stop <jobId>`, waits up to 15 s for the folder and the pid to let go, then removes as before. The report line gains `session stopped, `.
+
+Nothing is stopped while the owner's `session-stop-deny` switch is on, read as `Bash(claude stop *)` or `PowerShell(claude stop *)` in `~/.claude/settings.json`'s deny list, with a link, a non-JSON file or a malformed list read as on; none is stopped when no `claude` is on an absolute `PATH` entry. The rules file's cleaner line now names the command, so a lead can run it from the user-level rules. [ADR 0169](https://github.com/mephistopheles4/the-pact/blob/3b46c908edd40f0b0e99df9201e28f72906408c9/docs/adr/0169-the-cleaner-stops-a-finished-session-behind-the-stop-switch.md) records the decision.
+
+CI has no `claude` and no sessions, so its tests stub the process call. One real run waits for the owner's install: a throwaway `claude --bg -w <name>` session left idle, then `show` and `remove` with its tag.
+
+**Rolling back:** revert the PR, run `node builder/default-config.mjs` and `node builder/build.mjs`, and reinstall through the dry run and the owner's apply. Nothing the cleaner wrote needs undoing: a stopped session resumes with `claude attach <id>`.
+
+### Record
+
+- PACT-80 spec revision 2 and Design round 1 (Linear comments)
+- PACT-80 spec revision 3 and Design round 2, final (Linear comments)
+- PACT-80 Test round 1 and Test round 2, final (Linear comments); PR #657
+
+## The default configuration takes the owner's parts
+
+**2026-11-23.** PACT-96, standard tier. The Level 3 · Full preset, and so the default configuration a home install with no configuration of its own renders, now carries the owner's tiers, sensitive work, workflow graph and cost limits as the owner's builder file held them on 2026-11-23, with an empty layout so the page arranges the graph.
+
+**Input validation leaves the default sensitive list.** The preset's sensitive items are `auth`, `crypto` and `data migrations`, and its route is thorough, planned on Opus at high and built on Sonnet at high. This loosens a security default for every install with no configuration of its own. The owner decided it (decision 133, "remove it"). The pact text's own list in `claude/CLAUDE.md`, and the rule `AGENTS.md` probe 2 reads, still hold input validation: only the preset and `builder/default-config/` drop it. A one-line mention of the loosening in the dry run was not added, an accepted-risk candidate under Hardening.
+
+**No skill sources.** The preset no longer carries a `skills` key, so the default config lists none and the dry run shows no `skills:` block (decision 133: users install the skills they want). Skills and commands are named on the stages only.
+
+**Commands on skills.** A workflow skill takes an optional `command` of 1 to 40 characters, lowercase letters, digits and `-`, starting with a letter. It compiles as `` `skill`'s `command` command: mode, when ``; a bad one is a workflow error in the page and in `build.mjs --check`. The preset uses it for impeccable's `shape`, `audit`, `critique` and `document`.
+
+**The page.** The Scriptorium page arranges cards by their rendered height, clamps a card's words to three lines with the full text on hover, and takes "In your words" in a three-row text box. [ADR 0171](https://github.com/mephistopheles4/the-pact/blob/b17949fb/docs/adr/0171-the-scriptorium-page-has-a-fixed-path-in-the-claude-home.md) gives the page a fixed path, `pact/scriptorium.html` in the Claude home, written through a temporary file renamed over the last page.
+
+**A skill the model can't invoke.** The Workflow section of `claude/CLAUDE.md` gains one rule: a skill the table names that the model can't invoke is found as a `SKILL.md` in the skills folder, then in an installed plugin's `skills/`, read and followed, with no wait, checkpoint or hand-over line; one not found is said in one line. The owner decided it (decision 141, folded in from PACT-98); [ADR 0172](../adr/0172-a-skill-the-model-cant-invoke-is-read-and-followed.md) supersedes in part ADR 0009's hand-over and ADR 0028's binding convention. The preset drops `pstack:arena`'s per-entry workaround, and its Plan entry `grilling` becomes `grill-with-docs`, used on Standard and Thorough (decisions 140 and 144), a user-only skill the new rule covers. Level 1 · Beginner's Plan `interview-me` becomes `grilling` (decision 142). Skill ordering is PACT-99.
+
+The rules file rendered from the new default stays within its 2450-word budget (2162 words).
+
+**Rolling back:** revert the PR, run `node builder/default-config.mjs` and `node builder/build.mjs`, and reinstall through the dry run and the owner's apply. A configuration of your own is never affected.
+
+### Record
+
+- PACT-96 spec (Linear), decisions 132, 133 and 135
+
+## The lenses drop their carried rules
+
+**2026-11-23.** PACT-55. Cuts the security lenses' four carried rules outright: no working exploit or payload, checklists carried and never fetched, fetched pages treated as untrusted data, and a missing tool never rebuilt through the shell.
+
+The rules go from `adversarial-lens`, `behaviour-lens` and `data-lens`, from item 3 of the probes list in `AGENTS.md`'s "Reviewing a change here" (the protected set's fifth item, as ADR 0046 counted it), and from the generated cloud copy and the Scriptorium page. `adversarial-lens` and `data-lens` lose their "Rules you carry" list; `behaviour-lens` keeps its other three rules (edit nothing, run in the foreground, no destructive action). The lenses' checklists stay as steps; only the rule that they are carried, never fetched, goes.
+
+Why: the owner's call; the rules were Claude writing guards against Claude, and `docs/rule-reasons.md` never held a reason for any of them. Claude Code's own guardrails cover two of the four: its handling of fetched text as data, and its permission prompts and classifier on a shell or a rebuilt tool. Two have no harness control behind them: the limit on how much attack detail a lens report holds (reports post word for word) and the limit on why the adversarial lens fetches. The owner accepts both gaps by this cut. Older ADRs and log entries that name the rules stay as the record of what was decided then.
+
+**Rolling back:** revert the merge, rerun the regens and reinstall from the dry run.
+
+### Record
+
+- The ticket: PACT-55 on Linear. The PR is #639.
+
+## The decision model's placement call is bounded by the session's own
+
+**2026-11-23.** PACT-66, T4 of spec 0002. `review.md` step 2 of "The threat model" has a session ask the decision model for the placement call (is a finding on an inbound or outbound boundary, or only on the owner's machine). The threat model said that call was "unbounded until T4". The bound the owner kept for it (spec 0002 S2 decision 5) was in no file a session loads, and T4 is the ticket that turns the decision model on, so the bound goes in now.
+
+The owner's words, relayed by the lead (decision 31): "Yes, add it first".
+
+- **`claude/review.md`, step 2:** after "without it, your own model makes the call", a session places the finding itself too. Where the two differ, or the model's answer is unsure, it comes to the owner, and a finding is never dropped on the model's answer alone. The model never settles a security sort, a `security?` mark, a severity or a checkpoint pick.
+
+The security pair's further read found no high. One low was built: the last sentence names the `security?` mark, as the spec and the `decide` description do. One low was not built and is an accepted-risk candidate for the owner (Hardening, limit 0): the text does not order the session's own placement before it asks the model, so a session can agree with the answer it has read, and the record then shows no difference.
+
+- **`docs/threat-model.md`:** the "Also accepted" line says the placement call is "bounded by the session's own" in place of "unbounded until T4". The file is at its 3,000-word cap, so two words are cut elsewhere in the decision-model bullet, with no change of meaning: "by the Hub's date" becomes "the Hub's date", and "belong to the machine" becomes "are the machine's". The security pair reads the edit as a control change.
+- **`docs/rule-reasons.md`:** a row names the gap this covers: outside text can steer the model to a confident wrong placement, and nothing else compares its answer with the session's own or stops a finding being dropped on it.
+- **Regenerated:** `builder/default-config/` and the cloud copy (`cloud-sessions/`), which carry `review.md`.
+
+The same text is in the clef-pilot `decide` description (the owner's mod, outside this repo): Clef never settles a security sort, a `security?` mark, a severity or a checkpoint pick.
+
+**Rolling back:** revert the commit and run the same two regenerations.
+
+### Record
+
+- The ticket: PACT-66 on Linear, and its parent PACT-61.
+- The pull request: see the ticket.

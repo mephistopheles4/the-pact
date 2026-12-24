@@ -372,7 +372,10 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     { id: 'tools-unknown-name', plant: rep('TOOLS poster', 'TOOLS sender'), fails: ['render-unknown-line'], why: 'a name that is not a pact tool' },
     { id: 'tools-repeat', plant: rep('TOOLS poster', 'TOOLS poster,poster'), fails: ['render-unknown-line'], why: 'one name twice' },
     { id: 'tools-none-and-name', plant: rep('TOOLS poster', 'TOOLS none,poster'), fails: ['render-unknown-line'], why: 'none stands alone' },
-    { id: 'two-decision-models', plant: rep('TOOLS poster', 'TOOLS poster\nDECISION-MODEL jev\nDECISION-MODEL jev'), fails: ['render-unknown-line'], why: 'one model line at most' },
+    { id: 'two-decision-models', plant: rep('TOOLS poster', 'TOOLS poster\nDECISION-MODEL clef-full\nDECISION-MODEL clef-full'), fails: ['render-unknown-line'], why: 'one model line at most' },
+    // PACT-392
+    { id: 'hint-gone-twice', plant: rep('TOOLS poster', 'TOOLS poster\nHINT-GONE jev\nHINT-GONE jev'), fails: ['render-unknown-line'], why: 'each name of the removed hint once' },
+    { id: 'hint-gone-unknown', plant: rep('TOOLS poster', 'TOOLS poster\nHINT-GONE sender'), fails: ['render-unknown-line'], why: 'only the removed hint\'s two names' },
     { id: 'line-between-commands-and-tools', plant: t => ({ in: t.in.replace(`AGENT data-lens sonnet high ${H('f')} security-set override local\n`, '').replace('COMMANDS_OFF none\n', `COMMANDS_OFF none\nAGENT data-lens sonnet high ${H('f')} security-set override local\n`) }), fails: ['render-unknown-line'], says: /COMMANDS_OFF and TOOLS lines do not follow its COMMANDS line in order/, why: 'straight after, not merely later' },
     { id: 'tools-line-out-of-order', plant: t => ({ in: t.in.replace('COMMANDS finis\nCOMMANDS_OFF none\nTOOLS poster', 'TOOLS poster\nCOMMANDS finis\nCOMMANDS_OFF none') }), fails: ['render-unknown-line'], why: 'the TOOLS line comes straight after COMMANDS_OFF' },
     // #183 T4a C5: SKILL lines, one per skill path, only after the TOOLS line, each name once, 100 at most.
@@ -415,7 +418,9 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
     // #280 C3
     { id: 'tool-on', plant: rep('TOOLS none', 'TOOLS poster'), fails: ['render-none-extras'], says: /a pact tool with no configuration/, why: 'a named tool with CONFIG none' },
     { id: 'no-tools-line', plant: rep('TOOLS none\n', ''), fails: ['render-tools-missing'], why: 'TOOLS none is still printed' },
-    { id: 'decision-model', plant: rep('TOOLS none', 'TOOLS none\nDECISION-MODEL jev'), fails: ['render-none-extras'], says: /a decision model with no configuration/, why: 'a named model with CONFIG none' },
+    { id: 'decision-model', plant: rep('TOOLS none', 'TOOLS none\nDECISION-MODEL clef-full'), fails: ['render-none-extras'], says: /a decision model with no configuration/, why: 'a named model with CONFIG none' },
+    // PACT-392
+    { id: 'hint-gone', plant: rep('TOOLS none', 'TOOLS none\nHINT-GONE coverage'), fails: ['render-none-extras'], says: /the removed coverage hint with no configuration/, why: 'a name of the removed hint with CONFIG none' },
     // #183 T4a C5
     { id: 'skill', plant: rep('RESULT', 'SKILL a/b cccccccccccccccccccccccccccccccccccccccc skills/x\nRESULT'), fails: ['render-none-extras'], says: /a skill source with no configuration/, why: 'a skill path with CONFIG none' },
     // #PACT-142 C3
@@ -1275,7 +1280,6 @@ test('the tools block lists every pact tool, on or off, says which this commit l
     '  poster: on',
     '  cleaner: on',
     '  clef: off (not in this commit)',
-    '  coverage: off (not in this commit)',
     '  signet: off (not in this commit)',
     '  linear-app: off (not in this commit)',
     '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]',
@@ -1283,8 +1287,8 @@ test('the tools block lists every pact tool, on or off, says which this commit l
     // #438 S2.4
     "  WARN: the user configuration turns on the pact tool cleaner; it installs to .pact/tools/cleaner.mjs and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.",
   ]);
-  assert.deepEqual(core.toolsBlock([], ['pact/tools/poster.mjs']).slice(1), ['  poster: off', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  signet: off (not in this commit)', '  linear-app: off (not in this commit)', '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]']);
-  assert.deepEqual(core.toolsBlock([], []).slice(1), ['  poster: off (not in this commit)', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  coverage: off (not in this commit)', '  signet: off (not in this commit)', '  linear-app: off (not in this commit)', '  No pact tool that can be turned on is in this commit.']);
+  assert.deepEqual(core.toolsBlock([], ['pact/tools/poster.mjs']).slice(1), ['  poster: off', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  signet: off (not in this commit)', '  linear-app: off (not in this commit)', '  To turn one on, list its name in .pact/config.json, for example: "tools": ["poster"]']);
+  assert.deepEqual(core.toolsBlock([], []).slice(1), ['  poster: off (not in this commit)', '  cleaner: off (not in this commit)', '  clef: off (not in this commit)', '  signet: off (not in this commit)', '  linear-app: off (not in this commit)', '  No pact tool that can be turned on is in this commit.']);
   // PACT-168: the agent-identity switch on with signet off gives one INFO line; signet on, or the switch off, gives none.
   const infos = (on, identity) => core.toolsBlock(on, ['pact/tools/signet.mjs'], null, identity).filter(l => /^ {2}INFO: signet, /.test(l)).length;
   assert.deepEqual([infos([], true), infos(['signet'], true), infos([], false)], [1, 0, 0]);
@@ -1305,27 +1309,17 @@ test('the tools block lists every pact tool, on or off, says which this commit l
   assert.ok(!core.toolsBlock([], ['pact/tools/clef.mjs']).some(l => l.includes('next step')));
 });
 
-// PACT-128 C13: coverage's WARN line word for word, what it says with no model set up, and clef's step for the full variant.
-test('the tools block for coverage: its warning, the missing-model warning, both next steps, and the variant the chosen model needs', () => {
-  const both = ['pact/tools/clef.mjs', 'pact/tools/coverage.mjs'];
-  const needs = '  WARN: coverage needs a decision model: turn on clef, or set "decision-model": "jev" in .pact/config.json.';
-  const next = '  coverage next step: set up clef; or, for jev, set "decision-model" to "jev", set TYPESAFE_API_KEY and list each repo in ~/.pact/coverage.json; docs/coverage.md says what it does.';
-  const jevNext = '  coverage next step: set TYPESAFE_API_KEY and list each repo in ~/.pact/coverage.json; docs/coverage.md says what it does.';
-  const alone = core.toolsBlock(['coverage'], both, null);
-  assert.deepEqual(alone.slice(-3), [
-    '  WARN: the user configuration turns on the pact tool coverage; it installs to .pact/tools/coverage.mjs and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
-    needs,
-    next,
-  ]);
-  for (const [on, model] of [[['coverage'], 'jev'], [['clef', 'coverage'], null], [['clef', 'coverage'], 'clef-flash']]) {
-    const block = core.toolsBlock(on, both, model);
-    assert.ok(!block.includes(needs), `${on} ${model}`);
-    assert.equal(block.at(-1), model === 'jev' ? jevNext : next);
-  }
-  assert.ok(core.toolsBlock(['coverage'], both, 'clef-flash').includes(needs), 'a clef model named with clef off still has none');
-  const full = core.toolsBlock(['clef'], both, 'clef-full');
-  assert.equal(full.at(-1), '  clef next step: run `node ~/.pact/tools/clef.mjs setup --variant full`, then the same with `--yes`; docs/clef.md says what it does.');
-  assert.ok(!core.toolsBlock([], both, 'jev').some(l => l.includes('coverage next step') || l === needs), 'off, nothing prints');
+// PACT-392: either name of the removed hint alone gets the note; only jev had a key.
+test('the tools block notes one name of the removed coverage hint on its own', () => {
+  const note = names => core.toolsBlock([], [], null, false, names).filter(l => l.includes('coverage hint'));
+  assert.deepEqual(note([]), []);
+  assert.deepEqual(note(['coverage']), ['  NOTE: the pact removed the coverage hint, so this install skips `coverage` in .pact/config.json; you need not change the file.']);
+  assert.deepEqual(note(['jev']), ['  NOTE: the pact removed the coverage hint, so this install skips `jev` in .pact/config.json; you need not change the file. If you set TYPESAFE_API_KEY for it, unset it and revoke the key.']);
+});
+
+// PACT-128 C13: clef's step for the full variant.
+test('the tools block names the full variant in clef\'s next step when the configuration chose it', () => {
+  assert.equal(core.toolsBlock(['clef'], ['pact/tools/clef.mjs'], 'clef-full').at(-1), '  clef next step: run `node ~/.pact/tools/clef.mjs setup --variant full`, then the same with `--yes`; docs/clef.md says what it does.');
 });
 
 // ------------------------------------------------------------ settings JSON and the merge (S8, L4 to L9)

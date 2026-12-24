@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
 import * as cleaner from '../../pact/tools/cleaner.mjs';
-import * as coverage from '../../pact/tools/coverage.mjs';
 import * as poster from '../../pact/tools/poster.mjs';
 import * as signet from '../../pact/tools/signet.mjs';
 import * as linearApp from '../../pact/tools/linear-app.mjs';
@@ -113,14 +112,6 @@ for (const [name, mod, files] of [
     assert.deepEqual(lines(err.join('')), mod.refusalLines('mode'));
   });
 }
-
-test('PACT-209: every coverage refusal word has a NEXT line, and a usage refusal prints it', async () => {
-  assert.deepEqual(unmapped(source('pact/tools/coverage.mjs'), /'(coverage\/[a-z-]+)'/g, w => Object.hasOwn(coverage.NEXT_FOR, w)), []);
-  const out = [];
-  const code = await coverage.main(['bogus'], { out: l => out.push(l), env: {}, account: REPO, homeDir: REPO, userName: 'x' });
-  assert.equal(code, 2, out.join('\n'));
-  assert.deepEqual(missingNext(out), [], out.join('\n'));
-});
 
 test('PACT-209: every clef refusal word has a NEXT line, and a usage refusal prints it', async () => {
   assert.deepEqual(unmapped(source('pact/tools/clef.mjs'), /'(clef-[a-z-]+)'/g, w => Object.hasOwn(clef.NEXT_FOR, w)), []);

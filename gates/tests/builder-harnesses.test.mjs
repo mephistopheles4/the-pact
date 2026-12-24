@@ -401,18 +401,18 @@ test('the page at its fixed path starts the tools at the config\'s list and the 
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8')).initialState();
   };
-  const listed = page({ schema: 1, tools: ['poster', 'cleaner', 'clef', 'coverage'], 'decision-model': 'clef-full' });
-  assert.deepEqual([plain(listed.tools), listed.decisionModel], [['poster', 'cleaner', 'clef', 'coverage'], 'clef-full']);
+  const listed = page({ schema: 1, tools: ['poster', 'cleaner', 'clef', 'signet'], 'decision-model': 'clef-full' });
+  assert.deepEqual([plain(listed.tools), listed.decisionModel], [['poster', 'cleaner', 'clef', 'signet'], 'clef-full']);
   // clef listed with no model takes the default; the menu would show it, and a save writes it.
   const clef = page({ schema: 1, tools: ['clef'] });
   assert.deepEqual([plain(clef.tools), clef.decisionModel], [['clef'], 'clef-flash']);
-  // clef overrides jev when listed; without clef, jev stays; unknown and out-of-order tools filter cleanly.
-  const overridden = page({ schema: 1, tools: ['clef'], 'decision-model': 'jev' });
-  assert.deepEqual([plain(overridden.tools), overridden.decisionModel], [['clef'], 'clef-flash']);
-  const jevOnly = page({ schema: 1, tools: [], 'decision-model': 'jev' });
-  assert.deepEqual([plain(jevOnly.tools), jevOnly.decisionModel], [[], 'jev']);
-  const filtered = page({ schema: 1, tools: ['coverage', 'gh-app', 'poster'], 'decision-model': 'clef-full' });
-  assert.deepEqual([plain(filtered.tools), filtered.decisionModel], [['poster', 'coverage'], null]);
+  // PACT-392: the removed hint's names, coverage and jev, open cleanly and tick nothing; unknown and out-of-order tools filter too.
+  const clefAndJev = page({ schema: 1, tools: ['clef'], 'decision-model': 'jev' });
+  assert.deepEqual([plain(clefAndJev.tools), clefAndJev.decisionModel], [['clef'], 'clef-flash']);
+  const hintOnly = page({ schema: 1, tools: ['coverage'], 'decision-model': 'jev' });
+  assert.deepEqual([plain(hintOnly.tools), hintOnly.decisionModel], [[], null]);
+  const filtered = page({ schema: 1, tools: ['cleaner', 'gh-app', 'poster'], 'decision-model': 'clef-full' });
+  assert.deepEqual([plain(filtered.tools), filtered.decisionModel], [['poster', 'cleaner'], null]);
   const unknownModel = page({ schema: 1, tools: ['clef'], 'decision-model': 'unknown' });
   assert.deepEqual([plain(unknownModel.tools), unknownModel.decisionModel], [['clef'], 'clef-flash']);
   const none = page({ schema: 1 });

@@ -699,7 +699,7 @@ parts:
 
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
 
-  `coverage` prints an advisory hint on a security finding. It asks the model the `decision-model` key names, `"clef-flash"`, `"clef-full"` or `"jev"`, and the local Clef when there is no key. The dry run warns when `coverage` is on with `clef` off and the model is not `jev` ([coverage.md](coverage.md)).
+  The coverage hint is gone. A configuration that still lists `"coverage"` in `tools`, or sets `"decision-model": "jev"`, installs as if it didn't, and the dry run says so in one `NOTE:` line. The install removes `~/.pact/tools/coverage.mjs` if it put it there. It leaves the hint's log, `pact-coverage/` in your Claude home folder (`~/.claude/` unless `CLAUDE_CONFIG_DIR` is set), and the hosted model's list of repos, `~/.pact/coverage.json`: delete them if you have them. If you set `TYPESAFE_API_KEY` for it, unset it and revoke the key. Findings already sent to TypeSafe stay there; as its help pages read on 2026-11-27, its support can apply zero data retention to past data.
 
   The cleaner on adds sixteen deny rules on raw worktree and branch
   removal commands to `settings.json`, each listed under
@@ -1666,7 +1666,9 @@ column, remove it first.
 
 **The `clef` tool.** A pact from before `clef` refuses it on the `tools` list. If `clef` is on, run `clef stop` and `clef remove --yes` first (see [clef.md](clef.md)), take `clef` off the list and apply at the newer commit, then roll back. The clef folder, `pact-clef/`, is not the install's and stays unless you remove it.
 
-**The `coverage` tool and the `decision-model` key.** A pact from before them refuses both. Take `coverage` off the list and apply at the newer commit, then take `decision-model` out of the configuration and roll back. Its log folder, `pact-coverage/`, stays unless you delete it.
+**The `decision-model` key.** A pact from before it refuses it: take it out of the configuration, then roll back.
+
+**The coverage hint.** If your configuration still names it, `coverage` in `tools` or `"decision-model": "jev"`, take both out before you roll back. A pact from before the hint refuses them. A pact that still has the hint turns it back on, and with `jev` sends findings to TypeSafe again.
 
 **The key store's package (`signet`, `linear-app`).** A pact from before `@napi-rs/keyring` reads and writes the store as before: on Windows and macOS it uses the same items, and on Linux it uses the old-name items, which this pact keeps current. The new-name items stay in the Secret Service unseen. After a `forget` or a rotation under the older pact, the new-name item still holds the old token until a newer pact reads or forgets that target; to remove them while rolled back, run `secret-tool clear service the-pact/<namespace>` (`signet` or `linear-app`) until none is left. A token you rotate under the older pact is picked up when you roll forward again, since the old name decides.
 
