@@ -154,13 +154,16 @@ how every session in every repo behaves. So:
   and live, and records none. With
   `settings.json` not strict JSON, the file is left alone and the record keeps
   them until an install can read it.
-- **The field check for the deny rules,** run after the owner applies with the
-  cleaner on; a session reports the result and does not apply for the owner: a
+- **The field check for the deny rules,** run after an apply with the
+  cleaner on; a session reports the result: a
   harmless `git branch -D not-a-real-branch` is refused by permission. *On a failure:*
   open an issue with what was seen.
 - **The agent identity switch.** Read [agent-identity](../agent-identity.md) first.
   With it on, the apply installs gh-app-auth through gh and reads GitHub as the
-  owner and as each app. The gh-app-auth setup the dry run prints, and the key
+  owner and as each app. A session can run that apply: the bootstrap takes the
+  session's placeholder login out first, so a 401 from a plain `gh` says nothing
+  about it. In Codex or Antigravity, run it outside the sandbox, since gh can't
+  reach its extensions and login from inside. The gh-app-auth setup the dry run prints, and the key
   steps it prints, are the owner's to run in their own terminal; the guard
   denies setup in a session.
 - **The retired keys.** `checkpoint-stops` or `setup-offer` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
