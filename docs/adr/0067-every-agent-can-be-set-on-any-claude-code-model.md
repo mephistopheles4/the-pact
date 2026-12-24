@@ -10,7 +10,7 @@ A configuration's `agents` key may set the model and effort of every agent the p
 - **`scout` is an agent like the others,** in `pact/agents/`, with no seal. The renderer refuses to set an agent that carries a seal, and none does.
 - **The model is the person's own text.** The dry run shows it in backticks. The installed rules file, which every session reads and may quote, names a model it doesn't know only as "a custom model"; it knows the three roles, `opus`, `sonnet`, `haiku`, `fable` and `inherit`. A refusal names the agent and the rule broken, never the value.
 - **No setting is marked as untested.** The dry run lists each one plainly, and the security-defaults line covers the configuration's parts, not its agents. The pact does not security-test settings it doesn't ship, and people may run what they want.
-- **The builder's Models list.** Settings holds a list that the dropdowns for the tiers, the sensitive route, the stages and the agents offer. A role reaches an agent's file as its one word, and a Claude short name in lower case; anything else reaches it as typed.
+- **The builder's model menus.** The Agents dialog offers each app's own models, those saved for it, and the `models` list in `builder.json`. A role reaches an agent's file as its one word, and a Claude short name in lower case; anything else reaches it as typed.
 
 A harness other than Claude Code takes its own models; [Where the pact installs](../install.md#where-the-pact-installs) covers `agentModels`.
 
@@ -28,3 +28,4 @@ A harness other than Claude Code takes its own models; [Where the pact installs]
 
 - **#262,** spec addendum S15 to S20, the owner's decision in chat. It reversed an earlier fix from the security pair's read, which had the security-defaults line name a lens off its default.
 - **2026-12-23.** PACT-403: the page takes ADR 0069's looser shape and the role names. It drops the contract files, which the repo no longer holds, and the claim that the pact installs into Claude Code alone. That a setting changes only two lines moved here from ADR 0027.
+- **2026-12-24.** PACT-429: the Models list left Settings, since the Agents dialog now holds every model ([ADR 0237](0237-one-agents-panel-sets-every-model-and-effort.md)). A saved list is still kept and offered.

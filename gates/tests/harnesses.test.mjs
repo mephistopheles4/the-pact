@@ -110,6 +110,7 @@ test('bad case: an efforts or <effort> model outside its shape refuses', () => {
     { id: 'names-a-list', plant: () => ['a'], fails: ['harness-shape'], why: 'the field maps a model to a name' },
     { id: 'model-two-words', plant: n => ({ ...n, 'two words': 'A' }), fails: ['harness-shape'], why: 'no model id holds a space' },
     { id: 'model-effort-slot', plant: n => ({ ...n, 'a-<effort>': 'A' }), fails: ['harness-shape'], why: 'the key is a finished id, its effort filled in' },
+    { id: 'name-not-text', plant: n => ({ ...n, a: 1 }), fails: ['harness-shape'], why: 'a number is no name' },
     { id: 'name-blank', plant: n => ({ ...n, a: ' ' }), fails: ['harness-shape'], why: 'the rules would name nothing' },
     { id: 'name-new-line', plant: n => ({ ...n, a: 'A\nB' }), fails: ['harness-shape'], why: 'a second line would be a rule of its own' },
     { id: 'name-line-separator', plant: n => ({ ...n, a: 'A\u2028B' }), fails: ['harness-shape'], why: 'hidden characters are refused, not only a new line' },

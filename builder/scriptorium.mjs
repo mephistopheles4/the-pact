@@ -40,7 +40,7 @@
  */
 /**
  * What the page hands the workflow editor, each optional.
- * @typedef {{ onBadgesChanged?: () => void, mountShowGuide?: (slot: HTMLElement) => void, onSkillsSync?: () => void }} EditorOptions
+ * @typedef {{ onBadgesChanged?: () => void, mountShowGuide?: (slot: HTMLElement) => void, onSkillsSync?: () => void, openEfforts?: () => void }} EditorOptions
  */
 /**
  * The browser's folder picker, which TypeScript's DOM types don't hold yet.
@@ -51,10 +51,10 @@
 const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA);
 
 import {
-  COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
+  COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX, TIER_CELLS,
   acrossColumn, acrossRows, agentModelOf, cellChoice, choiceText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
-  enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, reconcileTiers, rosterPairs,
-  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, unknownInCells, upgradeParts, wireSkill,
+  enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, plainLight, reconcileTiers, rosterPairs,
+  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tierCell, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
 import * as described from '../gates/harnesses.mjs';
 import * as rendered from '../gates/harness-render.mjs';
@@ -124,6 +124,27 @@ function startingTools(machine) {
   return { tools, decisionModel };
 }
 
+/** Each setting: its name in the configuration, where the state holds it, the value a save leaves out, and which values the installer takes. */
+const SETTING_ROWS = Object.freeze([
+  { name: PACT.setting.name, key: 'usage', def: PACT.setting.def, ok: v => v === PACT.setting.off || (Number.isInteger(v) && v >= PACT.setting.min && v <= PACT.setting.max) },
+  { name: PACT.session.name, key: 'session', def: null, ok: v => Number.isInteger(v) && v >= PACT.session.min && v <= PACT.session.max },
+  { name: PACT.compact.name, key: 'compact', def: PACT.compact.def, ok: v => v === PACT.compact.off || (Number.isInteger(v) && v >= PACT.compact.min && v <= PACT.compact.max && (v - PACT.compact.min) % PACT.compact.step === 0) },
+  { name: PACT.identitySwitch.name, key: 'identity', def: PACT.identitySwitch.def, ok: v => typeof v === 'boolean' },
+  { name: PACT.managerChoice.name, key: 'manager', def: PACT.managerChoice.def, ok: v => PACT.managerChoice.choices.includes(v) },
+]);
+
+/**
+ * The settings the page starts at, by state key: the machine's saved ones where the installer takes them, else the defaults.
+ * @returns {{ usage: number | false, session: number | null, compact: number, identity: boolean, manager: string }}
+ */
+function startingSettings() {
+  const saved = PACT.machine?.settings ?? {};
+  return /** @type {any} */ (Object.fromEntries(SETTING_ROWS.map(r => [r.key, Object.hasOwn(saved, r.name) && r.ok(saved[r.name]) ? saved[r.name] : r.def])));
+}
+
+/** The names of the settings the person changed on this page. */
+const touchedSettings = state => SETTING_ROWS.filter(r => !Object.is(state[r.key], state.settingsAt[r.key])).map(r => r.name);
+
 /** The page's state: the limits, each agent's setting, the parts Scriptorium builds and the Models list. */
 function initialState() {
   // Each agent starts at its file's own model and effort.
@@ -140,7 +161,7 @@ function initialState() {
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
   // #183 T4a: skills holds the skill sources, which nothing fetches, as the builder file gives them; a save writes them into config.json.
-  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
+  return { ...startingSettings(), settingsAt: startingSettings(), agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
 /** Each agent's fields the person changed on this page, by agent name. */
@@ -232,7 +253,7 @@ function ownProblems(state) {
 }
 
 /** What is said of a cell that gives a harness nobody described its own effort. */
-const unknownHarness = id => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, or add that harness under Harnesses, then save again.`;
+const unknownHarness = id => `a cell gives ${id} its own effort, and no app has that id. NEXT: fix the name, take it out under Agents, or add that app there, then save again.`;
 
 /** Why the configuration a folder save writes can't stand, or null: a cell naming a harness that is neither known nor among that configuration's own. */
 function unknownInFolder(state, files) {
@@ -245,17 +266,17 @@ function unknownInFolder(state, files) {
 function problems(state) {
   const out = [];
   const s = PACT.setting;
-  if (state.usage !== s.off && (!Number.isInteger(state.usage) || state.usage < s.min || state.usage > s.max)) {
+  const settingOk = key => SETTING_ROWS.find(r => r.key === key).ok(state[key]);
+  if (!settingOk('usage')) {
     out.push({ where: s.name, level: 'error', text: `must be a whole number from ${s.min} to ${s.max}, or off` });
   }
   const ss = PACT.session;
-  if (state.session !== null && (!Number.isInteger(state.session) || state.session < ss.min || state.session > ss.max)) {
+  if (state.session !== null && !settingOk('session')) {
     out.push({ where: ss.name, level: 'error', text: `must be a whole number from ${ss.min} to ${ss.max}, or unset` });
   }
   // #482: the auto-compact window, off (0) or in tokens on its step.
   const cw = PACT.compact;
-  const cwOk = state.compact === cw.off || (Number.isInteger(state.compact) && state.compact >= cw.min && state.compact <= cw.max && (state.compact - cw.min) % cw.step === 0);
-  if (!cwOk) out.push({ where: cw.name, level: 'error', text: `must be ${cw.off} (off), or a whole number from ${cw.min} to ${cw.max} in steps of ${cw.step}` });
+  if (!settingOk('compact')) out.push({ where: cw.name, level: 'error', text: `must be ${cw.off} (off), or a whole number from ${cw.min} to ${cw.max} in steps of ${cw.step}` });
   for (const t of modelsProblems(state.models)) out.push({ where: 'models', level: 'error', text: t });
   for (const t of skillsProblems(state.skills)) out.push({ where: 'skills', level: 'error', text: t });
   out.push(...ownProblems(state));
@@ -282,14 +303,8 @@ function buildFiles(state) {
   // PACT-169: every save takes the pact's default configuration as its base, and writes only the sections that differ from it.
   /** @type {SavedConfig} */
   const config = { schema: 1, base: 'default' };
-  if (state.usage !== PACT.setting.def) config.settings = { [PACT.setting.name]: state.usage };
-  if (state.session !== null) config.settings = { ...config.settings, [PACT.session.name]: state.session };
-  // #482: the window is written only when it differs from the default; Off writes 0.
-  if (state.compact !== PACT.compact.def) config.settings = { ...config.settings, [PACT.compact.name]: state.compact };
-  // #603: the agent-identity switch is written only when on. It never goes into the tools list.
-  if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
-  // The password manager is written only when it is not the default.
-  if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
+  // Each setting is written only when it differs from its default. agent-identity never goes into the tools list (#603).
+  for (const { name, key, def } of SETTING_ROWS) if (state[key] !== def) config.settings = { ...config.settings, [name]: state[key] };
   // Only the fields that differ from the agent file's own are written.
   const agents = {};
   for (const a of PACT.agents) {
@@ -420,10 +435,16 @@ function playbooksExtra(parts, defBooks = PACT.parts.defaults.playbooks) {
  * Returns { text }, { skip } when there is nothing to keep, or { refuse }.
  */
 function builderWith(existing, state) {
+  let doc = null;
+  let unreadable = false;
+  try {
+    doc = JSON.parse(existing ?? 'null');
+  } catch {
+    unreadable = true;
+  }
+  // The file's own keys only: a workflow in it has skills of its own.
+  const [hasModels, hasFiles, hasSkills] = ['models', 'agentFiles', 'skills'].map(k => isObj(doc) && Object.hasOwn(doc, k));
   const modelsAtPact = JSON.stringify(state.models) === JSON.stringify(MODEL_NAMES);
-  const hasModels = existing !== null && /"models"\s*:/.test(existing);
-  const hasFiles = existing !== null && /"agentFiles"\s*:/.test(existing);
-  const hasSkills = existing !== null && /"skills"\s*:/.test(existing);
   const files = Object.fromEntries(Object.keys(state.own).sort().map(name => [name, ownFile(state, name)]));
   // PACT-169: the file takes the default configuration as its base and holds only the parts that differ from its parts.
   // The workflow and the playbooks go together, since a file that gives one takes the other from the same place.
@@ -434,10 +455,7 @@ function builderWith(existing, state) {
   const partKeys = Object.fromEntries(BUILDER_PART_KEYS.filter(k => (k === 'workflowGraph' || k === 'playbooks' ? workflowDiffers : differs(k))).map(k => [k, state.parts[k]]));
   const keys = { base: 'default', ...partKeys, ...(modelsAtPact && !hasModels ? {} : { models: state.models }), ...(!Object.keys(files).length && !hasFiles ? {} : { agentFiles: files }), ...(!state.skills.length && !hasSkills ? {} : { skills: state.skills }) };
   if (existing === null) return { text: `${JSON.stringify({ schema: 1, ...keys }, null, 2)}\n` };
-  let doc;
-  try {
-    doc = JSON.parse(existing);
-  } catch {
+  if (unreadable) {
     return { refuse: 'The folder already holds a builder.json that is not valid JSON, so nothing was written. Fix or move that file, then save again.' };
   }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { refuse: 'The folder already holds a builder.json that is not a JSON object, so nothing was written.' };
@@ -475,7 +493,8 @@ function topKeys(text) {
 /**
  * The files a save writes over `existing`, the text of the config.json already
  * in the folder, or null when there is none (#203), keeping its commands,
- * tools and harnesses. Until the person sets
+ * tools and harnesses, and each setting not in `settingsTouched`, the names of
+ * those the person changed on the page. Until the person sets
  * the commands on the page (S10), a commands list already there is kept as it
  * stands; without this, a save would drop it and the next install would
  * delete the commands. A tools list is kept the same way (#280). A list set
@@ -483,7 +502,7 @@ function topKeys(text) {
  * too, with `changes`, what the page changed of them, applied over them.
  * A file that isn't JSON is never replaced. Returns { files } or { refuse }.
  */
-function keepFolderKeys(files, existing, changes, touched = {}) {
+function keepFolderKeys(files, existing, changes, touched = {}, settingsTouched = []) {
   if (existing === null) return { files };
   let doc;
   try {
@@ -509,7 +528,9 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
   const object = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   const filed = new Set(files.filter(f => f.agent).map(f => f.path));
   const settings = object(doc.agents) ? Object.entries(doc.agents).filter(([name, set]) => object(set) && !filed.has(`agents/${name}.md`)) : [];
-  if (!kept.length && !changed && !settings.length) return { files };
+  // A setting the pact retired goes; the install only prints a line for one.
+  const folderSettings = object(doc.settings) ? Object.entries(doc.settings).filter(([name]) => !PACT.retiredSettings.includes(name) && !settingsTouched.includes(name)) : [];
+  if (!kept.length && !changed && !settings.length && !folderSettings.length) return { files };
   // The installer refuses a key given twice, case folded; JSON.parse would keep the last one.
   const keys = topKeys(existing).map(k => k.toLowerCase());
   if (new Set(keys).size !== keys.length) return { refuse: 'The folder already holds a config.json that gives a key twice, which the installer refuses, so nothing was written. Fix that file, then save again.' };
@@ -518,6 +539,7 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
   // The coverage hint is gone (PACT-392): the install skips its two names in an older file, and a save leaves them out.
   if (kept.includes('tools') && Array.isArray(config.tools)) config.tools = config.tools.filter(n => n !== 'coverage');
   if (config['decision-model'] === 'jev') delete config['decision-model'];
+  if (folderSettings.length) config.settings = { ...config.settings, ...Object.fromEntries(folderSettings) };
   if (settings.length) {
     const written = config.agents || {};
     const merged = settings.map(([name, set]) => {
@@ -543,18 +565,43 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
 }
 
 /**
- * Read the config.json already in the picked folder `dir`, a directory
- * handle, and pass it through keepFolderKeys. No file there is not a problem;
- * a file that can't be read refuses, so nothing is written.
+ * What a save goes over: the folder's config.json, `text`, or null for none;
+ * and when that is still what this page `last` wrote there, what the page's
+ * first save found instead. So a change undone since leaves nothing behind.
  */
-async function keepFolderKeysIn(dir, files, changes, touched) {
+const savedOver = (text, last) => (last && text === last.config ? last.over : text);
+
+/** The record in `saves` of this page's last save into the folder `dir`, or undefined. */
+async function lastSaveIn(dir, saves) {
+  for (const s of saves) if (s.dir === dir || (await s.dir.isSameEntry(dir))) return s;
+  return undefined;
+}
+
+/** What the page says when the folder's files, null for none, are not what its `last` save there wrote. */
+function changedSince(last, config, builder) {
+  if (!last) return '';
+  const out = [];
+  if (config === null) out.push("config.json was gone from the folder, so this page wrote a new one, without what it leaves to your file, such as your own apps, commands and tools.");
+  else if (config !== last.config) out.push("config.json changed after this page last saved it. This page's changes were written over it, and one you have undone since may still be in it. Check it against config.json.bak, the file as it was.");
+  if (builder !== null && builder !== last.builder) out.push('builder.json changed after this page last saved it. Its tiers, workflows and other parts are now as this page has them. The file as it was is in builder.json.bak.');
+  return out.map(t => ` ${t}`).join('');
+}
+
+/**
+ * Read the config.json already in the picked folder `dir`, a directory
+ * handle, and pass it through keepFolderKeys, over what savedOver picks: the
+ * answer's `over`. No file there is not a problem; a file that can't be read
+ * refuses, so nothing is written.
+ */
+async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched, last = undefined) {
   let existing = null;
   try {
     existing = await (await (await dir.getFileHandle('config.json')).getFile()).text();
   } catch (e) {
-    if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.' };
+    if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.', files: undefined, over: null };
   }
-  return keepFolderKeys(files, existing, changes, touched);
+  const over = savedOver(existing, last);
+  return { ...keepFolderKeys(files, over, changes, touched, settingsTouched), over };
 }
 
 // ------------------------------------------------------------ harnesses
@@ -609,7 +656,6 @@ function harnessesWith(base, changes) {
     edit(id, 'agentModels', map => {
       for (const [name, model] of Object.entries(changed)) {
         if (model === null) delete map[name];
-        else map[name] = model;
       }
     });
   }
@@ -661,9 +707,10 @@ function harnessList(state) {
 
 const takenIds = state => harnessList(state).filter(r => r.in).map(r => r.id);
 
-/** Put a harness in the install list or take it out. */
+/** Put a harness in the install list or take it out. Back at what the machine had, that change is dropped, so it pins no list. */
 function setHarnessIn(state, id, on) {
-  state.harnesses.take[id] = on;
+  if (PACT.machine?.rows.some(r => r.id === id && r.in === on)) delete state.harnesses.take[id];
+  else state.harnesses.take[id] = on;
 }
 
 /** Set one of a harness's three models; set back to what it had, that change is dropped. */
@@ -678,7 +725,7 @@ function setHarnessModel(state, id, role, value) {
 /** Add a person's own harness, as config.json describes it: null, or why the installer would refuse it. */
 function addHarness(state, entry) {
   const all = describedHarnesses(state);
-  if (all.some(h => h.id === entry.id)) return `a harness with the id ${entry.id} is already here`;
+  if (all.some(h => h.id === entry.id)) return `an app with the id ${entry.id} is already here`;
   try {
     resolved([...(describedOwn(state) || []), entry]);
   } catch (e) {
@@ -692,6 +739,8 @@ function addHarness(state, entry) {
 
 /** Remove a person's own harness: its entry goes, and it leaves the install list. One only added here is just forgotten. */
 function removeHarness(state, id) {
+  // What could be taken back may name it.
+  undoable = null;
   const c = state.harnesses;
   for (const changed of [c.models, c.agentModels]) delete changed[id];
   // The syncing gives the default playbook the canvas's own graph, so one pass reaches every cell.
@@ -715,26 +764,211 @@ function harnessProblems(state) {
     const models = rows.find(r => r.id === id).models;
     for (const role of ROLES) {
       if (role === 'light' && !models[role]) continue;
-      if (!/^\S{1,128}$/.test(models[role])) out.push({ where: id, level: 'error', text: `the ${role} model must be one word of at most 128 characters` });
+      if (!/^\S{1,128}$/.test(models[role])) out.push({ where: id, level: 'error', text: `the ${MODEL_LABELS[role].toLowerCase()} must be one word of at most 128 characters` });
     }
   }
   return out;
 }
 
-// ------------------------------------------------------------ agent models
+// ------------------------------------------------------------ efforts
 
-/** Set the model one agent takes in one harness, null for the default: null, or why the install would refuse it. */
-function setAgentModel(state, id, agent, model) {
-  if (model !== null && !(/^\S{1,128}$/.test(model) && !model.includes(harnessLib.EFFORT_SLOT))) return `a model is one word of at most 128 characters, without ${harnessLib.EFFORT_SLOT}`;
-  (state.harnesses.agentModels[id] ||= {})[agent] = model;
-  return null;
+// The model each column of the tiers table runs on: its role, and how a cell names it.
+const COLUMN_ROLE = Object.freeze({ plan: 'planning', build: 'executor', light: 'light' });
+const COLUMN_MODEL = Object.freeze({ plan: MODEL_NAMES[0], build: MODEL_NAMES[1], light: MODEL_NAMES[2] });
+// The route holds no light cell: a light stage there takes its tier's.
+const ROUTE_CELLS = Object.freeze(['plan', 'build']);
+
+const appIds = state => describedHarnesses(state).map(h => h.id);
+const effortsOf = h => h.efforts || EFFORTS;
+
+/** Each app's effort in a cell, { id: effort }, or null for a tier with no plan. */
+function cellEfforts(cell, ids) {
+  const c = cellChoice(cell);
+  if (!c) return null;
+  const own = new Map(c.apps);
+  return Object.fromEntries(ids.map(id => [id, own.get(id) ?? c.effort]));
 }
 
-/** The model names a harness's dropdowns offer: its known models, and Antigravity's four aliases. A name holding <effort> is a role's alone. */
-function knownModels(state, id) {
-  const h = PACT.harness.known.find(k => k.id === id) || describedHarnesses(state).find(x => x.id === id);
-  const aliases = h?.agents?.format === 'antigravity-md' ? ['inherit', 'pro', 'flash', 'flash_lite'] : [];
-  return [...new Set([...Object.values(h?.models || {}).filter(m => m && !m.includes(harnessLib.EFFORT_SLOT)), ...aliases])];
+/** Whether two cells give every app, those they name included, one model and one effort. */
+function sameCell(a, b, ids) {
+  const x = cellChoice(a);
+  const y = cellChoice(b);
+  if (!x || !y) return a === b;
+  const all = [...new Set([...ids, ...x.apps.map(([id]) => id), ...y.apps.map(([id]) => id)])];
+  return x.model === y.model && JSON.stringify(cellEfforts(a, all)) === JSON.stringify(cellEfforts(b, all));
+}
+
+/**
+ * A cell with every app's effort written into it. The one before the brackets
+ * is the most common; on a tie, the one `was` had when it is among them, else
+ * the first app's. A name no app here has keeps its own effort.
+ */
+function writtenCell(was, model, efforts, ids) {
+  const c = cellChoice(was);
+  const count = effort => ids.filter(id => efforts[id] === effort).length;
+  const most = Math.max(...ids.map(id => count(efforts[id])));
+  const tied = ids.map(id => efforts[id]).filter(e => count(e) === most);
+  return choiceText({
+    model: c?.model ?? model,
+    effort: c && tied.includes(c.effort) ? c.effort : tied[0],
+    apps: [...ids.map(id => /** @type {[string, string]} */ ([id, efforts[id]])), ...(c?.apps ?? []).filter(([id]) => !ids.includes(id))],
+  });
+}
+
+/** Set the efforts `changed`, by app, in the cell `key` of `at`, a tier or the route. No other app's effort moves, but a tier with no plan gets one in every app. */
+function setEfforts(state, at, key, changed) {
+  const apps = describedHarnesses(state);
+  const ids = apps.map(h => h.id);
+  const was = tierCell(at, key);
+  const had = cellEfforts(was, ids);
+  const first = Object.values(changed)[0];
+  const next = had ? { ...had, ...changed } : Object.fromEntries(apps.map(h => [h.id, harnessLib.clampEffort(first, effortsOf(h))]));
+  putCell(state, at, key, writtenCell(was, COLUMN_MODEL[key], next, ids), ids);
+}
+
+/** Write a cell, in the words it was loaded with, or not at all, when it says the same as they did: a change undone by hand leaves nothing to save. */
+function putCell(state, at, key, text, ids = appIds(state)) {
+  if (sameCell(tierCell(at, key), text, ids)) return;
+  const route = at === state.parts.sensitive;
+  const loaded = [PACT.ownParts, PACT.defaultConfig.parts].filter(Boolean).map(p => (route ? p.sensitive : p.tiers?.find(t => t.id === at.id))).filter(Boolean);
+  const before = loaded.find(x => sameCell(tierCell(x, key), text, ids));
+  // An older pact refuses a tier that holds a light effort, so one set back to plain low goes.
+  if (!before && key === 'light' && plainLight(text)) delete at[key];
+  else if (!before) at[key] = text;
+  else if (Object.hasOwn(before, key)) at[key] = before[key];
+  else delete at[key];
+}
+
+/** Whether the sensitive route takes its tier's efforts, so the page shows no row of its own for it. */
+function routeFollows(state) {
+  const s = state.parts.sensitive;
+  const tier = state.parts.tiers.find(t => t.id === s.tier);
+  const ids = appIds(state);
+  return Boolean(tier) && ROUTE_CELLS.every(k => sameCell(s[k], tier[k], ids));
+}
+
+/** Give the sensitive route its tier's efforts. A tier with no plan has none to give, so the route keeps its own. */
+function followTier(state) {
+  const s = state.parts.sensitive;
+  const tier = state.parts.tiers.find(t => t.id === s.tier);
+  for (const k of ROUTE_CELLS) if (cellChoice(tier[k])) s[k] = tier[k];
+}
+
+/** Change the tiers or the route's tier with `change`: what named a tier now gone moves on, and a route that followed its tier still does. */
+function editTiers(state, change) {
+  const followed = routeFollows(state);
+  change();
+  syncPlaybooks(state.parts);
+  reconcileTiers(state.parts);
+  if (followed && !routeFollows(state)) followTier(state);
+}
+
+/** Add a tier after the last, at its efforts, on each column's own model. */
+function addTier(state) {
+  const { tiers } = state.parts;
+  let n = tiers.length + 1;
+  while (tiers.some(t => t.id === `tier-${n}` || t.name.trim().toLowerCase() === `tier ${n}`)) n++;
+  const last = tiers[tiers.length - 1];
+  const cells = TIER_CELLS.filter(k => Object.hasOwn(last, k)).map(k => [k, last[k] === 'none' ? 'none' : choiceText({ ...cellChoice(last[k]), model: COLUMN_MODEL[k] })]);
+  editTiers(state, () => tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', ...Object.fromEntries(cells) }));
+}
+
+const removeTier = (state, i) => editTiers(state, () => state.parts.tiers.splice(i, 1));
+
+/** Swap a tier with its neighbour `d` places on. */
+function moveTier(state, i, d) {
+  const { tiers } = state.parts;
+  if (tiers[i + d]) [tiers[i], tiers[i + d]] = [tiers[i + d], tiers[i]];
+}
+
+/** Put a cell on its column's own model, its efforts kept. */
+const useColumnModel = (state, at, key) => editTiers(state, () => putCell(state, at, key, choiceText({ ...cellChoice(at[key]), model: COLUMN_MODEL[key] })));
+
+/** The model a cell runs on in one app, `row` of `harnessList`: '' when that app names none. */
+function cellModel(row, cell) {
+  const { model } = cellChoice(cell);
+  const role = Object.keys(COLUMN_MODEL).find(k => COLUMN_MODEL[k] === model);
+  return role ? row.models[COLUMN_ROLE[role]] || (role === 'light' ? row.models.executor : '') : model;
+}
+
+/** Whether an app takes the effort in the model's name: one of its own models, or one saved for it, holds the slot. */
+function effortInName(state, row) {
+  const known = PACT.harness.known.find(k => k.id === row.id);
+  const saved = describedHarnesses(state).find(h => h.id === row.id);
+  return [known, saved, row].some(h => Object.values(h?.models || {}).some(m => m && m.includes(harnessLib.EFFORT_SLOT)));
+}
+
+/** Whether a cell's effort does nothing in an app, since the name of the model there already fixes it. */
+const effortFixed = (state, row, cell) => effortInName(state, row) && !cellModel(row, cell).includes(harnessLib.EFFORT_SLOT);
+
+/** Give every other app the efforts of the app `id`, each at the nearest one it takes. */
+function copyEfforts(state, id) {
+  const row = harnessList(state).find(r => r.id === id);
+  const others = describedHarnesses(state).filter(h => h.id !== id);
+  const copy = (at, keys) => {
+    for (const key of keys) {
+      const cell = tierCell(at, key);
+      const from = cellEfforts(cell, [id])?.[id];
+      if (from && !effortFixed(state, row, cell)) setEfforts(state, at, key, Object.fromEntries(others.map(h => [h.id, harnessLib.clampEffort(from, effortsOf(h))])));
+    }
+  };
+  const own = !routeFollows(state);
+  editTiers(state, () => {
+    for (const t of state.parts.tiers) copy(t, TIER_CELLS);
+    if (own) copy(state.parts.sensitive, ROUTE_CELLS);
+  });
+}
+
+// One change to the parts that can be taken back where it was made: { where, text, before, after }.
+let undoable = null;
+/** The parts as text, without where the canvas's cards sit, which drawing alone can move. */
+const partsText = parts => JSON.stringify(parts, (k, v) => (k === 'layout' ? undefined : v));
+
+/** Make `change` to the parts and offer to take it back, at `where`. */
+function withUndo(state, where, text, change) {
+  const before = JSON.stringify(state.parts);
+  change();
+  undoable = { where, text, before, after: partsText(state.parts) };
+}
+
+/** What can be taken back at `where`, or null: any other change to the parts ends the offer. */
+const undoOffer = (state, where) => (undoable?.where === where && undoable.after === partsText(state.parts) ? undoable : null);
+
+/** Put the parts back as they were before that change. */
+function takeBack(state) {
+  state.parts = JSON.parse(undoable.before);
+  syncPlaybooks(state.parts);
+  undoable = null;
+}
+
+// The models each app's menus offer, as [what is saved, what the menu says].
+const APP_MODELS = Object.freeze({
+  claude: ['opus', 'sonnet', 'haiku', 'fable'].map(m => [m, m]),
+  codex: ['gpt-6.3-astra', 'gpt-6.2-sol'].map(m => [m, m]),
+  antigravity: [['gemini-4-neon-<effort>', 'Gemini Neon'], ['gemini-helium-<effort>', 'Gemini Helium'], ['gemini-4-hydrogen-<effort>', 'Gemini Hydrogen']],
+});
+
+/** A model menu's entries for one app: its own, then those its entry and the page hold now, then the person's models list. */
+function modelMenu(state, row) {
+  const saved = describedHarnesses(state).find(h => h.id === row.id);
+  const listed = state.models.filter(m => !MODEL_NAMES.includes(m)).map(agentModelOf);
+  const menu = new Map(APP_MODELS[row.id]);
+  for (const m of [...Object.values(saved?.models || {}), ...Object.values(row.models), ...listed]) if (m && !menu.has(m)) menu.set(m, m);
+  return [...menu];
+}
+
+// ------------------------------------------------------------ agent models
+
+/** Take out the model an app's own entry gives one agent, or every agent for `*`. */
+function clearAgentModel(state, id, agent) {
+  (state.harnesses.agentModels[id] ||= {})[agent] = null;
+}
+
+/** The models the person's own entries give single agents, `*` for every other one: [{ id, name, agent, model }]. */
+function savedAgentModels(state) {
+  const own = harnessesWith(PACT.machine?.harnesses, changesOf(state))?.own || [];
+  const names = new Map(harnessList(state).map(r => [r.id, r.name]));
+  return own.flatMap(e => Object.entries(e.agentModels || {}).map(([agent, model]) => ({ id: e.id, name: names.get(e.id) ?? e.id, agent, model })));
 }
 
 /** The saved configuration and what the installer's renderer is handed for it. */
@@ -742,57 +976,6 @@ function rendering(state) {
   const { config, files } = savedConfig(state);
   const agents = new Map(PACT.agents.map(a => [a.name, configuredAgent(a, config)]));
   return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)), workflows: shownPlaybooks(state).map(b => b.text) } };
-}
-
-/** The model a cell shows for what `acrossColumn` read of an agent, null for none. */
-const shownModel = pick => (pick?.dropped ? pickText(pick)[0] : (pick?.model ?? null));
-
-/**
- * One row per pact agent and a cell per listed harness: the model and effort the
- * install would write, the harness's own key, what applies without it
- * (`fallback`), the models its roles name, and why the cell is locked, or null.
- */
-function agentTable(state) {
-  const { config, input } = rendering(state);
-  const entries = config.harnesses?.own || [];
-  const all = resolved(entries);
-  // The same entries with no key of an agent's own: what "as the default says" names.
-  const bare = resolved(entries.map(e => (e.agentModels ? { ...e, agentModels: Object.fromEntries(Object.entries(e.agentModels).filter(([name]) => name === '*')) } : e)));
-  const columns = harnessList(state).map(row => {
-    const h = all.find(x => x.id === row.id);
-    return { id: row.id, name: row.name, h, own: entries.find(e => e.id === row.id)?.agentModels || {}, now: acrossColumn(harnessLib, input, h), unset: acrossColumn(harnessLib, input, bare.find(x => x.id === row.id)) };
-  });
-  const rows = PACT.agents.map(({ name }) => ({
-    agent: name,
-    cells: columns.map(({ id, h, own, now, unset }) => {
-      const set = config.agents?.[name]?.model;
-      // A model the configuration names stays; a role it names is still the harness's to map.
-      const fixed = set && !ROLES.includes(set) ? set : null;
-      const mine = id === 'claude' && Object.hasOwn(state.own, name);
-      const written = now.agents?.[name];
-      const effort = (state.agents[name] || {}).effort;
-      // A role is written as the model id it names now, which an Antigravity agent file refuses.
-      const roles = !h.models || h.agents?.format === 'antigravity-md' ? [] : ROLES.flatMap(role => {
-        const model = (role === 'light' && h.models.light) || h.models[role === 'light' ? 'executor' : role];
-        if (!model.includes(harnessLib.EFFORT_SLOT)) return [{ role, model }];
-        const taken = harnessLib.clampEffort(effort, h.efforts || PACT.agentChoices.efforts);
-        return taken ? [{ role, model: model.replace(harnessLib.EFFORT_SLOT, taken) }] : [];
-      });
-      return {
-        id,
-        files: Boolean(h.agents),
-        refusal: now.refusal,
-        locked: mine ? 'your own agent file' : fixed ? 'set by the configuration' : null,
-        model: mine ? fileModel(ownFile(state, name), {}).model : (fixed ?? shownModel(written)),
-        effort: written?.effort ?? null,
-        dropped: Boolean(written?.dropped && written.model !== null),
-        own: Object.hasOwn(own, name) ? own[name] : null,
-        fallback: shownModel(unset.agents?.[name]),
-        roles,
-      };
-    }),
-  }));
-  return { columns: columns.map(({ id, name }) => ({ id, name })), rows };
 }
 
 /** The agents one harness's rules can't name a model for, since the model their role names has no display name there. */
@@ -818,8 +1001,8 @@ function acrossTable(columns) {
 function savedConfig(state) {
   const files = buildFiles(state);
   const m = PACT.machine;
-  const there = m && Object.fromEntries(Object.entries({ agents: m.agents, commands: m.commands, commandsOff: m.commandsOff, tools: m.tools, harnesses: Object.keys(m.harnesses).length ? m.harnesses : null }).filter(([, v]) => v));
-  const kept = there ? keepFolderKeys(files, JSON.stringify(there), changesOf(state), touchedAgents(state)) : { files };
+  const there = m && Object.fromEntries(Object.entries({ settings: m.settings, agents: m.agents, commands: m.commands, commandsOff: m.commandsOff, tools: m.tools, harnesses: Object.keys(m.harnesses).length ? m.harnesses : null }).filter(([, v]) => v));
+  const kept = there ? keepFolderKeys(files, JSON.stringify(there), changesOf(state), touchedAgents(state), touchedSettings(state)) : { files };
   return { config: JSON.parse(kept.files[0].text), files };
 }
 
@@ -912,7 +1095,7 @@ function receives(state, id) {
 }
 
 // Shown wherever the config.json download button is, with or without a folder picker.
-const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded config.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands. Unless you set the tools under Settings, a downloaded config.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools. A downloaded config.json never reads yours under Harnesses either: its harnesses key, there only when you change a harness, holds your changes over what this page knew, so merge it with yours, or the next install picks its harnesses without your entries.';
+const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded config.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands. Unless you set the tools under Settings, a downloaded config.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools. A downloaded config.json never reads yours for apps either: its harnesses key, there only when you change an app under Agents, holds your changes over what this page knew, so merge it with yours, or the next install picks its harnesses without your entries.';
 // Configurable pact commands (PACT-141), with defaults first and opt-in last.
 // /pact:scriptorium is not among them: every install puts it in place with the builder kit.
 const OPT_COMMANDS = Object.freeze([
@@ -935,13 +1118,13 @@ function effectiveCommands(state) {
   const on = new Set(PACT.machine?.commands || []);
   return OPT_COMMANDS.filter(c => (c.defaultOn ? !off.has(c.name) : on.has(c.name))).map(c => c.name);
 }
-// The pact tools a save may list (#280), in the installer's order, each off unless ticked, with what it does.
+// The pact tools a save may list (#280), in the installer's order, each off unless ticked, with what it does in one line. The rest is in each tool's own guide.
 const OPT_TOOLS = Object.freeze([
-  { name: 'poster', what: "Posts free text to GitHub as your gh account, edits what a session posted, and reads back what landed; its scan is a backstop, not a guarantee. Turning it on adds a rule to the rules file, which a dry run with --review-folder shows." },
-  { name: 'cleaner', what: "Removes leftover worktrees under .claude/worktrees/ and their local branches, only those it named back and you said yes to; it forces only on an override pair you gave for that run. Turning it on adds a rule to the rules file, deny rules on raw removal commands and ask rules on remove --override to Claude Code's settings.json and the cross-harness guard hook." },
-  { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. It adds nothing to the rules file." },
-  { name: 'signet', what: "Lets an agent use a secret from your password manager by reference, as its own agent identity, without seeing the value. Each provider uses Proton Pass or 1Password, as you set it up; Settings picks the one setup uses when you don't name one. It runs that manager's CLI with the provider's token kept in the platform's secret store, and puts secrets into one command at a time. With Proton Pass it sends each use's reason, and which items it used, to Proton Pass; with 1Password the reason stays in signet's local log, and a command run through signet can read the token. You run its setup yourself, in your own terminal (docs/signet.md)." },
-  { name: 'linear-app', what: "Lets each provider's sessions reach Linear through their harness's Linear connector as that provider's own Linear app. It keeps each provider's Linear token in the platform's secret store, mints it through signet from the Linear client you keep in the provider's password manager (Proton Pass or 1Password), and sends the mint, the revoke of any token it replaces or refuses, and each connector call to Linear; with Proton Pass, signet sends each mint's reason and the items it read to Proton Pass. It needs signet. Its guide walks the setup one provider at a time (docs/linear-app.md)." },
+  { name: 'poster', what: 'Posts to GitHub for a session, and checks what landed.' },
+  { name: 'cleaner', what: 'Removes leftover worktrees and their branches, only the ones you said yes to.' },
+  { name: 'clef', label: 'Install a decision-one model', what: 'A small model on this machine that answers yes-or-no questions for other tools. Its setup downloads it.' },
+  { name: 'signet', what: 'Lets an agent use a secret from your password manager without seeing it.' },
+  { name: 'linear-app', what: 'Sessions act on Linear as their own app. Needs signet.' },
 ]);
 // The decision models the menu offers, the default first; a save writes the one chosen as decision-model.
 const DECISION_MODELS = Object.freeze([
@@ -1234,6 +1417,39 @@ function chip(label, on, onclick, extra, toggle) {
   return b;
 }
 
+// What the page calls each of an app's three models.
+const MODEL_LABELS = Object.freeze({ planning: 'Planning model', executor: 'Building model', light: 'Light model' });
+
+const FOCUSABLE = 'input, select, textarea, button, summary, [tabindex="0"]';
+
+/** What a control is called, the same before and after a redraw. */
+const controlName = n => n.getAttribute('data-focus') || n.getAttribute('aria-label') || (n.closest('label') || n).textContent;
+
+/**
+ * Redraw a dialog with `draw`, its scroll kept, and the keyboard focus on the
+ * control it was on, else on the nearest one still there. `next` names another
+ * control for it to go to.
+ */
+function keepFocus(box, draw, next = '') {
+  const at = document.activeElement;
+  if (!box || typeof box.querySelectorAll !== 'function' || !box.contains(at)) return draw();
+  const controls = () => /** @type {HTMLElement[]} */ ([...box.querySelectorAll(FOCUSABLE)]).filter(n => !(/** @type {HTMLButtonElement} */ (n)).disabled && (typeof n.checkVisibility !== 'function' || n.checkVisibility()));
+  const scroller = () => box.querySelector('.vl-tool-sheet');
+  const before = controls();
+  const i = before.indexOf(/** @type {HTMLElement} */ (at));
+  const names = before.map(controlName);
+  const tops = [box.scrollTop, scroller()?.scrollTop ?? 0];
+  draw();
+  const after = controls();
+  /** Of the controls called `name`, the one nearest where the focus was. */
+  const called = name => after.map((n, j) => ({ n, far: Math.abs(j - i) })).filter(x => controlName(x.n) === name).sort((a, b) => a.far - b.far)[0]?.n;
+  let to = (next && called(next)) || (i >= 0 ? called(names[i]) : undefined);
+  for (let d = 1; i >= 0 && !to && d < names.length; d++) to = (names[i + d] && called(names[i + d])) || (names[i - d] && called(names[i - d])) || undefined;
+  box.scrollTop = tops[0];
+  if (scroller()) scroller().scrollTop = tops[1];
+  if (to && to !== document.activeElement) to.focus({ preventScroll: !next });
+}
+
 // ------------------------------------------------------------ the workflow canvas (#262)
 
 // The editor for the four parts Scriptorium builds: #143's prototype v3, its
@@ -1241,7 +1457,7 @@ function chip(label, on, onclick, extra, toggle) {
 // built with el() and textContent; the links are drawn on a 2D canvas, so the
 // page needs no markup string and no namespace address.
 
-const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', owner: 'None' };
+const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', light: 'The Light column', owner: 'None' };
 const WF_WHEN_LABELS = {
   'every-build': 'Every build',
   tiers: 'At these tiers',
@@ -1387,7 +1603,7 @@ const TOUR_TEXT = {
   canvas: 'A condition sits between a stage and its lenses and says when they are offered; dotted skill cards show local install status and wire below a stage. Lenses on one condition are offered together.',
   table: 'The workflow table for the active playbook, with an inline Table or Step-by-step view for the selected tier and route.',
   sim: 'Switch the active playbook, pick a tier or sensitive route, read Table or Step-by-step below, or press Run it through to animate active offers and skills.',
-  panel: 'Inspect whatever you select on the canvas here, including skill run order and local install details. Use Skills, Commands and Presets in the top bar for everyday choices, and Advanced for Settings, Agents, Harnesses and The pact.',
+  panel: 'Inspect whatever you select on the canvas here, including skill run order and local install details. Use Skills, Commands and Presets in the top bar for everyday choices, and Advanced for Settings, Agents and The pact.',
 };
 const TOUR_AT = { library: 1, zoom: 2, stage: 3, canvas: 4, table: 5, sim: 6, panel: 7 };
 const tourAt = key => ({ 'data-vl-tour': String(TOUR_AT[key]), 'data-vl-tour-text': TOUR_TEXT[key] });
@@ -1404,11 +1620,10 @@ function workflowEditor(host, state, changed, opts = {}) {
     return pb.default ? state.parts.workflowGraph : pb.graph;
   };
   /**
-   * The editor's own view: perTier is set when the panel shows a stage's models per tier,
-   * and fitted once the canvas has been fitted to the window.
+   * The editor's own view: fitted is set once the canvas has been fitted to the window.
    * @type {{ playbookId: string, sel: any, view: { x: number, y: number, k: number },
    *   work: { tier: string, route: boolean, declined: boolean }, tableView: string, loose: any[], pulses: any[],
-   *   temp: any, perTier?: boolean, fitted?: boolean }}
+   *   temp: any, fitted?: boolean }}
    */
   const ui = {
     playbookId: defaultPlaybook().id,
@@ -2610,26 +2825,6 @@ function workflowEditor(host, state, changed, opts = {}) {
     node.setAttribute('data-vl-help', tip);
     return node;
   };
-  /** A model and its effort as two dropdowns, as the agents take them; `none` adds "none" for a tier with no plan. */
-  function modelEffort(label, value, set, none) {
-    // A harness's own effort, in the cell's brackets, stays as it is whatever is picked here (PACT-376).
-    const { model: m0, effort: e0, apps } = cellChoice(value) ?? { model: 'none', effort: 'high', apps: [] };
-    const names = [...state.models, ...(m0 !== 'none' && !state.models.includes(m0) ? [m0] : [])];
-    const model = el('select', { class: 'vl-select', 'aria-label': `${label} model` }, ...(none ? [el('option', { value: 'none', text: 'none' })] : []), ...names.map(m => el('option', { value: m, text: m })));
-    const effort = el('select', { class: 'vl-select', 'aria-label': `${label} effort` }, ...EFFORTS.map(e => el('option', { value: e, text: e })));
-    model.value = m0;
-    effort.value = e0;
-    effort.disabled = m0 === 'none';
-    const take = () => {
-      set(model.value === 'none' ? 'none' : choiceText({ model: model.value, effort: effort.value, apps }));
-      edited();
-    };
-    model.addEventListener('change', take);
-    effort.addEventListener('change', take);
-    return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), el('div', { class: 'field-row model-row' }, el('label', { text: 'Model' }), model, el('label', { text: 'Effort' }), effort),
-      apps.length ? el('p', { class: 'vl-annot', text: `Harnesses with their own effort here: ${apps.map(([id, e]) => `${id} ${e}`).join(', ')}. The effort above is for any other harness.` }) : null);
-  }
-
   function inspect() {
     const s = ui.sel;
     const g = G();
@@ -2661,12 +2856,7 @@ function workflowEditor(host, state, changed, opts = {}) {
         field('Model and effort', pickList(Object.entries(WF_STAGE_MODELS), st.model, v => (st.model = v), 'model')),
         ...(st.model === 'owner' ? [] : [
           el('p', { class: 'vl-annot', text: [...state.parts.tiers.map((t, i) => `${t.name}: ${stageCell(state.parts, st, i)}`), `Sensitive route: ${stageCell(state.parts, st, null)}`].join(' · ') }),
-          toggle(ui.perTier, v => (ui.perTier = v), 'set per tier', 'Set per tier'),
-          ...(ui.perTier ? [
-            ...state.parts.tiers.map(t => modelEffort(t.name, t[st.model], v => (t[st.model] = v), st.model === 'plan')),
-            modelEffort('Sensitive route', state.parts.sensitive[st.model], v => (state.parts.sensitive[st.model] = v), false),
-            el('p', { class: 'vl-annot', text: `Every stage on the ${st.model === 'plan' ? 'Plan' : 'Build'} column changes with these.` }),
-          ] : []),
+          el('p', { class: 'vl-annot', text: 'Set these efforts under Agents, where the executor model is called the building model.' }),
         ]),
         el('div', { class: 'vl-field', title: 'At these tiers the work passes this stage by.' }, el('span', { class: 'vl-field-label', text: 'Skipped at' }), el('div', { class: 'chips' }, ...state.parts.tiers.map(({ id: k, name }) => chip(name, st.skipAt.includes(k), () => {
           st.skipAt = st.skipAt.includes(k) ? st.skipAt.filter(x => x !== k) : tierIds().filter(x => x === k || st.skipAt.includes(x));
@@ -2727,44 +2917,56 @@ function workflowEditor(host, state, changed, opts = {}) {
       chip('Remove from the canvas', false, delSel, 'vl-tool-chip--ghost'),
     ];
   }
-  function tiersTab() {
-    const p = state.parts;
-    const redo = () => {
+  /** The line that offers to take back the last change made at `where`, or null. */
+  const undoLine = (where, redraw) => {
+    const offer = undoOffer(state, where);
+    return offer && el('div', { class: 'chips undo-line', role: 'status' }, el('span', { class: 'vl-annot', text: offer.text }), chip('Undo', false, () => {
+      takeBack(state);
       edited();
-      renderSettings();
+      redraw();
+    }, 'vl-tool-chip--ghost'));
+  };
+  function tiersTab() {
+    const { tiers } = state.parts;
+    const called = (t, i) => t.name.trim() || `Tier ${i + 1}`;
+    // Named for the focus by the tier's id, which a new name or place leaves as it is.
+    const icon = (t, text, label, off, onclick) => {
+      const b = el('button', { type: 'button', class: 'row-x', title: label, 'aria-label': label, 'data-focus': `${t.id} ${text}`, onclick }, text);
+      b.disabled = off;
+      return b;
     };
-    const move = (i, d) => {
-      const j = i + d;
-      if (j < 0 || j >= p.tiers.length) return;
-      [p.tiers[i], p.tiers[j]] = [p.tiers[j], p.tiers[i]];
-      redo();
-    };
-    // A tier removed leaves every stage, offer and skill that named it; one left with no tier, and the route, take the heaviest tier left.
-    const remove = i => {
-      p.tiers.splice(i, 1);
-      reconcileTiers(p);
-      redo();
-    };
-    const add = () => {
-      let n = p.tiers.length + 1;
-      while (p.tiers.some(t => t.id === `tier-${n}`)) n++;
-      const last = p.tiers[p.tiers.length - 1];
-      // A new cell takes its stage's role, at the last tier's effort.
-      const cell = (role, was) => (was === 'none' ? was : choiceText({ ...cellChoice(was), model: role }));
-      p.tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', plan: cell(MODEL_NAMES[0], last.plan), build: cell(MODEL_NAMES[1], last.build) });
-      redo();
+    const card = (t, i) => {
+      const name = input(t.name, v => (t.name = v), { 'aria-label': `Tier ${i + 1} name` });
+      // Tab leaves the box after this event, so the redraw waits until the focus has arrived.
+      name.addEventListener('change', () => setTimeout(renderSettings, 0));
+      const shift = d => () => {
+        moveTier(state, i, d);
+        edited();
+      };
+      const twin = tiers.some(o => o !== t && o.name.trim().toLowerCase() === t.name.trim().toLowerCase());
+      return el('div', { class: 'wf-group lens-row tier-card' },
+        el('div', { class: 'row-line' }, el('span', { class: 'vl-num', text: String(i + 1).padStart(2, '0') }), name,
+          icon(t, '↑', `Move ${called(t, i)} up`, i === 0, shift(-1)),
+          icon(t, '↓', `Move ${called(t, i)} down`, i === tiers.length - 1, shift(1)),
+          icon(t, '×', `Remove ${called(t, i)}`, tiers.length === 1, () => {
+            withUndo(state, 'tiers', `Removed ${called(t, i)}.`, () => removeTier(state, i));
+            edited();
+          })),
+        !t.name.trim() || twin ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: twin && t.name.trim() ? 'Another tier has this name.' : 'Give this tier a name.' }) : null,
+        field('Work it fits', wordsBox(t.fits, v => (t.fits = v), { 'aria-label': `Tier ${i + 1}: work it fits`, rows: '2' })));
     };
     return [
-      el('p', { class: 'vl-annot', text: `How much checking, lightest first: 1 to ${TIERS_MAX} tiers. A stage skipped at a tier is passed by there.` }),
-      ...p.tiers.map((t, i) => el('div', { class: 'wf-group lens-row' },
-        el('div', { class: 'row-line' }, el('span', { class: 'vl-num', text: String(i + 1).padStart(2, '0') }), input(t.name, v => (t.name = v), { 'aria-label': `Tier ${i + 1} name` }),
-          el('button', { type: 'button', class: 'row-x', title: 'Make it lighter', 'aria-label': `Move ${t.name} up`, onclick: () => move(i, -1) }, '↑'),
-          el('button', { type: 'button', class: 'row-x', title: 'Make it heavier', 'aria-label': `Move ${t.name} down`, onclick: () => move(i, 1) }, '↓'),
-          ...(p.tiers.length > 1 ? [el('button', { type: 'button', class: 'row-x', title: 'Remove this tier', 'aria-label': `Remove the tier ${t.name}`, onclick: () => remove(i) }, '×')] : [])),
-        field('Fits', input(t.fits, v => (t.fits = v))),
-        modelEffort('Plan', t.plan, v => (t.plan = v), true),
-        modelEffort('Build', t.build, v => (t.build = v), false))),
-      ...(p.tiers.length < TIERS_MAX ? [el('div', { class: 'chips' }, chip('Add a tier', false, add, 'vl-tool-chip--ghost'))] : []),
+      el('p', { class: 'vl-annot', text: `How much checking the work gets, lightest first: 1 to ${TIERS_MAX} tiers. A stage skipped at a tier is passed by there.` }),
+      undoLine('tiers', () => {}),
+      ...tiers.map(card),
+      el('div', { class: 'chips' },
+        tiers.length < TIERS_MAX ? chip('Add a tier', false, () => {
+          const last = called(tiers[tiers.length - 1], tiers.length - 1);
+          withUndo(state, 'tiers', '', () => addTier(state));
+          undoable.text = `Added ${tiers[tiers.length - 1].name}, with the efforts of ${last}.`;
+          edited();
+        }, 'vl-tool-chip--ghost') : null,
+        chip('Set their efforts in Agents', false, () => opts.openEfforts?.(), 'vl-tool-chip--ghost')),
     ];
   }
   function sensitiveTab() {
@@ -2774,20 +2976,17 @@ function workflowEditor(host, state, changed, opts = {}) {
       if (e.key === 'Enter' && add.value.trim()) {
         s.items.push(add.value.trim());
         edited();
-        renderSettings();
       }
     });
     return [
-      el('p', { class: 'vl-annot', text: 'What Claude looks for, and the sensitive route it recommends with a one-line why. I take the route or not.' }),
-      el('div', { class: 'chips' }, ...s.items.map((x, i) => el('span', { class: 'wf-chip' }, x, button('×', () => {
+      el('p', { class: 'vl-annot', text: 'What Claude looks for, and the sensitive route it recommends with a one-line why. You choose whether to take it.' }),
+      el('div', { class: 'chips' }, ...s.items.map((x, i) => el('span', { class: 'wf-chip' }, x, el('button', { type: 'button', 'aria-label': `Remove ${x} from the list`, onclick: () => {
         s.items.splice(i, 1);
         edited();
-        renderSettings();
-      })))),
+      } }, '×')))),
       field('Add', add),
-      field("The route's tier", pickList(state.parts.tiers.map(t => [t.id, t.name]), s.tier, v => (s.tier = v), 'route tier')),
-      modelEffort('Planned on', s.plan, v => (s.plan = v), false),
-      modelEffort('Built on', s.build, v => (s.build = v), false),
+      field('Tier for sensitive work', pickList(state.parts.tiers.map(t => [t.id, t.name]), s.tier, v => editTiers(state, () => (s.tier = v)), 'Sensitive work: tier')),
+      el('p', { class: 'vl-annot', text: routeFollows(state) ? 'It takes the efforts of that tier.' : 'It has efforts of its own. Agents shows them, and can put it back on its tier\'s.' }),
     ];
   }
   function compiledTab() {
@@ -2827,13 +3026,17 @@ function workflowEditor(host, state, changed, opts = {}) {
   function renderSettings(box = settingsBox) {
     if (!box) return;
     settingsBox = box;
+    keepFocus(document.getElementById('settings'), drawSettings);
+  }
+  function drawSettings() {
+    const box = settingsBox;
     const section = (key, title, nodes) => {
       const d = el('details', { class: 'vl-disclosure vl-disclosure--quiet' }, el('summary', { text: title }), el('div', { class: 'vl-disclosure-body' }, ...nodes));
       d.open = openSections.has(key);
       d.addEventListener('toggle', () => (d.open ? openSections.add(key) : openSections.delete(key)));
       return d;
     };
-    box.replaceChildren(section('tiers', 'Tiers', tiersTab()), section('sensitive', 'Sensitive work', sensitiveTab()), section('results', 'Results', compiledTab()));
+    box.replaceChildren(section('tiers', 'Tiers', tiersTab()), section('sensitive', 'Sensitive work', sensitiveTab()), section('results', 'What the canvas compiles to', compiledTab()));
   }
 
   // ---- undo and redo: each edit is one step; a run of typing in one field is one step.
@@ -2962,8 +3165,10 @@ function workflowEditor(host, state, changed, opts = {}) {
       });
     },
     settings(box) {
-      renderSettings(box);
+      settingsBox = box;
+      drawSettings();
     },
+    undoLine,
     /** The parts changed outside the canvas (the Agents dialog): `full` redraws the library and the panel too. */
     partsEdited(full = true) {
       edited(full);
@@ -2981,8 +3186,10 @@ function workflowEditor(host, state, changed, opts = {}) {
       history.now = without(history.now);
       edited();
     },
-    collapse() {
+    /** Close every section but `section`, when it is one of these. */
+    collapse(section = '') {
       openSections.clear();
+      if (section) openSections.add(section);
     },
     reset() {
       ++runToken;
@@ -3219,7 +3426,6 @@ function boot() {
     const advGroup = el('div', { class: 'nav-group nav-group--adv', id: 'actions-adv', role: 'group', 'aria-label': 'Advanced' },
       chip('Settings', false, () => openSettings(), 'vl-tool-chip--ghost'),
       chip('Agents', false, () => openAgents(), 'vl-tool-chip--ghost'),
-      chip('Harnesses', false, () => openHarnesses(), 'vl-tool-chip--ghost'),
       chip('The pact', false, () => openPactText(), 'vl-tool-chip--ghost'),
     );
     advGroup.hidden = !advancedOpen;
@@ -3247,24 +3453,25 @@ function boot() {
     renderAgents();
     if (editor) editor.reset();
     renderSettings();
-    drawHarnessDialog();
     renderOutput();
   }
 
   const openSections = new Set();
 
-  /** The settings dialog: both usage limits, the weekly one and the 5-hour session one (#142). */
   /**
-   * The settings dialog: the usage limits as sliders, the 5-hour session one
-   * on top of the weekly one (#142), then tiers, sensitive work, the lens
-   * roster and the results, as accordions from the canvas (#262).
+   * The settings dialog: the usage limits as sliders, then the pact's commands
+   * and tools, the moves, the tiers, sensitive work and what the canvas
+   * compiles to, each in a fold. Models and efforts are in the Agents dialog.
    */
   function renderSettings() {
+    keepFocus($('settings'), drawSettings);
+  }
+  function drawSettings() {
     const s = PACT.setting;
     const ss = PACT.session;
     const cw = PACT.compact;
     /** A slider and a number for one limit; `off` gives it an Off state, whose value is `offValue` (null for the session limit's unset, 0 for the compact window); `unit` and `step` suit tokens (#482). */
-    const limit = (label, value, min, max, def, set, off, unit = '%', step = 1, offValue = null) => {
+    const limit = (label, line, value, min, max, def, set, off, unit = '%', step = 1, offValue = null) => {
       const range = el('input', { type: 'range', min: String(min), max: String(max), step: String(step), 'aria-label': `${label}, ${unit === '%' ? 'percent' : 'tokens'}` });
       const num = el('input', { type: 'number', class: 'vl-input', min: String(min), max: String(max), step: String(step), 'aria-label': `${label}, ${unit === '%' ? 'percent' : 'tokens'}` });
       const show = v => {
@@ -3285,12 +3492,15 @@ function boot() {
         take(num.value === '' ? NaN : Number(num.value));
       });
       show(value);
-      const unset = off ? chip(value === offValue ? 'Off' : 'On', value !== offValue, () => {
+      const unset = chip(value === offValue ? 'Off' : 'On', value !== offValue, () => {
         off(value === offValue ? def : offValue);
         renderSettings();
         renderOutput();
-      }, value === offValue ? 'vl-tool-chip--ghost' : '', true) : null;
-      return el('div', { class: 'value-row' }, el('label', { class: 'limit-label', text: label }), range, num, el('span', { class: 'vl-num', text: unit }), unset);
+      }, value === offValue ? 'vl-tool-chip--ghost' : '', true);
+      unset.setAttribute('aria-label', `${label}: ${value === offValue ? 'Off' : 'On'}`);
+      unset.setAttribute('data-focus', `${label} switch`);
+      range.setAttribute('data-focus', `${label} slider`);
+      return el('div', { class: 'limit' }, el('div', { class: 'value-row' }, el('span', { class: 'limit-label', text: label }), range, num, el('span', { class: 'vl-num', text: unit }), unset), el('span', { class: 'vl-annot', text: line }));
     };
     const box = el('div', { class: 'settings-parts' });
     if (editor) editor.settings(box);
@@ -3303,33 +3513,16 @@ function boot() {
     $('settings').replaceChildren(el(
       'div',
       { class: 'vl-tool-sheet' },
-      el('div', { class: 'vl-tool-bar classic-head' }, el('div', { class: 'vl-tool-head-text' }, el('h2', { class: 'vl-tool-title', text: 'Settings' }), el('p', { class: 'vl-tool-blurb', text: 'Your usage limits, your pact commands and tools, your moves and models, and the parts the canvas builds: tiers, sensitive work, and what they compile to. The agents, the lens and agent roster and the qualities are under Agents.' })), closeX('settings')),
+      el('div', { class: 'vl-tool-bar classic-head' }, el('div', { class: 'vl-tool-head-text' }, el('h2', { class: 'vl-tool-title', text: 'Settings' }), el('p', { class: 'vl-tool-blurb', text: 'Your usage limits, then everything else in folds. Models and efforts are under Agents.' })), closeX('settings')),
       el(
         'section',
         { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('h3', { class: 'section-title', text: 'Usage limits' }),
-        limit('5-hour session limit', state.session, ss.min, ss.max, 80, v => (state.session = v), v => (state.session = v)),
-        el('p', { class: 'vl-annot', text: `Off by default: no session line. On, Claude also gives the session figure before anything expensive; above this line, going on is a checkpoint. A session that can't see the figure says so and carries on under the weekly rule, or with no weekly pause while the weekly limit is off. Allowed ${ss.min} to ${ss.max}.` }),
-        limit('Weekly limit', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
-        el('p', { class: 'vl-annot', text: `Before anything expensive, Claude gives the weekly figure; above this line, going on is a checkpoint. Default ${s.def}%, allowed ${s.min} to ${s.max}. Off: no weekly line at all, and no weekly figure.` }),
-        limit('Auto-compact window', state.compact, cw.min, cw.max, cw.def, v => (state.compact = v), v => (state.compact = v), 'tokens', cw.step, cw.off),
-        el('p', { class: 'vl-annot', text: `Claude Code compacts a session near this many tokens, a little below it. From 80000 tokens under the window, a hook asks the session each turn to keep a hand-off file, and after compaction the file comes back into context. On by default at ${cw.def}, allowed ${cw.min} to ${cw.max} in steps of ${cw.step}; Off removes the hooks.` }),
+        limit('5-hour session limit', 'Before anything expensive, a session shows this figure. Above the limit, it flags the choice to you and goes on with its pick.', state.session, ss.min, ss.max, 80, v => (state.session = v), v => (state.session = v)),
+        limit('Weekly limit', 'The same, for your weekly usage.', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
+        limit('Auto-compact window', 'Claude Code shortens a session near this size, and a hand-off file carries the work over.', state.compact, cw.min, cw.max, cw.def, v => (state.compact = v), v => (state.compact = v), 'tokens', cw.step, cw.off),
       ),
-      el(
-        'section',
-        { class: 'vl-tool-bar vl-tool-bar--stack' },
-        el('h3', { class: 'section-title', text: 'Agent identity' }),
-        identityRow(),
-        el('p', { class: 'vl-annot', text: `Off by default. On, the next install installs gh-app-auth with gh, pinned by version and digest, and sets each harness up to act on GitHub as its own app. For Claude Code and Codex, it sets GIT_CONFIG_GLOBAL, GH_APP_AUTH_CONFIG and the gh keys in the harness's environment, so git to github.com and gh app-auth exec run as the app; for Antigravity, the rules give the per-command forms, and its guard denies bare gh and git. The install checks each app's setup and refuses where it differs. Turning it off removes only what the install wrote; gh-app-auth, its configs and its keyring items stay for you to remove. Your own terminal is unaffected. Installing is your decision, in chat.` }),
-      ),
-      el(
-        'section',
-        { class: 'vl-tool-bar vl-tool-bar--stack' },
-        el('h3', { class: 'section-title', text: 'Password manager' }),
-        managerRow(),
-        el('p', { class: 'vl-annot', text: 'The manager signet\'s setup uses when you don\'t name one: Proton Pass by default. Each provider keeps the manager it was set up with until you forget it, and linear-app\'s references take that manager\'s scheme. Only your own configuration sets it (docs/signet.md).' }),
-      ),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, section('commands', 'Pact commands', commandsSection()), section('tools', 'Pact tools', toolsSection()), section('moves', 'Moves', movesTab()), section('models', 'Models', modelsTab()), box)),
+      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, section('commands', 'Pact commands', commandsSection()), section('tools', 'Pact tools', toolsSection()), section('moves', 'Moves', movesTab()), box)),
     ));
   }
   /**
@@ -3371,39 +3564,34 @@ function boot() {
       el('p', { class: 'vl-annot', text: set === null ? 'Left as is: a save keeps the commands and commandsOff lists already in your config.json. Tick or untick one to set the list here instead.' : 'Set here: a save writes commands and commandsOff, and the next install adds or deletes those commands. Leave as is keeps your config.json\'s own lists instead.' }),
     );
   }
-  /**
-   * The pact tools (#280), built as the commands section is: one checkbox per
-   * tool, each off unless ticked. Until one is ticked or unticked, a save
-   * leaves the folder's own tools list as it is.
-   */
   /** The agent-identity switch (#603): one checkbox, off by default; on, a save writes agent-identity true. */
   function identityRow() {
-    const box = el('input', { type: 'checkbox', 'aria-label': 'Sessions act as their own GitHub App' });
+    const { name } = PACT.identitySwitch;
+    const box = el('input', { type: 'checkbox', 'aria-label': name });
     box.checked = state.identity === true;
     box.addEventListener('change', () => {
       state.identity = box.checked;
       renderSettings();
       renderOutput();
     });
-    return el('label', { class: 'command-row vl-check' }, box, el('code', { text: PACT.identitySwitch.name }), el('span', { class: 'vl-annot', text: 'Sessions act as their own GitHub App' }));
+    return el('label', { class: 'command-row vl-check' }, box, el('code', { text: name }), el('span', { class: 'vl-annot', text: 'Sessions act on GitHub as their own app, not as you.' }));
   }
-  /** The password manager: a two-way choice, Proton Pass by default; another, a save writes password-manager. */
+  /** The password manager signet's setup uses when none is named: Proton Pass by default; another, a save writes password-manager. */
   function managerRow() {
-    const pick = el('select', { 'aria-label': 'Password manager' });
-    for (const c of PACT.managerChoice.choices) {
-      const o = el('option', { value: c, text: PACT.managerChoice.labels[c] });
-      o.selected = state.manager === c;
-      pick.append(o);
-    }
+    const pick = el('select', { 'aria-label': 'Password manager' }, ...PACT.managerChoice.choices.map(c => el('option', { value: c, text: PACT.managerChoice.labels[c] })));
+    pick.value = state.manager;
     pick.addEventListener('change', () => {
       state.manager = pick.value;
       renderSettings();
       renderOutput();
     });
-    return el('label', { class: 'command-row' }, el('code', { text: PACT.managerChoice.name }), pick);
+    return el('div', { class: 'command-row model-row' }, el('span'), el('span', { class: 'vl-annot', text: 'Password manager' }), pick);
   }
-  /** The newest drawing of the decision model's box and menu. */
-  let modelControls;
+  /**
+   * The pact tools (#280), built as the commands section is: one checkbox per
+   * tool, each off unless ticked. Until one is ticked or unticked, a save
+   * leaves the folder's own tools list as it is.
+   */
   function toolsSection() {
     const set = state.tools;
     const row = c => {
@@ -3425,18 +3613,15 @@ function boot() {
       const menu = el('select', { class: 'vl-select', 'aria-label': 'Decision model' }, ...DECISION_MODELS.map(m => el('option', { value: m.name, text: m.label })));
       menu.value = model ?? DECISION_MODELS[0].name;
       menu.disabled = model === null;
-      modelControls = { box, menu };
-      // The redraw replaces both controls, so the focus goes to the new copy of the one that was changed.
-      const choose = (next, changed) => {
+      const choose = next => {
         const now = Array.isArray(state.tools) ? state.tools.filter(n => n !== c.name) : [];
         state.decisionModel = next;
         state.tools = next !== null ? [...now, c.name] : now;
         renderSettings();
         renderOutput();
-        modelControls[changed].focus({ preventScroll: true });
       };
-      box.addEventListener('change', () => choose(box.checked ? DECISION_MODELS[0].name : null, 'box'));
-      menu.addEventListener('change', () => choose(menu.value, 'menu'));
+      box.addEventListener('change', () => choose(box.checked ? DECISION_MODELS[0].name : null));
+      menu.addEventListener('change', () => choose(menu.value));
       return el(
         'div',
         { class: 'acc-stack' },
@@ -3453,9 +3638,12 @@ function boot() {
     return el(
       'div',
       { class: 'acc-stack' },
-      ...OPT_TOOLS.map(c => (c.label ? modelRow(c) : row(c))),
+      ...OPT_TOOLS.flatMap(c => [c.label ? modelRow(c) : row(c), c.name === 'signet' ? managerRow() : null]),
+      identityRow(),
+      el('p', { class: 'vl-annot', text: 'What each tool sends, stores and needs is in its own guide, in the docs folder of the-pact\'s GitHub repository.' }),
       el('div', { class: 'chips' }, leave),
-      el('p', { class: 'vl-annot', text: set === null ? 'Left as is: a save keeps the tools list and the decision model already in your config.json. Change one here to set both here instead.' : 'Set here: a save writes this list, and writes a decision model only when that box is ticked. The next install adds or deletes those tools. Leave as is keeps your config.json\'s own list and model instead.' }),
+      el('p', { class: 'vl-annot', text: set === null ? 'The tools list is left as is: a save keeps the list and the decision model already in your config.json. Change one here to set both here instead.' : 'Set here: a save writes this list, and writes a decision model only when that box is ticked. The next install adds or deletes those tools. Leave as is keeps your config.json\'s own list and model instead.' }),
+      el('p', { class: 'vl-annot', text: 'agent-identity and the password manager are settings, not in that list: a save writes each one you change.' }),
     );
   }
   /**
@@ -3523,54 +3711,10 @@ function boot() {
     );
   }
 
-  /**
-   * The Models list (#262 S19): every model dropdown on the page offers it.
-   * It starts as the three model roles; a model ID of the gate's shape can be
-   * added. A model leaves no dropdown that uses it: the value stays until
-   * changed.
-   */
-  function modelsTab() {
-    const take = () => {
-      renderAgents();
-      if (editor) editor.reset();
-      renderSettings();
-      renderOutput();
-    };
-    const bad = modelsProblems(state.models);
-    // A name applies as you type; leaving the field redraws every dropdown with it.
-    const nameBox = (m, i) => {
-      const box = el('input', { type: 'text', class: 'vl-input', 'aria-label': `Model ${i + 1}`, title: 'A model name or ID: letters, digits and . _ : / - only' });
-      box.value = m;
-      box.addEventListener('input', () => {
-        state.models[i] = box.value.trim();
-        renderOutput();
-      });
-      box.addEventListener('change', take);
-      return box;
-    };
-    return el(
-      'div',
-      { class: 'acc-stack' },
-      el('p', { class: 'vl-annot', text: 'The models every dropdown offers: the tiers, the sensitive route, the stages and the agents. The three roles stand for the models of whichever harness reads the rules. Add a name of your own, such as a full model ID; it renders as written in every harness.' }),
-      ...state.models.map((m, i) => el(
-        'div',
-        { class: 'wf-group lens-row' },
-        el('div', { class: 'row-line' }, nameBox(m, i), el('button', { type: 'button', class: 'row-x', title: 'Remove this model from the list', 'aria-label': `Remove the model ${m}`, onclick: () => {
-          state.models.splice(i, 1);
-          take();
-        } }, '×')),
-      )),
-      ...(bad.length ? [el('p', { class: 'vl-callout vl-callout--caution', text: bad.join('. ') })] : []),
-      el('div', { class: 'chips' }, chip('Add a model', false, () => {
-        state.models.push('claude-model-id');
-        take();
-      }, 'vl-tool-chip--ghost')),
-    );
-  }
   function openSettings(section = null) {
     openSections.clear();
     if (typeof section === 'string' && section) openSections.add(section);
-    if (editor) editor.collapse();
+    if (editor) editor.collapse(section || '');
     renderSettings();
     showDialog('settings');
   }
@@ -3699,6 +3843,15 @@ function boot() {
     d.addEventListener('toggle', () => (d.open ? agentsOpen.add(key) : agentsOpen.delete(key)));
     return d;
   };
+  /** The same, its body built only while it is open: some take a full render of every app. */
+  const lazySection = (key, title, nodes) => {
+    const d = agentsSection(key, title, ...(agentsOpen.has(key) ? nodes().filter(Boolean) : []));
+    d.addEventListener('toggle', () => {
+      const body = d.children[1];
+      if (d.open && !body.children.length) body.append(...nodes().filter(Boolean));
+    });
+    return d;
+  };
   /** The agent names a roster row or a quality can take: the pact's agents, scout included, your own, and any name already there. */
   const agentNames = (...more) => [...new Set([...PACT.agents.map(a => a.name), ...PACT.yours.agents.map(a => a.name), ...more])];
   /** The parts changed in the Agents dialog: the editor records it, and the dialog redraws unless the change came from typing. */
@@ -3716,17 +3869,21 @@ function boot() {
       set(i.value);
       partsTouched(false);
     });
-    i.addEventListener('change', () => renderAgents());
+    // Tab leaves the box after this event, so the redraw waits until the focus has arrived.
+    i.addEventListener('change', () => setTimeout(renderAgents, 0));
     return i;
   };
 
   /**
-   * The Agents dialog (#262 S26, from #273): the agents on the left, the one
-   * picked on the right with its model and effort, its roster row, its
-   * qualities and where the workflow offers it; under them, the lens roster
-   * and the Qualities list.
+   * The Agents dialog (#262 S26, from #273): one app's models and efforts on top;
+   * then the agents on the left, the one picked on the right with its model
+   * and effort, its roster row, its qualities and where the workflow offers
+   * it; under them, the roster, the qualities and the rest in folds.
    */
-  function renderAgents() {
+  function renderAgents(next = '') {
+    keepFocus($('agents'), drawAgents, next);
+  }
+  function drawAgents() {
     const where = r => `Always on · ${r.mark}`;
     const offered = a => {
       const offers = state.parts.workflowGraph.offers.filter(o => o.agents.includes(a.name));
@@ -3735,7 +3892,7 @@ function boot() {
       return el('ul', { class: 'runs' }, ...(lines.length ? lines.map(t => el('li', { text: t })) : [el('li', { text: 'Not offered in the workflow' })]));
     };
     const pick = (label, list, value, set) => {
-      const sel = el('select', { class: 'vl-select', 'aria-label': label }, ...list.map(v => el('option', { value: v, text: v })));
+      const sel = el('select', { class: 'vl-select', 'aria-label': label }, ...list.map(([v, text]) => el('option', { value: v, text })));
       sel.value = value;
       sel.addEventListener('change', () => {
         set(sel.value);
@@ -3759,7 +3916,7 @@ function boot() {
       else state.own[a.name] = prompt.value;
       renderOutput();
     });
-    prompt.addEventListener('change', () => renderAgents());
+    prompt.addEventListener('change', () => setTimeout(renderAgents, 0));
     // The tools line, as tags: what the agent may use. None means every tool.
     const toolsBox = tagInput(`${a.name} tools`, toolList(fileTools(state.own[a.name] ?? a.file)), names => {
       const next = withTools(state.own[a.name] ?? a.file, names.join(', '));
@@ -3781,7 +3938,17 @@ function boot() {
       'div',
       { class: 'agent-detail' },
       el('h3', { class: 'section-title', text: a.name }),
-      el('div', { class: 'field-row model-row' }, el('label', { text: 'Model' }), pick(`${a.name} model`, [...new Set([...state.models.map(agentModelOf), now.model])], now.model, v => (now.model = v)), el('label', { text: 'Effort' }), pick(`${a.name} effort`, PACT.agentChoices.efforts, now.effort, v => (now.effort = v))),
+      el('div', { class: 'agent-set' },
+        el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: 'Model' }), ...(ROLES.includes(now.model)
+          ? [pick(`${a.name} model`, ROLES.map(r => [r, MODEL_LABELS[r]]), now.model, v => (now.model = v))]
+          : [el('span', {}, 'Runs on ', el('code', { text: now.model }), ' in every app'), chip('Use one of the three models', false, () => {
+            now.model = ROLES.includes(a.model) ? a.model : ROLES[0];
+            renderAgents(`${a.name} model`);
+            renderOutput();
+          }, 'vl-tool-chip--ghost')])),
+        el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: 'Effort' }), pick(`${a.name} effort`, PACT.agentChoices.efforts.map(e => [e, e]), now.effort, v => (now.effort = v)))),
+      ...savedAgentModels(state).filter(s => s.agent === a.name).map(savedModelLine),
+      ...unlessRefused(() => [el('ul', { class: 'runs' }, ...across(state).filter(c => c.agents?.[a.name]).map(c => el('li', { text: `${c.heading}: ${pickText(c.agents[a.name]).join(', ')}` })))]),
       el('span', { class: 'vl-label', text: fromPreset.has(a.name) ? (a.added ? 'from the preset · a new agent' : `from the preset · replaces the pact's ${a.name}`) : a.added ? 'your agent · its own file' : mine ? `your file · replaces the pact's ${a.name}` : changed ? `set by you · default ${a.model}, ${a.effort}` : `default · ${a.security ? 'security-set' : 'not security-set'}` }),
       ...(row ? [el('p', { class: 'vl-annot', text: `Roster: ${row.label || row.agents.join(', ')}${row.agents.length > 1 ? ` (with ${row.agents.filter(n => n !== a.name).join(', ')})` : ''}. Asks: ${row.asks}` })] : []),
       el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: 'Qualities it checks' }), tagPicker(`${a.name} qualities`, qs.filter(q => q.lenses.includes(a.name)).map(q => q.quality), qs.map(q => q.quality), names => {
@@ -3915,8 +4082,13 @@ function boot() {
     $('agents').replaceChildren(el(
       'div',
       { class: 'vl-tool-sheet' },
-      el('div', { class: 'vl-tool-bar classic-head' }, el('div', { class: 'vl-tool-head-text' }, el('h2', { class: 'vl-tool-title', text: 'Agents' }), el('p', { class: 'vl-tool-blurb', text: 'An agent can be a plain helper, like scout, or a lens that checks qualities. Each takes your model and effort, and starts at its file\'s own: the pact suggests, you decide.' })), closeX('agents')),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'agents-grid' },
+      el('div', { class: 'vl-tool-bar classic-head' }, el('div', { class: 'vl-tool-head-text' }, el('h2', { class: 'vl-tool-title', text: 'Agents' }), el('p', { class: 'vl-tool-blurb', text: 'The models and efforts your sessions use in each app, and the agents that help them.' })), closeX('agents')),
+      sessionsSection(),
+      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
+        el('h3', { class: 'section-title', text: 'Agents' }),
+        el('p', { class: 'vl-annot', text: 'An agent is a plain helper, like scout, or a lens that checks qualities. Each has its own model and effort, the same in every app. The tier efforts above are for your sessions, not for agents.' }),
+        ...savedAgentModels(state).filter(s => s.agent === '*').map(savedModelLine),
+        el('div', { class: 'agents-grid' },
         el('nav', { class: 'agent-list', 'aria-label': 'Agents' }, ...PACT.agents.filter(x => x.name.endsWith('-lens')).concat(PACT.agents.filter(x => !x.name.endsWith('-lens')), added).map(listItem), (() => {
           const box = el('input', { type: 'text', class: 'vl-input', 'aria-label': 'New agent name', placeholder: 'new-agent-name' });
           const add = () => {
@@ -3939,7 +4111,10 @@ function boot() {
         })()),
         detail,
       )),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, roster, qualities, costLimits)),
+      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, roster, qualities, costLimits,
+        lazySection('apps-differ', 'How the apps differ', () => unlessRefused(acrossSection)),
+        lazySection('receives', 'What each app receives', receivedSection),
+        lazySection('add-app', 'Add an app of your own', appForm))),
     ));
   }
   function openAgents(section = null) {
@@ -4058,127 +4233,181 @@ function boot() {
     showDialog('presets');
   }
 
-
-
-
-
-
-
-  /**
-   * The harnesses dialog: one row per harness with its place in
-   * the install list and its three models, a form for a harness of the
-   * person's own, and, read only, what each one receives.
-   */
-  const ownModel = new Set(); // the model boxes opened for a name that is not in the harness's list
-  const openReceived = new Set(); // the files left open under "What each receives"
-  let shownHarness = null;
+  // ---- the apps, in the Agents dialog
+  const typedModels = new Set(); // the model menus opened for a name that is not in them
+  const openReceived = new Set(); // the files left open under "What each app receives"
+  let appSel = null;
   /** @type {Record<string, any>} */
-  const harnessDraft = {}; // what is typed in the add form, kept while the dialog redraws
-  let harnessWhy = '';
-  let harnessFormOpen = false;
-  const MODEL_LABELS = { planning: 'Planning model', executor: 'Executor model', light: 'Light model' };
+  const appDraft = {}; // what is typed in the add form, kept while the dialog redraws
+  let appWhy = '';
   const OTHER = '__other__';
 
-  /** Redraw after a change, focus staying on the control that made it, or going to the one named `next`, else the title. */
-  function redrawHarnesses(next) {
-    const named = n => (n && n.getAttribute ? n.getAttribute('aria-label') || (/^(BUTTON|SUMMARY)$/.test(n.tagName) ? n.textContent : '') : '');
-    const at = next || named(document.activeElement);
-    drawHarnessDialog();
+  /** Redraw after a change to an app; the focus goes to the control named `next`, when given. */
+  const appChanged = (next = '') => {
+    renderAgents(next);
     renderOutput();
-    const box = $('harnesses');
-    if (!at || typeof box.querySelectorAll !== 'function') return;
-    const to = /** @type {HTMLElement | undefined} */ ([...box.querySelectorAll('input, select, button, summary')].find(n => named(n) === at) || box.querySelector('.vl-tool-title'));
-    if (!to) return;
-    if (to.tagName === 'H2') to.tabIndex = -1;
-    to.focus();
+  };
+  const note = text => el('span', { class: 'vl-annot', text });
+  const caution = (text, ...more) => el('div', { class: 'vl-callout vl-callout--caution', role: 'alert' }, el('span', { text }), ...more);
+  const appChips = (rows, more = '') => el('div', { class: 'chips apps', role: 'group', 'aria-label': 'App' }, ...rows.map(r => {
+    const b = chip(r.name, r.id === appSel, () => {
+      appSel = r.id;
+      renderAgents();
+    }, r.id === appSel ? '' : 'vl-tool-chip--ghost', true);
+    b.setAttribute('data-focus', `${r.name} app${more}`);
+    return b;
+  }));
+
+  /** A model an app's own entry gives one agent, or every agent for `*`, and the button that takes it out. */
+  function savedModelLine({ id, name, agent, model }) {
+    return el('div', { class: 'chips saved-model' }, note(agent === '*' ? `Your configuration runs agents on ${model} in ${name}. An agent with its own model keeps it.` : `Your configuration runs ${agent} on ${model} in ${name}.`), chip(agent === '*' ? `Clear it for ${name}` : `Clear ${agent}'s model in ${name}`, false, () => {
+      clearAgentModel(state, id, agent);
+      appChanged();
+    }, 'vl-tool-chip--ghost'));
   }
 
-  const option = (value, text, selected) => {
-    const o = el('option', { value, text });
-    o.selected = selected;
-    return o;
-  };
-
-  /** One model of one harness: the harness's own names to pick from, or a name typed. */
+  /** One of an app's three models: a name from its menu, or one typed. */
   function modelField(row, role) {
-    const known = PACT.harness.known.find(k => k.id === row.id);
-    const own = known ? known.models : (describedHarnesses(state).find(h => h.id === row.id) || {}).models;
-    const names = [...new Set([...Object.values(own || {}).filter(Boolean), ...knownModels(state, row.id)])];
+    const names = modelMenu(state, row);
     const now = row.models[role];
     const key = `${row.id}:${role}`;
-    const typed = ownModel.has(key) || (now !== '' && !names.includes(now));
+    const typed = typedModels.has(key) || (now !== '' && !names.some(([v]) => v === now));
     const label = `${row.name}: ${MODEL_LABELS[role].toLowerCase()}`;
-    const empty = role === 'light' ? "The executor's" : own ? null : 'None';
-    const pick = el('select', { class: 'vl-select', 'aria-label': label }, ...(empty ? [option('', empty, !typed && now === '')] : []), ...names.map(n => option(n, n, !typed && now === n)), option(OTHER, 'Another model…', typed));
+    const empty = role === 'light' ? "The building model's" : now === '' ? 'None' : null;
+    const pick = el('select', { class: 'vl-select', 'aria-label': label }, ...(empty ? [el('option', { value: '', text: empty })] : []), ...names.map(([v, text]) => el('option', { value: v, text })), el('option', { value: OTHER, text: 'Another model…' }));
     pick.value = typed ? OTHER : now;
     pick.addEventListener('change', () => {
-      if (pick.value === OTHER) ownModel.add(key);
+      if (pick.value === OTHER) typedModels.add(key);
       else {
-        ownModel.delete(key);
+        typedModels.delete(key);
         setHarnessModel(state, row.id, role, pick.value);
       }
-      redrawHarnesses();
+      appChanged(pick.value === OTHER ? `${label}, by name` : '');
     });
-    let name = null;
-    if (typed) {
-      name = el('input', { type: 'text', class: 'vl-input', 'aria-label': `${label}, by name`, placeholder: 'model name or ID' });
-      name.value = now;
-      name.addEventListener('change', () => {
-        setHarnessModel(state, row.id, role, name.value.trim());
-        // Tab leaves the box after this event, so the redraw waits until focus has arrived.
-        setTimeout(redrawHarnesses, 0);
-      });
-    }
-    return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: MODEL_LABELS[role] }), pick, name);
+    if (!typed) return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: MODEL_LABELS[role] }), pick);
+    const name = el('input', { type: 'text', class: 'vl-input', 'aria-label': `${label}, by name`, placeholder: 'model name or ID', spellcheck: 'false' });
+    name.value = names.some(([v]) => v === now) ? '' : now;
+    name.addEventListener('change', () => {
+      if (!name.value.trim()) return;
+      setHarnessModel(state, row.id, role, name.value.trim());
+      typedModels.delete(key);
+      // Tab leaves the box after this event, so the redraw waits until the focus has arrived.
+      setTimeout(appChanged, 0);
+    });
+    return el('div', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: MODEL_LABELS[role] }), pick, name, effortInName(state, row) ? note(`Write ${harnessLib.EFFORT_SLOT} where the effort goes.`) : null);
   }
 
-  function harnessRow(row, i, rows) {
+  const COLUMN_WORDS = { plan: 'planning', build: 'building', light: 'light' };
+
+  /** One effort of one app: `at` is a tier or the route, called `name`. */
+  function effortCell(row, efforts, at, key, name) {
+    const cell = tierCell(at, key);
+    const c = cellChoice(cell);
+    const what = COLUMN_WORDS[key];
+    const label = `${row.name}, ${name}: ${what} effort`;
+    const set = change => {
+      editTiers(state, change);
+      partsTouched();
+    };
+    const other = c && c.model !== COLUMN_MODEL[key] ? [note(`Runs on ${MODEL_NAMES.includes(c.model) ? `the ${MODEL_LABELS[ROLES[MODEL_NAMES.indexOf(c.model)]].toLowerCase()}` : c.model}`), chip(`Use the ${what} model`, false, () => {
+      useColumnModel(state, at, key);
+      partsTouched();
+    }, 'vl-tool-chip--ghost')] : [];
+    if (other.length) other[1].setAttribute('aria-label', `Use the ${what} model for ${name}`);
+    if (c && effortFixed(state, row, cell)) return [note("set in the model's name"), ...other];
+    const sel = el('select', { class: 'vl-select', 'aria-label': label }, ...(c ? [] : [el('option', { value: 'none', text: 'no plan (saved)' })]), ...efforts.map(e => el('option', { value: e, text: e })));
+    sel.value = c ? harnessLib.clampEffort(cellEfforts(cell, [row.id])[row.id], efforts) : 'none';
+    sel.addEventListener('change', () => {
+      if (sel.value !== 'none') set(() => setEfforts(state, at, key, { [row.id]: sel.value }));
+    });
+    return [sel, ...other];
+  }
+
+  /** The efforts one app gives each tier, and the sensitive route while it has its own. */
+  function effortTable(row, efforts) {
+    const { tiers, sensitive } = state.parts;
+    const tierName = (t, i) => t.name.trim() || `Tier ${i + 1}`;
+    const rows = tiers.map((t, i) => [[tierName(t, i)], ...TIER_CELLS.map(k => effortCell(row, efforts, t, k, tierName(t, i)))]);
+    if (!routeFollows(state)) {
+      const at = tiers.findIndex(t => t.id === sensitive.tier);
+      const canFollow = ROUTE_CELLS.some(k => cellChoice(tiers[at][k]) && !sameCell(sensitive[k], tiers[at][k], appIds(state)));
+      rows.push([
+        ['Sensitive work', canFollow ? chip(`Follow ${tierName(tiers[at], at)}`, false, () => {
+          followTier(state);
+          partsTouched();
+        }, 'vl-tool-chip--ghost') : null],
+        ...ROUTE_CELLS.map(k => effortCell(row, efforts, sensitive, k, 'sensitive work')),
+        [note(`as ${tierName(tiers[at], at)}`)],
+      ]);
+    }
+    return el('table', { class: 'tier-efforts', role: 'table', 'aria-label': `${row.name}: effort for each tier` },
+      el('thead', { role: 'rowgroup' }, el('tr', { role: 'row' }, ...['Tier', 'Planning effort', 'Building effort', 'Light effort'].map(text => el('th', { scope: 'col', role: 'columnheader', text })))),
+      el('tbody', { role: 'rowgroup' }, ...rows.map(([head, ...cells]) => el('tr', { role: 'row' }, el('th', { scope: 'row', role: 'rowheader' }, ...head), ...cells.map(c => el('td', { role: 'cell' }, ...c))))));
+  }
+
+  /** What the person's own sessions use in one app: whether the pact installs there, its three models, and each tier's efforts. */
+  function sessionsSection() {
+    const rows = harnessList(state);
+    const shell = (...nodes) => el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('h3', { class: 'section-title', text: 'Your sessions' }), ...nodes);
+    if (!rows.length) return shell(el('p', { class: 'vl-annot', text: 'No app is listed, so nothing installs. Add one of your own below.' }));
+    if (!rows.some(r => r.id === appSel)) appSel = (rows.find(r => r.in) || rows[0]).id;
+    const row = rows.find(r => r.id === appSel);
+    const all = describedHarnesses(state);
+    const efforts = effortsOf(all.find(h => h.id === row.id));
+    const others = all.filter(h => h.id !== row.id).map(h => h.name);
     const take = el('input', { type: 'checkbox', 'aria-label': `Install into ${row.name}` });
     take.checked = row.in;
     take.addEventListener('change', () => {
       setHarnessIn(state, row.id, take.checked);
-      redrawHarnesses();
+      appChanged();
     });
-    const found = row.detected === null ? (row.own ? 'your own' : '') : row.detected ? 'folder found' : 'folder not found';
-    const bad = harnessProblems(state).filter(p => p.where === row.id);
-    return el(
-      'div',
-      { class: 'wf-group lens-row' },
-      el('div', { class: 'row-line harness-head' },
-        el('label', { class: 'vl-check' }, take, el('span', { text: row.name })),
-        el('code', { text: row.id }),
-        el('span', { class: 'vl-annot', text: [found, row.in ? 'in the install' : 'not installed into'].filter(Boolean).join(' · ') }),
-        row.own ? el('button', { type: 'button', class: 'row-x', title: 'Remove this harness', 'aria-label': `Remove the harness ${row.name}`, onclick: () => {
+    const strangers = [...new Set(unknownInCells(state.parts, all.map(h => h.id)).map(([, id]) => id))];
+    const unnamed = unlessRefused(() => {
+      const names = unnamedAgents(state, row.id);
+      return names.length ? [el('p', { class: 'vl-annot', text: `${row.name} has no name for the model of ${names.join(', ')}, so ${names.length > 1 ? 'they run' : 'it runs'} on the session’s model there.` })] : [];
+    });
+    const { tiers, sensitive } = state.parts;
+    const light = [...new Set(lightStages(state.parts))];
+    return shell(
+      ...strangers.map(id => caution(`A saved effort names the app ${id}, which this page doesn't know. NEXT: take it out, or add that app below${PACT.machine ? '' : ', unless your config.json already describes it'}.`, chip(`Take ${id} out`, false, () => {
+        syncPlaybooks(state.parts);
+        dropFromCells(state.parts, id);
+        if (editor) editor.harnessRemoved(id);
+        appChanged();
+      }, 'vl-tool-chip--ghost'))),
+      appChips(rows),
+      el('div', { class: 'chips' },
+        el('label', { class: 'vl-check' }, take, el('span', { text: `Install into ${row.name}` }), row.detected === false ? note('not found on this machine') : null),
+        row.own ? chip(`Remove ${row.name}`, false, () => {
           removeHarness(state, row.id);
           if (editor) editor.harnessRemoved(row.id);
-          redrawHarnesses(i ? `Install into ${rows[i - 1].name}` : undefined);
-        } }, '×') : null),
-      el('div', { class: 'harness-fields' }, ...ROLES.map(role => modelField(row, role))),
-      ...agentNotes(row).map(text => el('p', { class: 'vl-annot', text })),
-      ...bad.map(p => el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: p.text })),
+          const left = harnessList(state)[0];
+          appChanged(left ? `${left.name} app` : '');
+        }, 'vl-tool-chip--ghost') : null),
+      !PACT.machine && Object.keys(state.harnesses.take).length ? el('p', { class: 'vl-annot', text: `This page hasn't looked at your machine. If your config.json has no install list, a save writes one with ${rows.filter(r => r.in).map(r => r.name).join(', ') || 'no app'}, and the pact installs into each, found or not.` }) : null,
+      el('div', { class: 'role-models' }, ...ROLES.map(role => modelField(row, role))),
+      ...harnessProblems(state).filter(p => p.where === row.id).map(p => caution(`${p.text}.`)),
+      effortTable(row, efforts),
+      el('div', { class: 'under' },
+        el('p', { class: 'vl-annot', text: `Light effort is for workflow stages that run on the light model. ${light.length ? `These do: ${light.join(', ')}.` : 'No stage does yet.'}` }),
+        routeFollows(state) ? el('p', { class: 'vl-annot', text: `Sensitive work uses the ${tiers.find(t => t.id === sensitive.tier).name} tier and its efforts.` }) : null,
+        ...unnamed),
+      editor ? editor.undoLine('efforts', () => renderAgents()) : null,
+      el('div', { class: 'chips' },
+        others.length ? chip('Copy these efforts to the other apps', false, () => {
+          withUndo(state, 'efforts', `Copied ${row.name}'s efforts to ${others.join(' and ')}, each at the nearest one it takes.`, () => copyEfforts(state, row.id));
+          partsTouched();
+        }, 'vl-tool-chip--ghost') : null,
+        chip('Edit the tiers in Settings', false, () => {
+          /** @type {HTMLDialogElement} */ ($('agents')).close();
+          openSettings('tiers');
+        }, 'vl-tool-chip--ghost')),
     );
-  }
-
-  /** What a harness's agents don't take from the page's agent settings or the three models. */
-  function agentNotes(row) {
-    const h = describedHarnesses(state).find(x => x.id === row.id);
-    let unnamed = [];
-    try {
-      unnamed = unnamedAgents(state, row.id);
-    } catch (e) {
-      // The sections below say why the install would stop.
-      if (!(e instanceof harnessLib.Refusal)) throw e;
-    }
-    const each = Object.entries((h && h.agentModels) || {}).map(([name, model]) => `${name === '*' ? 'every other agent' : name} ${model}`);
-    return [
-      each.length ? `Its agent files name their model per agent: ${each.join(', ')}. That wins over a role an agent’s settings pick; the three models here set its rules’ models line.` : null,
-      unnamed.length ? `${row.name} has no name for the model of ${unnamed.join(', ')}, so ${unnamed.length > 1 ? 'they run' : 'it runs'} on the session’s model there.` : null,
-    ].filter(Boolean);
   }
 
   /** The add form's fields as the entry config.json holds: empty ones left out. */
   function draftEntry() {
-    const v = k => (harnessDraft[k] || '').trim();
+    const v = k => (appDraft[k] || '').trim();
     const part = (key, path, more = {}) => (v(key) || Object.values(more).some(Boolean) ? { [path]: v(key), ...Object.fromEntries(Object.entries(more).filter(([, x]) => x)) } : null);
     const bytes = k => (v(k) ? Number(v(k)) : '');
     const parts = {
@@ -4189,201 +4418,101 @@ function boot() {
       hooks: part('hooks', 'file', v('hooks') ? { format: v('hooksFormat') || harnessLib.HOOK_FORMATS[0] } : {}),
       models: v('planning') || v('executor') || v('light') ? { planning: v('planning'), executor: v('executor'), ...(v('light') ? { light: v('light') } : {}) } : null,
     };
-    const caps = harnessLib.CAPABILITIES.filter(c => harnessDraft[`cap:${c}`]);
-    return { id: v('id'), name: v('name'), detect: v('detect'), ...Object.fromEntries(Object.entries(parts).filter(([, x]) => x)), ...(harnessDraft.listless === false ? { defaultInstall: false } : {}), ...(caps.length ? { capabilities: caps } : {}) };
+    const caps = harnessLib.CAPABILITIES.filter(c => appDraft[`cap:${c}`]);
+    return { id: v('id'), name: v('name'), detect: v('detect'), ...Object.fromEntries(Object.entries(parts).filter(([, x]) => x)), ...(appDraft.listless === false ? { defaultInstall: false } : {}), ...(caps.length ? { capabilities: caps } : {}) };
   }
 
-  function harnessForm() {
+  /** The form for an app of the person's own. */
+  function appForm() {
     const field = (key, label, placeholder) => {
-      const box = el('input', { type: 'text', class: 'vl-input', 'aria-label': `New harness: ${label.toLowerCase()}`, placeholder });
-      box.value = harnessDraft[key] || '';
-      box.addEventListener('input', () => (harnessDraft[key] = box.value));
+      const box = el('input', { type: 'text', class: 'vl-input', 'aria-label': `New app: ${label.toLowerCase()}`, placeholder });
+      box.value = appDraft[key] || '';
+      box.addEventListener('input', () => (appDraft[key] = box.value));
       return el('label', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), box);
     };
     const format = (key, label, list) => {
-      const now = harnessDraft[key] || list[0];
-      const pick = el('select', { class: 'vl-select', 'aria-label': `New harness: ${label.toLowerCase()}` }, ...list.map(f => option(f, f, f === now)));
-      pick.value = now;
-      pick.addEventListener('change', () => (harnessDraft[key] = pick.value));
+      const pick = el('select', { class: 'vl-select', 'aria-label': `New app: ${label.toLowerCase()}` }, ...list.map(f => el('option', { value: f, text: f })));
+      pick.value = appDraft[key] || list[0];
+      pick.addEventListener('change', () => (appDraft[key] = pick.value));
       return el('label', { class: 'vl-field' }, el('span', { class: 'vl-field-label', text: label }), pick);
     };
     const capability = c => {
-      const box = el('input', { type: 'checkbox', 'aria-label': `New harness: ${c}` });
-      box.checked = Boolean(harnessDraft[`cap:${c}`]);
-      box.addEventListener('change', () => (harnessDraft[`cap:${c}`] = box.checked));
+      const box = el('input', { type: 'checkbox', 'aria-label': `New app: ${c}` });
+      box.checked = Boolean(appDraft[`cap:${c}`]);
+      box.addEventListener('change', () => (appDraft[`cap:${c}`] = box.checked));
       return el('label', { class: 'vl-check' }, box, el('code', { text: c }));
     };
     const group = (title, ...fields) => [el('span', { class: 'vl-label', text: title }), el('div', { class: 'harness-fields' }, ...fields)];
-    const listless = el('input', { type: 'checkbox', 'aria-label': 'New harness: installed without a list' });
-    listless.checked = harnessDraft.listless !== false;
-    listless.addEventListener('change', () => (harnessDraft.listless = listless.checked));
-    const d = el('details', { class: 'vl-disclosure vl-disclosure--quiet' },
-      el('summary', { text: 'Add a harness' }),
-      el('div', { class: 'vl-disclosure-body' },
-        el('p', { class: 'vl-annot', text: 'A harness of your own needs an id, a name, a folder that shows it is here, and where its rules file goes. Write every path as ~/ and a path. Leave a part empty and nothing of that kind installs into it.' }),
-        ...group('Harness', field('id', 'Id', 'a-z, digits, dashes'), field('name', 'Name', 'what the dry run calls it'), field('detect', 'Detect folder', '~/.mine')),
-        ...group('Rules', field('rules', 'Rules file', '~/.mine/AGENTS.md'), field('cap', 'Size cap in bytes', 'none'), field('sharedCap', 'Shared cap in bytes', 'none')),
-        ...group('Agents, skills and commands', field('agents', 'Agents folder', 'none'), format('agentsFormat', 'Agent format', harnessLib.AGENT_FORMATS), field('skills', 'Skills folder', 'none'), field('commands', 'Commands folder', 'none')),
-        ...group('Hooks', field('hooks', 'Hooks file', 'none'), format('hooksFormat', 'Hooks format', harnessLib.HOOK_FORMATS)),
-        ...group('Models', field('planning', 'Planning model', 'none'), field('executor', 'Executor model', 'none'), field('light', 'Light model', "the executor's")),
-        el('span', { class: 'vl-label', text: 'With no install list' }),
-        el('label', { class: 'vl-check' }, listless, el('span', { text: 'defaultInstall (a harness of your own still installs only when the list names it)' })),
-        el('span', { class: 'vl-label', text: 'What it can do' }),
-        el('div', { class: 'chips harness-caps' }, ...harnessLib.CAPABILITIES.map(capability)),
-        harnessWhy ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: `Not added: ${harnessWhy}` }) : null,
-        el('div', { class: 'chips' }, chip('Add this harness', true, () => {
-          const entry = draftEntry();
-          const why = addHarness(state, entry);
-          harnessWhy = why || '';
-          if (!why) {
-            for (const k of Object.keys(harnessDraft)) delete harnessDraft[k];
-            harnessFormOpen = false;
-          }
-          redrawHarnesses(why ? '' : `Install into ${entry.name}`);
-        }))));
-    d.open = harnessFormOpen;
-    d.addEventListener('toggle', () => (harnessFormOpen = d.open));
-    return d;
+    const listless = el('input', { type: 'checkbox', 'aria-label': 'New app: installed without a list' });
+    listless.checked = appDraft.listless !== false;
+    listless.addEventListener('change', () => (appDraft.listless = listless.checked));
+    return [
+      el('p', { class: 'vl-annot', text: 'An app of your own needs an id, a name, a folder that shows it is here, and where its rules file goes. Write every path as ~/ and a path. Leave a part empty and nothing of that kind installs into it.' }),
+      ...group('App', field('id', 'Id', 'a-z, digits, dashes'), field('name', 'Name', 'what the dry run calls it'), field('detect', 'Detect folder', '~/.mine')),
+      ...group('Rules', field('rules', 'Rules file', '~/.mine/AGENTS.md'), field('cap', 'Size cap in bytes', 'none'), field('sharedCap', 'Shared cap in bytes', 'none')),
+      ...group('Agents, skills and commands', field('agents', 'Agents folder', 'none'), format('agentsFormat', 'Agent format', harnessLib.AGENT_FORMATS), field('skills', 'Skills folder', 'none'), field('commands', 'Commands folder', 'none')),
+      ...group('Hooks', field('hooks', 'Hooks file', 'none'), format('hooksFormat', 'Hooks format', harnessLib.HOOK_FORMATS)),
+      ...group('Models', field('planning', 'Planning model', 'none'), field('executor', 'Building model', 'none'), field('light', 'Light model', "the building model's")),
+      el('span', { class: 'vl-label', text: 'With no install list' }),
+      el('label', { class: 'vl-check' }, listless, el('span', { text: 'defaultInstall (an app of your own still installs only when the list names it)' })),
+      el('span', { class: 'vl-label', text: 'What it can do' }),
+      el('div', { class: 'chips harness-caps' }, ...harnessLib.CAPABILITIES.map(capability)),
+      appWhy ? caution(`Not added: ${appWhy}`) : null,
+      el('div', { class: 'chips' }, chip('Add this app', true, () => {
+        const entry = draftEntry();
+        const why = addHarness(state, entry);
+        appWhy = why || '';
+        if (!why) {
+          for (const k of Object.keys(appDraft)) delete appDraft[k];
+          agentsOpen.delete('add-app');
+          appSel = entry.id;
+        }
+        appChanged(why ? '' : `${entry.name} app`);
+      })),
+    ];
   }
 
-  /** The files one harness would receive from the page as it stands, read only. */
-  function receivedSection(rows) {
-    if (!rows.some(r => r.id === shownHarness)) shownHarness = rows.length ? rows[0].id : null;
-    if (shownHarness === null) return [el('p', { class: 'vl-annot', text: 'No harness is listed, so nothing installs.' })];
-    const picks = rows.map(r => chip(r.name, r.id === shownHarness, () => {
-      shownHarness = r.id;
-      redrawHarnesses();
-    }, r.id === shownHarness ? '' : 'vl-tool-chip--ghost', true));
-    const got = receives(state, shownHarness);
-    const row = rows.find(r => r.id === shownHarness);
+  /** The files the app picked would receive from the page as it stands, read only. */
+  function receivedSection() {
+    const rows = harnessList(state);
+    const row = rows.find(r => r.id === appSel);
+    if (!row) return [el('p', { class: 'vl-annot', text: 'No app is listed, so nothing installs.' })];
+    const got = receives(state, row.id);
     const file = f => {
-      const key = `${shownHarness} ${f.path}`;
-      const d = el('details', { class: 'vl-disclosure vl-disclosure--quiet' }, el('summary', {}, el('code', { class: 'harness-path', text: f.path }), f.yours ? el('span', { class: 'vl-annot', text: ' your own file, which the install leaves as it is' }) : null), el('div', { class: 'vl-disclosure-body' }, el('pre', { class: 'preset-file', text: f.text })));
+      const key = `${row.id} ${f.path}`;
+      const d = el('details', { class: 'vl-disclosure vl-disclosure--quiet' }, el('summary', {}, el('code', { class: 'harness-path', text: f.path }), f.yours ? note(' your own file, which the install leaves as it is') : null), el('div', { class: 'vl-disclosure-body' }, el('pre', { class: 'preset-file', text: f.text })));
       d.open = openReceived.has(key);
       d.addEventListener('toggle', () => (d.open ? openReceived.add(key) : openReceived.delete(key)));
       return d;
     };
     return [
-      el('div', { class: 'chips' }, ...picks),
+      el('p', { class: 'vl-annot', text: 'The rules, agents, commands and skills as the install would write them from this page. The line naming your configuration is filled in by the install. Settings keys, hooks, tools and the review procedure are not shown.' }),
+      appChips(rows, ', what it receives'),
       row.in ? null : el('p', { class: 'vl-annot', text: `${row.name} is not in the install list: this is what it would receive if it were.` }),
-      got.refusal ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: `The install would stop: ${got.refusal}` }) : null,
+      got.refusal ? caution(`The install would stop: ${got.refusal}`) : null,
       ...got.warnings.map(w => el('p', { class: 'vl-annot', text: `The dry run would warn: ${w}` })),
       el('div', { class: 'accs' }, ...got.files.map(file)),
-    ];
-  }
-
-  let agentWhy = '';
-
-  /** A table that scrolls sideways where it is wider than the dialog. */
-  const harnessTable = (label, heads, rows) => el('div', { class: 'harness-scroll', role: 'region', 'aria-label': label, tabindex: '0' }, el('table', { class: 'harness-table' },
-    el('thead', {}, el('tr', {}, ...heads.map(text => el('th', { scope: 'col', text })))),
-    el('tbody', {}, ...rows.map(([label, ...cells]) => el('tr', {}, el('th', { scope: 'row', text: label }), ...cells.map(c => el('td', {}, ...[c].flat())))))));
-
-  const note = text => el('span', { class: 'vl-annot', text });
-
-  /** One agent's model in one harness: the default, a role's model, a known model or a name typed. */
-  function agentCell(agent, cell, name) {
-    if (!cell.files) return note('no agent files');
-    const effortText = cell.dropped ? 'effort dropped' : cell.effort ? `effort ${cell.effort}` : '';
-    if (cell.locked) return [el('code', { text: cell.model || 'no model' }), note(cell.locked), note(effortText)];
-    // A closed dropdown cuts a long label short, so the model stands under it too.
-    const effort = note([cell.model || 'no model', effortText].filter(Boolean).join(', '));
-    const key = `${cell.id}:agent:${agent}`;
-    const names = knownModels(state, cell.id);
-    // A name no list holds may be the one a role names now, such as a model with its effort filled in.
-    const role = cell.own === null || names.includes(cell.own) ? null : cell.roles.find(r => r.model === cell.own);
-    const typed = ownModel.has(key) || (cell.own !== null && !names.includes(cell.own) && !role);
-    const label = `${name}: model of ${agent}`;
-    const now = typed ? OTHER : cell.own === null ? '' : role ? `role:${role.role}` : `model:${cell.own}`;
-    const pick = el('select', { class: 'vl-select', 'aria-label': label },
-      option('', `As the default says (${cell.fallback || 'no model'})`, now === ''),
-      ...cell.roles.map(r => option(`role:${r.role}`, `The ${r.role} model (${r.model})`, false)),
-      ...names.map(m => option(`model:${m}`, m, now === `model:${m}`)),
-      option(OTHER, 'Another model…', typed));
-    pick.value = now;
-    pick.addEventListener('change', () => {
-      const v = pick.value;
-      agentWhy = '';
-      if (v === OTHER) ownModel.add(key);
-      else {
-        ownModel.delete(key);
-        const model = v === '' ? null : v.startsWith('role:') ? cell.roles.find(r => `role:${r.role}` === v).model : v.slice('model:'.length);
-        agentWhy = setAgentModel(state, cell.id, agent, model) || '';
-      }
-      redrawHarnesses();
-    });
-    let box = null;
-    if (typed) {
-      box = el('input', { type: 'text', class: 'vl-input', 'aria-label': `${label}, by name`, placeholder: 'model name or ID' });
-      box.value = cell.own || '';
-      box.addEventListener('change', () => {
-        const why = setAgentModel(state, cell.id, agent, box.value.trim());
-        agentWhy = why ? `Not set for ${agent} in ${name}: ${why}` : '';
-        setTimeout(redrawHarnesses, 0);
-      });
-    }
-    return [pick, box, effort];
-  }
-
-  function agentSection() {
-    const { columns, rows } = agentTable(state);
-    return [
-      el('p', { class: 'vl-annot', text: 'The model each agent takes in each harness, as the install would write it: in the agent’s file, or for Antigravity in its rules, which tell a session what to name when it starts the agent. A change writes that agent’s key in the harness’s own entry. Picking a role writes the model it names now, at the agent’s effort; the agent does not follow later changes to either. Antigravity offers no role, because its agent files refuse a full model id.' }),
-      ...columns.map((c, i) => (rows[0].cells[i].refusal ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: `${c.name}: the install would stop: ${rows[0].cells[i].refusal}` }) : null)),
-      agentWhy ? el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: agentWhy }) : null,
-      harnessTable('Agent models', ['Agent', ...columns.map(c => c.name)],rows.map(r => [r.agent, ...r.cells.map((c, i) => agentCell(r.agent, c, columns[i].name))])),
     ];
   }
 
   function acrossSection() {
     const { heads, rows } = acrossTable(across(state));
     return [
-      el('p', { class: 'vl-annot', text: 'What the install would write for every harness the pact knows and each of yours, found or not. Read only.' }),
-      harnessTable('Across harnesses', ['Setting', ...heads.map(h => h.name)],rows.map(r => [r.label, ...r.cells.map(text => el('span', { text }))])),
+      el('p', { class: 'vl-annot', text: 'What the install would write for every app the pact knows and each of yours, found or not. Read only.' }),
+      el('div', { class: 'harness-scroll', role: 'region', 'aria-label': 'How the apps differ', tabindex: '0' }, el('table', { class: 'harness-table' },
+        el('thead', {}, el('tr', {}, ...['Setting', ...heads.map(h => h.name)].map(text => el('th', { scope: 'col', text })))),
+        el('tbody', {}, ...rows.map(r => el('tr', {}, el('th', { scope: 'row', text: r.label }), ...r.cells.map(text => el('td', {}, el('span', { text })))))))),
     ];
   }
 
-  /** A section's nodes, or why the installer refuses the harnesses as they stand. */
+  /** A section's nodes, or why the installer refuses the apps as they stand. */
   function unlessRefused(section) {
     try {
       return section();
     } catch (e) {
       if (!(e instanceof harnessLib.Refusal)) throw e;
-      return [el('p', { class: 'vl-callout vl-callout--caution', role: 'alert', text: `The install would stop: ${e.why}` })];
+      return [caution(`The install would stop: ${e.why}`)];
     }
-  }
-
-  function drawHarnessDialog() {
-    const rows = harnessList(state);
-    const changed = harnessesChanged(changesOf(state));
-    const looked = PACT.machine ? 'Listed as your install\'s dry run would list them when this page was written. Build the page again to look afresh.' : 'This page was written without looking at your machine, so it lists every harness the pact knows. A save into your pact folder changes only what you change here, with one exception: if your config.json has no install list, changing a tick or adding a harness writes a list of every harness ticked here. The install then puts the pact into each of them, found on your machine or not.';
-    $('harnesses').replaceChildren(el(
-      'div',
-      { class: 'vl-tool-sheet' },
-      el('div', { class: 'vl-tool-bar classic-head' }, el('div', { class: 'vl-tool-head-text' }, el('h2', { class: 'vl-tool-title', text: 'Harnesses' }), el('p', { class: 'vl-tool-blurb', text: 'The programs the pact installs into, the models each one uses, and what each receives.' })), closeX('harnesses')),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
-        el('h3', { class: 'section-title', text: 'Install list and models' }),
-        el('p', { class: 'vl-annot', text: looked }),
-        ...rows.map(harnessRow),
-        harnessForm(),
-        el('div', { class: 'chips' }, chip('Leave as is', !changed, () => {
-          state.harnesses = initialState().harnesses;
-          ownModel.clear();
-          agentWhy = '';
-          redrawHarnesses();
-        }, changed ? 'vl-tool-chip--ghost' : '', true)),
-        el('p', { class: 'vl-annot', text: changed ? 'Changed here: a save into your pact folder applies these changes over the harnesses in your config.json. A downloaded config.json does not read yours. Leave as is drops the changes.' : 'Left as is: a save into your pact folder keeps the harnesses already in your config.json.' })),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('h3', { class: 'section-title', text: 'Agent models' }), ...unlessRefused(agentSection)),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('h3', { class: 'section-title', text: 'Across harnesses' }), ...unlessRefused(acrossSection)),
-      el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
-        el('h3', { class: 'section-title', text: 'What each harness receives' }),
-        el('p', { class: 'vl-annot', text: 'The rules, agents, commands and skills as the install would write them from this page. The line naming your configuration is filled in by the install. Settings keys, hooks, tools and the review procedure are not shown.' }),
-        ...receivedSection(rows)),
-    ));
-  }
-  function openHarnesses() {
-    drawHarnessDialog();
-    showDialog('harnesses');
   }
 
   /** The pact's own text (#464 T8): every rule it installs, to read here and never to edit. */
@@ -4396,7 +4525,7 @@ function boot() {
       el('div', { class: 'vl-tool-bar classic-head' }, el('div', { class: 'vl-tool-head-text' }, el('h2', { class: 'vl-tool-title', text: "The pact's text, not configurable" }), el('p', { class: 'vl-tool-blurb', text: 'Every rule a home install writes, to read. It leaves out the lines a project configuration writes. The agents are in Agents, each whole file.' })), closeX('pacttext')),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('div', { class: 'accs' },
-          fold('The rules file', 'Installed as each harness\'s rules file (~/.claude/CLAUDE.md for Claude Code), shown as it stands before any configuration; Harnesses shows each one\'s own render. A label in square brackets marks what you can change, or what renders only when something is on.', T.rules),
+          fold('The rules file', 'Installed as each harness\'s rules file (~/.claude/CLAUDE.md for Claude Code), shown as it stands before any configuration; What each app receives, under Agents, shows each one\'s own render. A label in square brackets marks what you can change, or what renders only when something is on.', T.rules),
           fold('The review procedure', 'Installed at ~/.pact/review.md.', T.review),
           fold('The posting procedure', 'Installed at ~/.pact/posting.md.', T.posting),
           ...T.commands.map(c => fold(`/pact:${c.name}`, c.name === ALWAYS_COMMAND.name ? 'Always installed.' : (PACT.harness.defaultCommands || []).includes(c.name) ? 'Installed by default; turn off under Settings.' : 'Installed only when you turn it on, under Settings.', c.text)),
@@ -4429,6 +4558,12 @@ function boot() {
     );
   }
 
+  /**
+   * This page's last save into each folder: the two files as written, and what config.json went over. Kept out of `state`, so Reset leaves it.
+   * @type {{ dir: FileSystemDirectoryHandle, config: string, over: string | null, builder: string | null }[]}
+   */
+  const saves = [];
+
   async function saveToFolder(files) {
     let dir;
     try {
@@ -4438,7 +4573,8 @@ function boot() {
       return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
     }
     // The folder's tier keys follow the tiers as last saved there.
-    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state));
+    let last = await lastSaveIn(dir, saves);
+    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state), last);
     if (kept.refuse) return setStatus(kept.refuse, 'error');
     files = kept.files;
     const unknown = unknownInFolder(state, files);
@@ -4462,6 +4598,7 @@ function boot() {
     }
     const tied = existingConfig === null ? [] : tiedSections(existingConfig, sectionsToSave(state));
     files = [...(existingConfig === null ? [] : [{ path: 'config.json.bak', text: existingConfig }]), ...(existing === null || !b.text ? [] : [{ path: 'builder.json.bak', text: existing }]), ...files];
+    const since = changedSince(last, existingConfig, existing);
     // An agent file goes in ~/.claude/agents, outside the picked folder, so a save leaves it to its download button.
     const own = files.filter(f => !f.agent);
     const agentCount = files.length - own.length;
@@ -4474,14 +4611,19 @@ function boot() {
         const w = await handle.createWritable();
         await w.write(f.text);
         await w.close();
+        // Noted file by file, so a save that fails part way leaves the next one right.
+        if (f.path === 'config.json') {
+          if (!last) saves.push((last = { dir, config: '', over: null, builder: existing }));
+          Object.assign(last, { config: f.text, over: kept.over });
+        } else if (f.path === 'builder.json' && last) last.builder = f.text;
       }
     } catch {
-      return setStatus('Saving failed part way. Check the folder before you install.', 'error');
+      return setStatus(`Saving failed part way. Check the folder before you install.${since}`, 'error');
     }
     const where = dir.name === '.pact' ? '' : ` The installer reads the folder named .pact in your home folder; this one is "${dir.name}", so move the files there.`;
     const agents = agentCount ? ` Download ${agentCount === 1 ? 'the agent file' : `the ${agentCount} agent files`} into ~/.claude/agents.` : '';
     const tiedNote = tied.length ? ` Now follows the pact's default: ${tied.join(', ')}.` : '';
-    setStatus(`Saved ${own.length} file${own.length === 1 ? '' : 's'}.${tiedNote}${where}${agents} Next, run the install's dry run.`, 'ok');
+    setStatus(`Saved ${own.length} file${own.length === 1 ? '' : 's'}.${since}${tiedNote}${where}${agents} Next, run the install's dry run.`, 'ok');
   }
 
   function download(f) {
@@ -4529,7 +4671,7 @@ function boot() {
     $('output').replaceChildren(
       el('div', { class: 'slot-bar' }, el('h2', { class: 'section-title', text: 'Save' }), save),
       el('p', { class: 'vl-annot', text: canPick
-        ? `Save writes these files into the folder you pick: choose your pact folder (~/.pact). It replaces config.json and any block file of the same name, leaving each agent file to its download button, and keeping any commands and commandsOff lists config.json already holds unless you set the commands under Settings, and a tools list the same way. It keeps config.json\'s harnesses too, applying what you changed under Harnesses. ${DOWNLOAD_NOTE} ${AGENTS_NOTE} Then run the install script\'s dry run and read its Configuration block.`
+        ? `Save writes these files into the folder you pick: choose your pact folder (~/.pact). It replaces config.json and any block file of the same name, leaving each agent file to its download button, and keeping any commands and commandsOff lists config.json already holds unless you set the commands under Settings, and a tools list the same way. It keeps config.json\'s harnesses too, applying what you changed under Agents, and each setting you did not change. ${DOWNLOAD_NOTE} ${AGENTS_NOTE} Then run the install script\'s dry run and read its Configuration block.`
         : `This browser has no folder picker, so save each file with its download button and put it where it says. ${DOWNLOAD_NOTE} ${AGENTS_NOTE} Then run the install script\'s dry run and read its Configuration block.` }),
       el('ul', { class: 'callouts' }, ...notes),
       el('div', { class: 'files' }, ...fileViews),
@@ -4552,6 +4694,10 @@ function boot() {
   // The canvas is the page; Settings and Export open from the head.
   $('export-close').replaceChildren(closeX('export'));
   editor = workflowEditor($('wf'), state, () => renderOutput(), {
+    openEfforts: () => {
+      /** @type {HTMLDialogElement} */ ($('settings')).close();
+      openAgents();
+    },
     onBadgesChanged: updateActionBadges,
     mountShowGuide,
     onSkillsSync: () => { if (dialogOpen('skills')) renderSkillsDialog(); },

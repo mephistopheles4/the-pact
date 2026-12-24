@@ -172,6 +172,7 @@ Before you change or replace a decision, read [When a decision changes](../agent
 - [0234](0234-scripts-are-typescript-that-node-runs-as-it-is.md) — **Scripts are TypeScript that Node runs as it is.** New scripts and tests are `.mts`, with no build; a list holds the ones still in the old format, and the old ones move without changing their code. Read before adding a script or a test, or renaming one.
 - [0235](0235-the-coverage-hint-is-removed.md) — **The coverage hint is removed.** The `coverage` tool, its rule and the hosted model Jev go. A configuration that still names either installs with one note. Clef stays. Read before removing a pact tool, or before adding a hint on security findings.
 - [0236](0236-one-project-settings-file-read-by-every-harness.md) — **One project settings file, read by every harness.** The work file sends a session to `.claude/rules/pact-project.md`; the pact writes nothing into a team's `AGENTS.md`. Read before changing where a project install writes, or how a harness gets it.
+- [0237](0237-one-agents-panel-sets-every-model-and-effort.md) — **One Agents panel sets every model and effort.** Scriptorium has one control for each, a tier has a light effort, and a save keeps what the page doesn't edit. Read before adding a model or effort control, or a key the page saves.
 
 ## Deleted
 
