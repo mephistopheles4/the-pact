@@ -269,14 +269,20 @@ test('a pass-cli reached through a link runs after the link moves to a new versi
   assert.equal(w.runs[0].file, join(current, NAME));
 });
 
-// PACT-415: the token and <program>.json as the version that compared hashes wrote them, with no setup by this one.
+// PACT-415: the token, <program>.json and hash record as the version that compared hashes wrote them, with no setup by
+// this one. The store names are written out, so a rename that would lose a saved token fails here.
 test('a token and path saved by the version that compared hashes work with no setup, for both managers', async t => {
-  for (const [make, name, token, target, args] of [[world, 'pass-cli', TOKEN, tokenTarget, runArgs], [opWorld, 'op', OPTOKEN, opTokenTarget, opRunArgs]]) {
+  for (const [make, name, token, target, record, args] of [
+    [world, 'pass-cli', TOKEN, 'the-pact/signet/claude/token', 'the-pact/signet/pass-cli', runArgs],
+    [opWorld, 'op', OPTOKEN, 'the-pact/signet/claude/1password-token', 'the-pact/signet/op', opRunArgs],
+  ]) {
     const w = make(t);
     const path = name === 'op' ? w.op : w.passCli;
     mkdirSync(dataDir(w.io), { recursive: true });
     writeFileSync(join(dataDir(w.io), `${name}.json`), `${JSON.stringify({ path, version: '2.20.0' }, null, 2)}\n`);
-    w.store.set(target('claude'), Buffer.from(token));
+    w.store.set(target, Buffer.from(token));
+    // The hash is of the program before its update.
+    w.store.set(record, Buffer.from(JSON.stringify({ path, sha256: '0'.repeat(64) })));
     assert.equal(await main(args(), w.io), 0, refusal(w));
     assert.equal(w.runs[0].file, path);
   }
@@ -1176,6 +1182,29 @@ test('forget clears both managers\' state, runs every step past a failed one, an
   assert.equal(await main(['forget', '--provider', 'codex'], u.io), 1);
   assert.deepEqual(u.err.filter(l => l.startsWith('forget:')).map(l => l.trim()), ['forget: op.json failed']);
   assert.ok(existsSync(opPinFile(u.io)));
+});
+
+// PACT-415: a leftover record keeps the file store's key folder, so a later setup would refuse store/file.
+test('the last 1Password forget drops the old op hash record, and a retry drops one whose delete failed', async t => {
+  const old = 'the-pact/signet/op';
+  const w = opWorld(t);
+  await setUp(w);
+  assert.equal(await main(['setup', '--provider', 'codex'], w.io), 0, refusal(w));
+  w.store.set(old, Buffer.from('{}'));
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
+  assert.ok(w.store.has(old), 'codex still holds a 1Password token');
+  const drop = w.credStore.delete;
+  w.credStore.delete = tg => {
+    if (tg === old) throw new Error('store down');
+    return drop(tg);
+  };
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 1);
+  assert.deepEqual(w.err.filter(l => l.startsWith('forget:')).map(l => l.trim()), ['forget: op.json failed']);
+  w.credStore.delete = drop;
+  w.err.length = 0;
+  assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
+  assert.equal(w.store.has(old) || existsSync(opPinFile(w.io)), false);
 });
 
 // PACT-236 Test round 1, B1: on Windows, pass-cli's keyring key left by a part-failed forget is dropped by the retry.

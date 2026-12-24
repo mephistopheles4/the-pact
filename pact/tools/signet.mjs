@@ -331,6 +331,8 @@ export const logFile = io => join(dataDir(io), 'uses.jsonl');
 export const tokenTarget = p => `the-pact/signet/${p}/token`;
 // 1Password's own token, saved path and folder, so one manager's token never goes to the other's program.
 export const opTokenTarget = p => `the-pact/signet/${p}/1password-token`;
+/** The hash record signet kept for op while it compared programs: nothing reads it, and the last 1Password forget drops it. */
+const OP_OLD_RECORD = 'the-pact/signet/op';
 export const opPinFile = io => join(dataDir(io), 'op.json');
 export const opConfigDir = (io, p) => join(providerDir(io, p), 'op-config');
 
@@ -1094,8 +1096,8 @@ function forget(io, p, b) {
 }
 
 /**
- * 1Password's forget steps: the config folder, the token, and op's saved path once no provider has a
- * 1Password token left. No logout: a service account has no session. Each step runs whatever the one before did.
+ * 1Password's forget steps: the config folder, the token, and op's saved path and old hash record once no
+ * provider has a 1Password token left. No logout: a service account has no session. Each step runs whatever the one before did.
  * @returns {string[]} the steps that failed
  */
 function opForget(io, p) {
@@ -1108,6 +1110,8 @@ function opForget(io, p) {
   }
   try {
     if (candidates(io).every(q => !io.credStore.read(opTokenTarget(q)))) {
+      // The record first: if its delete fails, op.json is still there, so a retry finds the step left over.
+      io.credStore.delete(OP_OLD_RECORD);
       io.fs.rmSync(opPinFile(io), { force: true });
     }
   } catch {

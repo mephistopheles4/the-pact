@@ -144,7 +144,7 @@ Grant agents no vault other users write to: `list` brings its vault, item and fi
 `forget --provider <p>` clears that provider's state for both managers, whatever the setting.
 
 - **Proton Pass:** it logs out, deletes the session folder, deletes `pass-cli`'s own keyring entry for it on Windows, and deletes the token. On macOS and Linux that `pass-cli` entry stays: its name there is not yet known. Revoking the agent is yours, in Proton Pass.
-- **1Password:** it deletes the provider's `op` config folder and the token, and `op`'s saved path once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
+- **1Password:** it deletes the provider's `op` config folder and the token, and `op`'s saved path, with the hash record an older signet kept, once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
 
 It goes through every step, says which failed, and a second `forget` clears what the first left.
 
