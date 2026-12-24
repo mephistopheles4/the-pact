@@ -5102,6 +5102,11 @@ export function pruneSelect(candidates, own) {
 /** The non-candidates line, for the dry run and the apply (S8): entries the prune never touches. */
 export const othersLine = n => `WARN: ${BACKUPS_REL} holds ${n} entry(ies) the install does not recognise as backups; the prune leaves them as they are, and they may hold copies of your settings.`;
 
+/** A folder of old packages the apply could not delete (PACT-453). @param {string} name */
+export const depsLeftLine = name => `WARN: ~/.pact/deps/${name} could not be deleted; a program may still be using it. The packages in use are the right ones, and each apply tries again.`;
+/** A folder the apply removes once it is empty, and could not remove or check. @param {string} rel */
+export const folderLeftLine = rel => `WARN: ~/${formatPlain(rel)} could not be checked or removed; a program may still be using it. It can stay; if it is empty, you can delete it later.`;
+
 /** What the apply prints after its prune (S9): each pruned name, then the warnings. */
 export function pruneLines({ pruned, later, others, failed }) {
   const out = [];
