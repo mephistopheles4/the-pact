@@ -116,15 +116,13 @@ Mark one you took on your own recommendation `auto`, as in
 `fixed (auto: chose X because Y)`, or `fixed (auto)`. One I reverse is marked
 `(auto, reversed)`.
 
-A `high` security or `high` `security?` finding, any step-5 trigger, any
-`medium` (or ungraded) confirmed security or unresolved `security?` finding,
-and any security finding whose pick leaves its path open is never `auto`. When
+Any step-5 trigger, any confirmed security finding rated `high`, `medium` or
+ungraded, and any whose pick leaves its path open is never `auto`. When
 your pick leaves its path open, the Disposition reads `taken (session's pick,
 Owner's call: security)`; otherwise it takes its usual word. A `low` security
 finding whose fix completely closes the path or that is `noted` or `dismissed`
-under accepted classes with no step-5 trigger or open path, a `low` unresolved
-`security?` row with no step-5 trigger and no open path, and a `security?`
-finding cleared as non-security under the threat-model reference's steps 2–4 may settle
-without `Owner's call` and mark `auto`. An Owner's-call row counts as an
+under accepted classes with no step-5 trigger or open path, and a `security?`
+finding with no step-5 trigger, cleared or still unclear after a second look,
+may settle without `Owner's call` and mark `auto`. An Owner's-call row counts as an
 `open` one in the round's N, the status comment's Open for you and the lens's
 signal mark. A lead's answer doesn't take an Owner's-call row off my count.
