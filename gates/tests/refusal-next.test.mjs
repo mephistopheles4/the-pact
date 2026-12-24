@@ -132,7 +132,8 @@ test('PACT-368: every search server refusal has a NEXT line, and a usage refusal
 
 test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one after its refusal', t => {
   const re = /\b(?:refuse|Refusal|refusal)\(\s*'([a-z0-9-]+)'/g;
-  const rules = [...words(source('gates/install-core.mjs'), re), ...words(source('gates/install-run.mjs'), re), ...words(source('gates/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...['gates/harnesses.mjs', 'gates/harness-render.mjs'].flatMap(f => words(source(f), re)), ...['gates/install-core.mjs', 'gates/install-io.mjs'].flatMap(f => words(source(f), /\brule: '([a-z0-9-]+)'/g))];
+  // The identity step also refuses through helpers that take the rule, so every identity-… word in it counts.
+  const rules = [...words(source('gates/install-identity.mjs'), /'(identity-[a-z0-9-]+)'/g), ...words(source('gates/install-core.mjs'), re), ...words(source('gates/install-run.mjs'), re), ...words(source('gates/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...['gates/harnesses.mjs', 'gates/harness-render.mjs'].flatMap(f => words(source(f), re)), ...['gates/install-core.mjs', 'gates/install-io.mjs'].flatMap(f => words(source(f), /\brule: '([a-z0-9-]+)'/g))];
   // The identity step's refusals (PACT-287) are held to the same table.
   assert.ok(words(source('gates/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g).length > 10);
   assert.ok(rules.length > 100, String(rules.length));
@@ -140,8 +141,14 @@ test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one
   for (const r of rules) assert.match(/** @type {string} */ (core.nextFor(r)), /^NEXT: \S/, r);
   // PACT-387: "the install's own parts disagree" is chosen rule by rule, so a new rule of such a family has no next step until someone picks one.
   const own = rules.filter(r => /own parts disagree/.test(core.nextFor(r) ?? ''));
-  assert.ok(own.length > 80, String(own.length));
-  for (const start of new Set(own.map(r => r.slice(0, r.indexOf('-') + 1)))) assert.equal(core.nextFor(`${start}planted`), null, start);
+  assert.ok(own.length > 0);
+  const starts = new Set(['identity-', 'harness-', 'dest-', ...own.flatMap(r => [...r.matchAll(/-/g)].map(m => r.slice(0, m.index + 1)))]);
+  for (const start of starts) assert.equal(core.nextFor(`${start}planted`), null, start);
+  // The pact's own faults keep that text; a person's own app entry, linked folder or project folder never gets it.
+  for (const r of ['harness-known', 'verdict-failed']) assert.ok(own.includes(r), r);
+  for (const r of rules.filter(x => x.startsWith('harness-') && x !== 'harness-known')) assert.match(core.nextFor(r) ?? '', /harnesses in ~\/\.pact\/config\.json/, r);
+  assert.match(core.nextFor('dest-link') ?? '', /in place of the link/);
+  assert.match(core.nextFor('project-check') ?? '', /in the project folder/);
   // Driven: GIT_DIR set refuses before the bootstrap reads or writes anything.
   const cwd = tempDir(t, 'pact-refusal-next-');
   const env = { ...childEnv(), GIT_DIR: cwd };

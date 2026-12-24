@@ -616,7 +616,7 @@ const projCheckBase = () => ({ in: json({ lines: ['ROOT C:\\work\\proj', 'STATE 
   const run = t => decided(() => core.parseProjectCheck(JSON.parse(t.in), 'win32'));
   const rows = [
     { id: 'failed', plant: rep('"failed":false', '"failed":true'), fails: ['project-check'], why: 'the project module refused the folder' },
-    { id: 'no-pass-line', plant: rep('"RESULT: pass"', '"RESULT: fail"'), fails: ['project-check'], why: 'both parts of the verdict' },
+    { id: 'no-pass-line', plant: rep('"RESULT: pass"', '"RESULT: fail"'), fails: ['project-check-lines'], why: 'both parts of the verdict' },
     { id: 'extra-line', plant: rep('"STATE new",', '"STATE new","NOTE x",'), fails: ['project-check-lines'], why: 'exactly three lines' },
     { id: 'no-root-line', plant: rep('"ROOT C:\\\\work\\\\proj"', '"PATH C:\\\\work\\\\proj"'), fails: ['project-check-lines'], why: 'the folder first' },
     { id: 'root-not-full', plant: rep('ROOT C:\\\\work', 'ROOT work'), fails: ['project-check-root'], why: 'a real path is a full path' },
@@ -1025,7 +1025,7 @@ const noLink = () => false;
     { id: 'protected', plant: rep('".claude/agents/a.md"', '".claude/settings.json"'), fails: ['dest-skip'], why: "the owner's settings" },
     { id: 'protected-alias', plant: rep('".claude/agents/a.md"', '".claude/Settings.json. "'), fails: ['dest-skip'], why: 'Windows drops trailing dots and spaces' },
     { id: 'non-canonical', plant: rep('".claude/agents/a.md"', '".claude/agents/a.md."'), fails: ['dest-skip'], why: 'a name that is not plain' },
-    { id: 'through-link', plant: set('.claude/agents/a.md', 'link'), fails: ['dest-skip'], why: 'a live agents folder that is a link' },
+    { id: 'through-link', plant: set('.claude/agents/a.md', 'link'), fails: ['dest-link'], why: 'a live agents folder that is a link' },
     { id: 'two-sources', plant: rep('".claude/agents/a.md"', '".claude/claude.md"'), fails: ['dest-twice'], why: 'two sources for one live path, folded' },
   ];
   test('install destinations: base passes', async t => assertPasses(await run(base(), t)));

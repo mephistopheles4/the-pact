@@ -401,6 +401,7 @@ for (const [what, config, next, block] of [
   ['a missing block file', { edits: [{ mark: 'moves', op: 'replace', file: 'moves.md' }] }, /^NEXT: fix what the FAIL line above names .*~\/\.pact\/blocks/m],
   ['a part edited twice', { edits: [{ mark: 'moves', op: 'remove' }, { mark: 'moves', op: 'remove' }] }, /^NEXT: fix what the FAIL line above names .*~\/\.pact\/config\.json/m],
   ['a wrong app entry', { harnesses: { own: [{ id: 'antigravity', agentModelNames: { 'a b': 'x' } }] } }, /^NEXT: fix what the line above names under harnesses in ~\/\.pact\/config\.json/m],
+  ['an app entry that takes another app\'s path', { harnesses: { install: ['claude', 'mine'], own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.claude/CLAUDE.md' } }] } }, /^NEXT: give your own app entry paths no other app uses .*~\/\.pact\/config\.json/m],
   ['an app-only block never closed', { edits: [{ mark: 'moves', op: 'replace', file: 'moves.md' }] }, /^NEXT: close each pact:if .*~\/\.pact\/blocks/m, '<!-- pact:if subagents -->\nMine.\n'],
   ['a rules cap too small', { harnesses: { own: [{ id: 'claude', rules: { path: '~/.claude/CLAUDE.md', cap: 100 } }] } }, /^NEXT: shorten .*rules\.cap if ~\/\.pact\/config\.json/m],
 ]) {
