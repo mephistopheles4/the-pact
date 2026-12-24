@@ -7,7 +7,7 @@ The pact now releases as Grimoire does: the merge of the release pull request th
 - **`releasing.md`, the install guides and the threat model** say how a release goes out now, and what is accepted: anyone who can write to the repository can make a version tag.
 - **ADR 0231** is folded into ADR 0223 and deleted.
 - **The owner's steps on GitHub,** not in this change: take `skip-github-release` out of `release-please-config.json`, and delete the ruleset "tags: only the owner creates".
-- **Not shown yet:** a real release this way. 1.2.0 is the first.
+- **Not shown yet:** a real release this way. 1.2.0 goes out the old way, so the release after it is the first.
 
 ## Record
 
