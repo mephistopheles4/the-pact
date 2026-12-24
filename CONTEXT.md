@@ -48,7 +48,8 @@ rules source is [`pact/rules.md`](pact/rules.md).
 - **The neutral home:** `~/.pact`, the one folder that holds the pact's configuration, tools, guard, hand-offs, record and backups.
 - **Planning model:** the model a harness runs Plan, Design and Maintain on, and the lenses.
 - **Executor model:** the model a harness runs Build and Test on.
-- **Light model:** the model a harness runs scout on; empty means the executor model.
+- **Light model:** the model a harness runs scout on, and any stage a workflow gives it; empty means the executor model.
+- **Light effort:** a tier's effort for the stages that run on the light model, in the tier table's Light column. The default has no such stage, so its table has no such column.
 - **The rule table:** `~/.pact/guard/rules.json`, the pact's deny and ask rules as data, from which every harness's guards are made.
 - **The guard:** `~/.pact/guard/guard.mjs`, the one script that answers a shell call against the rule table, and its thin wrapper per harness.
 - **Release tag:** a tag named exactly `v<major>.<minor>.<patch>`, which `release-please` makes when the release pull request merges. No session makes one. An install record may still name an older `-beta.<k>` or `-rc.<k>` tag; it reads, and ranks below the stable tag of the same number.

@@ -137,7 +137,8 @@ are unproved or missing there.
   first effort is for a harness the cell doesn't name; the default's build cells
   name all three known ones, so there it is for one you add. When a table names a harness, that
   harness's rules tell the session, after the models line, to take the effort in
-  the brackets. A name no harness has gets a warning when it
+  the brackets. A tier table can have a Light column, for the stages a workflow runs on the
+  light model; the default's has none. A name no harness has gets a warning when it
   stands in a table saved as text, and is refused in the `sensitive` key and by
   a Scriptorium save into a folder. An `agentModels` key that names no pact agent warns.
   Refusals: `harness-shape`, and `agent-effort` for an agent file with no valid
@@ -1534,6 +1535,12 @@ tools again on agy 1.6.3 ([the search server](log/2026-12-24-antigravity-search-
 To go back to a release, 1.1.0 or later, you need no checkout and none of the
 four commit checks below: [run that release](#roll-back-to-a-release). The
 rest of this section is for rolling back to a commit.
+
+**To a commit before the tier table's Light column (PACT-429).** An older
+pact refuses a tier with `light` in `~/.pact/builder.json`, and a stage set to
+run on the light model. In Scriptorium, set each such stage to another model and
+each light effort back to `low` for every app, and save. Do the same in your presets.
+Your rules file's tier table then has no Light column.
 
 **To a commit before Antigravity's agents were named in its rules (PACT-384).**
 An older installer refuses an entry under `harnesses.own` that holds

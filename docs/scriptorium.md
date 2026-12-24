@@ -11,6 +11,8 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 <!-- toc -->
 
 - [Around the page](#around-the-page)
+- [Settings](#settings)
+- [Agents](#agents)
 - [The canvas and playbooks](#the-canvas-and-playbooks)
 - [Skills and their status](#skills-and-their-status)
 - [Playbooks of your own](#playbooks-of-your-own)
@@ -24,11 +26,47 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 
 - **Everyday:** Skills, Commands and Presets sit at the top. A preset fills the
   page with a saved setup, and nothing is written until you save.
-- **Advanced:** Settings, Agents, Harnesses and The pact are folded behind the
-  Advanced button.
+- **Advanced:** Settings, Agents and The pact are folded behind the Advanced button.
 - Beside them are a tour, Reset, the light and dark switch, and Export.
 - **The short guide** under the header goes away with Dismiss and comes back with
   Show guide, or when you reload the page.
+
+## Settings
+
+- **The weekly and 5-hour limits:** before anything expensive, a session gives the
+  figure and a rough cost, and above the limit going on is a checkpoint. The weekly limit is
+  on by default; the 5-hour one is off until you set it. Off means no figure and
+  no line in the rules. How the figures are read is in
+  [The usage hook](install.md#the-usage-hook).
+- **The auto-compact window:** Claude Code compacts a session a little below this
+  size. In every app, from 80000 tokens under it, a hook asks the session each turn to
+  keep a hand-off file, which comes back after compaction. Off removes the hooks. More in
+  [the window and its hooks](install.md#the-auto-compact-window-and-its-hooks).
+- **Pact commands and Pact tools:** one switch each. A tool that is on adds its rule to the
+  rules file; the dry run with `--review-folder` shows it. Each tool's guide has the rest:
+  [poster](poster.md), [cleaner](cleaner.md), [clef](clef.md), [signet](signet.md),
+  [linear-app](linear-app.md) and [agent identity](agent-identity.md).
+- **Moves, Tiers and Sensitive work:** their words, and the tiers' names, order and
+  number. The efforts are under Agents. Undo, beside a tier you removed, puts it back in every
+  playbook.
+
+## Agents
+
+- **Your sessions:** pick an app, then set whether the pact installs into it, its
+  planning, building and light models, and the effort for each at each tier. A
+  change is for that app alone: the page writes every app's effort into the cell, so the
+  others stay as they were.
+- **Light effort** is for a stage you set to run on the light model, under the stage's
+  model on the canvas. The tier table gets a Light column once a stage does, or once you change a light effort.
+- **Copy these efforts to the other apps** gives each the nearest effort it takes.
+- **Sensitive work** follows its tier's efforts until you give it its own.
+- **What a saved configuration holds beyond this** still loads, shows and is saved
+  as it was: a tier with no plan, a tier on a model of its own, one agent's model in
+  one app, or an effort for an app the page doesn't know. Each shows with a button
+  that ends it.
+- **Agents:** each agent's model, effort, prompt and tools. Below them are the lens
+  roster, the qualities, the cost limits, how the apps differ, what each app receives, and a form
+  for an app of your own.
 
 ## The canvas and playbooks
 
@@ -107,16 +145,12 @@ so a label you change later still reaches it. The key's fields and limits are in
 
 A save writes `"base": "default"` and only the parts that differ from the pact's
 default, so every other part follows the default as it changes. Into a folder, it
-keeps the commands, tools, decision model, harnesses and agent settings you didn't
-change, and copies the old `config.json` and `builder.json` to `.bak` files. It
+keeps the settings, commands, tools, decision model, harnesses and agent settings you
+didn't change, and copies the old `config.json` and `builder.json` to `.bak` files. It
 writes nothing when it can't read the `config.json` there.
 
 **A save does not keep these:**
 
-- **`settings`:** the usage lines, the auto-compact window, agent identity and the
-  password manager. The page starts each at the pact's default,
-  not at yours. Set them again under Settings before you save, or copy them back from
-  `config.json.bak`.
 - **The coverage hint's names,** `coverage` in `tools` and `jev` as the `decision-model`:
   the pact removed the hint.
 - **`edits` and `workflows` you wrote by hand** since the page was built. Build the

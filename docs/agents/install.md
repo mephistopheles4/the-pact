@@ -223,7 +223,7 @@ how every session in every repo behaves. So:
   `~/.pact/scriptorium.html`,
   through a temporary file renamed over the last page; it refuses a link or
   a folder at that path, and the install never touches the file. Only to write that
-  page does it read the config's harnesses, commands and tools, the record's
+  page does it read the config's harnesses, commands, tools and settings, the record's
   harness ids and the detect folders; the bootstrap's builder choice writes it before any
   install. With `--out`,
   such a page belongs outside any repo: `build.mjs` refuses to write one
@@ -231,9 +231,9 @@ how every session in every repo behaves. So:
   folder, any `.claude` or `.pact` folder, or over a file
   ([ADR 0171](../adr/0171-the-scriptorium-page-has-a-fixed-path.md),
   [ADR 0174](../adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md)).
-- **The page's agent-by-harness table** writes one `agentModels` key on the
-  harness's own entry, and "as the default says" removes only that key. An agent
-  your configuration gives a model outright is shown locked in every harness.
+- **One agent's model in one harness,** an `agentModels` key on that harness's own
+  entry, is written by hand. The page keeps it, shows it under the agent, and
+  clears only that key when told to. ([ADR 0237](../adr/0237-one-agents-panel-sets-every-model-and-effort.md))
   Antigravity's lists also offer `inherit`, `pro`, `flash` and `flash_lite`, and
   no role, because its agent files refuse a full model id.
   With none of these set, an Antigravity cell shows the model and effort its
