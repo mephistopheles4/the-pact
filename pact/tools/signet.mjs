@@ -139,7 +139,7 @@ export const NEXT = Object.freeze({
   'secret/env': 'NEXT: unset the variable that holds pass://, pass the reference with --secret, and run again.',
   command: 'NEXT: name a program on PATH after `--`, not pass-cli, with no pass:// in its arguments; pass references with --secret.',
   'command/shell': 'NEXT: name the shell after `--`, as in pwsh -NoProfile -Command ... or sh -c ..., and run again.',
-  log: `NEXT: check that signet's data folder, which holds the log ${SIGNET} status names, may be written and has room, then run again; nothing ran.`,
+  log: `NEXT: check that signet's data folder, which holds the log ${SIGNET} status --provider <p> names, may be written and has room, then run again; nothing ran.`,
   list: `NEXT: run ${SIGNET} status --provider <p>; if it is ready, run list again, else the owner runs setup.`,
   'list/shape': 'NEXT: pass-cli may have changed its output. Tell the owner; name the secret by its reference with run instead.',
   store: `NEXT: run ${SIGNET} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,

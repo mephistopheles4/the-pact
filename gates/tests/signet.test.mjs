@@ -727,8 +727,11 @@ test('a use log that cannot be written refuses log before any spawn', async t =>
   mkdirSync(logFile(w.io));
   assert.equal(await main(runArgs(), w.io), 125);
   assert.match(refusal(w), /^signet: the use log could not be written/);
-  assert.match(w.err.join(''), /NEXT: check that signet's data folder/);
   assert.equal(w.spawns.length + w.runs.length, 0);
+  // The next step sends the reader to the mode that names the log.
+  assert.match(w.err.join(''), /signet's data folder.* status --provider <p> names/);
+  await main(['status', '--provider', 'claude'], w.io);
+  assert.ok(w.out.join('').includes(`log: ${logFile(w.io)}`));
 });
 
 // C8: status and forget print no value, and forget says which step failed.

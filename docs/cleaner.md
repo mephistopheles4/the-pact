@@ -296,8 +296,8 @@ changed or untracked file: a backup would run a `git add` or `git stash
 create`, and with it any filter a session set, so there is none.
 
 **Who may pass it.** The owner, in their own words in the chat of the session
-that runs `remove`, after that session showed the block: never a lead's pick, a
-relayed or quoted message, a start prompt or a goal. `show`
+that runs `remove`, saying to remove it anyway, after that session showed the
+block: never a lead's pick, a relayed or quoted message, a start prompt or a goal. `show`
 prints that rule with any override tag, and `remove` prints it first whenever
 `--override` is given; by then the run is already going, so that is a
 reminder, not a control. An override tag stays valid across runs while every
@@ -324,7 +324,7 @@ also stops the removal when the folder, `.claude/worktrees` or `.claude` is a
 link. Nothing is checked between it and the forced call, since the machine's own
 programs are trusted ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)):
 a file made in that window is lost unnamed, and a link swapped in within it
-makes git's forced delete reach outside the worktree.
+can make git's forced delete reach outside the worktree.
 
 **`remove`'s lines go to chat only.** A record gets the RESULT counts, never
 the tags or the lines.

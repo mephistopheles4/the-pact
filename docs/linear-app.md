@@ -82,7 +82,7 @@ What it doesn't stop:
 - Any process running as you can read the tokens at rest.
 - A token reaches every public team in the workspace.
 - Whoever holds a provider's client secret mints tokens as that provider's app until you rotate the secret in Linear. A minted token stays good for up to 30 days, or until the rotation.
-- A proxy in the environment (`HTTPS_PROXY` with `NODE_USE_ENV_PROXY`) that holds a certificate authority Node trusts can read the token the bridge and `forget` send. It can't read the client secret or the tokens a mint handles: the mint runs through signet, which strips the proxy variables. An extra certificate authority (`NODE_EXTRA_CA_CERTS`) still reaches the mint, so whoever holds it and sits on the network route can read both (PACT-194).
+- A proxy in the environment (`HTTPS_PROXY` with `NODE_USE_ENV_PROXY`) that holds a certificate authority Node trusts can read the token the bridge and `forget` send. Claude Code sends the token `header` gives it from its own environment, which linear-app doesn't control. The proxy can't read the client secret or the tokens a mint handles: the mint runs through signet, which strips the proxy variables. An extra certificate authority (`NODE_EXTRA_CA_CERTS`) still reaches the mint, so whoever holds it and sits on the network route can read both (PACT-194).
 - A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's output and its config never hold a value but `header`'s one line; the tool itself keeps the token only in the store above.
 
 The [threat model](threat-model.md) has the full entries.
