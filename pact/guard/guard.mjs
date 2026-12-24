@@ -1608,6 +1608,145 @@ const UNREAD_WRAPPERS = new Set(['env', 'time', 'timeout', 'mise', 'npx', 'sudo'
 /** The shells a segment can hand a command to as text, which the guard doesn't read. */
 const SHELL_PROGRAMS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pwsh', 'powershell', 'cmd', 'wsl']);
 
+// ------------------------------------------------------------ mentions (PACT-427)
+
+/** The kinds a contains row's `mention` may name: what a word that only mentions the row's text looks like depends on it. */
+const MENTION_KINDS = Object.freeze(['variable', 'folder', 'name', 'code']);
+const SEARCH_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'findstr', 'select-string', 'sls']);
+/** Programs whose words are read as text. git can run one, as `git bisect run` does, which the threat model accepts. */
+const TEXT_PROGRAMS = new Set(['git', 'gh', 'echo', 'printf', 'write-output', 'write-host']);
+const READ_PROGRAMS = new Set(['ls', 'dir', 'cat', 'head', 'tail', 'wc', 'stat', 'diff', 'get-content', 'get-childitem', 'get-item', 'test-path', ...[...SEARCH_PROGRAMS].filter(p => p !== 'sed')]);
+/** Programs whose words are files, so a quoted one with a space is a path, not text. */
+const FILE_PROGRAMS = new Set([...READ_PROGRAMS, 'cp', 'mv', 'rm', 'del', 'cd', 'copy-item', 'move-item', 'remove-item']);
+/** Programs, besides the wrappers and shells, whose quoted argument is code to run or a key store item's label. */
+const QUOTED_USE_PROGRAMS = new Set(['eval', 'awk', 'gawk', 'security', 'secret-tool', 'cmdkey']);
+const RUNTIME = /^(?:node|bun|deno|pythonw?[\d.]*|py|perl|ruby|php)$/;
+/** A word that starts as a path does, on its own or as an option's value. */
+const PATH_START = /^(?:-{0,2}[\w-]*[=:])?@?(?:[~/.$%\\]|[A-Za-z]:[\\/])/;
+/** A redirect in a word whose quoted parts are taken out; one to another stream, as in 2>&1, is none. */
+const REDIRECT = /[<>](?!&[\d-])/;
+/** The words of gh and git whose value is a message, read behind `gh app-auth exec`: the program, its subcommand and the flag. */
+const MESSAGE_FLAG = /^(?:gh (?:pr|issue|release) (?:-[bnt]|--(?:body|notes|title))|git (?:commit|tag) (?:-m|--message))$/;
+/**
+ * What a search program's flags say about its pattern: the next word is it, this word holds it, no other word is it (a
+ * file or a flag spelled another way gives it, or none is taken), the next word is something else.
+ */
+const SEARCH_FLAGS = {
+  pattern: /^(?:-[A-Za-z]{0,4}e|--regexp)$/,
+  joined: /^(?:-e.|--regexp=|\/[cC]:)/,
+  none: /^(?:-[A-Za-z\d]*[ef]|--(?:reg|exp)[a-z]*=|--files?(?:=|$)|\/[A-Za-z]*[cCgG]:)/,
+  value: /^--(?:include|exclude(?:-dir)?)$/,
+};
+/** In rg and ag, a short flag whose value is the rest of the word, so an e or f in it is no flag. */
+const VALUE_REST = /^-[A-Za-dh-su-z]*[gGtT]/;
+const RG_VALUE = /^(?:-[gtT]|--(?:i?glob|type(?:-not)?|colou?r))$/;
+const SELECT_STRING_FLAGS = {
+  pattern: /^-pattern$/i,
+  joined: /^-pattern:/i,
+  none: /(?!)/,
+  value: /^-(?:path|literalpath|include|exclude|encoding|context|culture|inputobject|erroraction|ea)$/i,
+};
+const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The index of the program a mention is read by: past leading shell keywords, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
+function mentionProgramAt(tokens) {
+  let k = 0;
+  while (k < tokens.length && (tokens[k] === '!' || CONTROL_KEYWORDS.has(tokens[k]))) k++;
+  const at = k + programAt(tokens.slice(k));
+  if (at < tokens.length && programName(tokens[at]) === 'gh' && tokens[at + 1] === 'app-auth' && tokens[at + 2] === 'exec') {
+    const dashes = tokens.indexOf('--', at);
+    return dashes === -1 ? tokens.length : dashes + 1;
+  }
+  if (at >= tokens.length || !UNREAD_WRAPPERS.has(programName(tokens[at]))) return at;
+  const search = tokens.findIndex((t, i) => i > at && SEARCH_PROGRAMS.has(programName(t)));
+  return search === -1 ? at : search;
+}
+
+/**
+ * Which words are a search program's pattern, its name at `at`: each value of a pattern flag, or else the first word
+ * that is no flag and no flag's value, a number after a flag being one. PowerShell's `a, b` is one value.
+ * @param {string[]} tokens @param {string[]} raws @param {number} at @returns {Set<number>}
+ */
+function patternWords(tokens, raws, at) {
+  const prog = programName(tokens[at]);
+  const isPs = prog === 'select-string' || prog === 'sls';
+  const flags = isPs ? SELECT_STRING_FLAGS : SEARCH_FLAGS;
+  /** @type {Set<number>} */
+  const found = new Set();
+  const lastOf = (/** @type {number} */ i) => {
+    while (isPs && raws[i]?.endsWith(',')) i++;
+    return i;
+  };
+  const take = (/** @type {number} */ from) => {
+    const end = lastOf(from);
+    for (let i = from; i <= end; i++) found.add(i);
+    return end;
+  };
+  let first = -1;
+  let given = false;
+  for (let i = at + 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (flags.pattern.test(t)) {
+      given = true;
+      i = take(i + 1);
+    } else if (flags.joined.test(t)) {
+      given = true;
+      found.add(i);
+    } else if (flags.none.test(t) && !((prog === 'rg' || prog === 'ag') && VALUE_REST.test(t))) given = true;
+    else if ((prog === 'rg' ? RG_VALUE : isPs || /grep$/.test(prog) ? flags.value : /(?!)/).test(t)) i = lastOf(i + 1);
+    else if (first === -1 && !t.startsWith('-') && !(/^\d+$/.test(t) && tokens[i - 1].startsWith('-')) && !(prog === 'findstr' && t.startsWith('/'))) {
+      first = i;
+      i = lastOf(i);
+    }
+  }
+  if (!given && first !== -1) take(first);
+  return found;
+}
+
+/**
+ * A segment's text with the words that only mention a row's text left out: a search pattern, quoted text, the words of a
+ * program that only handles text and, for a `code` row, of one that reads files. Any other word stays, so a
+ * command it doesn't know is refused when it holds the text.
+ * @param {string[]} tokens @param {string[]} raws the words as written, quotes included
+ * @param {{ mention?: string, contains?: readonly string[] }} row
+ */
+function textInUse(tokens, raws, row) {
+  const at = mentionProgramAt(tokens);
+  const prog = at < tokens.length ? programName(tokens[at]) : '';
+  const gitGrep = prog === 'git' ? tokens.indexOf('grep', at) : -1;
+  const patterns = SEARCH_PROGRAMS.has(prog) ? patternWords(tokens, raws, at) : gitGrep > at ? patternWords(tokens, raws, gitGrep) : new Set();
+  const name = reEscape(row.contains?.[0] ?? '');
+  const inFolder = new RegExp(`[\\\\/]${name}|${name}[\\w*?{},.-]{0,64}[\\\\/]`);
+  const bareFolder = new RegExp(`(?:^|[=@:])${name}(?:-data|[\\w-]*[*?{[].*)?$`);
+  const expands = new RegExp(`(?:\\$\\{?(?:env:)?|%)${name}`, 'i');
+  // The name after an escape, as in A=1\nNAME=x, starts a word too.
+  const assigns = new RegExp(`(?:(?<!\\w)|(?<=[\\\\\`][nrt\\d]))${name}\\}?\\s*=`);
+  const unquoted = raws.map(r => r.replace(/'[^']*'|"[^"]*"/g, ''));
+  const redirected = unquoted.some(u => REDIRECT.test(u));
+  const behindAppAuth = tokens[at - 1] === '--' && tokens.includes('app-auth');
+  let runsText = false;
+  return tokens.map((t, i) => {
+    const opened = (FILE_PROGRAMS.has(prog) && !patterns.has(i)) || (i > 0 && RUNTIME.test(programName(tokens[i - 1])));
+    const message = behindAppAuth && i > at && MESSAGE_FLAG.test(`${prog} ${tokens[at + 1]} ${tokens[i - 1]}`);
+    const quoted = /\s/.test(t) && (!runsText || message) && !opened && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
+    const p = programName(t);
+    if (UNREAD_WRAPPERS.has(p) || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p) || (RUNTIME.test(p) && tokens[i + 1]?.startsWith('-'))) runsText = true;
+    const known = i > at && (patterns.has(i) || TEXT_PROGRAMS.has(prog) || (row.mention === 'code' && READ_PROGRAMS.has(prog)));
+    if (!known && !quoted) return t;
+    if (REDIRECT.test(unquoted[i]) || (i > 0 && /[<>]&?$/.test(unquoted[i - 1]))) return t;
+    if (row.mention === 'folder' && !quoted && (inFolder.test(t) || (prog === 'git' || prog === 'gh') && !patterns.has(i) && !/^-[SG]$/.test(tokens[i - 1]) && !t.startsWith('--grep=') && bareFolder.test(t))) return t;
+    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (redirected && assigns.test(t)))) return t;
+    return '';
+  }).join(' ');
+}
+
+/**
+ * Whether a contains row meets a segment, whose text is `text`; one with a `mention` is read again without its mentions.
+ * @param {any} row @param {string} text @param {string[]} tokens @param {string[]} raws
+ */
+const containsRowMet = (row, text, tokens, raws) => containsMatch(text, row.contains, row.wordEnd === true, row.flagCluster === true)
+  && (!row.mention || containsMatch(textInUse(tokens, raws, row), row.contains));
+
 /** A program's words after its name, read past any redirection between them (PACT-259): `gh 2>$null auth token` runs gh auth token. */
 function wordsAfter(tokens, at) {
   const words = [];
@@ -2291,6 +2430,7 @@ function validateRules(rules) {
     if (Object.hasOwn(r, 'harness') || Object.hasOwn(r, 'unless')) fail('table');
     if (Object.hasOwn(r, 'program') && (kinds[0] !== 'contains' || !ROW_PROGRAMS.includes(r.program))) fail('table');
     for (const flag of ['anyCase', 'wordEnd', 'flagCluster']) if (Object.hasOwn(r, flag) && (kinds[0] !== 'contains' || typeof r[flag] !== 'boolean')) fail('table');
+    if (Object.hasOwn(r, 'mention') && (kinds[0] !== 'contains' || !MENTION_KINDS.includes(r.mention))) fail('table');
     if (r.flagCluster === true && !/^-[a-z]$/.test(r.contains.at(-1))) fail('table');
     // PACT-202: a row's why, fixed text the install wrote, shown after its id; one a wrapper can't print whole fails.
     if (Object.hasOwn(r, 'why') && !(typeof r.why === 'string' && r.why.length >= 1 && r.why.length <= WHY_MAX && !/\p{Cc}/u.test(r.why))) fail('table');
@@ -2396,11 +2536,11 @@ export function judge(command, allRules) {
       if (denyContains.length > 0 || (bestDenyIdx === Infinity && askContains.length > 0)) {
         const segText = tokens.length === 1 ? tokens[0] : tokens.length === 2 ? `${tokens[0]} ${tokens[1]}` : tokens.join(' ');
         for (const { ri, r } of denyContains) {
-          if (ri < bestDenyIdx && containsMatch(segText, r.contains)) bestDenyIdx = ri;
+          if (ri < bestDenyIdx && containsRowMet(r, segText, tokens, segments[si].rawTokens)) bestDenyIdx = ri;
         }
         if (bestDenyIdx === Infinity) {
           for (const { ri, r } of askContains) {
-            if (ri < bestAskIdx && containsMatch(segText, r.contains)) bestAskIdx = ri;
+            if (ri < bestAskIdx && containsRowMet(r, segText, tokens, segments[si].rawTokens)) bestAskIdx = ri;
           }
         }
       }
@@ -2597,9 +2737,10 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
 
   /**
    * The table's rows on one segment's tokens, the program at `at`; `skip` tokens after git are Antigravity's form.
-   * @param {string[]} tokens @param {number} at @param {string} prog @param {number} skip
+   * `raws` are the words as written; without them the rows with a `mention` are passed over, the whole segment having been read.
+   * @param {string[]} tokens @param {number} at @param {string} prog @param {number} skip @param {string[]} [raws]
    */
-  const tableOn = (tokens, at, prog, skip) => {
+  const tableOn = (tokens, at, prog, skip, raws) => {
     if (prog) {
       const dList = denyRulesByWord.get(prog);
       if (dList) for (const { ri, r } of dList) if (ri < bestDenyIdx && wordsMatch(tokens, at, r.words)) bestDenyIdx = ri;
@@ -2612,7 +2753,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const segText = tokens.length === 1 ? tokens[0] : tokens.length === 2 ? `${tokens[0]} ${tokens[1]}` : tokens.join(' ');
       let lowered;
       const textOf = r => (r.anyCase ? (lowered ??= anyCaseText(segText)) : segText);
-      const met = r => (r.program ? programRowMet(r, tokens, at, prog) : containsMatch(textOf(r), r.contains, r.wordEnd === true, r.flagCluster === true));
+      const met = r => (r.program ? programRowMet(r, tokens, at, prog) : r.mention && !raws ? false : containsRowMet(r, textOf(r), tokens, raws));
       for (const { ri, r } of denyContains) if (ri < bestDenyIdx && met(r)) bestDenyIdx = ri;
       if (bestDenyIdx === Infinity) for (const { ri, r } of askContains) if (ri < bestAskIdx && met(r)) bestAskIdx = ri;
     }
@@ -2631,7 +2772,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const prog = at < tokens.length ? programName(tokens[at]) : '';
       const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin, modeInfo === bashMode && shell === 'powershell');
       if (provider === 'antigravity' && agMode && TAUGHT.some(c => RUNS_TAUGHT[c.id]({ tokens, at, prog, include }))) sawChainedTool = true;
-      tableOn(tokens, at, prog, include ? 2 : 0);
+      tableOn(tokens, at, prog, include ? 2 : 0, seg.rawTokens);
       // Past a wrapper or shell the guard doesn't read, the first git, gh or gh-app-auth word gets the git config and
       // variable rows and the identity checks as if it ran there.
       const inner = UNREAD_WRAPPERS.has(prog) || SHELL_PROGRAMS.has(prog) ? innerProgramAt(tokens, at) : -1;

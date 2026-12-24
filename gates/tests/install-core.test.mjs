@@ -1432,18 +1432,17 @@ test('the cleaner\'s ask rules are read from the record\'s entries, a non-string
   assert.deepEqual(core.parseRecord(write([])).cleanerAsk, []);
 });
 
-// Turning one switch off removes only its rules, and a rule two switches share is the other's while it is on.
-test('a deny rule signet and agent identity share is added once, stays and moves to the record of the switch still on, and goes with the last', () => {
-  const identity = [...core.SWITCH_DENY['agent-identity']];
-  assert.ok(identity.length > 0 && identity.every(r => core.SWITCH_DENY.signet.includes(r)), 'the key store rules are both switches\'');
-  const both = core.switchDenyPlan(core.readSettings('{}'), ['signet', 'agent-identity'], {});
-  assert.deepEqual(both.add, [...core.SWITCH_DENY.signet], 'each rule once');
-  const live = core.readSettings(json({ permissions: { deny: [...core.SWITCH_DENY.signet] } }));
-  const recorded = { cleanerDeny: [], signetDeny: [...core.SWITCH_DENY.signet], identityDeny: [] };
-  const signetOff = core.switchDenyPlan(live, ['agent-identity'], recorded);
-  assert.deepEqual(signetOff.drop, core.SWITCH_DENY.signet.filter(r => !identity.includes(r)), 'only signet\'s own go');
-  assert.deepEqual(signetOff.record, { cleanerDeny: [], signetDeny: [], identityDeny: identity });
-  assert.deepEqual(core.switchDenyPlan(live, [], recorded).drop, [...core.SWITCH_DENY.signet], 'with both off, the shared rules go too');
+// PACT-427: the patterns on a name an older install wrote, spelled out, as a misspelled one would match nothing.
+test('with signet on, the patterns on a name an older install recorded leave Claude Code\'s deny list; one the owner wrote and the program rules stay', () => {
+  const names = ['*PROTON_PASS_PERSONAL_ACCESS_TOKEN*', '*OP_SERVICE_ACCOUNT_TOKEN*', '*the-pact-signet*', '*the-pact/signet*', '*signet.mjs setup*', '*.pact*keystore.mjs*', '*.pact*@napi-rs*keyring*'].flatMap(p => [`Bash(${p})`, `PowerShell(${p})`]);
+  const programs = ['Bash', 'PowerShell'].flatMap(t => ['pass-cli *', 'pass-cli.exe *', 'op *', 'op.exe *'].map(p => `${t}(${p})`));
+  assert.deepEqual([...core.SWITCH_DENY.signet], programs);
+  const live = core.readSettings(json({ permissions: { deny: [...programs, ...names] } }));
+  const [own, ...recorded] = names;
+  const plan = core.switchDenyPlan(live, ['signet', 'agent-identity'], { cleanerDeny: [], signetDeny: [...programs, ...recorded], identityDeny: [] });
+  assert.deepEqual(plan.drop.sort(), recorded.sort(), `${own} is the owner's`);
+  assert.deepEqual(plan.add, []);
+  assert.deepEqual(plan.record, { cleanerDeny: [], signetDeny: programs, identityDeny: [] });
 });
 
 // PACT-254 S5.1, PACT-281: the gh environment goes on each taken Claude Code, Codex and Antigravity cell on every OS; the identity rows no longer pass through it (PACT-258).
@@ -1466,21 +1465,18 @@ test('PACT-254 S5.1, PACT-287: agent identity is set up for each taken provider 
   for (const bad of ['IDENTITY: ', 'IDENTITY: claude,', 'IDENTITY: other', 'IDENTITY: claude;codex', ' IDENTITY: claude', 'IDENTITY: claude codex', 'REFRESH: claude']) assert.doesNotMatch(bad, core.IDENTITY_STEP_RE, bad);
   // PACT-287: the gh environment is the placeholder login alone; the shim is gone.
   assert.deepEqual(core.GH_ENV_FILES.map(([, d]) => d), ['.pact/gh-config/hosts.yml']);
-  // PACT-258: the rows come with the switch alone, for every harness, with no env row; none is a Claude Code deny rule
-  // but identity-keystore's and identity-keyring's, and an old install's gh auth and --config-env rules are dropped, live and recorded.
+  // PACT-258: the rows come with the switch alone, for every harness, with no env row; none is a Claude Code deny
+  // rule, and an old install's gh auth and --config-env rules are dropped, live and recorded.
   const rows = core.guardRules(['agent-identity']).filter(r => r.id.startsWith('identity-'));
   assert.ok(rows.length > 0 && rows.every(r => !Object.hasOwn(r, 'harness') && !r.id.startsWith('identity-env-') && r.switch === 'agent-identity'));
   assert.deepEqual(core.guardRules(['cleaner']).filter(r => r.switch === 'agent-identity'), [], 'the switch off');
-  assert.ok(core.SWITCH_DENY['agent-identity'].every(r => r.includes('keystore.mjs') || r.includes('@napi-rs*keyring')), JSON.stringify(core.SWITCH_DENY['agent-identity']));
-  const plan = core.switchDenyPlan(core.readSettings('{}'), ['agent-identity'], {});
-  assert.deepEqual(plan.add, [...core.SWITCH_DENY['agent-identity']]);
+  assert.deepEqual([...core.SWITCH_DENY['agent-identity']], []);
   const old = core.RETIRED_DENY.filter(r => r.includes('gh auth') || r.includes('--config-env'));
   // The patterns an older install wrote, spelled out: a misspelled one would match nothing in a real settings file.
   const wrote = [...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(s => `*gh auth* ${s}*`), '*git*--config-env*', '*gh auth*-t*'];
   assert.deepEqual([...old].sort(), ['Bash', 'PowerShell'].flatMap(t => wrote.map(p => `${t}(${p})`)).sort());
-  const live = core.readSettings(JSON.stringify({ permissions: { deny: [...plan.add, ...old] } }));
-  assert.deepEqual(core.switchDenyPlan(live, ['agent-identity'], { identityDeny: [...plan.add, ...old] }).drop, old);
-  assert.deepEqual(core.switchDenyPlan(live, [], { identityDeny: [...plan.add, ...old] }).drop.sort(), [...plan.add, ...old].sort(), 'the switch off');
+  const live = core.readSettings(JSON.stringify({ permissions: { deny: old } }));
+  for (const on of [['agent-identity'], []]) assert.deepEqual(core.switchDenyPlan(live, on, { identityDeny: old }).drop, old, `on: ${on}`);
   // PACT-287: the table names the providers set up, and nothing of the old gh environment's.
   assert.deepEqual(JSON.parse(core.guardTableText([], { enabled: true, posterOn: true, providers: { codex: true }, ghEnv: { claude: true } })).identity, { enabled: true, posterOn: true, providers: { codex: true } });
 });
@@ -1974,13 +1970,6 @@ test('the renderer lines: VALUE password-manager takes proton-pass or 1password,
   assert.equal(parse(renderBase().in.replace('RESULT', 'VALUE password-manager 1password\nRESULT')).values.get('password-manager'), '1password');
   assert.equal(parse(renderBase().in).values.has('password-manager'), false, 'no line, no value');
   assert.equal(decided(() => parse(renderBase().in.replace('RESULT', 'VALUE password-manager bitwarden\nRESULT'))).fails[0], 'render-unknown-line');
-});
-
-// #PACT-232 C10: op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
-test('signet\'s deny rules hold op, op.exe and OP_SERVICE_ACCOUNT_TOKEN, for Claude Code and in rules.json', () => {
-  for (const r of ['Bash(op *)', 'PowerShell(op *)', 'Bash(op.exe *)', 'PowerShell(op.exe *)', 'Bash(*OP_SERVICE_ACCOUNT_TOKEN*)', 'PowerShell(*OP_SERVICE_ACCOUNT_TOKEN*)']) assert.ok(core.SWITCH_DENY.signet.includes(r), r);
-  const ids = core.guardRules(['signet']).map(r => r.id);
-  for (const id of ['op', 'op-exe', 'signet-op-token']) assert.ok(ids.includes(id), id);
 });
 
 test('the renderer lines: the identity switch is on only for VALUE agent-identity on, and no TOOLS line may name gh-app', () => {

@@ -1341,8 +1341,8 @@ share used, the line and the reset. It never stops a turn
 
 ## The guard across harnesses
 
-Claude Code keeps its permission deny rules (the cleaner's, signet's, and
-the key store's under `agent-identity`) and adds a `PreToolUse`
+Claude Code keeps its permission deny rules (the cleaner's, and signet's on
+direct `pass-cli` and `op` calls) and adds a `PreToolUse`
 (`Bash|PowerShell|Agent`) hook in `~/.claude/settings.json` for `claude.mjs` when
 `signet` or `agent-identity` is on (independently of `auto-compact-window`). Codex and
 Antigravity, and a harness of your own whose hooks file takes either one's
@@ -1353,8 +1353,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   on; the cleaner alone keeps Claude Code to its permission rules). Command
   rules follow the cleaner ([cleaner.md](cleaner.md) lists the commands),
   signet's rules follow [signet](signet.md) (a direct `pass-cli` or `op` call,
-  the token variables, signet's folders, `signet.mjs setup` and the installed key
-  store), and identity rules follow [agent identity](agent-identity.md) when
+  and a use, not a mention, of the token variables, signet's folders,
+  `signet.mjs setup` or the installed key store), and identity rules follow [agent identity](agent-identity.md) when
   `agent-identity` is on. In Claude Code the hook judges the whole table too:
   signet's rows, and the cleaner's where it is on, by the program's base name in
   lower case, past wrappers such as `env` or `timeout` and in every segment of a

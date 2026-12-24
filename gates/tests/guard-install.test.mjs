@@ -582,8 +582,8 @@ test('C8: Claude PreToolUse stays independent of auto-compact-window, refuses ma
 
 const rowIds = h => json(h, '.pact/guard/rules.json').rules.map(r => r.id).filter(id => id.startsWith('identity-'));
 const liveDeny = h => [...(json(h, CLAUDE_SETTINGS).permissions?.deny ?? [])];
-// The identity rows' old Claude Code deny rules (PACT-186), which PACT-258 retired: the gh auth and --config-env patterns.
-const OLD_ROW_DENY = core.RETIRED_DENY.filter(r => r.includes('gh auth') || r.includes('--config-env'));
+// The rows' old Claude Code deny rules: the gh auth and --config-env patterns (retired by PACT-258) and the patterns on a name (by PACT-427).
+const OLD_ROW_DENY = core.RETIRED_DENY.filter(r => !r.includes('(claude '));
 const ghKeys = h => Object.keys(json(h, CLAUDE_SETTINGS).env ?? {}).filter(k => core.GH_ENV_KEYS.includes(k));
 
 /**
@@ -644,18 +644,18 @@ test('PACT-258 C1: the identity rows install with agent-identity on every platfo
   rows(h);
   // An old install's row deny rules, live and recorded, each leave in the dry run, and are gone after the apply.
   const settings = json(h, CLAUDE_SETTINGS);
-  settings.permissions.deny = [...settings.permissions.deny, ...OLD_ROW_DENY];
+  settings.permissions = { ...settings.permissions, deny: OLD_ROW_DENY };
   put(h, CLAUDE_SETTINGS, settings);
-  // Recorded as the install records a deny rule: a settings entry under identityDeny, beside identity-keystore's.
+  // Recorded as the install records a permission rule, in the terminal ask rule's form, under identityDeny.
   const rec = record(h);
-  const kept = rec.entries.find(e => e.key === 'permissions.deny' && e.recordKey === 'identityDeny');
+  const kept = rec.entries.find(e => e.key === 'permissions.ask');
   assert.ok(kept && kept.sha256 === createHash('sha256').update(core.canonical(kept.value)).digest('hex'), JSON.stringify(kept));
-  rec.entries.push(...OLD_ROW_DENY.map(value => ({ ...kept, value, sha256: createHash('sha256').update(core.canonical(value)).digest('hex') })));
+  rec.entries.push(...OLD_ROW_DENY.map(value => ({ ...kept, key: 'permissions.deny', recordKey: 'identityDeny', value, sha256: createHash('sha256').update(core.canonical(value)).digest('hex') })));
   put(h, '.pact/install.json', rec);
   const leaving = await run(h, NO_SESSION);
   const dropped = leaving.stdout.split(/\r?\n/).filter(l => l.startsWith('  - permissions.deny: '));
   assert.equal(dropped.length, OLD_ROW_DENY.length, leaving.out);
-  assert.ok(OLD_ROW_DENY.length === 18 && dropped.every(l => /gh auth|--config-env/.test(l)), dropped.join('\n'));
+  assert.ok(OLD_ROW_DENY.length === 32 && OLD_ROW_DENY.every(r => dropped.some(l => l.includes(r))), dropped.join('\n'));
   rows(h);
   assert.deepEqual(record(h).entries.filter(e => OLD_ROW_DENY.includes(e.value)), []);
   // Codex and Antigravity without Claude Code: the same rows, Codex's keys in its config.toml, and a table with no gh environment state.

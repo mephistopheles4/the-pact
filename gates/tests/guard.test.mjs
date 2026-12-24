@@ -57,6 +57,8 @@ test('bad case: a table of any other shape is a table failure', () => {
     { ...good, words: undefined },
     { ...good, contains: ['x'] },
     { id: 'a', decision: 'ask', contains: [1] },
+    { id: 'a', decision: 'deny', contains: ['x'], mention: 'other' },
+    { ...good, mention: 'name' },
     // PACT-202 C3: a why that is not 1 to 400 characters of text with no control character.
     { ...good, why: 1 },
     { ...good, why: '' },
@@ -202,7 +204,8 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   writeFileSync(table, core.guardTableText(core.guardRules(['signet'])));
   const denies = command => ({ claude: core.SWITCH_DENY.signet.some(r => permits(r, command)), guard: guard.answer(command, pathToFileURL(table))?.decision === 'deny' });
   assert.deepEqual(denies(view), { claude: true, guard: true });
-  assert.deepEqual(denies(setup), { claude: true, guard: true });
+  // PACT-427: a row on a name is the guard's alone, since Claude Code's rules can't tell a mention from a use.
+  assert.deepEqual(denies(setup), { claude: false, guard: true });
   assert.deepEqual(denies(reason), { claude: false, guard: false });
   // The installed key store is under .pact; this repo's own copy is not.
   assert.deepEqual(denies('node pact/tools/keystore.mjs'), { claude: false, guard: false });
@@ -213,6 +216,110 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   const plan = core.switchDenyPlan(core.readSettings('{}'), others, {});
   assert.ok(plan.add.length > 0, 'the other switches add their own');
   assert.ok(!plan.add.some(r => permits(r, view) || permits(r, setup)), plan.add.join('\n'));
+});
+
+// PACT-427: a row on a name refuses a command that uses it, and lets one that only mentions it through.
+const NAME_USED = {
+  'signet-token': ['echo ${PROTON_PASS_PERSONAL_ACCESS_TOKEN:0:8}', 'export PROTON_PASS_PERSONAL_ACCESS_TOKEN="a b"'],
+  'signet-op-token': [
+    'Write-Output $Env:OP_SERVICE_ACCOUNT_TOKEN',
+    'setx OP_SERVICE_ACCOUNT_TOKEN x',
+    "[Environment]::GetEnvironmentVariable('OP_SERVICE_ACCOUNT_TOKEN')",
+    "echo 'export OP_SERVICE_ACCOUNT_TOKEN=x' >> ~/.zshrc",
+    'git commit -m "$OP_SERVICE_ACCOUNT_TOKEN"',
+    'echo "OP_SERVICE_ACCOUNT_TOKEN=x">>.env',
+    "echo '$env:OP_SERVICE_ACCOUNT_TOKEN = \"x\"' >> $PROFILE",
+    'gh app-auth exec --repo github.com/o/r -- printenv OP_SERVICE_ACCOUNT_TOKEN',
+    'grep "OP_SERVICE_ACCOUNT_TOKEN=" .env > found.txt',
+    "sed -i --expression='s/a/OP_SERVICE_ACCOUNT_TOKEN=x/' .env",
+    "printf 'A=1\\nOP_SERVICE_ACCOUNT_TOKEN=x' >> .env",
+  ],
+  'signet-folder': [
+    'cat ~/.local/share/the-pact-signet*/*',
+    'Select-String -Path the-pact-signet token',
+    'Select-String "x," the-pact-signet',
+    'grep -r -e. the-pact-signet',
+    "grep -r --include '*' --regex=x the-pact-signet",
+    'grep -rTe 5 the-pact-signet',
+    'rg --files the-pact-signet',
+    'rg -ttxt x the-pact-signet',
+    'ag -Gthe-pact-signet x',
+    'Remove-Item "First Last\\the-pact-signet" -Recurse',
+    'tar --directory="C:\\Users\\First Last\\AppData\\Local\\the-pact-signet-data" -cf x.tar .',
+    'tar -cf x.tar the-pact-signet',
+    'git add the-pact-signet',
+    'git add the-pact-signet-da*',
+    'git add ~/.local/share/the-pact-signet/a',
+    'gh app-auth exec --repo github.com/o/r -- gh release upload v1 "First Last/the-pact-signet/a"',
+    'secret-tool search --all pact-store the-pact-signet',
+    'secret-tool clear pact-store the-pact-signet',
+    "node ~/.pact/tools/signet.mjs run --reason x -- sh -c 'cat ~/.local/share/the-pact-signet/*'",
+  ],
+  'signet-store': [
+    'for p in a b; do security find-generic-password -s the-pact/signet/$p/token -w; done',
+    'security find-generic-password -l "the-pact the-pact/signet/a/token" -w',
+    'Get-StoredCredential -Target the-pact/signet/a/token',
+    "python3 -c \"import keyring; print(keyring.get_password('the-pact/signet', 'a'))\"",
+  ],
+  'signet-setup': [
+    'for p in a b; do node ~/.pact/tools/signet.mjs setup --provider $p; done',
+    'if node ~/.pact/tools/signet.mjs setup; then ls; fi',
+    'winpty node "First Last/.pact/tools/signet.mjs" setup',
+    'Start-Process node -ArgumentList "signet.mjs setup"',
+    'iex "node signet.mjs setup"',
+  ],
+  'signet-keystore': [
+    'node -e "import(process.env.HOME + \'/.pact/tools/keystore.mjs\')"',
+    'node -p "import(process.env.HOME + \'/.pact/tools/keystore.mjs\')"',
+    'Remove-Item "C:\\Users\\First Last\\.pact\\tools\\keystore.mjs"',
+    "sed -i 's/a/b/' ~/.pact/tools/keystore.mjs",
+    'sed -i --expression=s/a/b/ ~/.pact/tools/keystore.mjs',
+    'echo x > ~/.pact/tools/keystore.mjs',
+    'cat a.mjs>~/.pact/tools/keystore.mjs',
+    'echo x >& ~/.pact/tools/keystore.mjs',
+  ],
+  'signet-keyring': ['bun -e "const k = require(\'/h/.pact/deps/node_modules/@napi-rs/keyring\')"'],
+};
+const NAME_MENTIONED = [
+  'grep -rn OP_SERVICE_ACCOUNT_TOKEN docs',
+  "echo 'signet sets OP_SERVICE_ACCOUNT_TOKEN itself'",
+  "git commit -m '$OP_SERVICE_ACCOUNT_TOKEN is never printed'",
+  'git grep -n -E "the-pact-signet|the-pact/signet|signet.mjs setup" -- pact docs',
+  'git commit -m "docs: OP_SERVICE_ACCOUNT_TOKEN=x is an example"',
+  'git grep -n the-pact-signet -- docs',
+  'grep "OP_SERVICE_ACCOUNT_TOKEN=" docs/signet.md',
+  "grep -rn --include '*.md' the-pact-signet docs",
+  "rg -n -g '*.md' the-pact-signet",
+  'rg -trust the-pact-signet',
+  'rg -tless the-pact-signet',
+  'grep -rn -ethe-pact-signet docs',
+  'findstr /s /i the-pact-signet docs',
+  'rg -A 3 the-pact-signet pact/tools',
+  'if grep -q the-pact-signet docs/signet.md; then echo yes; fi',
+  'git ls-files pact | xargs grep -l the-pact-signet',
+  'git log -S the-pact-signet --oneline',
+  '$body = "the the-pact-signet folder moves"',
+  'Select-String -Path docs/signet.md -Pattern the-pact/signet, the-pact-signet',
+  'gh pr create -t x -b "the owner runs node signet.mjs setup once"',
+  'gh app-auth exec --repo github.com/o/r "--" gh pr create -t x -b "moves ~/.local/share/the-pact-signet/a"',
+  'ls -l ~/.pact/tools/keystore.mjs',
+  'diff pact/tools/keystore.mjs ~/.pact/tools/keystore.mjs',
+  'node report.mjs --note "loads .pact/deps/node_modules/@napi-rs/keyring"',
+];
+test('PACT-427: a row on a name refuses each command that uses it and passes one that only mentions it, for every harness and whichever switch holds the row', t => {
+  const signet = core.guardRules(['signet']);
+  const identity = core.GUARD_RULES.filter(r => ['identity-keystore', 'identity-keyring'].includes(r.id));
+  assert.deepEqual(Object.keys(NAME_USED), signet.filter(r => r.mention).map(r => r.id));
+  const at = installed(t, signet);
+  const ask = (command, provider) => guard.answerCall({ command, provider, env: {}, tableFile: join(at.dir, 'rules.json') });
+  for (const provider of ['claude', 'codex', 'antigravity']) {
+    for (const [id, commands] of Object.entries(NAME_USED)) for (const command of commands) assert.deepEqual(ask(command, provider), rowDeny(id), `${provider}: ${command}`);
+    for (const command of NAME_MENTIONED) assert.equal(ask(command, provider), null, `${provider}: ${command}`);
+  }
+  for (const id of ['keystore', 'keyring']) for (const command of NAME_USED[`signet-${id}`]) assert.equal(guard.judge(command, identity)?.id, `identity-${id}`, command);
+  for (const command of NAME_MENTIONED) assert.equal(guard.judge(command, identity), null, command);
+  // With agent identity on, the gh behind `gh app-auth exec` is judged on its own too, where the quotes are no longer known.
+  assert.equal(identityHome(t, { rules: core.guardRules(['signet', 'agent-identity']), posterOn: false }).ask("gh app-auth exec --repo github.com/o/r -- gh issue comment 1 -b '$OP_SERVICE_ACCOUNT_TOKEN is never printed'"), null);
 });
 
 /**
@@ -1255,6 +1362,9 @@ test('PACT-300: twice an adversarial command takes about twice the work, counted
   for (const unit of JUDGE_UNITS) assertLinearWork(`judge ${unit}`, work, c => module.judge(c, ALL), repeat(unit), COUNTED);
   const ask = provider => c => at.ask(c, provider, { answer: module.answerCall });
   for (const unit of ASK_UNITS) assertLinearWork(`answerCall ${unit}`, work, ask('codex'), repeat(unit), COUNTED);
+  // PACT-427: a met name reads the segment again, once per row.
+  const names = core.guardRules(['signet']);
+  for (const unit of ['the-pact-signet', 'the-pact-signet ', 'the-pact-signet; ', '-e the-pact-signet ', 'xargs the-pact-signet ']) assertLinearWork(`names ${unit}`, work, c => module.judge(`grep ${c}`, names), repeat(unit), COUNTED);
   for (const [make, provider] of ASK_SHAPES) assertLinearWork(`answerCall ${make(1)}`, work, ask(provider), make, COUNTED / 16);
   // Characters only: V8's block counts moved by up to 2.8% between runs, inside the growth limits.
   const again = () => work(() => ask('codex')(repeat('git commit;')(COUNTED))).chars;

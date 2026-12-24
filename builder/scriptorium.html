@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-yUlF+QoE+6fi/2tziYSwUWvCuAj+lLsO7vpfnxfsu6E='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-xPYyxUvflLUH5gLC/nM9XGmJxkZw30HSw7n5DAcOzjM='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4167,12 +4167,12 @@ function partsProblems(p) {
       if (!lineOk(c.atLimit, C.line)) err("cost-limits", `row ${i + 1}: At the limit must be one line of at most ${C.line} characters, with no bar`);
     });
     if (new Set(costNames).size !== costNames.length) err("cost-limits", "the list names one cost twice");
-    const named = /* @__PURE__ */ new Set();
+    const named2 = /* @__PURE__ */ new Set();
     for (const [i, q] of (Array.isArray(p.qualities) ? p.qualities : []).entries())
       if (isObj(q) && Array.isArray(q.enoughCosts))
         for (const n of q.enoughCosts) {
           if (typeof n !== "string") continue;
-          if (costNames.includes(n.trim().toLowerCase())) named.add(n.trim().toLowerCase());
+          if (costNames.includes(n.trim().toLowerCase())) named2.add(n.trim().toLowerCase());
           else err("qualities", `row ${i + 1}: a cost it answers to has no row in the cost limits`);
         }
   }
@@ -4273,16 +4273,16 @@ function pickText(a) {
 }
 function acrossColumn(lib, input, h) {
   let files;
-  let named;
+  let named2;
   try {
-    ({ files, named } = lib.renderHarnesses({ ...input, harnesses: [h] }));
+    ({ files, named: named2 } = lib.renderHarnesses({ ...input, harnesses: [h] }));
   } catch (e) {
     if (!(e instanceof lib.Refusal)) throw e;
     return { id: h.id, refusal: e.why, modelsLine: null, tiers: [], agents: null };
   }
   const rules = files.get(`rendered/${h.id}/rules.md`);
   const prefix = `rendered/${h.id}/agents/`;
-  const inRules = named.get(h.id);
+  const inRules = named2.get(h.id);
   const made = [...files].filter(([rel]) => rel.startsWith(prefix)).map(([rel, text]) => {
     const name = rel.slice(prefix.length).replace(/\.(md|toml)$/, "");
     return [name, inRules?.has(name) ? { model: inRules.get(name), effort: null, dropped: false, inRules: true } : agentPick(text, h.agents.format)];
@@ -4355,6 +4355,7 @@ var HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 var RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
 var rule2 = (id, decision, on, key, list, why) => /* @__PURE__ */ Object.freeze({ id, decision, switch: on, [key]: /* @__PURE__ */ Object.freeze(list), why });
 var deny = (id, on, words, why) => rule2(id, "deny", on, "words", words.split(" "), why);
+var named = (id, mention, on, list, why) => /* @__PURE__ */ Object.freeze({ ...rule2(id, "deny", on, "contains", list, why), mention });
 var WHY_WORKTREE = 'A worktree is removed only through the cleaner, which checks it first and stops a finished session in it. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 var WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 var WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
@@ -4383,68 +4384,62 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
     `--override removes a worktree the cleaner's checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.`
   ),
   // signet's, against a steered session and a session's mistake: a session runs pass-cli only through
-  // signet, never names the agent token's variable or signet's folders, and never runs setup, the owner's to run in their
+  // signet, never sets or prints the agent token's variable or opens signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
   // them (ADR 0175). The guard reads `pass-cli.exe` as the program pass-cli; the .exe rule is for Claude Code's rules.
   deny("pass-cli", "signet", "pass-cli", WHY_PASS_CLI),
   deny("pass-cli-exe", "signet", "pass-cli.exe", WHY_PASS_CLI),
-  rule2(
+  named(
     "signet-token",
-    "deny",
+    "variable",
     "signet",
-    "contains",
     ["PROTON_PASS_PERSONAL_ACCESS_TOKEN"],
-    `A session never names the agent token's variable: signet puts the token into pass-cli itself. Use signet's run; node "$HOME/.pact/tools/signet.mjs" help says how.`
+    `A session never sets or prints the agent token's variable: signet puts the token into pass-cli itself. Use signet's run; node "$HOME/.pact/tools/signet.mjs" help says how.`
   ),
   // 1Password's, the same speed bump against the same attackers, on the signet switch whatever
   // managers the providers use: with no provider on 1Password they deny an op call signet never makes. The guard reads `op.exe` as op.
   deny("op", "signet", "op", WHY_OP),
   deny("op-exe", "signet", "op.exe", WHY_OP),
-  rule2("signet-op-token", "deny", "signet", "contains", ["OP_SERVICE_ACCOUNT_TOKEN"], WHY_OP),
-  rule2("signet-folder", "deny", "signet", "contains", ["the-pact-signet"], WHY_SIGNET_STORE),
+  named("signet-op-token", "variable", "signet", ["OP_SERVICE_ACCOUNT_TOKEN"], WHY_OP),
+  named("signet-folder", "folder", "signet", ["the-pact-signet"], WHY_SIGNET_STORE),
   // The store's own item names, the-pact/signet/<p>/token and what an older signet saved: the Keychain and Credential Manager hold no folder.
-  rule2("signet-store", "deny", "signet", "contains", ["the-pact/signet"], WHY_SIGNET_STORE),
+  named("signet-store", "name", "signet", ["the-pact/signet"], WHY_SIGNET_STORE),
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
-  rule2(
+  named(
     "signet-setup",
-    "deny",
+    "code",
     "signet",
-    "contains",
     ["signet.mjs setup"],
     `Signet's setup is the owner's to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.`
   ),
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
-  rule2(
+  named(
     "signet-keystore",
-    "deny",
+    "code",
     "signet",
-    "contains",
     [".pact", "keystore.mjs"],
     `The installed key store holds signet's tokens, which a session never reaches. Use signet's run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.`
   ),
-  rule2(
+  named(
     "identity-keystore",
-    "deny",
+    "code",
     "agent-identity",
-    "contains",
     [".pact", "keystore.mjs"],
     `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`
   ),
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
   // bump against a session steered by outside text, as the two rows above are (ADR 0175).
-  rule2(
+  named(
     "signet-keyring",
-    "deny",
+    "code",
     "signet",
-    "contains",
     [".pact", "@napi-rs", "keyring"],
     `The installed keyring package reaches signet's tokens, which a session never reaches. NEXT: use signet's run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.`
   ),
-  rule2(
+  named(
     "identity-keyring",
-    "deny",
+    "code",
     "agent-identity",
-    "contains",
     [".pact", "@napi-rs", "keyring"],
     `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`
   ),
@@ -4540,7 +4535,7 @@ var permissionsOf = (rows) => {
   const patterns = rows.map((r) => r.words ? `${r.words.join(" ")} *` : `*${r.contains.join("*")}*`);
   return /* @__PURE__ */ Object.freeze([...patterns.map((p) => `Bash(${p})`), ...patterns.map((p) => `PowerShell(${p})`)]);
 };
-var permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter((r) => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program && !r.anyCase));
+var permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter((r) => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program && !r.anyCase && !r.mention));
 var DENY_KEYS = /* @__PURE__ */ Object.freeze({ cleaner: "cleanerDeny", signet: "signetDeny", "agent-identity": "identityDeny" });
 var CLEANER_DENY2 = permissionRules("cleaner", "deny");
 var SWITCH_DENY = /* @__PURE__ */ Object.freeze(Object.fromEntries(Object.keys(DENY_KEYS).map((s) => [s, s === "cleaner" ? CLEANER_DENY2 : permissionRules(s, "deny")])));
@@ -4549,6 +4544,15 @@ var RETIRED_IDENTITY_PATTERNS = [
   ...["token", "login", "logout", "switch", "refresh", "setup-git", "git-credential"].map((sub) => `*gh auth* ${sub}*`),
   "*git*--config-env*",
   "*gh auth*-t*"
+];
+var RETIRED_NAME_PATTERNS = [
+  "*PROTON_PASS_PERSONAL_ACCESS_TOKEN*",
+  "*OP_SERVICE_ACCOUNT_TOKEN*",
+  "*the-pact-signet*",
+  "*the-pact/signet*",
+  "*signet.mjs setup*",
+  "*.pact*keystore.mjs*",
+  "*.pact*@napi-rs*keyring*"
 ];
 var RETIRED_DENY = /* @__PURE__ */ Object.freeze([
   "Bash(claude stop *)",
@@ -4561,8 +4565,7 @@ var RETIRED_DENY = /* @__PURE__ */ Object.freeze([
   "PowerShell(claude daemon stop *)",
   "PowerShell(claude respawn *)",
   "PowerShell(claude rm *)",
-  ...RETIRED_IDENTITY_PATTERNS.map((p) => `Bash(${p})`),
-  ...RETIRED_IDENTITY_PATTERNS.map((p) => `PowerShell(${p})`)
+  ...[...RETIRED_IDENTITY_PATTERNS, ...RETIRED_NAME_PATTERNS].flatMap((p) => [`Bash(${p})`, `PowerShell(${p})`])
 ]);
 var GUARD_FORMATS = /* @__PURE__ */ Object.freeze(["codex", "antigravity"]);
 var GUARD_SCRIPTS = /* @__PURE__ */ Object.freeze(["guard", "env-glob", "github-commands", "claude", ...GUARD_FORMATS]);
@@ -5055,10 +5058,10 @@ function literalHomePath(home, rel, platform) {
   return { text: full, isLiteral: true };
 }
 var DEFAULT_PLATFORM = typeof process !== "undefined" ? process.platform : "linux";
-function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named = [], agentsLine = null) {
+function rulesFor(rules, h, warn, home = null, platform = DEFAULT_PLATFORM, named2 = [], agentsLine = null) {
   const m = h.models;
   const line = m && `Here the planning model is \`${m.planning}\`, the executor model \`${m.executor}\` and the light model \`${m.light ?? m.executor}\`.${Object.values(m).some((v) => v?.includes(EFFORT_SLOT)) ? ` For \`${EFFORT_SLOT}\`, take the effort the tier table gives.` : ""}`;
-  const own = named.includes(h.id) && `Where a table cell names \`${h.id}\`, take the effort given there instead of the cell's first.`;
+  const own = named2.includes(h.id) && `Where a table cell names \`${h.id}\`, take the effort given there instead of the cell's first.`;
   const said = [line, own].filter(Boolean).join(" ");
   const keep = (kind, c) => h.capabilities.includes(c) === (kind === "if");
   let blockText = blocks(rules, keep, "the rules file");
@@ -5222,7 +5225,7 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
     const root = `${RENDERED_REL}${h.id}`;
     const warn = (why) => warnings.push(`${h.id}: ${why}`);
     const claude = h.id === "claude";
-    const named = (path, found) => {
+    const named2 = (path, found) => {
       if (claude) return;
       const own = Object.values(h.models ?? {}).map((m) => m?.toLowerCase());
       for (const m of new Set(found)) if (!own.includes(m.toLowerCase())) warnings.push(`\`${path}\` names model \`${m}\`, which ${h.name} may not have`);
@@ -5243,15 +5246,15 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
     if (size > limit) refuse2("rules-cap", `the rules for ${h.id} take ${size} bytes, over its cap of ${limit}.`);
     if (sharedCap !== null && size > sharedCap / 2) warn(`the rules take ${size} of ${sharedCap} shared bytes; project files share the rest.`);
     files.set(`${root}/rules.md`, text);
-    named(h.rules.path, text.match(MODEL_NAME_RE) ?? []);
-    named("~/.pact/work.md", work.match(MODEL_NAME_RE) ?? []);
+    named2(h.rules.path, text.match(MODEL_NAME_RE) ?? []);
+    named2("~/.pact/work.md", work.match(MODEL_NAME_RE) ?? []);
     if (parts.agents) {
       for (const [name, source] of agents) {
         const { model } = models.get(name);
         const [file, out] = agentFor(name, source, h, models.get(name), tables, warn);
         files.set(`${root}/agents/${file}`, out);
         const asked = frontmatter(source, `the agent ${name}`).values.get("model");
-        if (model !== null && !ROLES.includes(asked)) named(`${h.agents.dir}/${file}`, [model]);
+        if (model !== null && !ROLES.includes(asked)) named2(`${h.agents.dir}/${file}`, [model]);
       }
     }
     if (parts.commands) for (const [name, source] of commands) files.set(`${root}/commands/pact/${name}.md`, blocksFor(source, h, `the command ${name}`));
@@ -10374,8 +10377,8 @@ function blockProblems(text) {
 function startingTools(machine) {
   if (!Array.isArray(machine?.tools)) return { tools: null, decisionModel: null };
   const tools = OPT_TOOLS.map((c) => c.name).filter((n) => machine.tools.includes(n));
-  const named = DECISION_MODELS.some((m) => m.name === machine.decisionModel) ? machine.decisionModel : null;
-  const decisionModel = tools.includes("clef") ? named ?? DECISION_MODELS[0].name : null;
+  const named2 = DECISION_MODELS.some((m) => m.name === machine.decisionModel) ? machine.decisionModel : null;
+  const decisionModel = tools.includes("clef") ? named2 ?? DECISION_MODELS[0].name : null;
   return { tools, decisionModel };
 }
 function initialState() {
@@ -13921,15 +13924,15 @@ function boot() {
   const MODEL_LABELS = { planning: "Planning model", executor: "Executor model", light: "Light model" };
   const OTHER = "__other__";
   function redrawHarnesses(next) {
-    const named = (n) => n && n.getAttribute ? n.getAttribute("aria-label") || (/^(BUTTON|SUMMARY)$/.test(n.tagName) ? n.textContent : "") : "";
-    const at = next || named(document.activeElement);
+    const named2 = (n) => n && n.getAttribute ? n.getAttribute("aria-label") || (/^(BUTTON|SUMMARY)$/.test(n.tagName) ? n.textContent : "") : "";
+    const at = next || named2(document.activeElement);
     drawHarnessDialog();
     renderOutput();
     const box = $("harnesses");
     if (!at || typeof box.querySelectorAll !== "function") return;
     const to = (
       /** @type {HTMLElement | undefined} */
-      [...box.querySelectorAll("input, select, button, summary")].find((n) => named(n) === at) || box.querySelector(".vl-tool-title")
+      [...box.querySelectorAll("input, select, button, summary")].find((n) => named2(n) === at) || box.querySelector(".vl-tool-title")
     );
     if (!to) return;
     if (to.tagName === "H2") to.tabIndex = -1;
