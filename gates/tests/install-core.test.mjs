@@ -1090,6 +1090,21 @@ test('the plan: drift, overwrite, add, delete, yours and unchanged; a record has
   assert.deepEqual(core.plan(null, repoFiles, live, noLink, TARGETS).delete, ['.claude/agents/builder.md']);
 });
 
+// PACT-446 C3, C4: H('c') is a live file's own hash; the hashes of its text with either line ending say whether the pact's text is still in it.
+test("the plan: a file whose line endings alone changed is no drift and is written back, a converted agent stays the pact's, and a real edit still counts", () => {
+  const converted = lf => ({ exists: true, file: true, sha256: H('c'), textSha256: [lf, H('e')] });
+  const liveFiles = new Map([['.claude/CLAUDE.md', converted(H('1'))], ['.pact/review.md', converted(H('9'))], ['.claude/agents/a.md', converted(H('3'))], ['.claude/agents/b.md', converted(H('9'))], ['.claude/agents/new.md', converted(H('5'))], ['.claude/agents/mine.md', converted(H('9'))], ['.claude/agents/old.md', converted(H('6'))], ['.pact/guard/codex.cmd', { exists: true, file: true, sha256: H('c'), textSha256: [H('c'), H('b')] }]]);
+  const live = rel => liveFiles.get(rel) ?? { exists: false, file: false, sha256: null, textSha256: [] };
+  const repoFiles = new Map([['.claude/CLAUDE.md', H('1')], ['.pact/review.md', H('2')], ['.claude/agents/a.md', H('3')], ['.claude/agents/b.md', H('4')], ['.claude/agents/new.md', H('5')], ['.claude/agents/mine.md', H('7')], ['.pact/guard/codex.cmd', H('b')]]);
+  const record = core.parseRecord(json({ commit: 'x', files: [kept('.claude/CLAUDE.md', H('1').toUpperCase()), kept('.pact/review.md', H('2')), kept('.claude/agents/a.md', H('3')), kept('.claude/agents/b.md', H('4')), kept('.claude/agents/old.md', H('6')), kept('.pact/guard/codex.cmd', H('b'))] }));
+  const p = core.plan(record, repoFiles, live, noLink, TARGETS);
+  assert.deepEqual(p.drift, ['.pact/review.md (changed since the install)']);
+  assert.deepEqual(p.yours, ['.claude/agents/b.md', '.claude/agents/mine.md']);
+  assert.deepEqual(p.overwrite, ['.claude/CLAUDE.md', '.pact/review.md', '.claude/agents/a.md', '.claude/agents/new.md', '.pact/guard/codex.cmd']);
+  assert.deepEqual(p.delete, ['.claude/agents/old.md']);
+  assert.equal(p.same, 0);
+});
+
 // #262 C25, from CodeRabbit's review: a recorded agent path that is now a folder is drift, never the person's file.
 test('the plan: a recorded agent path that is no longer a file is drift, not yours', () => {
   const live = rel => (rel === '.claude/agents/a.md' ? { exists: true, file: false, sha256: null } : { exists: false, file: false, sha256: null });
@@ -2088,6 +2103,8 @@ test('the identity gitconfig split finds the owner\'s lines below the marker, an
   const want = core.identityGitconfigText({ userHome: 'C:\\Users\\e', binary: 'C:\\x\\gh-app-auth.exe', app: APP, xdg: false });
   assert.ok(want.endsWith(`\n${core.IDENTITY_OWNER_MARKER}\n`));
   assert.deepEqual(core.identityGitconfigSplit(`${want}[alias]\n\tco = checkout\n`), { pact: want, owner: '[alias]\n\tco = checkout\n', marked: true });
+  // PACT-446: converted to CRLF, the owner's lines are still found.
+  assert.deepEqual(core.identityGitconfigSplit(`${want}[alias]\n\tco = checkout\n`.replaceAll('\n', '\r\n')), { pact: want, owner: '[alias]\n\tco = checkout\n', marked: true });
   assert.equal(core.identityGitconfigSplit('[user]\n\tname = x\n').marked, false);
   assert.equal(core.identityGitconfigSplit('[user]\n\tname = x\n').owner, '');
 });

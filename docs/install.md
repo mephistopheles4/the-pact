@@ -508,7 +508,9 @@ parts:
     read tool it asks for.
 - **`Drift:`.** On a later install, the number of installed files and
   settings entries changed since the last one. If it isn't 0, stop: `--apply` refuses, and you
-  would lose those edits. On a first install it is 0. An entry the apply
+  would lose those edits. On a first install it is 0. A file whose line endings
+  alone changed, as a git clone on Windows can do, isn't drift: the apply
+  writes the pact's own bytes back. An entry the apply
   removes anyway, such as the old `gh` shim's `PATH` in `settings.json`,
   isn't drift once you have taken it out.
 - **`Overwrite:`, `Add:` and `Delete:`.** The files `--apply` would replace,
@@ -522,8 +524,8 @@ parts:
   which older pact versions shipped.
 - **`Yours, left as is:`.** Agent files the pact leaves alone: one it didn't
   write, such as your own agent with a pact agent's name, or one it wrote
-  that you have changed since. The install never overwrites, deletes or
-  records them, and a changed pact agent is not drift. Delete your file to
+  that you have changed since, in more than its line endings. The install never
+  overwrites, deletes or records them, and a changed pact agent is not drift. Delete your file to
   get the pact's back at the next install.
 - **A retired agent's name.** The pact retired `good-enough-lens`, and
   three warnings name it, each with fixed words and never your text:

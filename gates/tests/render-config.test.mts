@@ -341,7 +341,7 @@ const BAD = [
   ['an own harness that is not an object', '{"schema": 1, "harnesses": {"own": ["mine"]}}', 'config-harnesses', /harnesses must be an object/],
   ['edits as an object', '{"schema": 1, "edits": {}}', 'config-edits', /edits must be a list/],
   ['a byte-order mark', '﻿{"schema": 1}', 'bom', /a byte-order mark/],
-  ['a carriage return', '{"schema": 1}\r\n', 'characters', /a carriage return/],
+  ['a lone carriage return', '{"schema":\r 1}\n', 'characters', /a carriage return/],
   ['a control character', '{"schema": 1, "x\u0007": 1}', 'characters', /a control or line-separator character/],
   ['a hidden character', '{"schema": 1​}', 'invisible', /an invisible or direction-changing character/],
   ['a direction override', '{"schema": 1, "settings": {"usage-pause‮": 90}}', 'invisible', /an invisible or direction-changing character/],

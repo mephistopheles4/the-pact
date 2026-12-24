@@ -62,8 +62,8 @@ how every session in every repo behaves. So:
   ([Undo an apply](../install.md#undo-an-apply)).
 - **It deletes only pact files:** those the last manifest lists that the repo
   dropped. Your own agents and skills are never touched. An agent file the
-  pact didn't write, or one changed since it wrote it, is yours: the dry run
-  lists it under "Yours, left as is", and the install never overwrites,
+  pact didn't write, or one changed since it wrote it in more than its line endings, is yours: the
+  dry run lists it under "Yours, left as is", and the install never overwrites,
   deletes or records it. Delete your file to get the pact's back.
 - **Never commit `pact/rules.source.md`.** The install makes it from
   `pact/rules.md` for the builder kit, and a commit that holds one refuses

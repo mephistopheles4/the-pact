@@ -94,10 +94,11 @@ function utf8Length(text) {
   return n;
 }
 
-/** What the page finds wrong in a block file's text, as plain sentences. */
-function blockProblems(text) {
+/** What the page finds wrong in a block file's text, as plain sentences. A CRLF line ending is not a problem, as in the renderer. */
+function blockProblems(raw) {
   const out = [];
-  if (utf8Length(text) > BLOCK_MAX) out.push('the block is larger than 16 KiB');
+  const text = raw.replaceAll('\r\n', '\n');
+  if (utf8Length(raw) > BLOCK_MAX) out.push('the block is larger than 16 KiB');
   if (text.includes('\r')) out.push('a carriage return');
   const body = text.endsWith('\n') ? text.slice(0, -1) : text;
   if (body.trim() === '') return ['the block is empty'];

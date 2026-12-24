@@ -11,6 +11,7 @@ import { depsRequire } from '../pact/deps-load.mjs';
 import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import { FOLD_CASE, realOrResolved } from './paths.mjs';
+import { lineFeeds } from './shared.mjs';
 
 export const sha256 = b => createHash('sha256').update(b).digest('hex');
 export const blobId = b => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
@@ -146,16 +147,20 @@ export function isFile(p) {
   }
 }
 
-/** A live path's state, as the plan reads it: whether anything is there, whether it is a file, and its hash. */
+/** A live path's state, as the plan reads it: whether anything is there, whether it is a file, its hash, and the hashes of the same text with LF and with CRLF line endings. */
 export function liveState(p) {
   let st;
   try {
     st = statSync(p);
   } catch {
-    return { exists: false, file: false, sha256: null };
+    return { exists: false, file: false, sha256: null, textSha256: [] };
   }
-  if (!st.isFile()) return { exists: true, file: false, sha256: null };
-  return { exists: true, file: true, sha256: fileSha256(p) };
+  if (!st.isFile()) return { exists: true, file: false, sha256: null, textSha256: [] };
+  const bytes = readFileSync(p);
+  const lf = lineFeeds(bytes);
+  // The pact's Windows launchers are recorded with CRLF, every other file with LF.
+  const crlf = Buffer.from(lf.toString('latin1').replaceAll('\n', '\r\n'), 'latin1');
+  return { exists: true, file: true, sha256: sha256(bytes), textSha256: [sha256(lf), sha256(crlf)] };
 }
 
 /**
