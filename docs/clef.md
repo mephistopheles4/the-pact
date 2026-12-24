@@ -169,7 +169,7 @@ A refusal is two lines, `REFUSED <word>: <reason>` and then a `NEXT:` line sayin
 
 **Changing the variant.** Run `clef stop`, then `clef setup --variant <variant> --yes`; setup refuses `clef-running` while a supervisor lives. `flash` is the default, so a `setup` with no `--variant` selects `flash`, whatever was set up before. A downloaded model stays on disk when you switch, and switching back hashes it instead of downloading it again; both together take about 26 GB. `remove --yes` deletes them. A `setup.json` written before variants existed reads as `flash`.
 
-**Backend and speed.** The [platform table](#platforms) says what setup picks; `--cpu` forces CPU. In the [one-off runs](#one-off-runs-on-cpu) a CPU answer took 8 to 23 s on Linux and Windows and 34 to 70 s on the Intel Mac, and it **can take up to 3 minutes** on a slow machine; the text in its `state` can make it slow. The supervisor answers `no-answer` after 180 s with nothing from the server on CPU, and 60 s on a GPU. Give a caller's own timeout the same room. The [coverage hint](coverage.md) gives up after 60 s, so on a CPU it can end `unavailable (timeout)`.
+**Backend and speed.** The [platform table](#platforms) says what setup picks; `--cpu` forces CPU. In the [one-off runs](#one-off-runs-on-cpu) a CPU answer took 8 to 23 s on Linux and Windows and 34 to 70 s on the Intel Mac, and it **can take up to 3 minutes** on a slow machine; the text in its `state` can make it slow. The supervisor answers `no-answer` after 180 s with nothing from the server on CPU, and 60 s on a GPU. Give a caller's own timeout the same room.
 
 ## How a caller uses it
 

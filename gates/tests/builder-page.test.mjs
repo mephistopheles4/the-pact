@@ -1921,13 +1921,12 @@ test('a tools list set on the page is saved in the installer\'s order, and wins 
 });
 
 // PACT-128 C13
-test('stub page: one box enables a decision-model menu that starts at Clef Flash; a save writes the choice with its tool; only Jev shows the key notice', () => {
+test('stub page: one box enables a decision-model menu that starts at Clef Flash; a save writes the choice with its tool', () => {
   const P = bootPage();
   openSettings(P);
   const node = (tag, label) => P.find(P.ids.settings, n => n.tag === tag && n.attrs['aria-label'] === label)[0];
   const box = () => node('input', 'Install a decision-one model');
   const menu = () => node('select', 'Decision model');
-  const notice = 'Jev runs at TypeSafe, not on this machine. Set TYPESAFE_API_KEY in your environment, and list each repo Jev may be sent in ~/.pact/coverage.json: for a listed repo, the coverage hint sends security findings and threat-model entries to TypeSafe. Read docs/coverage.md for its terms first.';
   const saved = () => {
     P.button(P.ids.actions, 'Export').click();
     const text = P.ids.output.text;
@@ -1942,16 +1941,14 @@ test('stub page: one box enables a decision-model menu that starts at Clef Flash
     n.listeners.change.forEach(f => f({}));
   };
   assert.deepEqual([box().checked, menu().disabled, menu().value], [false, true, 'clef-flash']);
-  assert.deepEqual(menu().children.map(o => o.attrs.value ?? o.value), ['clef-flash', 'clef-full', 'jev']);
+  assert.deepEqual(menu().children.map(o => o.attrs.value ?? o.value), ['clef-flash', 'clef-full']);
   assert.deepEqual(saved(), [null, null]);
   choose(box(), 'checked', true);
   assert.deepEqual([menu().disabled, saved()], [false, ['clef-flash', '["clef"]']]);
-  for (const [model, tools] of [['clef-full', '["clef"]'], ['jev', '[]'], ['clef-flash', '["clef"]']]) {
+  for (const model of ['clef-full', 'clef-flash']) {
     choose(menu(), 'value', model);
-    assert.deepEqual(saved(), [model, tools]);
+    assert.deepEqual(saved(), [model, '["clef"]']);
     assert.equal(menu().value, model);
-    assert.equal(P.ids.settings.text.includes(notice), model === 'jev', model);
-    assert.equal(P.ids.settings.text.includes('TYPESAFE_API_KEY'), model === 'jev', model);
   }
   choose(box(), 'checked', false);
   assert.deepEqual(saved(), [null, '[]']);
@@ -1962,20 +1959,19 @@ test('stub page: one box enables a decision-model menu that starts at Clef Flash
   // Each change redraws the section, so the focus goes to the new copy of the control that was changed.
   choose(box(), 'checked', true);
   assert.equal(focused, box());
-  choose(menu(), 'value', 'jev');
+  choose(menu(), 'value', 'clef-full');
   assert.equal(focused, menu());
-  const described = P.find(P.ids.settings, n => n.attrs.id !== undefined && n.attrs.id === menu().attrs['aria-describedby']);
-  assert.deepEqual(described.map(n => n.text), [notice], 'the menu is described by the notice');
-  choose(menu(), 'value', 'clef-flash');
-  assert.equal(menu().attrs['aria-describedby'], undefined);
 });
 
 // PACT-128 C13
 test('the decision model is kept with the tools list when left as is, and goes with a list set on the page', () => {
-  const folder = '{"schema":1,"tools":["coverage"],"decision-model":"jev"}';
-  const merged = s => JSON.parse(L.keepFolderKeys(L.buildFiles(s), folder).files[0].text);
+  const folder = '{"schema":1,"tools":["clef"],"decision-model":"clef-full"}';
+  const merged = (s, from = folder) => JSON.parse(L.keepFolderKeys(L.buildFiles(s), from).files[0].text);
   const s = L.startState();
-  assert.deepEqual([merged(s).tools, merged(s)['decision-model']], [['coverage'], 'jev']);
+  assert.deepEqual([merged(s).tools, merged(s)['decision-model']], [['clef'], 'clef-full']);
+  // PACT-392: the removed hint's names go; the rest of the list stays.
+  const old = merged(s, '{"schema":1,"tools":["poster","coverage"],"decision-model":"jev"}');
+  assert.deepEqual([old.tools, Object.hasOwn(old, 'decision-model')], [['poster'], false]);
   s.tools = ['poster'];
   assert.deepEqual([merged(s).tools, Object.hasOwn(merged(s), 'decision-model')], [['poster'], false]);
 });

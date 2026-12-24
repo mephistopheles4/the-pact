@@ -79,7 +79,6 @@ gates/tests/config-base.test.mjs
 gates/tests/config-install.test.mjs
 gates/tests/contained.test.mjs
 gates/tests/copy-list.mjs
-gates/tests/coverage.test.mjs
 gates/tests/default-config.test.mjs
 gates/tests/deps.test.mjs
 gates/tests/evals.test.mjs
@@ -147,7 +146,6 @@ gates/tests/skill-links.test.mjs
 gates/tests/source-pins.test.mjs
 gates/tests/taught-commands.test.mjs
 gates/tests/text.mjs
-gates/tests/threat-entries.test.mjs
 gates/tests/toc.test.mjs
 gates/tests/tools-install.test.mjs
 gates/tests/tools.test.mjs
@@ -178,7 +176,6 @@ pact/hooks/usage-pause.mjs
 pact/tools/args.mjs
 pact/tools/cleaner.mjs
 pact/tools/clef.mjs
-pact/tools/coverage.mjs
 pact/tools/keystore.mjs
 pact/tools/linear-app.mjs
 pact/tools/poster.mjs

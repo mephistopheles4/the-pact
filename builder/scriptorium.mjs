@@ -119,7 +119,7 @@ function startingTools(machine) {
   if (!Array.isArray(machine?.tools)) return { tools: null, decisionModel: null };
   const tools = OPT_TOOLS.map(c => c.name).filter(n => machine.tools.includes(n));
   const named = DECISION_MODELS.some(m => m.name === machine.decisionModel) ? machine.decisionModel : null;
-  const decisionModel = tools.includes('clef') ? (named && named !== 'jev' ? named : DECISION_MODELS[0].name) : named === 'jev' ? 'jev' : null;
+  const decisionModel = tools.includes('clef') ? named ?? DECISION_MODELS[0].name : null;
   return { tools, decisionModel };
 }
 
@@ -514,6 +514,9 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
   if (new Set(keys).size !== keys.length) return { refuse: 'The folder already holds a config.json that gives a key twice, which the installer refuses, so nothing was written. Fix that file, then save again.' };
   const config = JSON.parse(files[0].text);
   for (const k of kept) config[k] = doc[k];
+  // The coverage hint is gone (PACT-392): the install skips its two names in an older file, and a save leaves them out.
+  if (kept.includes('tools') && Array.isArray(config.tools)) config.tools = config.tools.filter(n => n !== 'coverage');
+  if (config['decision-model'] === 'jev') delete config['decision-model'];
   if (settings.length) {
     const written = config.agents || {};
     const merged = settings.map(([name, set]) => {
@@ -935,8 +938,7 @@ function effectiveCommands(state) {
 const OPT_TOOLS = Object.freeze([
   { name: 'poster', what: "Posts free text to GitHub as your gh account, edits what a session posted, and reads back what landed; its scan is a backstop, not a guarantee. Turning it on adds a rule to the rules file, which a dry run with --review-folder shows." },
   { name: 'cleaner', what: "Removes leftover worktrees under .claude/worktrees/ and their local branches, only those it named back and you said yes to; it forces only on an override pair you gave for that run. Turning it on adds a rule to the rules file, deny rules on raw removal commands and ask rules on remove --override to Claude Code's settings.json and the cross-harness guard hook." },
-  { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. Jev runs at TypeSafe, and choosing it installs nothing here. It adds nothing to the rules file." },
-  { name: 'coverage', what: "Adds an advisory coverage hint for a security finding: it asks the decision model whether the project's threat model already covers it, and rules nothing. With Clef nothing leaves this machine; with Jev, the findings of the repos you list go to TypeSafe. It adds nothing to the rules file." },
+  { name: 'clef', label: 'Install a decision-one model', what: "Clef Flash and Clef Full are local decision models, run with no Ollama. Choosing one turns on the tool clef: when you run its setup, it downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only. It adds nothing to the rules file." },
   { name: 'signet', what: "Lets an agent use a secret from your password manager by reference, as its own agent identity, without seeing the value. Each provider uses Proton Pass or 1Password, as you set it up; Settings picks the one setup uses when you don't name one. It runs that manager's CLI with the provider's token kept in the platform's secret store, and puts secrets into one command at a time. With Proton Pass it sends each use's reason, and which items it used, to Proton Pass; with 1Password the reason stays in signet's local log, and a command run through signet can read the token. You run its setup yourself, in your own terminal (docs/signet.md)." },
   { name: 'linear-app', what: "Lets each provider's sessions reach Linear through their harness's Linear connector as that provider's own Linear app. It keeps each provider's Linear token in the platform's secret store, mints it through signet from the Linear client you keep in the provider's password manager (Proton Pass or 1Password), and sends the mint, the revoke of any token it replaces or refuses, and each connector call to Linear; with Proton Pass, signet sends each mint's reason and the items it read to Proton Pass. It needs signet. Its guide walks the setup one provider at a time (docs/linear-app.md)." },
 ]);
@@ -944,9 +946,7 @@ const OPT_TOOLS = Object.freeze([
 const DECISION_MODELS = Object.freeze([
   { name: 'clef-flash', label: 'Clef Flash (default): local, about 6.7 GB' },
   { name: 'clef-full', label: 'Clef Full: local, about 19.5 GB' },
-  { name: 'jev', label: "Jev: TypeSafe's API, nothing to install" },
 ]);
-const JEV_NOTICE = 'Jev runs at TypeSafe, not on this machine. Set TYPESAFE_API_KEY in your environment, and list each repo Jev may be sent in ~/.pact/coverage.json: for a listed repo, the coverage hint sends security findings and threat-model entries to TypeSafe. Read docs/coverage.md for its terms first.';
 // #262 addendum 3: a save writes agent files and never deletes one, and every file in agents/ installs.
 const AGENTS_NOTE = 'An agent file a save writes is yours: an install never writes over it, and a save deletes nothing.';
 
@@ -3416,7 +3416,7 @@ function boot() {
       });
       return el('label', { class: 'command-row vl-check' }, box, el('code', { text: c.name }), el('span', { class: 'vl-annot', text: c.what }));
     };
-    // The clef row: one box for a decision model, and the menu it enables. A local choice lists clef; Jev installs nothing.
+    // The clef row: one box for a decision model, and the menu it enables. A choice lists clef.
     const modelRow = c => {
       const model = state.decisionModel;
       const box = el('input', { type: 'checkbox', 'aria-label': c.label });
@@ -3424,13 +3424,12 @@ function boot() {
       const menu = el('select', { class: 'vl-select', 'aria-label': 'Decision model' }, ...DECISION_MODELS.map(m => el('option', { value: m.name, text: m.label })));
       menu.value = model ?? DECISION_MODELS[0].name;
       menu.disabled = model === null;
-      if (model === 'jev') menu.setAttribute('aria-describedby', 'jev-notice');
       modelControls = { box, menu };
       // The redraw replaces both controls, so the focus goes to the new copy of the one that was changed.
       const choose = (next, changed) => {
         const now = Array.isArray(state.tools) ? state.tools.filter(n => n !== c.name) : [];
         state.decisionModel = next;
-        state.tools = next !== null && next !== 'jev' ? [...now, c.name] : now;
+        state.tools = next !== null ? [...now, c.name] : now;
         renderSettings();
         renderOutput();
         modelControls[changed].focus({ preventScroll: true });
@@ -3442,7 +3441,6 @@ function boot() {
         { class: 'acc-stack' },
         el('label', { class: 'command-row vl-check' }, box, el('span', { text: c.label }), el('span', { class: 'vl-annot', text: c.what })),
         el('div', { class: 'command-row model-row' }, el('span'), el('span'), menu),
-        model === 'jev' ? el('p', { id: 'jev-notice', class: 'vl-callout vl-callout--caution', role: 'status', text: JEV_NOTICE }) : null,
       );
     };
     const leave = chip('Leave as is', set === null, () => {

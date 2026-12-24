@@ -30,10 +30,10 @@ export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // gates/shared.mjs. A tool installs to TOOLS_DEST<name>.mjs only when the
 // configuration's tools list names it. linear-app is on it too, and the tools
 // list turns it on.
-export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
+export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gates/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'coverage', 'signet', 'linear-app']) });
+export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'signet', 'linear-app']) });
 const TOOLS_DEST = '.pact/tools/';
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
@@ -59,7 +59,6 @@ const TOOL_WARNS = Object.freeze({
   poster: " and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.",
   cleaner: ' and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.',
   clef: ' and, when you run its setup, downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.',
-  coverage: ' and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.',
   signet: " and runs Proton Pass's CLI or 1Password's for each provider, as you set each one up, with that provider's token in the platform's secret store, or a file you chose on Linux; it fetches secrets into one command at a time. With Proton Pass, each use's reason and the items it used go there. With 1Password, the service-account token goes to each `op` call, where a command run through signet can read it, and the reason stays in signet's local log. Its deny rules on direct pass-cli and op use are a speed bump, not a gate.",
   'linear-app': " and holds each provider's Linear token in the platform's secret store, or a file you chose on Linux, with references to the Linear client in the provider's password manager; it mints through signet, and sends the mint, the revoke of any token it replaces or refuses, and each Linear connector call to Linear. It needs signet.",
 });
@@ -957,7 +956,10 @@ export const firstInstallLine = (record, on) => (record === null && on.includes(
 const COMMANDS_RE = /^COMMANDS (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const COMMANDS_OFF_RE = /^COMMANDS_OFF (none|empty|[a-z-]+(?:,[a-z-]+)*)$/;
 const TOOLS_RE = /^TOOLS (none|[a-z-]+(?:,[a-z-]+)*)$/;
-const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full|jev)$/;
+const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full)$/;
+// What a configuration may still name of the coverage hint, which the pact removed (PACT-392): `coverage` on the tools list and
+// `jev` as the decision model. The render reports each at most once and turns neither on.
+const HINT_GONE_RE = /^HINT-GONE (coverage|jev)$/;
 // A skill source's path (#183 T4a), as the renderer checks it: owner/name, a full commit, a relative folder whose last segment is the skill's name.
 const SKILL_LINE_RE = /^SKILL ([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+ )(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt] )[A-Za-z0-9._-]+) ([0-9a-f]{40}) ([A-Za-z0-9._][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._][A-Za-z0-9._-]*)*)$/;
 const SKILL_PATHS_MAX = 100;
@@ -982,7 +984,8 @@ export const DEFAULT_CONFIG_NAME = 'Level 3 · Full';
  * COMMANDS line names pact commands, each once, in PACT_COMMANDS order (#203).
  * One TOOLS line follows it straight after, naming pact tools the same way
  * (#280), and none with no configuration. At most one DECISION-MODEL line
- * follows, none with no configuration. At most one SENSITIVE line, when the
+ * follows, none with no configuration, and HINT-GONE lines only after the
+ * TOOLS line, each name once. At most one SENSITIVE line, when the
  * configuration holds a sensitive key (PACT-155), none with no configuration.
  * A CONFIG line names a user file, the pact's default (#183 T4a) or none; the
  * digest is taken over "user" or "default" to match. SKILL lines follow the
@@ -1016,6 +1019,8 @@ export function parseRenderLines(lines, { project, hash }) {
   let commandsOffKeyPresent = false;
   let tools = null;
   let decisionModel = null;
+  /** @type {string[]} */
+  const hintGone = [];
   /** @type {boolean | 'default'} The base gave it when 'default' (PACT-169). */
   let sensitive = false;
   let sensitiveRouteUnshown = false;
@@ -1134,6 +1139,8 @@ export function parseRenderLines(lines, { project, hash }) {
       toolsAt = at;
     } else if ((m = DECISION_MODEL_RE.exec(l)) && toolsAt >= 0 && decisionModel === null) {
       decisionModel = m[1];
+    } else if ((m = HINT_GONE_RE.exec(l)) && toolsAt >= 0 && !hintGone.includes(m[1])) {
+      hintGone.push(m[1]);
     } else refuse('render-unknown-line', 'the renderer printed a line the install does not read.');
   }
   if (!renderHash || !diffHash || configs.length !== 1) refuse('render-counts', 'the renderer did not report exactly one output hash, one diff hash and one configuration line.');
@@ -1151,6 +1158,7 @@ export function parseRenderLines(lines, { project, hash }) {
     if (commandsKeyPresent || commands.length || commandsOffKeyPresent || commandsOff.length) refuse('render-none-extras', 'the renderer reported a pact command with no configuration.');
     if (tools.length) refuse('render-none-extras', 'the renderer reported a pact tool with no configuration.');
     if (decisionModel !== null) refuse('render-none-extras', 'the renderer reported a decision model with no configuration.');
+    if (hintGone.length) refuse('render-none-extras', 'the renderer reported a name of the removed coverage hint with no configuration.');
     if (sensitive) refuse('render-none-extras', 'the renderer reported a sensitive key with no configuration.');
     if (workflows.length) refuse('render-none-extras', 'the renderer reported a workflow playbook with no configuration.');
     if (skills.length) refuse('render-none-extras', 'the renderer reported a skill source with no configuration.');
@@ -1167,7 +1175,7 @@ export function parseRenderLines(lines, { project, hash }) {
     const text = `${config.kind} ${config.sha256}\n${part('user')}${base ? `default ${base}\n${part('default')}` : ''}`;
     if (digest !== hash(Buffer.from(text, 'ascii')).slice(0, 12)) refuse('render-digest', "the renderer's configuration digest is missing or does not match the configuration hashes it reported.");
   }
-  return { renderHash, diffHash, config, digest, values, edits, blockHashes, base, defaultBlockHashes, sameAsDefault, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, sensitive, sensitiveKept, sensitiveRouteUnshown, workflows, shippedWorkflows, skills };
+  return { renderHash, diffHash, config, digest, values, edits, blockHashes, base, defaultBlockHashes, sameAsDefault, retiredNames, retiredSettings, agentSets, commands, commandsKeyPresent, commandsOff, commandsOffKeyPresent, tools, decisionModel, hintGone, sensitive, sensitiveKept, sensitiveRouteUnshown, workflows, shippedWorkflows, skills };
 }
 
 /**
@@ -1750,9 +1758,10 @@ export function commandsUpgradeNote(parsed, on, project = false) {
  * The Tools block of a dry run (#280): every pact tool, on or off, how to turn
  * one on, and a WARN line for each tool on, naming where it installs and what
  * it does. `model` is the configuration's decision model, or null; `identity`
- * is whether the agent-identity switch is on.
+ * is whether the agent-identity switch is on. `hintGone` is what the
+ * configuration still names of the removed coverage hint, for one line.
  */
-export function toolsBlock(on, stagedRels, model = null, identity = false) {
+export function toolsBlock(on, stagedRels, model = null, identity = false, hintGone = []) {
   const staged = new Set(stagedRels);
   const out = ['Tools:'];
   for (const name of PACT_TOOLS) out.push(`  ${name}: ${on.includes(name) ? 'on' : 'off'}${staged.has(`pact/tools/${name}.mjs`) ? '' : ' (not in this commit)'}`);
@@ -1765,11 +1774,7 @@ export function toolsBlock(on, stagedRels, model = null, identity = false) {
   for (const name of on) out.push(`  WARN: the user configuration turns on the pact tool ${name}; it installs to ${TOOLS_DEST}${name}.mjs${TOOL_WARNS[name]}`);
   // PACT-81: a new installer learns clef's next step from the install itself.
   if (on.includes('clef')) out.push(`  clef next step: run \`node ~/.pact/tools/clef.mjs setup${model === 'clef-full' ? ' --variant full' : ''}\`, then the same with \`--yes\`; docs/clef.md says what it does.`);
-  if (on.includes('coverage')) {
-    if (!on.includes('clef') && model !== 'jev') out.push(`  WARN: coverage needs a decision model: turn on clef, or set "decision-model": "jev" in ${CONFIG_REL}.`);
-    const clef = model === 'jev' ? '' : 'set up clef; or, for jev, set "decision-model" to "jev", ';
-    out.push(`  coverage next step: ${clef}set TYPESAFE_API_KEY and list each repo in ~/.pact/coverage.json; docs/coverage.md says what it does.`);
-  }
+  if (hintGone.length) out.push(`  NOTE: the pact removed the coverage hint, so this install skips ${hintGone.map(n => `\`${n}\``).join(' and ')} in ${CONFIG_REL}; you need not change the file.${hintGone.includes('jev') ? ' If you set TYPESAFE_API_KEY for it, unset it and revoke the key.' : ''}`);
   return out;
 }
 

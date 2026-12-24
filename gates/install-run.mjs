@@ -875,7 +875,7 @@ async function main() {
   for (const l of core.commandsBlock(on, staged.keys(), parsed.commands, parsed.commandsOff)) say(l);
   const upgradeNote = core.commandsUpgradeNote(parsed, on, project);
   if (upgradeNote) say(upgradeNote);
-  for (const l of core.toolsBlock(toolsOn, staged.keys(), project ? null : parsed.decisionModel, identitySwitch)) say(l);
+  for (const l of core.toolsBlock(toolsOn, staged.keys(), project ? null : parsed.decisionModel, identitySwitch, parsed.hintGone)) say(l);
   for (const l of core.skillsBlock(parsed)) say(l);
   if (run.dirty) say(`Working tree: DIRTY (${run.dirty} path(s)); the check ran on commit ${commit}, and uncommitted edits are not checked. --apply will refuse.`);
   else say('Working tree: clean');

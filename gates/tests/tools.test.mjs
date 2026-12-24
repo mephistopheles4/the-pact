@@ -24,7 +24,7 @@ const GOOD = "console.log('a tool');\n";
 // #280 C3
 test('the pact tool list is one list: the install keeps the same names in the same order', () => {
   assert.deepEqual([...INSTALL_TOOLS], [...PACT_TOOLS]);
-  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
+  assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
   assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(INSTALL_TOOLS));
 });
 
@@ -210,10 +210,10 @@ test('clef on: the TOOLS line names it, in PACT_TOOLS order, and the rules file 
   assert.deepEqual(renderWith(t, null).lines.filter(l => l.startsWith('TOOLS')), ['TOOLS none'], 'off by default');
 });
 
-// #PACT-122 #PACT-119 C9: clef and coverage are the tools with no rules part; the agent-identity switch fills its part when on, signet when it is listed.
+// #PACT-122 #PACT-119 C9: clef and linear-app are the tools with no rules part; the agent-identity switch fills its part when on, signet when it is listed.
 // The Scriptorium page shows each part as the render writes it, line for line (PACT-168 Test round 1).
-test('the tools that name nothing in the rules file are exactly clef, coverage and linear-app, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
-  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'coverage', 'linear-app']);
+test('the tools that name nothing in the rules file are exactly clef and linear-app, and every other pact tool has a part that fills when it is on, shown whole on the Scriptorium page', t => {
+  assert.deepEqual([...TOOLS_WITHOUT_PART], ['clef', 'linear-app']);
   const withPart = PACT_TOOLS.filter(n => !TOOLS_WITHOUT_PART.includes(n));
   assert.deepEqual(withPart, ['poster', 'cleaner', 'signet']);
   const off = readFileSync(join(renderWith(t, '{"schema": 1, "tools": []}').out, 'CLAUDE.md'), 'utf8');
@@ -250,12 +250,12 @@ test('a project configuration may not hold tools', t => {
 
 // PACT-128 C13
 {
-  const base = () => ({ config: '{"schema": 1, "tools": ["coverage"], "decision-model": "jev"}' });
+  const base = () => ({ config: '{"schema": 1, "tools": ["clef"], "decision-model": "clef-full"}' });
   const run = ({ config }, t) => {
     const r = renderWith(t, config);
     return moduleResult(r.code, r.stdout, r.stderr);
   };
-  const rows = [{ id: 'unknown-model', plant: () => ({ config: '{"schema": 1, "decision-model": "clef"}' }), fails: ['config-decision-model'], says: /decision-model must be clef-flash, clef-full or jev/, why: 'three names and no other' }];
+  const rows = [{ id: 'unknown-model', plant: () => ({ config: '{"schema": 1, "decision-model": "clef"}' }), fails: ['config-decision-model'], says: /decision-model must be clef-flash or clef-full/, why: 'two names and no other' }];
   test('render decision-model key: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`render decision-model key: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('render decision-model key: base passes after the rows', async t => assertPasses(await run(base(), t)));
@@ -263,19 +263,34 @@ test('a project configuration may not hold tools', t => {
 
 // PACT-128 C13
 test('the renderer reports a named decision model after the TOOLS line, and prints no line when none is named', t => {
-  for (const model of ['clef-flash', 'clef-full', 'jev']) {
-    const r = renderWith(t, `{"schema": 1, "tools": ["coverage"], "decision-model": "${model}"}`);
+  for (const model of ['clef-flash', 'clef-full']) {
+    const r = renderWith(t, `{"schema": 1, "tools": ["clef"], "decision-model": "${model}"}`);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.lines.slice(-3), ['TOOLS coverage', `DECISION-MODEL ${model}`, 'RESULT: pass']);
+    assert.deepEqual(r.lines.slice(-3), ['TOOLS clef', `DECISION-MODEL ${model}`, 'RESULT: pass']);
   }
-  assert.ok(!renderWith(t, '{"schema": 1, "tools": ["coverage"]}').lines.some(l => l.startsWith('DECISION-MODEL')));
+  assert.ok(!renderWith(t, '{"schema": 1, "tools": ["clef"]}').lines.some(l => l.startsWith('DECISION-MODEL')));
+});
+
+// PACT-392: a configuration that still names the removed coverage hint renders, with nothing on for it.
+test('the renderer takes the removed hint\'s two names, turns nothing on and reports each; a name that was never a tool is still refused beside them', t => {
+  const tail = config => {
+    const r = renderWith(t, config);
+    assert.equal(r.code, 0, r.out);
+    return r.lines.slice(r.lines.findIndex(l => l.startsWith('TOOLS ')));
+  };
+  assert.deepEqual(tail('{"schema": 1, "tools": ["poster", "coverage", "clef"], "decision-model": "clef-full"}'), ['TOOLS poster,clef', 'DECISION-MODEL clef-full', 'HINT-GONE coverage', 'RESULT: pass']);
+  assert.deepEqual(tail('{"schema": 1, "tools": ["coverage"], "decision-model": "jev"}'), ['TOOLS none', 'HINT-GONE coverage', 'HINT-GONE jev', 'RESULT: pass']);
+  assert.deepEqual(tail('{"schema": 1, "decision-model": "jev"}'), ['TOOLS none', 'HINT-GONE jev', 'RESULT: pass']);
+  const never = renderWith(t, '{"schema": 1, "tools": ["coverage", "sender"], "decision-model": "jev"}');
+  assert.equal(never.code, 1, never.out);
+  assert.match(never.stdout, /^FAIL config-tools: /m);
 });
 
 // PACT-128 C13
 test('a project configuration may not hold decision-model', t => {
   const proj = tempDir(t, 'pact-project-');
   mkdirSync(join(proj, '.claude'));
-  writeFileSync(join(proj, '.claude', 'pact-config.json'), '{"schema": 1, "settings": {"usage-pause": 50}, "decision-model": "jev"}');
+  writeFileSync(join(proj, '.claude', 'pact-config.json'), '{"schema": 1, "settings": {"usage-pause": 50}, "decision-model": "clef-full"}');
   const r = runCore('render', ['project', tempDir(t, 'pact-render-out-'), tempDir(t, 'pact-render-home-'), proj]);
   assert.equal(r.code, 1, r.out);
   assert.match(r.stdout, /^FAIL project-key: /m, r.out);

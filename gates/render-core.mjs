@@ -149,7 +149,8 @@
 //   COMMANDS none, empty, or the configuration's commands list, comma-joined, in PACT_COMMANDS order
 //   COMMANDS_OFF none, empty, or the configuration's commandsOff list, comma-joined, in PACT_COMMANDS order
 //   TOOLS none, or the tools the configuration turns on, comma-joined, in PACT_TOOLS order
-//   DECISION-MODEL <clef-flash|clef-full|jev>   (only when the configuration names one)
+//   DECISION-MODEL <clef-flash|clef-full>   (only when the configuration names one)
+//   HINT-GONE coverage | jev   (one per name of the removed coverage hint the configuration holds, PACT-392; it turns nothing on)
 //   WORKFLOW <id> <file> <sha256 of the block> <sha256 of the output>   (one per workflow of the configuration)
 //   SHIPPED-WORKFLOW <id> <sha256 of the source> <sha256 of the output>   (one per shipped workflow the key or
 //                                          an edit changes; its output file is workflow-<id>.md too)
@@ -268,8 +269,12 @@ const TOP_KEYS = Object.freeze(['schema', 'settings', 'edits', 'agents', 'comman
 // The one base a configuration may name (PACT-169), and the keys a default file may hold to be one: the sections the merge knows.
 const BASE_VALUE = 'default';
 const BASE_KEYS = Object.freeze(['schema', 'sensitive', 'edits', 'workflows']);
-// The decision models `decision-model` may name: the one the coverage tool asks. A project may not set the key.
-const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full', 'jev']);
+// The decision models `decision-model` may name: the variant of Clef that setup is told to fetch. A project may not set the key.
+const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full']);
+// The coverage hint, which the pact removed (PACT-392): its name on the tools list, and the hosted model only it asked. A
+// configuration that still holds either renders as if it did not, and one HINT-GONE line reports each.
+const GONE_TOOL = 'coverage';
+const GONE_MODEL = 'jev';
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // Skill sources (#183 T4a): nothing fetches them; the render only
 // checks them and reports each path. builder/parts.mjs's skillsProblems holds
@@ -399,7 +404,7 @@ const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be t
 // names its command (PACT-80): a lead may run a cleaner only when the
 // user-level rules name its program.
 // The pact tools that name nothing in the rules file, so a tool being on adds no part for them.
-export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'coverage', 'linear-app']);
+export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'linear-app']);
 // One value type for every row, so each row is checked against it rather than against the first.
 const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
   ['poster', Object.freeze({
@@ -936,11 +941,12 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN, source = null) {
   let decisionModel = null;
   if (Object.hasOwn(doc, 'decision-model')) {
     if (DECISION_MODELS.includes(doc['decision-model'])) decisionModel = doc['decision-model'];
-    else {
-      fail('config-decision-model', 'decision-model must be clef-flash, clef-full or jev');
+    else if (doc['decision-model'] !== GONE_MODEL) {
+      fail('config-decision-model', 'decision-model must be clef-flash or clef-full');
       ok = false;
     }
   }
+  const hintGone = [...(Array.isArray(doc.tools) && doc.tools.includes(GONE_TOOL) ? [GONE_TOOL] : []), ...(doc['decision-model'] === GONE_MODEL ? [GONE_MODEL] : [])];
   let skills = [];
   if (Object.hasOwn(doc, 'skills')) {
     skills = checkSkills(doc.skills, fail);
@@ -998,7 +1004,7 @@ function checkConfig(buf, report, shown = CONFIG_SHOWN, source = null) {
       if (retired === null) ok = false;
     }
   }
-  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, skills, workflows, sensitive, base, keys } : null;
+  return ok ? { values, retired, edits, agents, commands, commandsOff, tools, decisionModel, hintGone, skills, workflows, sensitive, base, keys } : null;
 }
 
 /**
@@ -1162,14 +1168,15 @@ function checkSkills(v, fail) {
 
 /**
  * The tools list, checked as the commands list is: the names it turns on, in
- * PACT_TOOLS order, or null after recording the refusal.
+ * PACT_TOOLS order, or null after recording the refusal. GONE_TOOL passes and
+ * turns nothing on.
  */
 function checkTools(v, fail) {
   if (!Array.isArray(v)) {
     fail('config-tools', 'tools must be a list of pact tool names');
     return null;
   }
-  if (v.some(n => !PACT_TOOLS.some(c => c === n))) {
+  if (v.some(n => n !== GONE_TOOL && !PACT_TOOLS.some(c => c === n))) {
     fail('config-tools', `tools names a tool this pact does not have; only ${PACT_TOOLS.join(', ')} can be turned on`);
     return null;
   }
@@ -1515,7 +1522,7 @@ function swapsFor(lines, pairs, values, edits, digest, report, agents = [], tool
   }
   // A tool's part is empty in the source, and filled only while the tool is on.
   for (const name of tools) {
-    // Only these have no part: clef is not named in the rules file (PACT-61 S2 pick 1), nor are coverage and linear-app. Any other tool with no TOOL_PARTS row fails the render.
+    // Only these have no part: clef is not named in the rules file (PACT-61 S2 pick 1), nor is linear-app. Any other tool with no TOOL_PARTS row fails the render.
     if (TOOLS_WITHOUT_PART.includes(name)) continue;
     const { mark, template } = TOOL_PARTS.get(name);
     const p = pairs.get(mark);
@@ -1842,6 +1849,7 @@ function run(argv, report) {
   let commandsOff = null;
   let tools = [];
   let decisionModel = null;
+  let hintGone = [];
   let skills = [];
   let wfEntries = [];
   let shippedChanged = [];
@@ -1916,6 +1924,7 @@ function run(argv, report) {
     commandsOff = checked.commandsOff;
     tools = checked.tools;
     decisionModel = checked.decisionModel;
+    hintGone = checked.hintGone;
     skills = checked.skills;
   }
   // Exactly one COMMANDS line and one COMMANDS_OFF line, from the buffer the
@@ -1924,6 +1933,7 @@ function run(argv, report) {
   head.push(`COMMANDS_OFF ${commandsOff === null ? 'none' : commandsOff.length ? commandsOff.join(',') : 'empty'}`);
   head.push(`TOOLS ${tools.length ? tools.join(',') : 'none'}`);
   if (decisionModel !== null) head.push(`DECISION-MODEL ${decisionModel}`);
+  head.push(...hintGone.map(n => `HINT-GONE ${n}`));
   // One WORKFLOW line per custom workflow playbook (PACT-142), strictly before SKILL lines.
   head.push(...wfEntries.map(w => `WORKFLOW ${w.id} ${w.file} ${w.blockHash} ${w.renderedHash}${w.source === 'default' ? ' default' : ''}`));
   head.push(...shippedChanged.map(w => `SHIPPED-WORKFLOW ${w.id} ${w.blockHash} ${w.renderedHash}`));

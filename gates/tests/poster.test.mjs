@@ -733,6 +733,23 @@ test('a body file that is a link is refused, and gh is never called', t => {
   assert.equal(calls.length, 0);
 });
 
+// PACT-128 C10: which variables count as secrets, and the hidden characters no other row plants.
+test('scan: a secret is a long enough value under a secret-sounding name, and direction isolates, a word joiner and a byte-order mark are hidden characters', () => {
+  const env = { MY_PASSWD: 'hunter2hunter2', DB_CREDENTIALS: 'credential-value-2', SHORT_KEY: 'abc', PWD: 'not-a-secret-folder', PLAIN_NAME: 'just-a-plain-value' };
+  const cp = String.fromCodePoint;
+  for (const [text, rules] of [
+    ['hunter2hunter2', ['secret/env']],
+    ['x credential-value-2 y', ['secret/env']],
+    ['abc is short', []],
+    ['not-a-secret-folder', []],
+    ['just-a-plain-value', []],
+    [`a${cp(0x2066)}b`, ['text/hidden']],
+    [`a${cp(0x2069)}b`, ['text/hidden']],
+    [`a${cp(0x2060)}b`, ['text/hidden']],
+    [`a${cp(0xfeff)}b`, ['text/hidden']],
+  ]) assert.deepEqual([...new Set(scan([{ field: 'body', text }], { env }).map(f => f.rule))], rules, JSON.stringify(text));
+});
+
 // #441: the normalisation rows plant the token shape as a live environment secret's value, the one secret the scan still refuses.
 const SCAN_ENV = JSON.stringify({ MY_API_KEY: ENV_SECRET, DEPLOY_TOKEN: GH_TOKEN_SHAPE, PATH: '/usr/bin:/bin', PWD: '/srv/work/project-dir' });
 const scanBase = () => ({ 'argv.json': JSON.stringify(ISSUE_ARGV('tier:thorough')), 'env.json': SCAN_ENV, 'body.md': 'A plain body.\n', 'title.txt': 'A plain title\n' });

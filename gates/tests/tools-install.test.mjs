@@ -37,7 +37,7 @@ function homeWith(t, tools) {
 }
 
 function dryRunHash(r) {
-  const m = /^ {2}rendered rules of claude and the work file, one hash over them all: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
+  const m = /^ {2}rendered rules of (?:[a-z]+, )*[a-z]+ and the work file, one hash over them all: sha256 ([0-9a-f]{64})\r?$/m.exec(r.stdout);
   assert.ok(m, r.out);
   return m[1];
 }
@@ -413,26 +413,39 @@ test('signet over an install whose record holds the cleaner\'s rules under clean
   assert.deepEqual(denyUnder(h, 'signetDeny'), []);
 });
 
-// PACT-128 C13
-test('coverage on: the dry run warns and names its next step, the apply adds the script byte for byte, and the chosen model sets what else it asks for', async t => {
+// PACT-392: the coverage hint is gone, and a home folder that had it on updates with its configuration as it is.
+test('a configuration that still turns the coverage hint on installs in every harness: one line says it is gone, the script an earlier install left is deleted, and its log and the configuration stay', async t => {
   const repo = sharedRepo();
-  const h = homeWith(t, ['coverage']);
+  const h = homeWith(t, ['clef']);
+  for (const dir of ['.codex', '.gemini']) mkdirSync(join(h, dir));
+  const configFile = join(h, '.pact', 'config.json');
+  writeFileSync(configFile, JSON.stringify({ schema: 1, tools: ['clef'], 'decision-model': 'clef-full' }));
+  const first = await installed(repo, h);
+  assert.match(first.stdout, /clef\.mjs setup --variant full/, 'the full model chosen in the configuration reaches clef\'s next step');
+  // An earlier pact's install: its script, recorded, and the log and repo list the hint left.
+  const script = join(h, '.pact', 'tools', 'coverage.mjs');
+  const text = 'console.log(1);\n';
+  writeFileSync(script, text);
+  const recordFile = join(h, '.pact', 'install.json');
+  const record = JSON.parse(readFileSync(recordFile, 'utf8'));
+  const like = record.files.find(f => f.path === '.pact/tools/clef.mjs');
+  assert.ok(like, 'control: a tool is recorded');
+  record.files.push({ ...like, path: '.pact/tools/coverage.mjs', sha256: createHash('sha256').update(text).digest('hex') });
+  writeFileSync(recordFile, JSON.stringify(record));
+  const log = join(h, '.claude', 'pact-coverage', 'log.jsonl');
+  mkdirSync(join(h, '.claude', 'pact-coverage'));
+  writeFileSync(log, '{}\n');
+  const repoList = join(h, '.pact', 'coverage.json');
+  writeFileSync(repoList, '[]\n');
+  const config = `${JSON.stringify({ schema: 1, tools: ['clef', 'coverage'], 'decision-model': 'jev', harnesses: { install: ['claude', 'codex', 'antigravity'] } })}\n`;
+  writeFileSync(configFile, config);
   const dry = await installed(repo, h);
-  const lines = r => r.stdout.split(/\r?\n/);
-  const needs = '  WARN: coverage needs a decision model: turn on clef, or set "decision-model": "jev" in .pact/config.json.';
-  assert.ok(lines(dry).includes('  coverage: on'), dry.out);
-  assert.ok(lines(dry).includes('  WARN: the user configuration turns on the pact tool coverage; it installs to .pact/tools/coverage.mjs and asks a local Clef by default; with `jev` chosen as the decision model, it sends the security findings and threat-model entries of each repo listed in ~/.pact/coverage.json to TypeSafe.'), dry.out);
-  assert.ok(lines(dry).includes(needs) && lines(dry).includes('  coverage next step: set up clef; or, for jev, set "decision-model" to "jev", set TYPESAFE_API_KEY and list each repo in ~/.pact/coverage.json; docs/coverage.md says what it does.'), dry.out);
-  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'coverage.mjs')), readFileSync(join(repo, 'pact', 'tools', 'coverage.mjs')));
-  const chosen = async (tools, model) => {
-    const dir = homeWith(t, tools);
-    writeFileSync(join(dir, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools, 'decision-model': model })}\n`);
-    const r = await installInProcess(repo, dir);
-    passed(r);
-    return lines(r);
-  };
-  const jev = await chosen(['coverage'], 'jev');
-  assert.ok(!jev.includes(needs));
-  assert.ok(jev.includes('  coverage next step: set TYPESAFE_API_KEY and list each repo in ~/.pact/coverage.json; docs/coverage.md says what it does.'));
-  assert.ok((await chosen(['clef', 'coverage'], 'clef-full')).some(l => l.includes('clef.mjs setup --variant full`')));
+  const said = dry.stdout.split(/\r?\n/).filter(l => l.includes('coverage hint'));
+  assert.deepEqual(said, ['  NOTE: the pact removed the coverage hint, so this install skips `coverage` and `jev` in .pact/config.json; you need not change the file. If you set TYPESAFE_API_KEY for it, unset it and revoke the key.'], dry.out);
+  assert.ok(!existsSync(script), 'the installed script is deleted');
+  assert.ok(existsSync(join(h, '.pact', 'tools', 'clef.mjs')), 'the tool listed beside it stays');
+  assert.deepEqual([readFileSync(log, 'utf8'), readFileSync(repoList, 'utf8'), readFileSync(configFile, 'utf8')], ['{}\n', '[]\n', config]);
+  const after = JSON.parse(readFileSync(recordFile, 'utf8'));
+  assert.ok(!after.files.some(f => f.path === '.pact/tools/coverage.mjs'));
+  assert.deepEqual([...new Set(after.files.map(f => f.harness))].filter(x => ['claude', 'codex', 'antigravity'].includes(x)).sort(), ['antigravity', 'claude', 'codex'], 'all three harnesses installed');
 });

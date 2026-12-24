@@ -26,12 +26,12 @@ const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // install keeps its own copy (install-core.mjs), held to this one by a test.
 // Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
 // linear-app is on the list too, and the tools list turns it on.
-const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'coverage', 'signet', 'linear-app']);
+const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
 // The modules that pact tools load, each a file pact/tools/<name>.mjs
 // that is never a tools-list name: it installs to .pact/tools/<name>.mjs
 // whenever a tool named for it installs. The install keeps its own copy
 // (install-core.mjs), held to this one by a test.
-const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'coverage', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'coverage', 'signet', 'linear-app']) });
+const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'signet', 'linear-app']) });
 // The cleaner's deny rules (#438 S2.3), for the builder page to show (#464 T8).
 // The install keeps its own copy (install-core.mjs), which it acts on, held to
 // this one by a test.
