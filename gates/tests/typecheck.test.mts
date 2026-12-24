@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { check } from '../typecheck/check.mjs';
-import { REPO } from './text.mjs';
+import { REPO } from './text.mts';
 
 const A = "a.mjs(3,7): error TS2339: Property 'x' does not exist on type '{}'.";
 const A2 = "a.mjs(9,1): error TS2339: Property 'y' does not exist on type '{}'.";
