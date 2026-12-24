@@ -1,6 +1,6 @@
 # Antigravity's rules name its agents' models
 
-PACT-384. Amends [ADR 0182](0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md) and, with [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md), replaces ADR 0220: Antigravity's `agentModels` (`inherit` for the lenses, `flash` for `scout`) no longer hold.
+PACT-384. With [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md), it replaces ADR 0220. The roles its agents pin to are in [ADR 0182](0182-the-three-model-roles-stay-and-agents-pin-to-one.md).
 
 ## Decision
 

@@ -9,7 +9,7 @@
 // HEAD's files through one batched git read, each blob checked by its id, and
 // starts the runner (gates/install-run.mjs) from the stage, committed code only,
 // with an allow-listed environment and a time limit. Every error becomes a
-// fixed message. A test holds it to its line budget, imports and syntax.
+// fixed message.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { accessSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';

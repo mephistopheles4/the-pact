@@ -70,7 +70,7 @@
 // Exits 1 and 3 also print one NEXT: line, straight above the RESULT line,
 // that says what the session does next (#294). An old option is refused with
 // one fixed NEXT: line that names the new form (#524). Exit 2 prints one NEXT:
-// line for each rule it refuses but the owner/ and as/ rules (PACT-48, PACT-52).
+// line for each rule it refuses (PACT-48, PACT-52, PACT-209).
 // Exit 4 prints one NEXT: line when an npm package the scan needs (entities,
 // from ~/.pact/deps) would not load (PACT-294).
 // Output names rules, fields, positions and sizes, never the text itself; the

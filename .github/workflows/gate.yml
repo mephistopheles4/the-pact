@@ -84,7 +84,7 @@
 # pull_request_target, each action pinned to a full commit SHA, and the
 # checkout's token not left in the clone for later steps. Nothing is uploaded.
 # A pull request runs this file as the pull request has it, so an edit here is
-# a change to the gate and takes the security route (S11's stated limit).
+# a change to the gate and is read closely (AGENTS.md).
 name: gate
 
 on:

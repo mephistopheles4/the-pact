@@ -3526,7 +3526,7 @@ function boot() {
 
   /**
    * The Models list (#262 S19): every model dropdown on the page offers it.
-   * It starts as the four Claude models; a model ID of the gate's shape can be
+   * It starts as the three model roles; a model ID of the gate's shape can be
    * added. A model leaves no dropdown that uses it: the value stays until
    * changed.
    */

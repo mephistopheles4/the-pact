@@ -5,7 +5,7 @@
 # cases on purpose, stop raising alerts. The runner, the helpers and the
 # fixtures under gates/tests/ stay in the scan.
 #
-# This file is gate code, so an edit here takes the security route, and
+# This file is gate code, so an edit here is read closely (AGENTS.md), and
 # gates/tests/workflow.test.mjs holds it to an exact allow-list. It holds a
 # write permission, security-events: write, in one job only, because
 # uploading results needs it; that token can read and dismiss code-scanning

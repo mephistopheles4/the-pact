@@ -1,31 +1,31 @@
 # A session keeps its place through auto-compaction
 
-> Superseded in part, 2026-12-21 (`PACT-361`): the hook entries start Node by its full path, not bare `node`, and one entry an event runs this hook and the usage hook ([log](../log/2026-12-21-one-direct-node-start-runs-both-hooks.md)).
+Every install sets Claude Code's auto-compact window to 400000 tokens and installs a hook, `pact/hooks/compact-handoff.mjs`, in Claude Code, Codex and Antigravity. Near the window the hook asks the session to update its hand-off file, `~/.pact/handoffs/<session id>.md` (the nudge), and after compaction it puts that file back into context. The `auto-compact-window` setting moves the window or, at `0`, turns all of it off. [The install guide](../install.md#the-auto-compact-window-and-its-hooks) says how it works in each harness.
 
-Every install and every cloud session now sets Claude Code's auto-compact window to 400000 tokens and installs one hook script, `pact/hooks/compact-handoff.mjs`, called from five hook entries in `settings.json` (#482). The `auto-compact-window` setting moves the window or, at `0`, turns all of it off; the cloud has no Off. The settings overlay carries the hooks block, and `hooks` is no longer a banned key in seam A or the install.
+What the file holds is in ADRs [0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md), [0195](0195-the-hand-off-keeps-the-skills-invoked.md) and [0196](0196-the-hand-off-holds-only-what-is-live.md), and how much of it comes back in [0219](0219-8-kb-is-the-hand-offs-only-cap.md).
 
-This reverses the part of #34 (2026-10-01, "Hold the settings overlay to an exact allow-list") that banned `hooks` in the overlay so that no change to the overlay could make every session run a command. It also records two choices the owner made for this change.
+## The decision
 
-## What changes
-
-- `hooks` leaves `BANNED_SETTINGS` in `gate/seam-a-core.mjs` and `gate/install-core.mjs`; the other eleven banned keys stay. The allow-list holds the pact's hooks block exactly, tokens included, and nothing checks a hook command's shape beyond that.
-- The pact's hooks never go through the deep merge. They merge by key: a pact entry is an inner hook equal to the overlay's for that event, its window aside, with the installed script's path as its first argument. The first group holding one is updated in place, and only that inner hook when the owner's own command shares its group; a missing one is added after the event's other groups; a second copy is taken out. Every other hook, the owner's or another tool's, stays as it was, and a hook that names the script but is not the pact's entry draws the dry run's warning. Off removes only the pact's inner hooks, and a group, an event or `hooks` only when that leaves it empty. The cloud's jq does the same merge when it is on; the cloud has no Off and no dry run.
-- The dry run warns, once per event, of a hook the pact did not install, and lists each pact event it adds, updates or removes.
-- A rollback past this change needs the window turned off first (install docs).
+- **The settings overlay carries a hooks block.** `hooks` is not a banned key in seam A or the install. The allow-list holds the pact's block exactly, tokens included, and nothing checks a hook command's shape beyond that.
+- **The pact's hooks merge by entry, and leave every other hook alone.** The pact's own entry is updated in place, a missing one is added after the event's others, and a second copy is taken out. Off removes only what the pact added. The dry run warns of a hook the pact did not install, and lists each pact event it adds, updates or removes.
+- **One entry an event starts one Node.** `run.mjs` runs this hook and the usage hook in one process.
+- **The entries name Node by its full path,** so a call doesn't look `node` up on the PATH. An entry uses plain `node` in two cases: in Codex and Antigravity, when the path holds a character a shell could misread, and in any harness, when the program isn't called `node`. When there is a path that outlives a Node upgrade, the install records that one.
 
 ## Why
 
-A session that auto-compacts loses its place. The owner: "remove the ban, hooks are important", and "for cloud sessions I don't see why we would disable it by default, I think it's important to have it on at 400k at default for all sessions". On by default means the cloud has no Off, and a change that turns it off is a commit merged on the owner's word.
+A session that auto-compacts loses its place. The owner: "remove the ban, hooks are important", and "I think it's important to have it on at 400k at default for all sessions".
 
-## Choices the owner made
-
-- **This change took no sensitive route.** AGENTS.md's rule that a change to the pact's default takes the sensitive route (ADR 0094) was waived for this change in chat on 2026-11-07, as ADR 0101 recorded a waiver before. The rule itself went in issue #484 (PR #485, ADR 0139). The security pair reads the diff at Test.
-- **Bare `node`, and no shape check on the hook.** "infected machine or sandbox should cover planted stuff and local prompt injection, we can't really defend against that if we have a rogue AI agent in the system." The threat model gains the accepted class "A compromised machine or sandbox", which covers the hook's bare `node` found on the PATH or in a cloned repo's folder, a hand-off or `.turn` file a local actor changes before the hook puts it back, and a local actor editing the hook entries or the script. Other local accounts, and a session that text in scope has steered, stay in scope; and "Local copies on disk" now names a session's hand-off notes and their `.turn` files, which the hook creates for the owner's account alone on Linux and macOS (on Windows the folder takes the Claude home folder's access, as the backups do). The class accepts, plainly, a program a cloned repo or a project's version pin supplies when the hook calls `node` by bare name. The security pair raised that for Windows, where a `node` in the project folder may be found first (unconfirmed); the owner kept bare `node` and the first Windows field check watches it.
+Two Node starts on every tool call and every prompt, through whatever `node` the PATH held, took 246 ms a call on the owner's machine. So one entry runs both hooks, by Node's path.
 
 ## What it costs
 
-A change to the allow-list and the overlay can now make every session, cloud sessions included, run any command. That fits the accepted class "The pact gets loosened". The hook puts a file from `~/.claude/pact/handoff/` back into context after compaction, which fits "Text steers a session" and "Local copies on disk". The hook runs on every tool call in every session; it reads at most 256 KB, writes at most one short line, makes no network call and exits 0 on any error.
+- **A change to the allow-list and the overlay can make every session run any command.** That fits the accepted class "The pact gets loosened".
+- **A file goes back into context after compaction.** That fits "Text steers a session". The threat model leaves changes made on the machine itself, to the file, the entries or the script, out of scope ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
+- **The hook runs on every tool call.** It reads at most 256 KB of the transcript, writes at most two one-line state files, makes no network call, and on any error exits 0 and says nothing.
+- **When the recorded Node goes, both hooks stop,** and only the next dry run says so.
 
 ## How this was decided
 
-- **2026-11-07** on #482, standard tier. Owner decisions, from chat, relayed by backlog-head-chef; the spec, revision 6, is on the issue.
+- **2026-11-07.** #482, standard tier, the owner's decisions relayed by backlog-head-chef. It reversed the part of #34 (2026-10-01) that banned `hooks` in the overlay so that no change to it could make every session run a command. The owner waived the sensitive route for this change; the security pair read the diff at Test.
+- **2026-12-21.** `PACT-361`: one entry an event and Node by its path ([log](../log/2026-12-21-one-direct-node-start-runs-both-hooks.md)). The owner had first kept bare `node`.
+- **2026-12-23.** PACT-408 rewrote the page to say what holds: it covers three harnesses, and the cloud setup and the threat class it cited are gone.
