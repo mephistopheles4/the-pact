@@ -17,3 +17,7 @@ PACT-96, the owner's word. It replaced ADR 0009, under which the agent handed su
 ## What it costs
 
 A skill author who set `disable-model-invocation` to keep a skill from running unasked sees it run when the owner's workflow names it. The owner chose that by naming it, and a session with no such workflow is unchanged.
+
+## How this was decided
+
+- **2026-12-23.** PACT-404: ADR 0009, which this page replaced, is deleted, and the page now names where the rule sits today.

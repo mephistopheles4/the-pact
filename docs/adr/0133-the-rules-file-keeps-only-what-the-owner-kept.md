@@ -14,7 +14,7 @@ The owner's words: "i feel like deleting most of it to be honest, way too many r
 
 ## Consequences
 
-- **A session fooled into claiming the owner declined a review can drop it.** No rule asks where a decline was said.
+- **A session fooled into believing the owner declined a review can drop that review.** No rule asks where a decline was said.
 - **Some behaviour has no rule,** such as finishing a build with the reviews, or saying that the model doesn't fit the work.
 - **An install with an edited part keeps its own text** until its builder file changes. A hand-written replacement of the moves loses Nudge once, unless it carries the line.
 

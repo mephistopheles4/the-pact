@@ -1,6 +1,6 @@
 # Text steering is accepted, and no further detector for injected wording is built
 
-The threat model's accepted class **Text steers a session** now covers prompt injection in full (#526). Any text a session or a lens reads while it works can move it: issues, comments, files, notes, hand-offs, tool output, a fetched page. The pact builds no further check to spot injected wording in that text. What a session waits for ("What waits" in the rules file, and the cleaner's override) and the checkpoints it takes itself, such as a merge, a publish, an install or a removal, are rules a steered session may break. A finding of the form "this text could steer a session" fits the class and needs nothing. Widening a class is a checkpoint, as in [ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md). This adds no class and removes no control.
+The threat model's accepted class **Text steers a session** now covers prompt injection in full (#526). Any text a session or a lens reads while it works can move it: issues, comments, files, notes, hand-offs, tool output, a fetched page. The pact builds no further check to spot injected wording in that text. What a session waits for ("What waits" in the rules file, and the cleaner's override) and the checkpoints it takes itself, such as a merge, a publish or a removal, are rules a steered session may break. A finding of the form "this text could steer a session" fits the class and needs nothing. Widening a class is a checkpoint, as in [ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md). This adds no class and removes no control.
 
 ## Why
 
@@ -20,7 +20,7 @@ The owner's words, in chat with the session leading the work: "i think all of th
   - The poster's refusals, of hidden characters and of a live environment secret's value, hold only for a body already sent through the poster. A steered session that posts with raw `gh` breaks a rule and is in this class. The refusals screen content, not approval.
   - Merges are gated by CI status, not by who merges, and a session whose token can manage the repo could edit or disable the ruleset ([ADR 0041](0041-a-required-ci-check-guards-main.md), Limits).
 - **A goal opens no step kept for the owner.** Such a step opens only on the owner's own word, as "What waits" says, and some refuse a relayed one ([ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md)). Merges, publishing and worktree removals are checkpoints a session takes itself, under a goal or not ([ADR 0165](0165-every-checkpoint-is-one-kind.md)). A goal only keeps the work going ([ADR 0137](0137-a-standing-goal-keeps-going-on-judgment.md)).
-- **"Holds for a steered session" means "enforced without the session's cooperation".** A finding that such a control fails is not in this class and comes to the owner. A change that weakens one of the owner-only rules or one of these controls also comes to the owner.
+- **"Holds for a steered session" means "enforced without the session's cooperation".** A finding that such a control fails is not in this class and comes to the owner. A change that weakens a rule under "What waits", the cleaner's override or one of these controls also comes to the owner.
 - **A change that adds a route for outside text into a session, or carries it into one with more reach, is not in this class.** More reach means a lead, or a session that can merge, post or install. Such a change is reviewed as the change it is.
 - **Five checks stay, and none is a detector of injected wording.** This decision is no ground for removing them, and a gap in one, or its removal, stays under review:
   - the poster's refusal of hidden characters and of a live environment secret's value;
@@ -38,4 +38,4 @@ The owner's words, in chat with the session leading the work: "i think all of th
 
 ## How this was decided
 
-- **2026-12-23.** PACT-404: the page listed installs, `mise trust`, merges and removals as steps kept for the owner, and gave them to a goal's holder. They are checkpoints now.
+- **2026-12-23.** PACT-404: the page listed installs, `mise trust`, merges and removals as steps kept for the owner, and gave them to a goal's holder. They are checkpoints now, except the installs this repo's `AGENTS.md` keeps for the owner.

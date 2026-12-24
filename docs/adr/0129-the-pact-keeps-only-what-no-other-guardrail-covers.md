@@ -4,7 +4,7 @@ A rule stays in the rules file only if its reason names a gap that no other guar
 
 - **Where the harness covers a failure, the harness wins and the rule goes.** A rule that overlaps it stays only for a gap of its own, and its row names that gap.
 - **A hard guarantee belongs in a deny rule or a hook.** The rules file is context to the model, not enforced configuration.
-- **Rerun the scan when Claude Code changes.** A release can take over a rule, and the harness's own instructions to the model aren't published and can change.
+- **Check each rule against the harness again when Claude Code changes.** A release can take over a rule, and the harness's own instructions to the model aren't published and can change.
 
 ## Why
 
