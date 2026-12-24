@@ -10,6 +10,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
+import { PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { git, installInProcess, passed, renderedHash, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { REPO } from './text.mts';
 import { longTmp } from './tree.mts';
@@ -62,6 +63,9 @@ const sha = (b: string | Uint8Array) => createHash('sha256').update(b).digest('h
 const words = (s: string, commit: string) => s.replace(BACKUP, 'BACKUP').replaceAll(commit, 'COMMIT').replace(/pact-install-[A-Za-z0-9]{6}/g, 'WORK');
 /** A path under home as compared: `/` between its parts, the backup's name and the atomic writer's temporary ending as fixed words. */
 const pathWord = (rel: string) => rel.split(sep).join('/').replace(BACKUP, 'BACKUP').replace(/\.\d{1,10}$/, '.TEMP');
+
+/** A printed line as compared: seam A prints each file's hash, and only the hash of a file that may differ is taken out. */
+const line = (l: string) => l.replace(/^(seam-a\| INSTALL )[0-9a-f]{64}( \S+ (\S+))$/, (whole, verb, rest, dest) => MAY_DIFFER.has(dest) ? `${verb}HASH${rest}` : whole);
 
 /** A file's bytes as compared, with the allowed differences taken out. */
 function content(rel: string, bytes: Uint8Array, commit: string): string {
@@ -204,7 +208,7 @@ async function side(repo: string, seed: () => void, steps: Step[], root = HOME):
     for (const step of steps) {
       for (const r of await step(repo)) {
         out.codes.push(r.code);
-        out.text.push(...words(r.out, commit).split('\n'));
+        out.text.push(...words(r.out, commit).split('\n').map(line));
       }
     }
   } finally {
@@ -245,8 +249,8 @@ const PINS = {
 const OWN = { type: 'command', command: 'echo mine', timeout: 5 };
 const EVERYTHING = {
   schema: 1,
-  tools: [...core.PACT_TOOLS],
-  commands: [...core.PACT_COMMANDS],
+  tools: [...PACT_TOOLS],
+  commands: [...PACT_COMMANDS],
   settings: { 'usage-pause': 80, 'usage-pause-session': 90, 'auto-compact-window': 300000, 'agent-identity': true },
   harnesses: { install: ['claude', 'codex', 'antigravity'] },
 };
