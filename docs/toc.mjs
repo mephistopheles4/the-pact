@@ -60,19 +60,30 @@ export const CONFIG_FILE = 'toc.config.json';
 /** The line a vendored copy carries at line 2: the pact commit it came from. */
 export const SOURCE_LINE = /^\/\/ Source: the-pact [0-9a-f]{7,40}$/;
 
-/** A config that can't be used: the message is the one line the script prints. */
-export class ConfigError extends Error {}
+/** What to do after each refusal and each kind of finding, printed on the line after it. */
+export const NEXT_FOR = Object.freeze({
+  'toc/deps': 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, with the script\'s folder directly under the root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.',
+  'toc/git': 'NEXT: check that git --version works and that the script sits in a git work tree, then run again.',
+  'toc/config-missing': `NEXT: put a ${CONFIG_FILE} beside the script, {} for the pact's defaults or this repo's own maxUncoveredLines and exclude, then run again.`,
+  'toc/config': `NEXT: correct ${CONFIG_FILE}, beside the script: one JSON object that may hold maxUncoveredLines (an integer of at least 1) and exclude (an array of path strings), and nothing else. Then run again.`,
+  'toc/config-read': `NEXT: make ${CONFIG_FILE}, beside the script, a file this account can read, then run again.`,
+  'toc/off': 'NEXT: run the script again without --check, which writes or removes these tables, then commit what it changed.',
+  'toc/unclosed': `NEXT: in each doc named with no ${TOC_CLOSE}, put that line on its own after the table, or delete the ${TOC_OPEN} line, then run again.`,
+});
 
-/** The packages would not load: the message is the REFUSED line to print, then DEPS_NEXT. */
-export class DepsError extends Error {}
-
-/** The NEXT line after a DepsError. */
-export const DEPS_NEXT = 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, with the script\'s folder directly under the root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.';
+/** A run that can't go on: the message is the REFUSED line to print, and `rule` names its NEXT_FOR line. */
+export class Refusal extends Error {
+  /** @param {keyof typeof NEXT_FOR} rule @param {string} why */
+  constructor(rule, why) {
+    super(`REFUSED ${rule}: ${why}`);
+    this.rule = rule;
+  }
+}
 
 /** @type {{ tree: (text: string) => any, toString: (node: any, options?: object) => string, Slugger: any, slug: (text: string) => string } | undefined} */
 let libs;
 
-/** The packages, loaded on first use from pact/deps in the folder above this file's folder. Throws a DepsError. */
+/** The packages, loaded on first use from pact/deps in the folder above this file's folder. Throws a Refusal. */
 function deps() {
   if (libs) return libs;
   try {
@@ -88,7 +99,7 @@ function deps() {
       slug: req('github-slugger').slug,
     };
   } catch {
-    throw new DepsError('REFUSED toc/deps: its npm packages would not load from pact/deps in the folder above the script\'s folder');
+    throw new Refusal('toc/deps', 'its npm packages would not load from pact/deps in the folder above the script\'s folder');
   }
   return libs;
 }
@@ -198,36 +209,37 @@ export function covered(path, text, config = DEFAULTS) {
   return lineCount(text) > config.maxUncoveredLines;
 }
 
-/** The config from its file's text, its left-out keys at their defaults. Throws a ConfigError whose message is the line to print. */
+/** The config from its file's text, its left-out keys at their defaults. Throws a Refusal. */
 export function parseConfig(text) {
   let raw;
   try {
     raw = JSON.parse(text.replace(/^﻿/, ''));
   } catch (e) {
-    throw new ConfigError(`${CONFIG_FILE}: not valid JSON: ${e.message}`);
+    throw new Refusal('toc/config', `${CONFIG_FILE}: not valid JSON: ${e.message}`);
   }
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new ConfigError(`${CONFIG_FILE}: not an object`);
-  for (const key of Object.keys(raw)) if (!Object.hasOwn(DEFAULTS, key)) throw new ConfigError(`${CONFIG_FILE}: ${key}: unknown key`);
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Refusal('toc/config', `${CONFIG_FILE}: not an object`);
+  for (const key of Object.keys(raw)) if (!Object.hasOwn(DEFAULTS, key)) throw new Refusal('toc/config', `${CONFIG_FILE}: ${key}: unknown key`);
   const { maxUncoveredLines = DEFAULTS.maxUncoveredLines, exclude = DEFAULTS.exclude } = raw;
-  if (!Number.isInteger(maxUncoveredLines) || maxUncoveredLines < 1) throw new ConfigError(`${CONFIG_FILE}: maxUncoveredLines: must be an integer of at least 1`);
-  if (!Array.isArray(exclude) || exclude.some(e => typeof e !== 'string')) throw new ConfigError(`${CONFIG_FILE}: exclude: must be an array of strings`);
+  if (!Number.isInteger(maxUncoveredLines) || maxUncoveredLines < 1) throw new Refusal('toc/config', `${CONFIG_FILE}: maxUncoveredLines: must be an integer of at least 1`);
+  if (!Array.isArray(exclude) || exclude.some(e => typeof e !== 'string')) throw new Refusal('toc/config', `${CONFIG_FILE}: exclude: must be an array of strings`);
   return { maxUncoveredLines, exclude };
 }
 
-/** What is off in one file, or null: a covered file whose table is missing or stale, an uncovered one that holds a table, or an unclosed marker. */
+/** What is off in one file, its line and the NEXT_FOR key that answers it, or null: a covered file whose table is missing or stale, an uncovered one that holds a table, or an unclosed marker. */
 function problem(path, text, config) {
   let has;
   try {
     has = tocSpan(deps().tree(text)) !== null;
   } catch (e) {
-    return `${path}: ${e.message}`;
+    return { line: `${path}: ${e.message}`, rule: 'toc/unclosed' };
   }
-  if (!covered(path, text, config)) return has ? `${path}: holds a table of contents but is not covered` : null;
+  const off = why => ({ line: `${path}: ${why}`, rule: 'toc/off' });
+  if (!covered(path, text, config)) return has ? off('holds a table of contents but is not covered') : null;
   if (withToc(text) === text) return null;
-  return has ? `${path}: table of contents is stale` : `${path}: no table of contents`;
+  return off(has ? 'table of contents is stale' : 'no table of contents');
 }
 
-/** What is off across the files given, one line each. Each file is { path, text }. */
+/** What is off across the files given, a { line, rule } each. Each file is { path, text }. */
 export function problems(files, config = DEFAULTS) {
   return files.map(({ path, text }) => problem(path, text, config)).filter(Boolean);
 }
@@ -252,14 +264,14 @@ function repoRoot(folder) {
   }
 }
 
-/** The config beside the script: its file's, or the defaults when there is none and this is no vendored copy. Throws a ConfigError. */
+/** The config beside the script: its file's, or the defaults when there is none and this is no vendored copy. Throws a Refusal. */
 function loadConfig(folder, script) {
   let text;
   try {
     text = readFileSync(join(folder, CONFIG_FILE), 'utf8');
   } catch (e) {
-    if (e.code !== 'ENOENT') throw new ConfigError(`${CONFIG_FILE}: not readable: ${e.code ?? e.message}`);
-    if (SOURCE_LINE.test(linesOf(readFileSync(script, 'utf8'))[1] ?? '')) throw new ConfigError(`${CONFIG_FILE}: missing in a vendored copy`);
+    if (e.code !== 'ENOENT') throw new Refusal('toc/config-read', `${CONFIG_FILE}: not readable: ${e.code ?? e.message}`);
+    if (SOURCE_LINE.test(linesOf(readFileSync(script, 'utf8'))[1] ?? '')) throw new Refusal('toc/config-missing', `${CONFIG_FILE}: missing in a vendored copy`);
     return DEFAULTS;
   }
   return parseConfig(text);
@@ -267,33 +279,29 @@ function loadConfig(folder, script) {
 
 function main(argv) {
   try {
-    deps();
+    return run(argv);
   } catch (e) {
-    if (!(e instanceof DepsError)) throw e;
+    if (!(e instanceof Refusal)) throw e;
     console.log(e.message);
-    console.log(DEPS_NEXT);
+    console.log(NEXT_FOR[e.rule]);
     return 2;
   }
+}
+
+/** The run itself: the exit code. Throws a Refusal before it writes anything. */
+function run(argv) {
+  deps();
   const script = fileURLToPath(import.meta.url);
   const folder = dirname(script);
   const repo = repoRoot(folder);
-  if (!repo) {
-    console.log('toc.mjs: not in a git work tree');
-    return 2;
-  }
-  let config;
-  try {
-    config = loadConfig(folder, script);
-  } catch (e) {
-    if (!(e instanceof ConfigError)) throw e;
-    console.log(e.message);
-    return 2;
-  }
+  if (!repo) throw new Refusal('toc/git', "git finds no work tree at the script's folder");
+  const config = loadConfig(folder, script);
   const check = argv.includes('--check');
   const files = trackedDocs(repo);
   if (check) {
     const off = problems(files, config);
-    for (const l of off) console.log(l);
+    for (const { line } of off) console.log(line);
+    for (const rule of new Set(off.map(o => o.rule))) console.log(NEXT_FOR[rule]);
     return off.length ? 1 : 0;
   }
   let code = 0;
@@ -311,6 +319,7 @@ function main(argv) {
       console.log(`wrote ${path}`);
     }
   }
+  if (code) console.log(NEXT_FOR['toc/unclosed']);
   return code;
 }
 

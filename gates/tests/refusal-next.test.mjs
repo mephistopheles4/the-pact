@@ -10,7 +10,7 @@
 // and athanor-guard.test.mjs.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
@@ -200,7 +200,47 @@ test('PACT-298: docs/toc.mjs with no packages beside it prints its NEXT line aft
   assert.equal(r.status, 2, r.stdout + r.stderr);
   const said = lines(r.stdout);
   assert.match(said[0], /^REFUSED toc\/deps: /);
-  assert.deepEqual(said.slice(1), [toc.DEPS_NEXT]);
+  assert.deepEqual(said.slice(1), [toc.NEXT_FOR['toc/deps']]);
+});
+
+test('PACT-211: every docs/toc.mjs refusal and finding has a NEXT line, and a run prints it after them', t => {
+  const text = source('docs/toc.mjs');
+  assert.deepEqual(unmapped(text, /'(toc\/[a-z-]+)'/g, r => Object.hasOwn(toc.NEXT_FOR, r)), []);
+  assert.deepEqual(text.split('\n').filter(l => /\bthrow new Refusal\(/.test(l) && !/\bRefusal\('toc\//.test(l)), []);
+  const root = tempDir(t, 'pact-refusal-next-');
+  for (const d of ['docs', 'pact']) mkdirSync(join(root, d));
+  symlinkSync(join(REPO, 'pact', 'deps'), join(root, 'pact', 'deps'), 'junction');
+  const script = join(root, 'docs', 'toc.mjs');
+  const config = join(root, 'docs', toc.CONFIG_FILE);
+  const doc = join(root, 'long.md');
+  writeFileSync(script, text);
+  const git = (...args) => assert.equal(spawnSync('git', args, { cwd: root, env: childEnv() }).status, 0, args.join(' '));
+  const says = (args, status, first, ...next) => {
+    const r = spawnSync(process.execPath, [script, ...args], { cwd: root, env: childEnv(), encoding: 'utf8' });
+    assert.equal(r.status, status, r.stdout + r.stderr);
+    const said = lines(r.stdout);
+    assert.ok(said[0]?.startsWith(first), r.stdout);
+    assert.deepEqual(said.filter(l => l.startsWith('NEXT: ')), next.map(rule => toc.NEXT_FOR[rule]), r.stdout);
+    assert.match(said.at(-1), /^NEXT: /);
+  };
+  says(['--check'], 2, 'REFUSED toc/git: ', 'toc/git');
+  git('init', '-q');
+  writeFileSync(config, '{"maxUncoveredLines": 0}');
+  says(['--check'], 2, 'REFUSED toc/config: ', 'toc/config');
+  rmSync(config);
+  mkdirSync(config);
+  says(['--check'], 2, 'REFUSED toc/config-read: ', 'toc/config-read');
+  rmSync(config, { recursive: true });
+  writeFileSync(script, text.replace('\n', '\n// Source: the-pact 1234567\n'));
+  says(['--check'], 2, 'REFUSED toc/config-missing: ', 'toc/config-missing');
+  writeFileSync(config, '{}');
+  writeFileSync(doc, `# Long\n\n## One\n${'\nline\n'.repeat(60)}`);
+  writeFileSync(join(root, 'open.md'), `# Open\n\n${toc.TOC_OPEN}\n\n## One\n`);
+  git('add', '.');
+  says(['--check'], 1, 'long.md: no table of contents', 'toc/off', 'toc/unclosed');
+  // The write mode does what toc/off says, and still names the doc it can't write.
+  says([], 1, 'wrote long.md', 'toc/unclosed');
+  says(['--check'], 1, 'open.md: ', 'toc/unclosed');
 });
 
 test('PACT-238 C15: every pr-title refusal rule has a NEXT line, and missing env prints it', async () => {
