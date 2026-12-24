@@ -57,7 +57,7 @@ const HANG_LIMITS = new URL('./hang-limits.mjs', import.meta.url).href;
 /** What node is given to run the picked test files: the preload, the per-test limit and the cap, then the reporters and files. */
 export const nodeArgs = (files, reporters = []) => [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gates/tests/${f}`)];
 /** A top-level name that looks like a test file's: each one runs or refuses the run, so none is passed over in silence. */
-const TEST_LIKE = /[._-](?:test|spec)s?\.[cm]?[jt]sx?$/i;
+const TEST_LIKE = /^(?:.*[._-])?(?:test|spec)s?\.[cm]?[jt]sx?$|^test-.*\.[cm]?[jt]sx?$/i;
 /** A top-level test-file name the runner accepts; any other test-like name refuses the run. */
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.test\.m[jt]s$/;
 /** A script's name without its ending, so the harness and the smoke set are found under either one. */
@@ -505,6 +505,12 @@ function readSources(dir, rel = '') {
   return out;
 }
 
+/** What a tests folder holds, as pick takes it: its top-level names, all of them, and the text of every module in it. */
+export const readTests = dir => ({
+  entries: readdirSync(dir, { withFileTypes: true }).map(e => ({ name: e.name, file: e.isFile() })),
+  sources: readSources(dir),
+});
+
 /** `p` with links, junctions and short (8.3) names resolved, through its nearest existing ancestor. */
 function realish(p) {
   const rest = [];
@@ -624,8 +630,7 @@ export async function main(argv) {
     base = `, base ${SHOWN(given ?? DEFAULT_BASE)} (${set.base.slice(0, 7)}), merge-base ${set.mergeBase.slice(0, 7)}, ${changed.length} changed paths`;
   }
 
-  const entries = readdirSync(HERE, { withFileTypes: true }).map(e => ({ name: e.name, file: e.isFile() }));
-  const { files, refused, unmapped } = pick({ tier, entries, sources: readSources(HERE), copyList: { dirs: COPY_DIRS, files: COPY_FILES }, changed });
+  const { files, refused, unmapped } = pick({ tier, ...readTests(HERE), copyList: { dirs: COPY_DIRS, files: COPY_FILES }, changed });
   say(`run: tier ${tier}${base ?? ''}, cap ${CAP}${reporter ? `, reporter ${reporter}` : ''}${list ? ', list only' : ''}`);
   // PLAIN_REASON bounds the reason, so it prints as given.
   if (parsed.opts.hostFallback !== null) say(`host fallback: ${parsed.opts.hostFallback}`);

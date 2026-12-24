@@ -83,8 +83,8 @@ const typed = {
 };
 
 export default [
-  { files: ['gates/tests/**/*.{mjs,mts}', 'gates/eslint/canary/**/*.{mjs,mts}'], linterOptions: { noInlineConfig: true }, rules: rules() },
+  { files: ['gates/tests/**/*.{mjs,mts}', 'gates/eslint/canary/**/*.mjs'], linterOptions: { noInlineConfig: true }, rules: rules() },
   { files: ['**/*.mts'], languageOptions: { parser: typed } },
-  { files: ['gates/tests/wait.{mjs,mts}', 'gates/eslint/canary/wait.{mjs,mts}'], rules: rules({ timers: false }) },
-  { files: ['gates/tests/source-pins.test.{mjs,mts}', 'gates/eslint/canary/source-pins.test.{mjs,mts}'], rules: rules({ source: false }) },
+  { files: ['gates/tests/wait.{mjs,mts}', 'gates/eslint/canary/wait.mjs'], rules: rules({ timers: false }) },
+  { files: ['gates/tests/source-pins.test.{mjs,mts}', 'gates/eslint/canary/source-pins.test.mjs'], rules: rules({ source: false }) },
 ];

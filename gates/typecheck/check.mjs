@@ -97,7 +97,8 @@ export function check({ args, compile, baseline, unchecked, write }) {
   if (page.broken) return fail(`${PAGE_PROJECT}:`, ...page.broken);
   const clean = [...listed].filter(l => !root.found.some(f => f.file === l));
   if (clean.length) return fail('gates/typecheck/unchecked-tests.txt names a file that is gone or has no complaint left:', ...clean, 'NEXT: take the line off the list, so the file stays clean.');
-  const counted = f => !f.file.startsWith('gates/tests/') || (TS_TEST.test(f.file) && !listed.has(f.file));
+  // Only a listed test and one that has not moved are left out, so no other name escapes the count.
+  const counted = f => !listed.has(f.file) && !/^gates\/tests\/.*\.[cm]?js$/.test(f.file);
   const found = [...root.found.filter(counted), ...page.found.filter(f => PAGE_FILES.has(f.file))];
   const got = countsOf(found);
 

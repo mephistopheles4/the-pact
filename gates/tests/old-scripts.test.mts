@@ -13,6 +13,7 @@ function problems(tracked: string[], listed: string[]): string[] {
   const old = tracked.filter(p => /\.[cm]?js$/.test(p) && !p.startsWith('site/'));
   return [
     ...old.filter(p => !listed.includes(p)).map(p => `${p} is a new script in the old format. NEXT: name it .mts and write its types; if it can't be TypeScript, add it to ${LIST} and give the reason in the pull request.`),
+    ...tracked.filter(p => /\.([cm]?ts|[jt]sx)$/.test(p) && !/\.(mts|d\.ts)$/.test(p) && !p.startsWith('site/')).map(p => `${p} has an ending the checks do not read. NEXT: name it .mts.`),
     ...listed.filter(p => !old.includes(p)).map(p => `${p} is on the list and gone. NEXT: take its line off ${LIST}.`),
   ];
 }
@@ -24,8 +25,8 @@ test('every script in the old format is on the list, and every script on the lis
   assert.deepEqual(problems(tracked, list()), []);
 });
 
-test('bad case: a new .mjs and a listed script that is gone are each named, and a .mts and the website are not', () => {
-  const found = problems(['gates/new.mjs', 'gates/new.mts', 'site/x.js', 'bin/kept.mjs'], ['bin/kept.mjs', 'gates/gone.mjs']);
-  assert.deepEqual(found.map(p => p.split(' ')[0]), ['gates/new.mjs', 'gates/gone.mjs']);
+test('bad case: a new script that is not .mts and a listed script that is gone are each named, and a .mts, a .d.ts and the website are not', () => {
+  const found = problems(['gates/new.mjs', 'gates/new.cjs', 'gates/new.js', 'gates/new.ts', 'gates/new.cts', 'gates/new.mts', 'gates/new.d.ts', 'site/x.js', 'site/x.ts', 'bin/kept.mjs'], ['bin/kept.mjs', 'gates/gone.mjs']);
+  assert.deepEqual(found.map(p => p.split(' ')[0]), ['gates/new.mjs', 'gates/new.cjs', 'gates/new.js', 'gates/new.ts', 'gates/new.cts', 'gates/gone.mjs']);
   for (const p of found) assert.match(p, /NEXT: \S/);
 });

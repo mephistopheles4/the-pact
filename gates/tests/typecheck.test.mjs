@@ -65,8 +65,9 @@ for (const [label, over, says] of [
   ['a baseline that holds null under --lower', { baseline: 'null', args: ['--lower'] }, 'baseline.json'],
   ['a page script complaint the baseline does not name', { page: said(P) }, P],
   ['a complaint in a TypeScript test the list does not name', { result: said(A, B, T) }, T],
+  ['a complaint in a test helper with an odd name', { result: said(A, B, T.replace('t.test', 'a+b')) }, 'gates/tests/a+b.mts'],
   ['a listed test with no complaint left', { unchecked: 'gates/tests/t.test.mts\n' }, 'gates/tests/t.test.mts'],
-  ['a shipped script on the list of tests', { unchecked: 'a.mts\n' }, 'a.mts'],
+  ['a shipped script on the list of tests', { unchecked: 'a.mts\n' }, 'may name only .mts files'],
   ['a page project that never started', { page: { status: null, signal: null, error: new Error('spawn ENOENT'), stdout: '', stderr: '' } }, 'spawn ENOENT'],
   ['a page project that crashed', { page: { ...said(P), status: 134, stderr: 'fatal' }, baseline: JSON.stringify(PAGE_BASELINE) }, 'exit 134'],
 ]) {
@@ -78,7 +79,14 @@ for (const [label, over, says] of [
   });
 }
 
-// PACT-210: a test that moved with its old complaints is on the list, and one that has not moved is not checked.
+// PACT-210 C4: with the tests' folder left out, no TypeScript test would be compiled and the check would still pass.
+test('typecheck: tsc is given every .mts file, and of the tests leaves out only those in .mjs', () => {
+  const { include, exclude } = JSON.parse(readFileSync(join(REPO, 'tsconfig.json'), 'utf8'));
+  assert.ok(include.includes('**/*.mts'), include.join(' '));
+  assert.deepEqual(exclude, ['**/node_modules', 'gates/tests/**/*.mjs', 'gates/eslint/canary', '**/private', 'site', 'builder/scriptorium.mjs']);
+});
+
+// PACT-210 C4: a test that moved with its old complaints is on the list, and one that has not moved is not checked.
 test('typecheck: a listed test and a .mjs test may complain', () => {
   assert.equal(outcome({ result: said(A, B, T, T.replace('.mts', '.mjs')), unchecked: '# why\ngates/tests/t.test.mts\n' }).ok, true);
 });
