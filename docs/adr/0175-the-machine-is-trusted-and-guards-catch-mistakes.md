@@ -1,6 +1,6 @@
 # The machine is trusted, and its guards catch mistakes
 
-Amends [ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)'s scope (spec 0007 S2 items 63 to 70, 73 and 75). The programs, processes and agents the owner starts on the machine, sessions and lenses included, are trusted. The pact guards against their mistakes, never against their turning hostile; one steered by outside text stays in scope. The owner, by voice: "Whatever I start running on my machine, whether it's a process or an agent, we shouldn't be fighting it ... when we protect against mistakes, we don't need to be as robust as protecting against attackers."
+Amends [ADR 0154](0154-threat-models-are-boundaries-first.md)'s scope (spec 0007 S2 items 63 to 70, 73 and 75). The programs, processes and agents the owner starts on the machine, sessions and lenses included, are trusted. The pact guards against their mistakes, never against their turning hostile; one steered by outside text stays in scope. The owner, by voice: "Whatever I start running on my machine, whether it's a process or an agent, we shouldn't be fighting it ... when we protect against mistakes, we don't need to be as robust as protecting against attackers."
 
 ## What changed
 
@@ -9,7 +9,7 @@ Amends [ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)'s scope
 - **Clef's supervisor takes no token.** Any program on the machine may call it; `Host` and `Origin` still keep web pages out.
 - **The cleaner, the poster and the hand-off hook** lose their swap, hooks and planted-link re-checks and the hand-off folder's owner-only mode.
 - **No rule keeps the owner's user name, home path or live settings' names out of a post or a commit.** "Never post a secret" stays.
-- **Releases need no app or key** (spec 0007 S2 item 74): the release job tags candidates with its own token, and only the owner creates a stable tag, so [ADR 0173](0173-the-threat-model-takes-codex-and-antigravity.md)'s release app and its key are gone.
+- **Releases need no app or key** (spec 0007 S2 item 74): the release workflow makes the tag with its own token ([ADR 0223](0223-releases-by-release-pr-and-a-launcher-published-once.md)), so [ADR 0173](0173-the-threat-model-takes-codex-and-antigravity.md)'s release app and its key are gone.
 - **The threat model** files what starts and ends on the machine as the machine's and drops its hostile-agent lines and open gaps.
 
 ## What stays

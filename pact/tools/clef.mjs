@@ -22,7 +22,7 @@
 // setup records; a failure that is not a refusal also prints Node's own error
 // text, which can hold a local path. A refusal is one line `REFUSED <word>: <reason>` and the last line is a RESULT line:
 //   0  RESULT: pass            the plan printed, the files kept, or the files verified
-//   1  RESULT: fail <words>    a file failed verify
+//   1  RESULT: fail <words>    a file failed verify, or stop or remove left things as they were
 //   2  RESULT: refused <word>  a refusal (clef-pin, clef-platform, clef-space,
 //                              clef-node, clef-redirect, clef-size, clef-hash,
 //                              clef-archive, clef-home, clef-running, clef-orphan,
@@ -1491,10 +1491,11 @@ export function keep({ proc = process, spawnFn = spawn, termWaitMs = 5000 } = {}
       leave(code);
     }
   };
-  proc.on('disconnect', () => {
+  const orphaned = () => {
     signal('SIGKILL');
     leave(0);
-  });
+  };
+  proc.on('disconnect', orphaned);
   const term = () => {
     if (!server) return leave(0);
     signal('SIGTERM');
@@ -1520,7 +1521,8 @@ export function keep({ proc = process, spawnFn = spawn, termWaitMs = 5000 } = {}
     server.on('exit', () => {
       if (server.pid) sendThenLeave({ gone: true }, 0);
     });
-    if (server.pid) proc.send({ pid: server.pid });
+    // The supervisor may have died before this message was read, with 'disconnect' already past: then the send fails.
+    if (server.pid) proc.send({ pid: server.pid }, e => e && orphaned());
   });
 }
 
@@ -2340,15 +2342,30 @@ export async function ensure({ dir, wait = 0, platform = process.platform, env =
 
 /**
  * `clef stop`: ends only the supervisor its /health just reported, then
- * clears run.json, run.key and run.fail. With none live it ends nothing.
- * Returns { lines, code }.
+ * clears run.json, run.key and run.fail. With none live it ends nothing. A
+ * start under way is waited for, then ended; one still not recorded after
+ * `waitMs` is left alone, files and all. Returns { lines, code }.
  * @param {{ dir: string, platform?: NodeJS.Platform, procRoot?: string, kill?: any, waitMs?: number, line?: string, orphanWaitMs?: number, sweep?: any }} opts
  */
 export async function stopRun({ dir, platform = process.platform, procRoot, kill, waitMs = 10_000, line = lifetimeLine({ platform }), orphanWaitMs = 60_000, sweep = sweepServer }) {
+  if (!existsSync(dir)) return { lines: ['none running'], code: 0 };
   const rp = runPaths(dir);
-  const live = await liveSupervisor(dir);
-  const locked = takeLock(dir);
+  const held = () => pidAlive(Number.parseInt(readFileSyncSafe(rp.lock).trim(), 10));
+  // The lock is tried before each look at run.json: a start writes run.json, then lets go of the lock.
+  let locked = takeLock(dir);
   try {
+    let live = await liveSupervisor(dir);
+    const startBy = Date.now() + waitMs;
+    while (!locked && !live) {
+      if (Date.now() >= startBy) {
+        // A lock that can't be written, such as on a full disk, is nobody's.
+        if (!held()) break;
+        return { lines: ['a start or a setup is under way; nothing was stopped', `NEXT: run ${CLEF} stop again once it has finished. If neither is running, delete run.lock in the clef folder first.`], code: 1 };
+      }
+      await sleep(50);
+      locked = takeLock(dir);
+      live = await liveSupervisor(dir);
+    }
     if (live) {
       try {
         process.kill(live.run.pid);
@@ -2357,20 +2374,20 @@ export async function stopRun({ dir, platform = process.platform, procRoot, kill
       }
       const until = Date.now() + waitMs;
       while (pidAlive(live.run.pid) && Date.now() < until) await sleep(50);
+      locked ||= takeLock(dir);
     }
-    if (locked && platform === 'linux') sweepOrphans({ dir, procRoot, kill, liveSupervisorPid: null });
-    if (locked && line === 'keeper') {
+    // Another caller holds the lock by now: the files are its start's.
+    if (!locked && held()) return { lines: ['stopped'], code: 0 };
+    if (platform === 'linux') sweepOrphans({ dir, procRoot, kill, liveSupervisorPid: null });
+    if (line === 'keeper') {
       const r = await sweep({ dir, boundMs: orphanWaitMs });
       if (r.result === 'kept') return { lines: [`orphan still loading (pid ${r.pid}); run stop again`], code: 1 };
     }
+    for (const p of [rp.run, rp.key, rp.fail]) rmSync(p, { force: true });
+    return { lines: [live ? 'stopped' : 'none running'], code: 0 };
   } finally {
     if (locked) releaseLock(dir);
   }
-  rmSync(rp.run, { force: true });
-  // On the keeper line the key goes only when this stop held the lock, so a record kept by another holder keeps its key.
-  if (line !== 'keeper' || locked) rmSync(rp.key, { force: true });
-  rmSync(rp.fail, { force: true });
-  return { lines: [live ? 'stopped' : 'none running'], code: 0 };
 }
 
 /** `clef status`: setup's platform, tag, backend, model prefix and variant, the run state, and the last failure word. Never a token, key or path outside the clef folder. */
@@ -2571,9 +2588,9 @@ export async function main(argv, { env = process.env, platform = process.platfor
       return ['exit', 'timeout'].includes(reason) ? 1 : 0;
     }
     if (mode === 'stop' || mode === 'status' || mode === 'remove') {
-      const r = mode === 'stop' ? await stopRun({ dir, platform }) : mode === 'status' ? await statusRun({ dir, platform }) : await removeRun({ dir, yes: flags.has('--yes'), platform });
+      const r = mode === 'stop' ? await stopRun({ dir, platform, sweep }) : mode === 'status' ? await statusRun({ dir, platform }) : await removeRun({ dir, yes: flags.has('--yes'), platform, sweep });
       for (const l of r.lines) out(l);
-      out('RESULT: pass');
+      out(r.code ? `RESULT: fail ${mode}` : 'RESULT: pass');
       return r.code;
     }
     if (await liveSupervisor(dir)) return refuse('clef-running', 'a supervisor is running; run `clef stop` first');
