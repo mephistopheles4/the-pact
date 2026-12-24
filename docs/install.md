@@ -1288,7 +1288,7 @@ share used, the line and the reset. It never stops a turn
   old can still count.
 - **The background check.** Claude Code's desktop app and IDE extensions, and
   Antigravity's, run no status line. So when the figures are over 30 minutes
-  old, or over 5 once one is past 80%, the hook starts the app's own usage
+  old, or over 5 once the 5-hour one is past 80%, the hook starts the app's own usage
   command in the background and goes on without waiting:
   `claude -p /usage`, or `agy usage --json`. It calls no model, so it uses none
   of your quota. All sessions share one check for each app, and a check is over
@@ -1308,8 +1308,9 @@ share used, the line and the reset. It never stops a turn
   - The app contacts its own service with its own sign-in, as when you type the
     command. The pact reads only the answer, and keeps the figures and the
     quota buckets' names.
-  - Up to 80%, a figure can be half an hour old, so a very fast burn can pass a
-    line between two checks.
+  - While the 5-hour figure is at 80% or less, the figures can be half an hour
+    old, whatever the weekly one says. So the pact can notice up to half an hour
+    late that a line was passed.
 - **Off, or Claude Code taken out.** The install takes out the two lines, with an
   entry they leave empty,
   and the pact's `statusLine`, and puts your own status line command back

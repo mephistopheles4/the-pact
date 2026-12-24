@@ -45,8 +45,8 @@
 //
 //   node usage-pause.mjs refresh <harness> <program>...
 //       Started by the hook on Claude Code and Antigravity, in the background,
-//       when the figures are over 30 minutes old, or over 5 once one is past
-//       80%. Runs the harness's own usage command and writes the same snapshot:
+//       when the figures are over 30 minutes old, or over 5 once the 5-hour one
+//       is past 80%. Runs the harness's own usage command and writes the same snapshot:
 //         claude       claude -p /usage, for the usage_report beside its text;
 //                      in safe mode, so it runs none of the user's hooks, and
 //                      with no transcript kept
@@ -77,7 +77,9 @@ const FIVE_HOUR_RE = /5h|five|hour/i;
 const MAX_AGE = 3600;
 const UNSEEN_WAIT = 60;
 const MAX_UNKNOWN = 16;
-// The owner's pace: seconds between checks, and between them once a figure is past HOT.
+// The owner's pace: seconds between checks, and between them once the 5-hour
+// figure is past HOT. The weekly one doesn't count: past HOT, it stays there
+// until the week resets.
 const REFRESH_EVERY = 1800;
 const REFRESH_EVERY_HOT = 300;
 const HOT = 80;
@@ -482,7 +484,7 @@ export function hook(input, args) {
   } catch {}
   const t = now();
   const at = num(snap?.at);
-  const hot = [snap?.five_hour, snap?.weekly].some(w => w?.used_pct > HOT && w.resets_at > t);
+  const hot = snap?.five_hour?.used_pct > HOT && snap.five_hour.resets_at > t;
   const every = hot ? REFRESH_EVERY_HOT : REFRESH_EVERY;
   if (Object.hasOwn(COMMANDS, harness) && (at === null || t - at > every)) {
     try {
