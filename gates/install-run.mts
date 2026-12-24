@@ -428,13 +428,19 @@ async function main() {
   }
   // rules.json, and on Windows each wrapper's launcher, are the install's own, made here after seam A, which refuses a commit that holds one.
   if (guardOn) {
-    const make = (rel, dest, text) => {
-      const bytes = Buffer.from(text, 'utf8');
+    const make = (rel: string, dest: string, content: string | Buffer) => {
+      const bytes = Buffer.from(content);
       mkdirSync(dirname(live(stage, rel)), { recursive: true });
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), providers: Object.fromEntries(ghProviders.map(p => [p, true])) } : null));
+    const identity = identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster') } : null;
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identity && { ...identity, providers: Object.fromEntries(ghProviders.map(p => [p, true])) }));
+    // The trial's table names no provider: with one named, the guard reads the identity files, which this run hasn't written yet.
+    const trialTable = join(work, 'guard-trial.json');
+    writeFileSync(trialTable, core.guardTableText(rules, identity));
+    const { NODE_OPTIONS: _, ...trialEnv } = ctx.env;
+    core.checkGuardTrial(spawnSync(process.execPath, ['--input-type=module', '-e', core.GUARD_TRIAL, live(stage, 'pact/guard/guard.mjs'), trialTable], { cwd: work, env: trialEnv, encoding: 'utf8', windowsHide: true, timeout: 60000 }));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, {}));

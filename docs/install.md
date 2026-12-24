@@ -1403,6 +1403,10 @@ format, get the active rules from a `pact-guard` hook the install adds.
 - **A Windows home from Linux or macOS,** such as a WSL install into it,
   refuses (`guard-windows-home`) while a guard would be written: a home that
   holds `AppData` is a Windows one, and Windows couldn't run that hook.
+- **Tried before it installs.** The dry run and the apply run the new guard once,
+  from the install's temp folder, on `ls`, with the rules this install would
+  write. A guard that breaks, gives no answer or blocks it refuses
+  (`guard-trial`), and nothing is written.
 - **Trust it in Codex.** Codex runs a hook only once you trust it: open
   `/hooks` and trust `pact-guard`, the one from `~/.codex/hooks.json`: another
   hooks file can use the name. Until then Codex runs unguarded, and `codex exec`

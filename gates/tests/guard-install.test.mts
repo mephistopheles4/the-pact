@@ -9,7 +9,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
-import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
+import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { REPO } from './text.mts';
 
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
@@ -54,6 +54,44 @@ function three(t) {
   config(h, ON);
   return h;
 }
+
+// #PACT-419: before its first write, the install runs the new guard once on a harmless command.
+test('bad case: a guard that breaks, gives no answer or blocks a harmless command refuses the dry run and the apply, and nothing is written', async t => {
+  const plants: [string, (text: string) => string, RegExp][] = [
+    ['breaks', s => `${s}\nthrow new Error('planted');\n`, /^REFUSED: .* it stopped with an error\. /m],
+    ['no answer', s => `${s}\nprocess.exit(0);\n`, /^REFUSED: .* it gave no answer\. /m],
+    ['blocks', s => s.replace(/^(export function answerCall\(.*\{)$/m, "$1\n  return { decision: 'deny', id: 'planted-row' };"), /^REFUSED: .* it blocked the command \(rule planted-row\)\. /m],
+  ];
+  for (const [name, plant, says] of plants) {
+    const repo = makeRepo(t, root => {
+      const p = at(root, 'pact/guard/guard.mts');
+      const text = readFileSync(p, 'utf8');
+      assert.notEqual(plant(text), text, name);
+      writeFileSync(p, plant(text));
+    });
+    const h = three(t);
+    const before = listTree(h);
+    for (const apply of [false, true]) {
+      const r = await installInProcess(repo, h, { apply });
+      refused(r, says);
+      assert.ok(r.stdout.includes(core.nextFor('guard-trial')), r.out);
+    }
+    assert.deepEqual(listTree(h), before, name);
+  }
+});
+
+// #PACT-419: each way the run can end, a slow one included, which no test waits for.
+for (const [name, ran, says] of [
+  ['an answer of no block', { status: 0, stdout: 'null' }, null],
+  ['a run cut off for time', { status: null, stdout: '', error: Object.assign(new Error(), { code: 'ETIMEDOUT' }) }, 'gave no answer'],
+  ['a run that would not start', { status: null, stdout: '', error: Object.assign(new Error(), { code: 'ENOENT' }) }, 'stopped with an error'],
+  ['a break after an answer', { status: 1, stdout: 'null' }, 'stopped with an error'],
+  ['an answer that is not one', { status: 0, stdout: 'nul' }, 'gave no answer'],
+  ['a block with a rule id that is not one', { status: 0, stdout: '{"decision":"ask","id":"A b"}' }, 'blocked the command.'],
+] as [string, Parameters<typeof core.checkGuardTrial>[0], string | null][]) test(`the guard's trial run: ${name}`, () => {
+  if (says === null) return assert.doesNotThrow(() => core.checkGuardTrial(ran));
+  assert.throws(() => core.checkGuardTrial(ran), e => e instanceof core.Refusal && e.rule === 'guard-trial' && e.message.includes(says));
+});
 
 test('C15, C16: one apply writes the guard and merges each hook beside the person\'s, prints Codex\'s trust step, and the next run has nothing to do', async t => {
   const repo = makeRepo(t);
