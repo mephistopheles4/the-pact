@@ -733,7 +733,7 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   passed(dry);
   const configDir = core.ghConfigDir(h);
   assert.match(dry.stdout, /^Agent identity: on\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}the apply installs gh-app-auth v0\.2\.0 with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}the apply installs gh-app-auth v0\.2\.0, checks its sha256 and reads each app from GitHub, all with your own gh login, which it also finds when an agent session runs it; then it reads the helpers back\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}claude: the apply rewrites the pact part of ~\/\.pact\/gh-app-claude\.gitconfig, pins the app in ~\/\.pact\/github\.json, writes the gh-app-auth config ~\/\.pact\/gh-app-auth\/claude\.yml as one entry for all of github\.com, and records the sha256 of the pact part and of that config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GH_CONFIG_DIR \(the pact's gh config folder\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GH_APP_AUTH_CONFIG \(the provider's gh-app-auth config\)\r?$/m, dry.out);

@@ -143,8 +143,9 @@ The rendered rule `Use your pinned GitHub App` tells each session how.
 
 The apply's identity step runs once for each provider it sets up, after the
 apply's own writes, with your own environment, which gh needs to find your
-login. Every refusal names what failed, then a `NEXT:` line; none prints a
-token, a key or a file's content.
+login. An apply that an agent session runs finds your login too: the install
+takes the session's placeholder login out before the step. Every refusal names
+what failed, then a `NEXT:` line; none prints a token, a key or a file's content.
 
 - **gh-app-auth, pinned.** It runs
   `gh extension install AmadeusITGroup/gh-app-auth --pin v0.2.0` under your own

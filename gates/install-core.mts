@@ -451,7 +451,7 @@ export const NEXT_FOR = Object.freeze({
   'identity-keyring-linux': 'NEXT: start a Secret Service (gnome-keyring or KeePassXC) in a desktop session, rerun setup so the key goes into it, then run the install again.',
   'identity-key-storage': 'NEXT: rerun setup with the command the dry run printed, so the key goes into the keyring, delete the downloaded key file, then run the install again.',
   'identity-stray-file': 'NEXT: delete the file the line names, rerun setup with the command the dry run printed once the keyring answers, then run the install again.',
-  'identity-read': IDENTITY_AGAIN,
+  'identity-read': 'NEXT: fix what the line names, then run the dry run again and apply with the command it prints; an agent session can do both. Only a missing sign-in needs the owner: gh auth login, in their own terminal.',
   'identity-app-id': IDENTITY_SETUP,
   'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
   'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
