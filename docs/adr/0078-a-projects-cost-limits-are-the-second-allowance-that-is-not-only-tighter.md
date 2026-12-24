@@ -18,4 +18,4 @@ A project's `costLimits` list takes the place of the home Cost limits in that re
 - **Only tighter rows.** Not taken: it would not fit a project that needs a looser limit, and the dry run's security-defaults line already points the owner at the project's lists before they install.
 - **Merging with the home list.** Not taken: the limits in force would then be read from two places.
 
-Follows [ADR 0068](0068-qualities-a-ranked-list-each-lens-checks-against.md), whose project allowance this extends.
+Follows [ADR 0068](0068-qualities-a-list-each-lens-checks-against.md), whose project allowance this extends.

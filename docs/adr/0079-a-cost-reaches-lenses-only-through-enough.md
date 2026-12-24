@@ -18,6 +18,6 @@ A cost row names no lenses. It holds back the lenses of every quality whose Enou
 
 ## How this was decided
 
-- **2026-10.** Decided on #278 and #289, on top of the qualities list (ADR 0068).
+- **2026-10.** Decided on #278 and #289, on top of the qualities list ([ADR 0068](0068-qualities-a-list-each-lens-checks-against.md)).
 - **2026-10-24.** #377 gave a cost no Enough names its meaning, where before it bound nothing and drew a warning.
 - **2026-12-23.** PACT-405 rewrote the page to say what holds.

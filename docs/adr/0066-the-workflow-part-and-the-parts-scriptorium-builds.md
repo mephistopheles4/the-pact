@@ -49,7 +49,7 @@ The threat model accepts these under [The pact gets loosened](../threat-model.md
 ## How this was decided
 
 - **2026-10-12.** Decided in mephistopheles4/the-pact#262, phase 2: four parts (`tiers`, `sensitive`, `workflow`, `lenses`), one table per question (option A of #143), and the canvas, relayed by the head chef. The session usage line came from #142. Skills at a stage, and each move's text as a part, were the owner's, from chat.
-- **Later.** `qualities` became a part (ADR 0068), then `cost-limits` (#278). The checks on a block's wording and imports went ([ADR 0069](0069-the-pact-is-vetted-like-a-skill.md)).
+- **Later.** `qualities` became a part ([ADR 0068](0068-qualities-a-list-each-lens-checks-against.md)), then `cost-limits` (#278). The checks on a block's wording and imports went ([ADR 0069](0069-the-pact-is-vetted-like-a-skill.md)).
 - **2026-12-01.** PACT-142 gave each workflow its own file. Its reasons were in [spec 0020](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0020-multi-workflow-playbook.md), which the repo no longer holds.
 - **2026-12-04.** PACT-155 made the sensitive labels data. Its reasons were in [spec 0022](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0022-sensitive-work-as-settings.md), also gone from the repo.
 - **2026-12-23.** PACT-405 rewrote the page to say what holds.

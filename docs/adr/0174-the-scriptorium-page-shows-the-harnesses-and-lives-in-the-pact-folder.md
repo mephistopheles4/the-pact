@@ -1,6 +1,6 @@
 # The Scriptorium page shows the harnesses, from the pact folder
 
-Amends [ADR 0171](0171-the-scriptorium-page-has-a-fixed-path-in-the-claude-home.md) (spec 0007 S11). The fixed page path is `~/.pact/scriptorium.html`; no environment variable moves it. 0171's refusals stand, read for the pact folder: only that path is let in, as a plain file, replaced by a rename; `--out` keeps every refusal; the clone, builder-file and git-work-tree refusals hold.
+Amends [ADR 0171](0171-the-scriptorium-page-has-a-fixed-path.md) (spec 0007 S11). The fixed page path is `~/.pact/scriptorium.html`; no environment variable moves it. 0171's refusals stand, read for the pact folder: only that path is let in, as a plain file, replaced by a rename; `--out` keeps every refusal; the clone, builder-file and git-work-tree refusals hold.
 
 ## What changed
 

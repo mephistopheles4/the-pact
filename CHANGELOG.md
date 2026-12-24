@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.2.0](https://github.com/mephistopheles4/the-pact/compare/v1.1.0...v1.2.0) (2026-12-24)
+
+
+### Features
+
+* **PACT-364:** see usage in the desktop apps through their own usage command ([#1002](https://github.com/mephistopheles4/the-pact/issues/1002)) ([3f1ef1d](https://github.com/mephistopheles4/the-pact/commit/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0))
+* **PACT-384:** name Antigravity's agent models in its rules ([#983](https://github.com/mephistopheles4/the-pact/issues/983)) ([c2c757a](https://github.com/mephistopheles4/the-pact/commit/c2c757a46990dfa80357441be966a904e849db3c))
+* **PACT-391:** run the lenses at medium again, and the security pair at high ([#985](https://github.com/mephistopheles4/the-pact/issues/985)) ([039dee4](https://github.com/mephistopheles4/the-pact/commit/039dee48e5b92857f8aa58a1c995ba67b0f17f2a))
+* **PACT-393:** install the latest main with one command, --main ([#992](https://github.com/mephistopheles4/the-pact/issues/992)) ([61f1fba](https://github.com/mephistopheles4/the-pact/commit/61f1fbae475a8e8374cda42590d830a02d1335b4))
+* **PACT-393:** prepare each release as a draft once the gate is green ([#990](https://github.com/mephistopheles4/the-pact/issues/990)) ([58429f6](https://github.com/mephistopheles4/the-pact/commit/58429f6c4edce7c8aafa2ed67f389fb4105d20d7))
+
+
+### Bug Fixes
+
+* **PACT-323:** keep a stopped "Run it through" run from letting two runs overlap ([#995](https://github.com/mephistopheles4/the-pact/issues/995)) ([16350bd](https://github.com/mephistopheles4/the-pact/commit/16350bdb8e7ada9f14014e4c90f4cb30038589b6))
+* **PACT-364:** only the five-hour limit speeds the usage check up ([#1005](https://github.com/mephistopheles4/the-pact/issues/1005)) ([5f7135f](https://github.com/mephistopheles4/the-pact/commit/5f7135ff0a13383d528a26a7e4baa4c4b31634fc))
+* **PACT-380:** find each project's threat model, and show whether the coverage hint works ([#986](https://github.com/mephistopheles4/the-pact/issues/986)) ([536e199](https://github.com/mephistopheles4/the-pact/commit/536e1991d66d60df935bb8c00d55b31ce9e3ca47))
+* **PACT-381:** clef's server port can't be taken before it binds, and run.json appears whole ([#996](https://github.com/mephistopheles4/the-pact/issues/996)) ([49ca38e](https://github.com/mephistopheles4/the-pact/commit/49ca38e19834e3ac9039ac2f2497a177ddd8c18d))
+* **PACT-390:** Antigravity's poster rule takes the poster's path in quotes ([#1006](https://github.com/mephistopheles4/the-pact/issues/1006)) ([244ffb8](https://github.com/mephistopheles4/the-pact/commit/244ffb8b34d7c655dee23716c3b1121055151ce1))
+* **PACT-396:** let the npx launcher open Scriptorium from a fresh clone ([#994](https://github.com/mephistopheles4/the-pact/issues/994)) ([a47a71b](https://github.com/mephistopheles4/the-pact/commit/a47a71b0af5991801e810f0251929e43d9e06762))
+
 ## [1.1.0](https://github.com/mephistopheles4/the-pact/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 
