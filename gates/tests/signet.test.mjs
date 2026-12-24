@@ -727,6 +727,7 @@ test('a use log that cannot be written refuses log before any spawn', async t =>
   mkdirSync(logFile(w.io));
   assert.equal(await main(runArgs(), w.io), 125);
   assert.match(refusal(w), /^signet: the use log could not be written/);
+  assert.match(w.err.join(''), /NEXT: check that signet's data folder/);
   assert.equal(w.spawns.length + w.runs.length, 0);
 });
 

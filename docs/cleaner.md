@@ -125,8 +125,9 @@ a third line, a step kept for the owner, says who may pass it.
   links, or one the cleaner can't walk with certainty (a folder it can't list,
   a link it can't read, names that differ only in case), is compared as
   written and never resolved on disk; a device prefix before a drive letter
-  counts as the plain drive path. A sessions folder, or a status file, that is
-  a link or not a plain folder or file makes the run unavailable. A Windows
+  counts as the plain drive path. A sessions folder that can't be listed, or a
+  status file that doesn't read as JSON with a string `cwd`, makes the run
+  unavailable; a link in either place is read through. A Windows
   run doesn't see WSL sessions, or the other way. Live Codex or Antigravity
   sessions in other processes are not detected as in use. Finished sessions:
   [below](#a-finished-session).
@@ -294,8 +295,9 @@ repository's own hooks and checkout filters. Nothing brings back a deleted
 changed or untracked file: a backup would run a `git add` or `git stash
 create`, and with it any filter a session set, so there is none.
 
-**Who may pass it.** The owner, with a confirmation in any form, anywhere,
-after the session that runs `remove` showed the block. It is a checkpoint. `show`
+**Who may pass it.** The owner, in their own words in the chat of the session
+that runs `remove`, after that session showed the block: never a lead's pick, a
+relayed or quoted message, a start prompt or a goal. `show`
 prints that rule with any override tag, and `remove` prints it first whenever
 `--override` is given; by then the run is already going, so that is a
 reminder, not a control. An override tag stays valid across runs while every
@@ -317,13 +319,12 @@ spelling outside its pattern gets past it.
 **The last read.** Before it lifts a lock or forces anything, `remove` reads
 the folder once more, from a fresh worktree list and fresh sessions, in the
 order the first read ran. A hard keep that now holds, or any fact that
-differs, leaves the worktree: `left, it changed since the read`. Right before
-the forced call it checks once more that the folder, `.claude/worktrees` and
-`.claude` are not links and that the folder is the one it read (device and
-inode). This narrows the window #519 names and doesn't close it: a file made
-between that check and git's removal is lost unnamed, and a link swapped in
-within it makes git's forced delete reach outside the worktree, which is why
-the check runs last.
+differs, leaves the worktree: `left, it changed since the read`. That read
+also stops the removal when the folder, `.claude/worktrees` or `.claude` is a
+link. Nothing is checked between it and the forced call, since the machine's own
+programs are trusted ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)):
+a file made in that window is lost unnamed, and a link swapped in within it
+makes git's forced delete reach outside the worktree.
 
 **`remove`'s lines go to chat only.** A record gets the RESULT counts, never
 the tags or the lines.
@@ -600,7 +601,7 @@ never to a record.
 | 0 | `RESULT: shown <n> <tags>` or `RESULT: removed <r> left 0 changed 0` | done |
 | 1 | `RESULT: removed <r> left <l> changed <c>`, a worktree or stranded branch each counting one | something named in `--yes` or `--override` was left, or changed or gone since the name-back |
 | 2 | `RESULT: refused <count>` | a usage fault; nothing ran. A `NEXT:` line of fixed words, above the result, says what to do instead, once for each rule refused |
-| 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including the sessions folder or a status file being a link or the wrong kind), a read failed, or the home folder can't be written, as inside Codex's sandbox: a `NEXT:` line above the result then says to run it outside. Also a repository on a network path, or whose `.git` file, `commondir` or worktree records name one, and a git folder that is bare, empty or broken: each refused before git runs, with its own `NEXT:` line. This covers the plain forms; a hand-made or damaged `.git` folder can still send git to a share, so don't run the cleaner in one you don't trust. One worktree record on a network path, or one whose missing folder has a name like `NAME~1` on Windows, refuses the whole repository |
+| 4 | `RESULT: unavailable` | git missing or older than 2.36 (2.45 with `--recoverable`), `.claude` or `.claude/worktrees` a link, the sessions check failed (including a sessions folder that can't be listed or a status file that doesn't read), a read failed, or the home folder can't be written, as inside Codex's sandbox: a `NEXT:` line above the result then says to run it outside. Also a repository on a network path, or whose `.git` file, `commondir` or worktree records name one, and a git folder that is bare, empty or broken: each refused before git runs, with its own `NEXT:` line. This covers the plain forms; a hand-made or damaged `.git` folder can still send git to a share, so don't run the cleaner in one you don't trust. One worktree record on a network path, or one whose missing folder has a name like `NAME~1` on Windows, refuses the whole repository |
 
 After `remove`, a `SESSIONS: taken off <t> stayed <s>` line sits above
 `RESULT:` when any session matched ([The session](#the-session)); it never
@@ -662,8 +663,7 @@ rules an older pact added, where its record lists them.
 - **"branch ... kept"** or **"stranded branch ... left"**: [The branch](#the-branch)
   says what to do for each reason.
 - **Exit 4 from the sessions check**: a file in `~/.claude/sessions/` did not
-  read as JSON with a string `cwd`, the folder could not be listed, or the
-  folder or a status file is a link or not a plain folder or file. Never list
+  read as JSON with a string `cwd`, or the folder could not be listed. Never list
   or open the sessions folder itself first: if it is a link, that follows it,
   and a link to a share sends your Windows sign-in (your name, and a reply made
   from your password) to that host. List its parent with a listing that doesn't

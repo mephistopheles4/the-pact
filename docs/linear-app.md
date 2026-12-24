@@ -42,7 +42,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
    It never replaces an entry that isn't linear-app's without `--replace`, and refuses in a cloud session. An entry is linear-app's when it runs the installed `linear-app.mjs` in the right mode for that provider. Any Node counts, so a Node upgrade keeps it. With `--replace`, setup prints the old entry's key names and its command's base name only.
 
-   On Windows it runs the harness's `.exe` from any absolute PATH entry first, else npm's `.cmd`, by its absolute path through cmd.exe; it never looks in the working folder.
+   On Windows it runs the harness's `.exe` from any absolute PATH entry first, else npm's `.cmd`, by its absolute path through cmd.exe. It searches only PATH's absolute entries.
 5. **Check it:** `node ~/.pact/tools/linear-app.mjs status`. It shows each provider's token, when it expires and its entry, with no value. Then reconnect the harness's Linear connector.
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
@@ -82,7 +82,7 @@ What it doesn't stop:
 - Any process running as you can read the tokens at rest.
 - A token reaches every public team in the workspace.
 - Whoever holds a provider's client secret mints tokens as that provider's app until you rotate the secret in Linear. A minted token stays good for up to 30 days, or until the rotation.
-- A proxy or extra certificate authority in the environment (`HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`, `NODE_USE_ENV_PROXY`) can read the secret and the tokens (PACT-194).
+- A proxy in the environment (`HTTPS_PROXY` with `NODE_USE_ENV_PROXY`) that holds a certificate authority Node trusts can read the token the bridge and `forget` send. It can't read the client secret or the tokens a mint handles: the mint runs through signet, which strips the proxy variables. An extra certificate authority (`NODE_EXTRA_CA_CERTS`) still reaches the mint, so whoever holds it and sits on the network route can read both (PACT-194).
 - A harness's own debug or MCP log may hold what `header` printed, the token included. The tool's output and its config never hold a value but `header`'s one line; the tool itself keeps the token only in the store above.
 
 The [threat model](threat-model.md) has the full entries.

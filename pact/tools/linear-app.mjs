@@ -712,7 +712,7 @@ export const agConfig = io => join(io.home, '.gemini', 'antigravity', 'mcp_confi
 const AG_BACKUP = '.bak-linear-app';
 
 /**
- * A harness program from PATH's absolute entries, never the working folder (program.mjs): `<name>.exe` on Windows on
+ * A harness program from PATH's absolute entries alone (program.mjs): `<name>.exe` on Windows on
  * any entry first, then npm's `<name>.cmd`, which startProgram runs through cmd.exe. The file to run, and the
  * arguments that go first.
  */
