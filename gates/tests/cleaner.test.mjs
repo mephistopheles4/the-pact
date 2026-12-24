@@ -3836,8 +3836,9 @@ test('PACT-267 C5: a worktree-* branch checked out anywhere, held by a paused re
   make('worktree-trunk');
   f.git(f.root, 'update-ref', 'refs/remotes/origin/worktree-trunk', 'refs/remotes/origin/main');
   f.git(f.root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/worktree-trunk');
-  // A real rebase of `top`, paused, that will also move worktree-low: its format, not a copy of it.
-  const top = f.add('top', '-b', 'worktree-low');
+  // A real rebase of `top`, paused, that will also move worktree-Low: its format, not a copy of it. The capital is for
+  // PACT-268: where the file system folds case, a rebase's names must be read in any letter case too.
+  const top = f.add('top', '-b', 'worktree-Low');
   f.git(top, 'commit', '-q', '--allow-empty', '-m', 'low');
   f.git(top, 'checkout', '-q', '-b', 'worktree-up');
   f.git(top, 'commit', '-q', '--allow-empty', '-m', 'up');
@@ -3856,6 +3857,64 @@ test('PACT-267 C5: a worktree-* branch checked out anywhere, held by a paused re
   const r = sup.run(['show'], { cwd: sub });
   assert.match(stranded(r.out, 'worktree-a'), /\n {2}kept: a read failed, so it is kept\n$/, r.out);
   assert.equal(tagsOf(r.out).length, 0, r.out);
+});
+
+// PACT-268 C1, C2, C3
+test('PACT-268: a branch checked out under another letter case is in use where the file system folds case: not offered, and not deleted; elsewhere the two stay two branches', t => {
+  const f = makeRepo(t);
+  behind(f);
+  const make = (g, b) => g.git(g.root, 'branch', '--no-track', b, 'refs/remotes/origin/main');
+  const elsewhere = () => join(tempDir(t, 'pact-cleaner-case-'), 'e');
+  const folds = existsSync(join(f.root, '.GIT'));
+  make(f, 'worktree-foo');
+  if (!folds) make(f, 'worktree-FOO');
+  f.git(f.root, 'worktree', 'add', '-q', elsewhere(), 'worktree-FOO');
+  const s = f.run(['show']);
+  assert.equal(stranded(s.out, 'worktree-foo') === null, folds, s.out);
+  // The file system decides, not the platform's name: a Linux folder that tells case apart does so under any platform.
+  if (!folds) {
+    const git = cleaner.makeGit({ git: findGit(f.env) ?? 'git', env: f.env, cwd: tempDir(t, 'pact-cleaner-cwd-'), hooks: tempDir(t, 'pact-cleaner-hooks-') });
+    const items = cleaner.readAll(git, { repo: f.root, worktrees: [], home: f.home, cwd: f.root, platform: 'win32' });
+    assert.ok(items.some(i => i.stranded && i.name === 'worktree-foo'));
+  }
+
+  // The checkout lands after the read. Git's own `branch -d` would take the branch when main holds it, and refuse when not.
+  for (const merged of [false, true]) {
+    const g = makeRepo(t);
+    const tip = behind(g);
+    if (merged) g.git(g.root, 'reset', '-q', '--hard', tip);
+    fromOrigin(g, 'x');
+    if (!folds) make(g, 'worktree-X');
+    const tags = tagsOf(g.run(['show', '--worktree', 'x']).out);
+    const at = elsewhere();
+    let done = false;
+    const { spawn } = recording((file, args, opts) => {
+      if (done || !args.includes('worktree') || !args.includes('remove')) return null;
+      done = true;
+      const r = spawnSync(file, args, opts);
+      g.git(g.root, 'worktree', 'add', '-q', at, 'worktree-X');
+      return r;
+    });
+    const r = g.run(['remove', '--worktree', 'x', '--yes', tags.join(',')], { spawn });
+    assert.ok(done, r.out);
+    assert.equal(branches(g).includes('worktree-x'), folds, r.out);
+    if (folds) assert.match(r.out, new RegExp(`^worktree x: removed; branch worktree-x kept: ${HELD}$`, 'm'), r.out);
+    assert.equal(g.git(at, 'rev-parse', 'HEAD'), tip, `merged ${merged}: the other worktree still has its commits`);
+  }
+});
+
+// PACT-268 C4
+test('PACT-268: in a submodule, a branch git lists as checked out is not called stranded', t => {
+  const f = makeRepo(t);
+  behind(f);
+  const sup = makeRepo(t);
+  sup.git(sup.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', f.root, 'sub');
+  const sub = join(sup.root, 'sub');
+  sup.git(sub, 'worktree', 'add', '-q', '--no-track', '-b', 'worktree-w', join(sub, '.claude', 'worktrees', 'w'), 'refs/remotes/origin/main');
+  sup.git(sub, 'branch', '--no-track', 'worktree-a', 'refs/remotes/origin/main');
+  const r = sup.run(['show'], { cwd: sub });
+  assert.equal(stranded(r.out, 'worktree-w'), null, r.out);
+  assert.match(stranded(r.out, 'worktree-a'), /\n {2}kept: a read failed, so it is kept\n$/, r.out);
 });
 
 // PACT-267 C6, C7

@@ -404,8 +404,9 @@ branch named in `--yes`: a local `worktree-<folder>` with nothing at
 `stranded branch <name> at <tip>: its worktree is gone`, with a tag when every
 commit is on a remote. `--worktree <folder>` narrows to one.
 
-`git branch -d` runs first. It refuses a branch that isn't merged into its
-upstream or the main worktree's `HEAD`, so a local `main` behind its remote
+A branch a worktree, rebase or bisect uses stays, in any letter case where the
+file system folds case. Then `git branch -d` runs. It refuses a branch that
+isn't merged into its upstream or the main worktree's `HEAD`, so a local `main` behind its remote
 makes it refuse a branch already pushed. Then the branch still goes, by `git
 update-ref -d` with the tip that was read, when a remote-tracking ref holds the
 tip and no worktree, rebase or bisect uses it. The report gives the full tip:
