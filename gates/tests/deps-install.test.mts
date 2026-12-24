@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { applyBoundInProcess, home, passed, sharedRepo, WIN } from './install-harness.mts';
@@ -16,9 +16,9 @@ function nativeModule() {
   return assert.fail('pact/deps/node_modules holds no keyring binary');
 }
 
-/** A program that has loaded each native module, and runs until its stdin ends. */
-async function holder(files: string[]) {
-  const child = spawn(process.execPath, ['-e', "for (const f of process.argv.slice(1)) process.dlopen({ exports: {} }, f); process.stdin.resume(); console.log('held');", ...files], { stdio: ['pipe', 'pipe', 'inherit'] });
+/** A program running in `cwd` that has loaded each native module, and runs until its stdin ends. */
+async function holder(cwd: string, files: string[]) {
+  const child = spawn(process.execPath, ['-e', "for (const f of process.argv.slice(1)) process.dlopen({ exports: {} }, f); process.stdin.resume(); console.log('held');", ...files], { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
   const [first] = await Promise.race([once(child.stdout, 'data'), once(child, 'exit')]);
   assert.match(String(first), /^held/, 'the program loaded the modules');
   return child;
@@ -46,12 +46,17 @@ test('PACT-453: with a program holding old native modules open, an update of the
   writeFileSync(join(h, '.pact', 'config.json'), JSON.stringify({ schema: 1, commands: [], harnesses: { install: ['claude', 'codex', 'antigravity'] } }));
   // Windows alone keeps a loaded file on disk.
   const stuck = WIN ? ['.deps-next', '.deps-old'] : [];
-  const child = await holder([plant('node_modules/held/a.node'), plant('.deps-next/held/b.node')]);
+  // A folder an older install left, which each apply removes once it is empty.
+  const shim = join(h, '.pact', 'gh-shim');
+  mkdirSync(shim);
+  const shimState = (out: string) => [existsSync(shim), /^WARN: ~\/\.pact\/gh-shim, .* could not be removed/m.test(out)];
+  const child = await holder(shim, [plant('node_modules/held/a.node'), plant('.deps-next/held/b.node')]);
   try {
     const first = await applyBoundInProcess(repo, h);
     passed(first);
     for (const f of ['settings.json', '.codex/hooks.json', '.gemini/config/hooks.json']) assert.match(first.stdout, new RegExp(`^merged ${f.replaceAll('.', '\\.')}`, 'm'), first.out);
     assert.deepEqual([left(), warned(first.stdout)], [stuck, stuck], first.out);
+    assert.deepEqual(shimState(first.stdout), [WIN, WIN], first.out);
     writeFileSync(join(depsHome, 'node_modules', 'changed'), '');
     const second = await applyBoundInProcess(repo, h, { fresh: true });
     passed(second);
@@ -64,4 +69,5 @@ test('PACT-453: with a program holding old native modules open, an update of the
   passed(last);
   assert.doesNotMatch(last.stdout, /^installed ~\/\.pact\/deps\/node_modules/m, last.out);
   assert.deepEqual([left(), warned(last.stdout)], [[], []], last.out);
+  assert.deepEqual(shimState(last.stdout), [false, false], last.out);
 });

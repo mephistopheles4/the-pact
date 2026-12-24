@@ -924,9 +924,14 @@ puts them in `~/.pact/deps/node_modules`, beside their manifest and lockfile.
   the network, so read the registry line first. The apply never fetches:
   `--fetch` with `--apply` refuses.
 - **The apply** installs them again, offline, into `~/.pact/deps/.deps-next`,
-  checks they match the ones the checks ran on, and swaps them in. When a
-  program holds a file in the old folder open (on Windows, a running hook), it
-  refuses before changing anything: close the sessions and apply again.
+  checks they match the ones the checks ran on, and swaps them in.
+- **When a program holds the old packages open.** On Windows, a program that
+  has loaded one of them, such as a session's Linear connector, keeps the file
+  on disk. The apply still finishes, and a `WARN` line names the folder it could
+  not delete, `.deps-old` or `.deps-next`, with a number after it when an earlier
+  one is still there. The next apply after the program closes deletes it. If
+  Windows won't let the old packages be moved at all, the apply stops with
+  `deps-busy`: close the sessions, then run the dry run and apply again.
 - **Drift.** A tree that differs from what the lockfile makes, holds a link, or
   is missing is installed again by the next apply.
 - **No backup.** The backups don't hold the packages: undoing an apply or
