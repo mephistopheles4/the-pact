@@ -14,7 +14,7 @@
 # failed look-up opens one anyway. That job alone holds a write permission,
 # issues: write, and it checks nothing out.
 #
-# gates/tests/workflow.test.mjs holds this file to one exact value, its audit
+# gates/tests/workflow.test.mts holds this file to one exact value, its audit
 # steps to gate.yml's.
 name: audit-weekly
 
