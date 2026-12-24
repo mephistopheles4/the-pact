@@ -232,12 +232,8 @@ how every session in every repo behaves. So:
   ([ADR 0171](../adr/0171-the-scriptorium-page-has-a-fixed-path.md),
   [ADR 0174](../adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md)).
 - **One agent's model in one harness,** an `agentModels` key on that harness's own
-  entry, is written by hand. The page keeps it, shows it under the agent, and
+  entry, is written by hand. The page keeps it, shows it under that app in Agents, and
   clears only that key when told to. ([ADR 0237](../adr/0237-one-agents-panel-sets-every-model-and-effort.md))
-  Antigravity's lists also offer `inherit`, `pro`, `flash` and `flash_lite`, and
-  no role, because its agent files refuse a full model id.
-  With none of these set, an Antigravity cell shows the model and effort its
-  rules name for the agent, or "the session's model" when they name none.
 - **The table alone.** `node builder/build.mjs --overview <file>` writes the
   across-harnesses table, from the home configuration or the pact's default one,
   to a new page outside any repo. It holds no path, installs nothing and takes no

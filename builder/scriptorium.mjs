@@ -53,7 +53,7 @@ const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA)
 import {
   COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX, TIER_CELLS,
   acrossColumn, acrossRows, agentModelOf, cellChoice, choiceText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
-  enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, reconcileTiers, rosterPairs,
+  enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, plainLight, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tierCell, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
 import * as described from '../gates/harnesses.mjs';
@@ -697,6 +697,41 @@ function setHarnessModel(state, id, role, value) {
   else delete state.harnesses.models[id];
 }
 
+/**
+ * What a save writes over the folder's config.json: the app changes, each
+ * agent's changed fields and the changed settings. `last` is what this page's
+ * last save wrote, or null. The folder holds that now, so whatever of it was
+ * changed back since is written again, at the value the page started from.
+ */
+function toWrite(state, last) {
+  const copy = v => JSON.parse(JSON.stringify(v));
+  const now = { apps: copy(changesOf(state)), agents: touchedAgents(state), settings: touchedSettings(state) };
+  if (!last) return now;
+  const both = (a = [], b = []) => [...new Set([...a, ...b])];
+  now.settings = both(now.settings, last.settings);
+  for (const [name, fields] of Object.entries(last.agents)) now.agents[name] = both(now.agents[name], fields);
+  const { apps } = now;
+  const startOwn = id => (PACT.machine?.harnesses?.own || []).find(e => e.id === id);
+  for (const id of both(Object.keys(last.apps.add), last.apps.remove)) {
+    if (Object.hasOwn(apps.add, id) || apps.remove.includes(id)) continue;
+    if (startOwn(id)) apps.add[id] = copy(startOwn(id));
+    else apps.remove.push(id);
+  }
+  const rows = startingRows();
+  for (const id of Object.keys(last.apps.take)) if (!Object.hasOwn(apps.take, id)) apps.take[id] = Boolean(rows.find(r => r.id === id)?.in);
+  const described = describedHarnesses(state);
+  for (const [id, roles] of Object.entries(last.apps.models)) {
+    const h = described.find(x => x.id === id);
+    if (h) apps.models[id] = { ...Object.fromEntries(Object.keys(roles).map(r => [r, modelsOf(h)[r]])), ...apps.models[id] };
+  }
+  for (const [id, agents] of Object.entries(last.apps.agentModels)) {
+    if (!described.some(x => x.id === id)) continue;
+    const start = startOwn(id)?.agentModels || {};
+    apps.agentModels[id] = { ...Object.fromEntries(Object.keys(agents).map(a => [a, start[a] ?? null])), ...apps.agentModels[id] };
+  }
+  return now;
+}
+
 /** Add a person's own harness, as config.json describes it: null, or why the installer would refuse it. */
 function addHarness(state, entry) {
   const all = describedHarnesses(state);
@@ -739,7 +774,7 @@ function harnessProblems(state) {
     const models = rows.find(r => r.id === id).models;
     for (const role of ROLES) {
       if (role === 'light' && !models[role]) continue;
-      if (!/^\S{1,128}$/.test(models[role])) out.push({ where: id, level: 'error', text: `the ${role} model must be one word of at most 128 characters` });
+      if (!/^\S{1,128}$/.test(models[role])) out.push({ where: id, level: 'error', text: `the ${MODEL_LABELS[role].toLowerCase()} must be one word of at most 128 characters` });
     }
   }
   return out;
@@ -807,7 +842,9 @@ function putCell(state, at, key, text, ids = appIds(state)) {
   const route = at === state.parts.sensitive;
   const loaded = [PACT.ownParts, PACT.defaultConfig.parts].filter(Boolean).map(p => (route ? p.sensitive : p.tiers?.find(t => t.id === at.id))).filter(Boolean);
   const before = loaded.find(x => sameCell(tierCell(x, key), text, ids));
-  if (!before) at[key] = text;
+  // An older pact refuses a tier that holds a light effort, so one set back to plain low goes.
+  if (!before && key === 'light' && plainLight(text)) delete at[key];
+  else if (!before) at[key] = text;
   else if (Object.hasOwn(before, key)) at[key] = before[key];
   else delete at[key];
 }
@@ -2952,13 +2989,13 @@ function workflowEditor(host, state, changed, opts = {}) {
       }
     });
     return [
-      el('p', { class: 'vl-annot', text: 'What Claude looks for, and the sensitive route it recommends with a one-line why. I take the route or not.' }),
+      el('p', { class: 'vl-annot', text: 'What Claude looks for, and the sensitive route it recommends with a one-line why. You choose whether to take it.' }),
       el('div', { class: 'chips' }, ...s.items.map((x, i) => el('span', { class: 'wf-chip' }, x, el('button', { type: 'button', 'aria-label': `Remove ${x} from the list`, onclick: () => {
         s.items.splice(i, 1);
         edited();
       } }, '×')))),
       field('Add', add),
-      field('Tier it is worked at', pickList(state.parts.tiers.map(t => [t.id, t.name]), s.tier, v => editTiers(state, () => (s.tier = v)), 'Sensitive work: tier')),
+      field('Tier for sensitive work', pickList(state.parts.tiers.map(t => [t.id, t.name]), s.tier, v => editTiers(state, () => (s.tier = v)), 'Sensitive work: tier')),
       el('p', { class: 'vl-annot', text: routeFollows(state) ? 'It takes the efforts of that tier.' : 'It has efforts of its own. Agents shows them, and can put it back on its tier\'s.' }),
     ];
   }
@@ -3432,9 +3469,9 @@ function boot() {
   const openSections = new Set();
 
   /**
-   * The settings dialog: the usage limits as sliders, the 5-hour session one
-   * on top of the weekly one (#142), then tiers, sensitive work, the lens
-   * roster and the results, as accordions from the canvas (#262).
+   * The settings dialog: the usage limits as sliders, then the pact's commands
+   * and tools, the moves, the tiers, sensitive work, the lens roster and the
+   * rest, each in a fold. Models and efforts are in the Agents dialog.
    */
   function renderSettings() {
     keepFocus($('settings'), drawSettings);
@@ -3491,8 +3528,8 @@ function boot() {
         'section',
         { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('h3', { class: 'section-title', text: 'Usage limits' }),
-        limit('5-hour session limit', 'Above this, Claude asks before anything expensive.', state.session, ss.min, ss.max, 80, v => (state.session = v), v => (state.session = v)),
-        limit('Weekly limit', 'The same, for the week.', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
+        limit('5-hour session limit', 'Before anything expensive, a session shows this figure. Above the limit, it flags the choice to you and goes on with its pick.', state.session, ss.min, ss.max, 80, v => (state.session = v), v => (state.session = v)),
+        limit('Weekly limit', 'The same, for your weekly usage.', state.usage, s.min, s.max, s.def, v => (state.usage = v), v => (state.usage = v), '%', 1, s.off),
         limit('Auto-compact window', 'Claude Code shortens a session near this size, and a hand-off file carries the work over.', state.compact, cw.min, cw.max, cw.def, v => (state.compact = v), v => (state.compact = v), 'tokens', cw.step, cw.off),
       ),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' }, el('div', { class: 'accs' }, section('commands', 'Pact commands', commandsSection()), section('tools', 'Pact tools', toolsSection()), section('moves', 'Moves', movesTab()), box)),
@@ -3613,7 +3650,7 @@ function boot() {
       { class: 'acc-stack' },
       ...OPT_TOOLS.flatMap(c => [c.label ? modelRow(c) : row(c), c.name === 'signet' ? managerRow() : null]),
       identityRow(),
-      el('p', { class: 'vl-annot', text: 'What each tool sends, stores and needs is in its own guide, under docs/.' }),
+      el('p', { class: 'vl-annot', text: 'What each tool sends, stores and needs is in its own guide, in the docs folder of the-pact\'s GitHub repository.' }),
       el('div', { class: 'chips' }, leave),
       el('p', { class: 'vl-annot', text: set === null ? 'The tools list is left as is: a save keeps the list and the decision model already in your config.json. Change one here to set both here instead.' : 'Set here: a save writes this list, and writes a decision model only when that box is ticked. The next install adds or deletes those tools. Leave as is keeps your config.json\'s own list and model instead.' }),
       el('p', { class: 'vl-annot', text: 'agent-identity and the password manager are settings, not in that list: a save writes each one you change.' }),
@@ -4233,8 +4270,7 @@ function boot() {
 
   /** A model an app's own entry gives one agent, or every agent for `*`, and the button that takes it out. */
   function savedModelLine({ id, name, agent, model }) {
-    const who = agent === '*' ? 'every agent on one of the three models, unless it has a model of its own there,' : agent;
-    return el('div', { class: 'chips saved-model' }, note(`In ${name}, ${who} runs on ${model}: saved in your configuration.`), chip(agent === '*' ? `Clear it for ${name}` : `Clear ${agent}'s model in ${name}`, false, () => {
+    return el('div', { class: 'chips saved-model' }, note(agent === '*' ? `Your configuration runs agents on ${model} in ${name}. An agent with its own model keeps it.` : `Your configuration runs ${agent} on ${model} in ${name}.`), chip(agent === '*' ? `Clear it for ${name}` : `Clear ${agent}'s model in ${name}`, false, () => {
       clearAgentModel(state, id, agent);
       appChanged();
     }, 'vl-tool-chip--ghost'));
@@ -4283,7 +4319,7 @@ function boot() {
       editTiers(state, change);
       partsTouched();
     };
-    const other = c && c.model !== COLUMN_MODEL[key] ? [note(`Runs on ${MODEL_NAMES.includes(c.model) ? 'the ' : ''}${c.model}`), chip(`Use the ${what} model`, false, () => {
+    const other = c && c.model !== COLUMN_MODEL[key] ? [note(`Runs on ${MODEL_NAMES.includes(c.model) ? `the ${MODEL_LABELS[ROLES[MODEL_NAMES.indexOf(c.model)]].toLowerCase()}` : c.model}`), chip(`Use the ${what} model`, false, () => {
       useColumnModel(state, at, key);
       partsTouched();
     }, 'vl-tool-chip--ghost')] : [];
@@ -4364,7 +4400,7 @@ function boot() {
       effortTable(row, efforts),
       el('div', { class: 'under' },
         el('p', { class: 'vl-annot', text: `Light effort is for workflow stages that run on the light model. ${light.length ? `These do: ${light.join(', ')}.` : 'No stage does yet.'}` }),
-        routeFollows(state) ? el('p', { class: 'vl-annot', text: `Sensitive work is worked at ${tiers.find(t => t.id === sensitive.tier).name}, with its efforts.` }) : null,
+        routeFollows(state) ? el('p', { class: 'vl-annot', text: `Sensitive work uses the ${tiers.find(t => t.id === sensitive.tier).name} tier and its efforts.` }) : null,
         ...unnamed),
       editor ? editor.undoLine('efforts', () => renderAgents()) : null,
       el('div', { class: 'chips' },
@@ -4532,6 +4568,9 @@ function boot() {
     );
   }
 
+  /** What this page's last save to a folder wrote. Kept out of `state`, so Reset leaves it. */
+  let lastSave = null;
+
   async function saveToFolder(files) {
     let dir;
     try {
@@ -4541,7 +4580,8 @@ function boot() {
       return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
     }
     // The folder's tier keys follow the tiers as last saved there.
-    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state));
+    const writes = toWrite(state, lastSave);
+    const kept = await keepFolderKeysIn(dir, files, writes.apps, writes.agents, writes.settings);
     if (kept.refuse) return setStatus(kept.refuse, 'error');
     files = kept.files;
     const unknown = unknownInFolder(state, files);
@@ -4579,8 +4619,11 @@ function boot() {
         await w.close();
       }
     } catch {
+      // Any of it may be in the folder.
+      lastSave = writes;
       return setStatus('Saving failed part way. Check the folder before you install.', 'error');
     }
+    lastSave = writes;
     const where = dir.name === '.pact' ? '' : ` The installer reads the folder named .pact in your home folder; this one is "${dir.name}", so move the files there.`;
     const agents = agentCount ? ` Download ${agentCount === 1 ? 'the agent file' : `the ${agentCount} agent files`} into ~/.claude/agents.` : '';
     const tiedNote = tied.length ? ` Now follows the pact's default: ${tied.join(', ')}.` : '';

@@ -1130,8 +1130,23 @@ test('stub page: Agents sets each tier\'s three efforts, a tier edited in Settin
   change('Antigravity, Quick: light effort', 'high');
   assert.match(exported(P), /light model, low \(claude: low, codex: low, antigravity: high\)/);
   assert.match(P.ids.agents.text, /No stage does yet\./);
+  // Copy, and the Undo it offers, are the panel's own buttons.
+  const copied = /light model, low \(claude: high, codex: high, antigravity: high\)|light model, high/;
+  assert.doesNotMatch(exported(P), copied);
+  P.button(P.ids.agents, 'Copy').click();
+  assert.match(exported(P), copied);
+  P.button(P.ids.agents, 'Undo').click();
+  assert.doesNotMatch(exported(P), copied);
   openSettings(P);
   assert.deepEqual(efforts(P.ids.settings), []);
+  P.find(P.ids.settings, n => n.attrs['aria-label'] === 'Remove Quick')[0].click();
+  openAgents(P);
+  assert.ok(!efforts(P.ids.agents).some(l => l.includes('Quick')), 'a removed tier leaves Agents');
+  openSettings(P);
+  P.button(P.ids.settings, 'Undo').click();
+  openAgents(P);
+  assert.ok(efforts(P.ids.agents).some(l => l.includes('Quick')), 'Undo brings it back');
+  openSettings(P);
   const inSettings = label => P.find(P.ids.settings, n => n.attrs['aria-label'] === label)[0];
   typeInto(inSettings('Tier 1 name'), 'Tiny');
   inSettings('Tier 1 name').listeners.change.forEach(f => f({}));
@@ -1147,6 +1162,32 @@ test('stub page: Agents sets each tier\'s three efforts, a tier edited in Settin
   model.listeners.change.forEach(f => f({}));
   openAgents(P);
   assert.match(P.ids.agents.text, /These do: Build\./);
+});
+
+// PACT-429 claim 7: the folder holds what the page shows, also after a second save.
+test('stub page: a setting changed, saved, changed back and saved again is the folder\'s first value', async () => {
+  const held = { 'config.json': '{"schema":1,"settings":{"usage-pause":90}}' };
+  const folder = {
+    name: '.pact',
+    async getFileHandle(name, opts = {}) {
+      if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
+      return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => ({ write: async text => { held[name] = text; }, close: async () => {} }) };
+    },
+    async getDirectoryHandle() { return folder; },
+  };
+  const P = bootPage({ picker: true, folder });
+  const setIdentity = async on => {
+    const box = P.find(openSettings(P), n => n.tag === 'input' && n.attrs.type === 'checkbox' && /agent-identity/.test(n.attrs['aria-label'] ?? ''))[0];
+    box.checked = on;
+    box.listeners.change.forEach(f => f({}));
+    P.button(P.ids.actions, 'Export').click();
+    const before = P.ids.output.text;
+    P.button(P.ids.output, 'Save to a folder').click();
+    await until(() => P.ids.output.text !== before, 'the save ends');
+    return JSON.parse(held['config.json']).settings;
+  };
+  assert.deepEqual(await setIdentity(true), { 'usage-pause': 90, 'agent-identity': true });
+  assert.deepEqual(await setIdentity(false), { 'usage-pause': 90 });
 });
 
 // PACT-429 claim 3: each saved oddity shows, with the one control that ends it.

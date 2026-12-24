@@ -73,7 +73,6 @@ test("source pin: the bootstrap's npm keys match NPM_ENV_KEYS, and its refresh p
 // A public text's right uses of that wording: the file, the exact words, and why they are right.
 const RIGHT_USES = [
   ['site/src/pages/workflows.astro', 'the change waits for your next install', 'an edit to a workflow, not a checkpoint'],
-  ['builder/scriptorium.mjs', 'the pact suggests, you decide', "an agent's model and effort, which the owner sets"],
   ['docs/install.md', 'Read it before you decide', 'whether to install'],
 ];
 const ADD = 'if it is not about a checkpoint, add its exact words to RIGHT_USES';

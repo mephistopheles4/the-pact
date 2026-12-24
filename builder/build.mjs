@@ -35,7 +35,7 @@
 //     "moves", "tiers", "sensitive", "workflowGraph", "lenses", "qualities", "costLimits": the
 //       parts Scriptorium builds, each optional, in the shapes builder/parts.mjs
 //       describes (#262),
-//     "models": [<model>]: the Models list every dropdown offers, optional (#262 S19),
+//     "models": [<model>]: the models the page offers beside its own, optional (#262 S19),
 //     "agentFiles": { <agent name>: <the whole agent file> }: the agent files
 //       written or edited on the page, optional (#262 addendum 4),
 //     "skills": [ { "repo", "commit", "paths" } ]: the skill sources, which

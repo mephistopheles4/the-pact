@@ -7,8 +7,8 @@ PACT-429, from PACT-384's spec. Scriptorium set models and efforts in four place
 - **Each model and effort has one control, in the Agents dialog.** The Harnesses dialog, the Models list and the canvas's per-tier efforts are gone. Settings keeps the tiers' names, order and number.
 - **A changed effort is written for every app,** as in `executor model, medium (claude: low, codex: medium, antigravity: high)`. An app added later takes the effort before the brackets, the most common one.
 - **A tier has a third effort, light,** for a stage that runs on the light model. The rules file's tier table gets the Light column only when a stage uses it or a light effort is set, so every table without one is unchanged.
-- **The page starts from the settings on the machine,** and a save into a folder keeps each one the person didn't change. Before, a save dropped them, and turned agent identity off.
-- **What the page no longer edits, it still keeps:** one agent's model in one app, a tier with no plan, a tier on a model of its own, the `models` list. Each is shown where it applies, with a way to end it.
+- **The page starts from the settings on the machine,** and a save into a folder keeps each one the person didn't change. Before, a save dropped them, and turned agent identity off. A change undone after a save is saved again at its first value.
+- **What the page no longer edits, it still keeps:** one agent's model in one app, a tier with no plan, a tier on a model of its own. Each is shown where it applies, with a way to end it. The `models` list is kept too: its models are offered in the menus, and it is edited in `builder.json`.
 
 ## Why
 

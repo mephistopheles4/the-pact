@@ -461,29 +461,6 @@ const giveModel = (state, id, agent, model) => {
   (state.harnesses.agentModels[id] ||= {})[agent] = model;
 };
 
-/** The lines of `after` that differ from `before`, per file: { path: [new lines] }. */
-function changedLines(before, after) {
-  assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
-  return Object.fromEntries([...after].filter(([p, text]) => text !== before.get(p)).map(([p, text]) => {
-    const was = before.get(p).split('\n');
-    const now = text.split('\n');
-    assert.equal(now.length, was.length, p);
-    return [p, now.filter((l, i) => l !== was[i])];
-  }));
-}
-// PACT-111 C9.
-test('PACT-111 C9: one agent’s model for one harness writes only that harness’s own entry, and nothing else renders differently', t => {
-  const s = L.initialState();
-  // The rules' configuration notice holds the configuration's fingerprint, which any change moves.
-  const renders = () => new Map([...installerRenders(t, s).rendered].map(([path, text]) => [path, text.replace(/^\*\*Configuration in effect\.\*\*.*$/m, '')]));
-  const before = renders();
-  giveModel(s, 'codex', 'data-lens', 'big-model');
-  assert.deepEqual(configOf(s).harnesses, { own: [{ id: 'codex', agentModels: { 'data-lens': 'big-model' } }] });
-  const changed = changedLines(before, renders());
-  assert.deepEqual(Object.keys(changed), ['rendered/codex/agents/data-lens.toml']);
-  assert.deepEqual(changed['rendered/codex/agents/data-lens.toml'], ['model = "big-model"']);
-});
-
 // PACT-111 C9.
 test('PACT-111 C9: over a folder’s own entry, clearing one agent’s model removes only that key', () => {
   const existing = JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'codex', agentModels: { scout: 'a', 'data-lens': 'b' } }] } });

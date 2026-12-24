@@ -512,7 +512,7 @@ const graphsOf = p => [...new Set([p.workflowGraph, ...(Array.isArray(p.playbook
 export const lightStages = p => graphsOf(p).flatMap(g => g.stages).filter(st => st.model === 'light').map(st => st.name);
 
 /** Whether the light cell `v` says what a tier with none says: the light model, low in every harness. */
-function plainLight(v) {
+export function plainLight(v) {
   const c = cellChoice(v);
   return c !== null && c.model === MODEL_NAMES[2] && [c.effort, ...c.apps.map(([, e]) => e)].every(e => e === 'low');
 }

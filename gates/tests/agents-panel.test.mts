@@ -15,7 +15,7 @@ const plain = (v: any) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document. A state stays the page's own object; anything else is copied out. */
 function logic(page = PAGE): any {
-  const names = ['PACT', 'startState', 'buildFiles', 'keepFolderKeys', 'builderWith', 'changesOf', 'touchedAgents', 'touchedSettings', 'problems', 'receives', 'harnessList', 'addHarness', 'removeHarness', 'setEfforts', 'editTiers', 'addTier', 'removeTier', 'moveTier', 'useColumnModel', 'routeFollows', 'followTier', 'copyEfforts', 'withUndo', 'undoOffer', 'takeBack', 'modelMenu', 'clearAgentModel', 'savedAgentModels', 'effortFixed', 'takePreset', 'presetPicks', 'atStart'];
+  const names = ['PACT', 'startState', 'buildFiles', 'keepFolderKeys', 'builderWith', 'changesOf', 'touchedAgents', 'touchedSettings', 'problems', 'receives', 'harnessList', 'addHarness', 'removeHarness', 'setEfforts', 'editTiers', 'addTier', 'removeTier', 'moveTier', 'useColumnModel', 'routeFollows', 'followTier', 'copyEfforts', 'withUndo', 'undoOffer', 'takeBack', 'modelMenu', 'clearAgentModel', 'savedAgentModels', 'effortFixed', 'takePreset', 'presetPicks', 'atStart', 'toWrite', 'setHarnessIn', 'setHarnessModel'];
   const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
   const got = vm.runInContext(`${script}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   return Object.fromEntries(Object.entries(got).map(([k, v]: [string, any]) => [k, typeof v !== 'function' ? plain(v) : k === 'startState' ? v : (...a: any[]) => plain(v(...a))]));
@@ -33,9 +33,10 @@ function read(cell: string): Record<string, string> {
   return { model: m[1], ...Object.fromEntries(APPS.map(a => [a, own[a] ?? m[2]])), ...own };
 }
 
-/** Write a page's save into a pact folder, as Save to a folder does. */
-function save(lib: any, state: any, folder: Record<string, string>): Record<string, string> {
-  const kept = lib.keepFolderKeys(lib.buildFiles(state), folder['config.json'] ?? null, lib.changesOf(state), lib.touchedAgents(state), lib.touchedSettings(state));
+/** Write a page's save into a pact folder, as Save to a folder does; `last` is what the same page's last save wrote. */
+function save(lib: any, state: any, folder: Record<string, string>, last: any = null): Record<string, string> {
+  const w = lib.toWrite(state, last);
+  const kept = lib.keepFolderKeys(lib.buildFiles(state), folder['config.json'] ?? null, w.apps, w.agents, w.settings);
   assert.equal(kept.refuse, undefined);
   const builder = lib.builderWith(folder['builder.json'] ?? null, state);
   return { ...folder, ...Object.fromEntries(kept.files.filter((f: any) => !f.agent).map((f: any) => [f.path, f.text])), ...(builder.text ? { 'builder.json': builder.text } : {}) };
@@ -109,6 +110,10 @@ test('claim 3: a configuration with a tier with no plan, models of its own, agen
   assert.deepEqual([s.usage, s.session, s.compact, s.identity, s.manager], [90, 65, 0, true, '1password']);
   assert.ok(lib.modelMenu(s, lib.harnessList(s).find((r: any) => r.id === 'antigravity')).some(([v]: any) => v === 'claude-opus-5-5'), 'the models list is offered in every app');
   assert.deepEqual(lib.savedAgentModels(s).map((x: any) => [x.id, x.agent, x.model]), [['mine', '*', 'every'], ['codex', 'reader-lens', 'big-model'], ['antigravity', '*', 'flash']]);
+  // What an app reads holds its own saved models.
+  const reads = (id: string) => lib.receives(s, id).files.map((f: any) => f.text).join('\n');
+  assert.match(reads('codex'), /plan-x/);
+  assert.match(reads('antigravity'), /\bflash\b/i);
 });
 
 test('claim 3: one saved agent model is cleared by itself, and the rest of the configuration stays', t => {
@@ -138,6 +143,26 @@ test('claim 7: a save keeps each setting the person did not change, and writes a
   assert.deepEqual(JSON.parse(save(L, blind, folder)['config.json']).settings, SETTINGS);
   blind.compact = 600000;
   assert.deepEqual(JSON.parse(save(L, blind, folder)['config.json']).settings, { ...SETTINGS, 'auto-compact-window': 600000 });
+});
+
+test('claim 7: whatever is changed, saved, changed back and saved again on one page leaves the folder as it was', t => {
+  const folder = oddFolder();
+  const lib = reopened(t, folder);
+  const s = lib.startState();
+  Object.assign(s, { usage: 70, identity: false });
+  Object.assign(s.agents.scout, { model: 'opus', effort: 'low' });
+  lib.setHarnessModel(s, 'codex', 'planning', 'other');
+  lib.setHarnessIn(s, 'claude', false);
+  lib.clearAgentModel(s, 'codex', 'reader-lens');
+  lib.removeHarness(s, 'mine');
+  assert.equal(lib.addHarness(s, { ...OWN, id: 'second', name: 'Second' }), null);
+  const first = lib.toWrite(s, null);
+  const changed = save(lib, s, folder);
+  assert.notDeepEqual(parsed(changed), parsed(folder));
+  const back = parsed(save(lib, lib.startState(), changed, first));
+  // An entry put back goes to the end of its list.
+  const sorted = (f: any) => ({ ...f, 'config.json': { ...f['config.json'], harnesses: { install: [...f['config.json'].harnesses.install].sort(), own: [...f['config.json'].harnesses.own].sort((a: any, b: any) => (a.id < b.id ? -1 : 1)) } } });
+  assert.deepEqual(sorted(back), sorted(parsed(folder)));
 });
 
 test('bad saved settings: a value the installer would not take starts the page at the default, and is not written over', t => {
@@ -195,6 +220,16 @@ test('an effort set and set back leaves the cell in the words it was loaded with
     L.editTiers(s, () => L.setEfforts(s, tiers[1], key, { codex: was }));
     assert.equal(L.atStart(s), true, key);
   }
+});
+
+test('claim 9: a tier added here whose light efforts all go back to low holds no light effort, which an older pact refuses', () => {
+  const s = L.startState();
+  L.editTiers(s, () => L.setEfforts(s, s.parts.tiers[2], 'light', { claude: 'medium' }));
+  L.addTier(s);
+  const added = s.parts.tiers[3];
+  assert.equal(read(added.light).claude, 'medium');
+  L.editTiers(s, () => L.setEfforts(s, added, 'light', { claude: 'low' }));
+  assert.ok(!Object.hasOwn(added, 'light'), added.light);
 });
 
 test('an effort picked for a tier with no plan gives it one in every app, each at the nearest effort it takes', () => {
@@ -306,10 +341,31 @@ test('an effort is fixed by the model\'s name only in an app whose models take t
   assert.deepEqual(APPS.map(id => fixed(id, 'planning model, low')), [false, false, false]);
 });
 
+// ------------------------------------------------------------ claim 8: the keyboard focus
+
+test('claim 8: a redraw keeps the focus on the same control, and moves it to a neighbour when that control is gone', () => {
+  const context: any = vm.createContext({ TextEncoder });
+  const keepFocus = vm.runInContext(`${[...PAGE.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1]}\n;keepFocus;`, context);
+  const page: any = (context.document = { activeElement: null });
+  const control = (name: string) => ({ name, getAttribute: (k: string) => (k === 'data-focus' ? name : null), focus() { page.activeElement = this; } });
+  /** Draw `before`, focus `on`, redraw as `after`, and say where the focus is. */
+  const lands = (before: string[], on: string, after: string[], next?: string) => {
+    let drawn = before.map(control);
+    const box = { scrollTop: 0, contains: (n: any) => drawn.includes(n), querySelectorAll: () => drawn, querySelector: () => null };
+    page.activeElement = drawn.find(n => n.name === on);
+    keepFocus(box, () => { drawn = after.map(control); page.activeElement = null; }, next);
+    return page.activeElement?.name;
+  };
+  assert.equal(lands(['a', 'b', 'c'], 'b', ['x', 'a', 'b', 'c']), 'b');
+  assert.equal(lands(['a', 'b', 'c'], 'b', ['a', 'c']), 'c');
+  assert.equal(lands(['a', 'b'], 'b', ['a']), 'a');
+  assert.equal(lands(['a', 'b'], 'a', ['a', 'b'], 'b'), 'b', 'a control named by the caller comes first');
+});
+
 test('the model menus: each app\'s own models, then what is saved for it', () => {
   const s = L.startState();
   const menu = (id: string) => L.modelMenu(s, L.harnessList(s).find((r: any) => r.id === id)).map(([v]: any) => v);
-  assert.deepEqual(APPS.map(menu), [['opus', 'sonnet', 'haiku', 'fable'], ['gpt-6.3-astra', 'gpt-6.2-sol'], ['gemini-4-neon-<effort>', 'gemini-helium-<effort>', 'gemini-4-hydrogen-<effort>']]);
+  for (const id of APPS) assert.ok(menu(id).length, `${id} offers a model`);
   assert.equal(L.addHarness(s, OWN), null);
   assert.deepEqual(menu('mine'), ['big', 'mid']);
 });

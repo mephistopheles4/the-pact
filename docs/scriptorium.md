@@ -45,10 +45,10 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 - **Pact commands and Pact tools:** one switch each. A tool that is on adds its rule to the
   rules file; the dry run with `--review-folder` shows it. Each tool's guide has the rest:
   [poster](poster.md), [cleaner](cleaner.md), [clef](clef.md), [signet](signet.md),
-  [linear-app](linear-app.md) and [agent identity](agent-identity.md).
+  [linear-app](linear-app.md) and [agent identity](agent-identity.md). Under signet you pick
+  the password manager its setup uses.
 - **Moves, Tiers and Sensitive work:** their words, and the tiers' names, order and
-  number. The efforts are under Agents. Undo, beside a tier you removed, puts it back in every
-  playbook.
+  number. The efforts are under Agents. Undo, above the tiers, puts back one you removed, in every playbook.
 
 ## Agents
 
@@ -62,8 +62,10 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 - **Sensitive work** follows its tier's efforts until you give it its own.
 - **What a saved configuration holds beyond this** still loads, shows and is saved
   as it was: a tier with no plan, a tier on a model of its own, one agent's model in
-  one app, or an effort for an app the page doesn't know. Each shows with a button
-  that ends it.
+  one app, or an effort for an app the page doesn't know. Each shows with a button or a
+  menu that ends it. An effort for an unknown app has to go before you save to a folder:
+  take it out, or add the app. Models listed under `models` in `builder.json` are
+  offered in the menus; edit that list in the file.
 - **Agents:** each agent's model, effort, prompt and tools. Below them are the lens
   roster, the qualities, the cost limits, how the apps differ, what each app receives, and a form
   for an app of your own.
@@ -156,9 +158,11 @@ writes nothing when it can't read the `config.json` there.
 - **`edits` and `workflows` you wrote by hand** since the page was built. Build the
   page again first.
 
-A downloaded `config.json` can't see yours, so it keeps none of it. Before you put it
-in place, copy across your `settings`, `commands`, `commandsOff`, `tools`,
-`decision-model`, `harnesses` and `agents`, or the next install goes without them.
+A downloaded `config.json` holds the settings and agent settings the page shows, and
+never reads your file. Before you put it in place, copy across your `commands`,
+`commandsOff`, `tools`, `decision-model` and `harnesses`, or the next install goes
+without them. If the page isn't the one `/pact:scriptorium` built, it doesn't know your
+`settings` and `agents` either: copy those too.
 
 ## What the page keeps and sends
 

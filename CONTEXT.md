@@ -40,14 +40,14 @@ rules source is [`pact/rules.md`](pact/rules.md).
 
 ## Harnesses and the neutral home
 
-- **Harness:** a program that runs an AI coding session and loads rules, agents, skills or commands, and hooks from its own folders: Claude Code, Codex, Antigravity.
+- **Harness:** a program that runs an AI coding session and loads rules, agents, skills or commands, and hooks from its own folders: Claude Code, Codex, Antigravity. Scriptorium calls it an app.
 - **Known harness:** a harness the pact ships a description for, in `harnesses/known.json`, tested with each release.
 - **Own harness:** a harness a person describes in their configuration, from the formats the pact knows.
 - **Harness description:** where a harness keeps each part, in which format, its rules cap, and its default models.
 - **Provider** (signet): the name signet keeps an agent identity under: a harness's name, or one the owner picks. The flag stays `--provider`.
 - **The neutral home:** `~/.pact`, the one folder that holds the pact's configuration, tools, guard, hand-offs, record and backups.
 - **Planning model:** the model a harness runs Plan, Design and Maintain on, and the lenses.
-- **Executor model:** the model a harness runs Build and Test on.
+- **Executor model:** the model a harness runs Build and Test on; Scriptorium shows it as the building model.
 - **Light model:** the model a harness runs scout on, and any stage a workflow gives it; empty means the executor model.
 - **Light effort:** a tier's effort for the stages that run on the light model, in the tier table's Light column. The default has no such stage, so its table has no such column.
 - **The rule table:** `~/.pact/guard/rules.json`, the pact's deny and ask rules as data, from which every harness's guards are made.

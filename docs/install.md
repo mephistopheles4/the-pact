@@ -1539,8 +1539,11 @@ rest of this section is for rolling back to a commit.
 **To a commit before the tier table's Light column (PACT-429).** An older
 pact refuses a tier with `light` in `~/.pact/builder.json`, and a stage set to
 run on the light model. In Scriptorium, set each such stage to another model and
-each light effort back to `low` for every app, and save. Do the same in your presets.
-Your rules file's tier table then has no Light column.
+each light effort back to `low` for every app, and save. If `builder.json` still has a
+`"light":` line under `tiers`, delete it. Then open each file in `~/.pact/presets/` that
+you want to keep using: delete every `"light":` line under `tiers`, and change each stage's
+`"model": "light"` to `"plan"` or `"build"`. Your rules file's tier table then has no
+Light column.
 
 **To a commit before Antigravity's agents were named in its rules (PACT-384).**
 An older installer refuses an entry under `harnesses.own` that holds

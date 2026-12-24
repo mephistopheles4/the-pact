@@ -72,6 +72,13 @@ test('claim 6: a light cell\'s own effort reaches the rules of the app it names,
     });
     const { files } = renderHarnesses({ rules: RULES, agents: new Map(), commands: new Map(), harnesses: HARNESSES, workflows: [software(p)], ids: HARNESSES.map(x => x.id) });
     for (const x of HARNESSES) assert.equal(files.get(`rendered/${x.id}/rules.md`)?.includes(`Where a table cell names \`${x.id}\``), x.id === h.id, `${h.id} named, read in ${x.id}`);
+    // The rules' own table is enough, with no playbook that has a light stage.
+    const table = partsWith(x => {
+      for (const t of x.tiers) Object.assign(t, { plan: 'planning model, low', build: 'executor model, low' });
+      x.tiers[0].light = `light model, low (${h.id}: high)`;
+    });
+    const alone = renderHarnesses({ rules: tiersIn(table), agents: new Map(), commands: new Map(), harnesses: HARNESSES, workflows: [], ids: HARNESSES.map(x => x.id) });
+    for (const x of HARNESSES) assert.equal(alone.files.get(`rendered/${x.id}/rules.md`)?.includes(`Where a table cell names \`${x.id}\``), x.id === h.id, `${h.id} named in the rules alone, read in ${x.id}`);
   }
 });
 
@@ -83,7 +90,7 @@ for (const [name, light] of BAD_LIGHT) {
 }
 
 test('bad stage: a model column the tiers do not have is refused, and the message names light', () => {
-  assert.ok(errors(partsWith(x => { x.workflowGraph.stages[0].model = 'heavy'; })).some(t => t.includes('model must be plan, build, light or owner')));
+  assert.ok(errors(partsWith(x => { x.workflowGraph.stages[0].model = 'heavy'; })).some(t => /model must be .*light/.test(t)));
 });
 
 test('an app\'s own light effort is found when no app has that id, and leaves with the app', () => {
