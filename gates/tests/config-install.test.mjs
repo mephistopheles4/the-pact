@@ -395,6 +395,26 @@ test('bad case: a refused configuration changes nothing on disk under -Apply, an
   nothingWritten(h);
 });
 
+// PACT-387: the next step names the person's file, not the install's own parts.
+for (const [what, config, next, block] of [
+  ['a wrong setting', { settings: { 'setup-offer': 'yes' } }, /^NEXT: fix what the FAIL line above names .*~\/\.pact\/config\.json/m],
+  ['a missing block file', { edits: [{ mark: 'moves', op: 'replace', file: 'moves.md' }] }, /^NEXT: fix what the FAIL line above names .*~\/\.pact\/blocks/m],
+  ['a part edited twice', { edits: [{ mark: 'moves', op: 'remove' }, { mark: 'moves', op: 'remove' }] }, /^NEXT: fix what the FAIL line above names .*~\/\.pact\/config\.json/m],
+  ['a wrong app entry', { harnesses: { own: [{ id: 'antigravity', agentModelNames: { 'a b': 'x' } }] } }, /^NEXT: fix what the line above names under harnesses in ~\/\.pact\/config\.json/m],
+  ['an app-only block never closed', { edits: [{ mark: 'moves', op: 'replace', file: 'moves.md' }] }, /^NEXT: close each pact:if .*~\/\.pact\/blocks/m, '<!-- pact:if subagents -->\nMine.\n'],
+  ['a rules cap too small', { harnesses: { own: [{ id: 'claude', rules: { path: '~/.claude/CLAUDE.md', cap: 100 } }] } }, /^NEXT: shorten .*rules\.cap if ~\/\.pact\/config\.json/m],
+]) {
+  test(`bad case: ${what} in the configuration refuses a dry run, and its next step is to fix that file`, async t => {
+    const h = home(t);
+    writeFileSync(configPath(h), JSON.stringify({ schema: 1, ...config }));
+    if (block) {
+      mkdirSync(join(h, '.pact', 'blocks'));
+      writeFileSync(join(h, '.pact', 'blocks', 'moves.md'), block);
+    }
+    refused(await installInProcess(sharedRepo(), h), next);
+  });
+}
+
 // ------------------------------------------------------------ the reparse-attribute test, before the renderer
 
 test('bad case: a pact folder that is a link refuses before the renderer runs', async t => {

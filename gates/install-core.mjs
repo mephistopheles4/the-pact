@@ -387,13 +387,15 @@ const refuse = (rule, why, outcome) => {
 };
 
 // The next step each refusal names (PACT-209), printed as a NEXT: line straight after its REFUSED line: fixed
-// words, by the refusal's rule, an exact entry first, else its family's. A test holds every rule in the install's
-// code to one of them.
+// words, by the refusal's rule: an exact entry first, then the list that shares INTERNAL_NEXT, else its family's. A
+// test holds every rule in the install's code to one of them.
 const DRY_AGAIN = 'then run the dry run again: node gates/install.mjs.';
 const INTERNAL_NEXT = "NEXT: the install's own parts disagree, so nothing was changed. Check out a commit whose CI passed, as docs/install.md says, and run the dry run again; if it refuses the same way, stop and tell the owner.";
 const APPLY_AGAIN = 'NEXT: run the dry run again and apply with the exact command it prints.';
 const SETTINGS_NEXT = `NEXT: fix the settings file the line names so it is a strict JSON object of the shape Claude Code reads, ${DRY_AGAIN}`;
 const LINK_NEXT = `NEXT: put a plain folder or file with the same content in place of the link the line names, ${DRY_AGAIN}`;
+// harnesses.mjs refuses a fault in the pact's own known.json as harness-known, so these are the person's own.
+const HARNESS_NEXT = `NEXT: fix what the line above names under harnesses in ~/.pact/config.json, ${DRY_AGAIN}`;
 const PATH_NEXT = 'NEXT: give a full path on this machine, outside any repository, with only the characters the line lists, and run again.';
 const MOVE_NEXT = `NEXT: move the file the line names out of the way (keep a copy if it is yours), ${DRY_AGAIN} For an install from before ~/.pact, docs/install.md has the one-time removal.`;
 const IDENTITY_SETUP = `NEXT: the owner runs gh-app-auth setup with the command the dry run printed, in their own terminal, or turns agent-identity off; ${DRY_AGAIN}`;
@@ -459,8 +461,17 @@ export const NEXT_FOR = Object.freeze({
   'codex-handoffs-value': `NEXT: run the install with a home at a plain path, with no quote or control character, ${DRY_AGAIN}`,
   'codex-handoffs-unreadable': `NEXT: fix ~/.codex/config.toml so each string, list and table in it is closed (codex itself reads it then), ${DRY_AGAIN}`,
   'codex-handoffs-deps': "NEXT: run the install again, so it puts pact/deps in place before it plans Codex's settings; if this repeats, run the dry run again with --fetch: node gates/install.mjs --fetch.",
-  'verdict-config': `NEXT: fix what the FAIL line above names in your configuration, ~/.pact/config.json or its files in ~/.pact/blocks, ${DRY_AGAIN}`,
+  'verdict-config': `NEXT: fix what the FAIL line above names in your configuration: ~/.pact/config.json, its files in ~/.pact/blocks, or a project's .claude/pact-config.json, ${DRY_AGAIN}`,
   'render-work': `NEXT: keep exactly one <!-- pact:work --> line in the rules: take any such line out of your configuration's block files, ${DRY_AGAIN}`,
+  'harness-field': HARNESS_NEXT,
+  'harness-format': HARNESS_NEXT,
+  'harness-gone': HARNESS_NEXT,
+  'harness-id': HARNESS_NEXT,
+  'harness-path': HARNESS_NEXT,
+  'harness-shape': HARNESS_NEXT,
+  'harness-unknown': HARNESS_NEXT,
+  'render-block': `NEXT: close each pact:if or pact:unless block in your configuration's block files, ~/.pact/blocks, and put none inside another, ${DRY_AGAIN} With no block files of your own, stop and tell the owner.`,
+  'rules-cap': `NEXT: shorten your configuration's block files, ~/.pact/blocks, or correct that app's rules.cap if ~/.pact/config.json sets one, ${DRY_AGAIN} With neither of your own, stop and tell the owner.`,
   'render-work-differs': `NEXT: move the harness-only text (pact:if or pact:unless) above the <!-- pact:work --> line, or drop its marks, ${DRY_AGAIN}`,
   // PACT-290: the pact's npm packages.
   'deps-not-cached': "NEXT: npm's cache lacks a package pact/deps pins. Read the registry line above; if it is the registry you mean to fetch from, run the dry run again with --fetch, which fetches what the cache lacks (the apply then installs from the cache, offline).",
@@ -485,30 +496,50 @@ const NEXT_FAMILIES = Object.freeze([
   ['backup-', BACKUP_NEXT],
   ['blocks-', LINK_NEXT],
   ['record-', RECORD_NEXT],
-  ['identity-', INTERNAL_NEXT],
-  ['project-render-', INTERNAL_NEXT],
-  ['project-', INTERNAL_NEXT],
-  ['render-', INTERNAL_NEXT],
-  ['agent-', INTERNAL_NEXT],
-  ['copy-set-', INTERNAL_NEXT],
-  ['dest-', INTERNAL_NEXT],
-  ['deps-', INTERNAL_NEXT],
-  ['overlay-', INTERNAL_NEXT],
-  ['reachable-', INTERNAL_NEXT],
-  ['tree-', INTERNAL_NEXT],
-  ['verdict-', INTERNAL_NEXT],
-  ['workflow-', INTERNAL_NEXT],
-  ['hook-', INTERNAL_NEXT],
-  ['rules-', INTERNAL_NEXT],
-  ['stage-', INTERNAL_NEXT],
-  ['module-', INTERNAL_NEXT],
-  ['kit-', INTERNAL_NEXT],
-  ['harness-', INTERNAL_NEXT],
 ]);
 
-/** The NEXT line for a refusal's rule, or null for a rule no entry or family covers (which a test refuses). @param {string} rule @returns {string | null} */
+/**
+ * The rules whose next step is INTERNAL_NEXT, each chosen by name (PACT-387): only a fault in the commit or in the
+ * install's own code belongs here. One a person's own file can cause gets an entry in NEXT_FOR that names the file.
+ */
+const INTERNAL_RULES = Object.freeze([
+  'agent-effort', 'agent-egress', 'agent-egress-security', 'agent-hash', 'agent-lines', 'agent-not-committed',
+  'agent-override', 'agent-toml', 'agent-too-big', 'agent-tools', 'agent-utf8',
+  'copy-set-gate', 'copy-set-mismatch', 'copy-set-twice',
+  'deps-lock', 'deps-tree',
+  'dest-skip', 'dest-twice',
+  'harness-known',
+  'hook-command-path', 'hook-script-path',
+  'kit-incomplete',
+  'module-missing',
+  'overlay-hash', 'overlay-line', 'overlay-missing', 'overlay-not-object',
+  'project-check', 'project-check-lines', 'project-check-root', 'project-check-state', 'project-output',
+  'project-render-counts', 'project-render-digest', 'project-render-retired-no-qualities',
+  'project-render-retired-setting-twice', 'project-render-two-cost-limits', 'project-render-two-digests',
+  'project-render-two-files', 'project-render-two-hashes', 'project-render-two-qualities',
+  'project-render-two-retired', 'project-render-two-unnamed', 'project-render-two-users',
+  'project-render-unknown-line', 'project-render-unnamed-no-cost-limits', 'project-render-unnamed-order',
+  'project-render-unnamed-range', 'project-render-value-twice', 'project-rules-hash', 'project-write',
+  'reachable-malformed', 'reachable-missing',
+  'render-agent-twice', 'render-base', 'render-block-changed', 'render-block-path',
+  'render-commands-missing', 'render-commands-off-missing', 'render-commands-off-twice', 'render-commands-twice',
+  'render-counts', 'render-diff-hash', 'render-digest', 'render-edit-twice', 'render-frontmatter',
+  'render-none-extras', 'render-output', 'render-project-config', 'render-retired-no-block',
+  'render-retired-setting-twice', 'render-retired-twice', 'render-rules-hash', 'render-same-as-default',
+  'render-sensitive', 'render-skill-count', 'render-skill-twice', 'render-tools-missing', 'render-tools-twice',
+  'render-two-diffs', 'render-two-digests', 'render-two-hashes', 'render-unknown-line', 'render-value-twice',
+  'render-workflow-count', 'render-workflow-twice',
+  'rules-missing', 'rules-source-in-tree',
+  'stage-blob',
+  'tree-case', 'tree-mode', 'tree-record', 'tree-segment',
+  'verdict-failed', 'verdict-last-line',
+  'workflow-hash', 'workflow-source-hash', 'workflow-too-big',
+]);
+
+/** The NEXT line for a refusal's rule, or null for a rule no entry, list or family covers (which a test refuses). @param {string} rule @returns {string | null} */
 export function nextFor(rule) {
   if (Object.hasOwn(NEXT_FOR, rule)) return NEXT_FOR[/** @type {keyof typeof NEXT_FOR} */ (rule)];
+  if (INTERNAL_RULES.includes(rule)) return INTERNAL_NEXT;
   const family = NEXT_FAMILIES.find(([start]) => rule.startsWith(start));
   return family ? family[1] : null;
 }
@@ -905,10 +936,13 @@ export function gateBlock(gateNow, recordGate) {
 
 // ------------------------------------------------------------ a check's verdict
 
+/** A FAIL line that names a file the person wrote: the pact's own default configuration fails under the same ids. */
+const OWN_FILE_FAIL_RE = /^FAIL [a-z-]+: \.(?:pact\/(?:config\.json|blocks\/)|claude\/pact-config\.json)/;
+
 /** ADR 0032's control 4: a check passes only when it did not fail and its last line is RESULT: pass. */
 export function checkVerdict(report, what) {
   const lines = outputLines(report.lines);
-  if (report.failed && lines.some(l => l.startsWith('FAIL config-'))) refuse('verdict-config', `${what} failed.`);
+  if (report.failed && lines.some(l => OWN_FILE_FAIL_RE.test(l))) refuse('verdict-config', `${what} failed.`);
   if (report.failed) refuse('verdict-failed', `${what} failed.`);
   if (lines[lines.length - 1] !== 'RESULT: pass') refuse('verdict-last-line', `${what} did not end with "RESULT: pass".`);
   return lines;

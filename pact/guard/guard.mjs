@@ -2399,6 +2399,8 @@ function projectPolicySet(cwd, home) {
 
 /** The fixed reason for a call refused by the state check: the keys and files, never a value. */
 const STATE_NEXT = "NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.";
+/** For Antigravity's one lost name an install can't mend: it sets no GH_APP_AUTH_CONFIG there, so another app's session passed it on. */
+const INHERITED_NEXT = 'NEXT: GH_APP_AUTH_CONFIG came from the program that started this session, and an install cannot clear it. Stop and tell the owner; they start Antigravity on its own, not from another app.';
 const stateReason = (/** @type {string[]} */ lost, /** @type {string} */ provider, next = STATE_NEXT) => `The pact's guard blocks this call: ${HARNESS_NAMES[/** @type {'claude'} */ (provider)]}'s agent identity is not as the install wrote it (${lost.join(', ')}). ${next}`;
 
 // ------------------------------------------------------------ rule table parsing
@@ -2828,7 +2830,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       if (!(e instanceof TomlMissing)) throw e;
       return { decision: 'deny', id: 'identity-state', reason: stateReason(['config.toml'], provider, e.next) };
     }
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider) };
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider, provider === 'antigravity' && lost.join() === 'GH_APP_AUTH_CONFIG' ? INHERITED_NEXT : STATE_NEXT) };
   }
   if (identityDeny) return identityDeny;
   if (sawChainedTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {

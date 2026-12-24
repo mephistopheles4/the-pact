@@ -280,7 +280,9 @@ test('the gate block: changed, added and removed lines, compared without regard 
   const run = t => decided(() => core.checkVerdict(JSON.parse(t.in), 'the check'));
   const rows = [
     { id: 'failed-with-pass-line', plant: rep('"failed":false', '"failed":true'), fails: ['verdict-failed'], why: 'a non-zero exit refuses even with a RESULT: pass line' },
-    { id: 'failed-on-the-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'the mistake is in the person\'s own file, so its next step is to fix that file' },
+    { id: 'failed-on-the-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: .pact/config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'the mistake is in the person\'s own file, so its next step is to fix that file' },
+    { id: 'failed-on-a-project-file', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL project-json: .claude/pact-config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'a project\'s own configuration is the person\'s file too' },
+    { id: 'failed-on-the-default-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: builder/default-config/config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-failed'], why: 'the pact\'s own default is no file of the person\'s, whatever the id' },
     { id: 'no-result-line', plant: rep('"RESULT: pass"', '"done"'), fails: ['verdict-last-line'], why: 'no RESULT line' },
     { id: 'result-not-last', plant: rep('"RESULT: pass"]', '"RESULT: pass","x"]'), fails: ['verdict-last-line'], why: 'anything after the pass' },
     { id: 'pass-line-split', plant: rep('"RESULT: pass"', '"RESULT: pass\\nRESULT: fail"'), fails: ['verdict-last-line'], why: 'a line holding a newline is read as two, as the wrapper prints it' },

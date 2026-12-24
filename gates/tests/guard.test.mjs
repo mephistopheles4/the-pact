@@ -1064,12 +1064,12 @@ test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT:
 
 test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or a changed file is refused, naming it and never its value', t => {
   const DUMMY = 'dummy-value-7q';
-  const refused = (at, provider, name, env) => {
+  const refused = (at, provider, name, env, next = /NEXT: stop and tell the owner; they run the install's dry run/) => {
     const r = at.ask('ls', provider, env === undefined ? {} : { env });
     checkDeny(r, 'identity-state', `${provider}: ${name}`);
     assert.ok(r.reason.includes(name), `${name} in ${r.reason}`);
     assert.ok(!r.reason.includes(DUMMY) && !r.reason.includes(slash(at.home)), r.reason);
-    assert.match(r.reason, /NEXT: stop and tell the owner; they run the install's dry run/);
+    assert.match(r.reason, next);
   };
   const at = identityHome(t);
   for (const provider of ['claude', 'codex', 'antigravity']) assert.equal(at.ask('ls', provider), null, `${provider}: as written`);
@@ -1164,7 +1164,9 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   checkDeny(at.ask('ls', 'codex', { cwd: 'relative/folder' }), 'identity-state', 'a folder that is not absolute');
   assert.throws(() => at.ask('ls', 'codex', { cwd: 7 }), { code: 'call' });
   // Antigravity, which has no environment of the install's: no GH_APP_ key, the gitconfig as in the others, the default config as recorded.
-  refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY });
+  // PACT-387: alone, the variable came from the app that started this one, which no install can clear; with more wrong, the install's step stays.
+  refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY }, /NEXT: GH_APP_AUTH_CONFIG came from the program that started this session.* start Antigravity on its own/);
+  refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY, GH_APP_OTHER_KEY: DUMMY });
   refused(at, 'antigravity', 'a GH_APP_ key besides GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_OTHER_KEY: DUMMY });
   swap('gh-app-antigravity.gitconfig', null, 'gh-app-antigravity.gitconfig', 'antigravity');
   const agCfg = keep('gh-app-antigravity.gitconfig').toString('utf8');
