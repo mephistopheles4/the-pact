@@ -363,8 +363,6 @@ test('a long adversarial command is judged in time near one linear pass over it,
 
 test('the hook command names its script by full path: the wrapper with NODE_OPTIONS cleared, and on Windows the launcher through cmd.exe', () => {
   assert.equal(core.guardCommand({ script: "/home/o'x/.pact/guard/codex.mjs", platform: 'linux' }), "env -u NODE_OPTIONS node '/home/o'\\''x/.pact/guard/codex.mjs'");
-  // Antigravity lets the call run when its hook fails, so its command answers for a node that didn't end well.
-  assert.equal(core.guardCommand({ script: "/home/o'x/.pact/guard/antigravity.mjs", platform: 'linux' }), `if o=$(env -u NODE_OPTIONS node '/home/o'\\''x/.pact/guard/antigravity.mjs'); then printf '%s' "$o"; else printf '%s' '${JSON.stringify({ decision: 'deny', reason: core.AG_HOOK_FAILED }).replaceAll("'", "'\\''")}'; fi`);
   // One text for cmd and PowerShell: the launcher beside the wrapper, its exit code passed on.
   const win = 'C:\\Windows\\System32\\cmd.exe /d /c call "C:\\Users\\a b\\.pact\\guard\\codex.cmd" ; exit $LASTEXITCODE';
   for (const systemRoot of ['C:\\Windows', 'C:\\WINDOWS', 'c:\\windows\\', undefined]) assert.equal(core.guardCommand({ script: 'C:\\Users\\a b\\.pact\\guard\\codex.mjs', platform: 'win32', systemRoot }), win, String(systemRoot));
@@ -395,8 +393,8 @@ test('bad case: a path the hook command can\'t carry refuses', () => {
 // ------------------------------------------------------------ the wrappers, through the exact command
 
 /** A guard folder as the install leaves it, under a home with a space, parentheses and a letter outside ASCII in its name. */
-function installed(t, rules = ALL) {
-  const home = join(tempDir(t, 'pact-guard-'), 'a (b) hom\u00e9');
+function installed(t, rules = ALL, name = 'a (b) hom\u00e9') {
+  const home = join(tempDir(t, 'pact-guard-'), name);
   const dir = join(home, '.pact', 'guard');
   mkdirSync(dir, { recursive: true });
   for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
@@ -429,6 +427,8 @@ function runHook(at, format, stdin, { env = {}, shell = SHELL[format], path, cwd
   const r = !WIN ? spawnSync('/bin/sh', ['-c', command], options)
     : shell === 'cmd' ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], { ...options, windowsVerbatimArguments: true })
       : spawnSync(shell, ['-NoProfile', '-Command', command], options);
+  // Outside Windows every hook reads the whole call, so the harness's write never fails.
+  if (!WIN) assert.ifError(r.error);
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -615,16 +615,18 @@ test('C14: on Windows a launcher whose wrapper can\'t run, or ends any other way
 
 test('PACT-416: outside Windows Antigravity\'s hook denies when node is missing or the wrapper ends any other way, and says what to do', { skip: WIN && 'on Windows the launcher answers' }, t => {
   assert.match(core.AG_HOOK_FAILED, /NEXT: .*install Node.*PATH/);
-  const at = installed(t);
+  const at = installed(t, ALL, "o'x (b) hom\u00e9");
   const script = join(at.dir, 'antigravity.mjs');
+  // Longer than a pipe holds.
+  const call = CALLS.antigravity(`git status SECRET_TOKEN_abc123 ${'x'.repeat(1024 * 1024)}`);
   const refused = (how, options) => {
-    const r = runHook(at, 'antigravity', CALLS.antigravity('git status SECRET_TOKEN_abc123'), options);
+    const r = runHook(at, 'antigravity', call, options);
     denied(r, 'antigravity', core.AG_HOOK_FAILED);
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /SECRET_TOKEN_abc123/, how);
   };
   const noNode = join(at.home, 'bin');
   mkdirSync(noNode);
-  symlinkSync('/usr/bin/env', join(noNode, 'env'));
+  for (const name of ['env', 'cat']) symlinkSync([`/usr/bin/${name}`, `/bin/${name}`].find(existsSync), join(noNode, name));
   refused('no node on PATH', { path: noNode });
   for (const text of ['process.exit(1);', "process.kill(process.pid, 'SIGKILL');", "process.stdout.write('{}'); process.exitCode = 1;"]) {
     writeFileSync(script, text);
@@ -722,11 +724,12 @@ test('PACT-416: an update replaces Antigravity\'s recorded entry in place with n
   const now = core.guardCommand({ script: '/home/u/.pact/guard/antigravity.mjs', platform: 'linux' });
   const before = "env -u NODE_OPTIONS node '/home/u/.pact/guard/antigravity.mjs'";
   for (const [from, to] of [[before, now], [now, before]]) {
-    const live = core.guardMerge(new Map(), { want: [want('antigravity', from)] }).merged;
+    const holding = command => ({ 'pact-guard': { PreToolUse: [OWNER, JSON.parse(core.settingsText(core.guardGroup('antigravity', command))), OWNER] } });
+    const live = read(JSON.stringify(holding(from)));
     const [plan] = core.guardPlans([{ harness: 'antigravity', path, key: 'guard.antigravity', value: JSON.parse(core.settingsText(core.guardGroup('antigravity', from))), sha256: 'h' }], [{ harness: 'antigravity', path, format: 'antigravity', command: to }]);
     assert.deepEqual(core.guardDrift(plan, live), []);
     const next = core.guardMerge(live, plan);
-    assert.deepEqual(shown(next.merged), shown(core.guardMerge(new Map(), { want: [want('antigravity', to)] }).merged));
+    assert.deepEqual(shown(next.merged), holding(to));
     assert.deepEqual(next.warnings, []);
   }
 });

@@ -2491,7 +2491,8 @@ const WIN_PATH_UNQUOTED_BAD = /^[^ ]*[();,=][^ ]*$/;
  * ignores them. Antigravity has no setting that blocks a call when its hook
  * fails (PACT-416), and runs the command through `sh` outside Windows, so
  * there the command holds the wrapper's answer until it ends well, and
- * denies when it doesn't or node is missing.
+ * denies when it doesn't or node is missing. It reads the rest of the call
+ * first, so a long one can't fail Antigravity's write.
  */
 function checkGuardScriptPath({ script, platform, systemRoot }) {
   if (platform === 'win32') {
@@ -2510,7 +2511,7 @@ export function guardCommand({ script, platform, systemRoot }) {
   const quoted = (/** @type {string} */ s) => `'${s.replaceAll("'", `'\\''`)}'`;
   const run = `env -u NODE_OPTIONS node ${quoted(script)}`;
   if (!script.endsWith('/antigravity.mjs')) return run;
-  return `if o=$(${run}); then printf '%s' "$o"; else printf '%s' ${quoted(JSON.stringify({ decision: 'deny', reason: AG_HOOK_FAILED }))}; fi`;
+  return `if o=$(${run}); then printf '%s' "$o"; else cat >/dev/null 2>&1; printf '%s' ${quoted(JSON.stringify({ decision: 'deny', reason: AG_HOOK_FAILED }))}; fi`;
 }
 
 /** What Antigravity's hook command answers outside Windows when its wrapper did not end as it should. */
