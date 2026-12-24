@@ -16,7 +16,7 @@ configurations. Cover these six sections:
    - *Orientation & catch-up:* `help` (`/pact:help` / `pact-help`), `scriptorium` (`/pact:scriptorium` / `pact-scriptorium`), `chronicle` (`/pact:chronicle` / `pact-chronicle`), `scry` (`/pact:scry` / `pact-scry`).
    - *Understanding & cleanup:* `decipher` (`/pact:decipher` / `pact-decipher`), `trace` (`/pact:trace` / `pact-trace`), `banish` (`/pact:banish` / `pact-banish`).
    - *Project setup & audit:* `inscribe` (setup) (`/pact:inscribe` / `pact-inscribe`), `winnow` (audit) (`/pact:winnow` / `pact-winnow`).
-   - *Maintain:* `augur` (`/pact:augur` / `pact-augur`): repeated mistake classes, each with the level that would prevent it. A session also runs it when a run is due.
+   - *Maintain:* `augur` (`/pact:augur` / `pact-augur`): repeated mistake classes, each with the level that would prevent it, and comments and limits that are stale or give no reason. A session also runs it when a run is due.
    - *Wrap-up & opt-in:* `finis` (`/pact:finis` / `pact-finis`), and `make-it-so` (`/pact:make-it-so` / `pact-make-it-so` — off unless enabled in `commands`).
 2. **Workflows.** List every playbook in the routing table in the loaded rules
    file (name, when to use, and path under `~/.pact/workflows/<id>.md`), and
