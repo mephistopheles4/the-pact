@@ -94,6 +94,7 @@ const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which ch
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_OP = 'A session reaches 1Password only through signet, which runs op as the agent\'s service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
+const START_AGY = ' To start Antigravity, clear GH_APP_AUTH_CONFIG alone, in a Bash shell: env -u GH_APP_AUTH_CONFIG agy <args>.';
 const WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_FORM}.`;
 const WHY_GH_EXTENSION = 'gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh\'s extensions to the owner; the install keeps gh-app-auth pinned.';
 const WHY_GH_ALIAS = 'A gh alias runs any command under a gh name, past the rows that read gh. NEXT: run the command itself; gh\'s aliases are the owner\'s.';
@@ -144,28 +145,30 @@ export const GUARD_RULES = Object.freeze([
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
   // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
   // prefixes, and meets `git -c`, `git clone -c` or `--config`, and a `git config` write on one, a section removed or
-  // renamed that holds one or is one, and the config opened in an editor; in Antigravity, its form
+  // renamed that holds one or is one, and the config opened in an editor, but no plain write of a remote's https address
+  // or a branch's remote, merge or description (PACT-441); in Antigravity, its form
   // `git -c "include.path=<the agent gitconfig>"` passes. An `envSet` row names variables, a trailing `*` standing for
-  // any end, and meets a command that sets or clears one, `env -i` clearing them all. Both kinds also read the git past
+  // any end, and meets a command that sets or clears one, `env -i` clearing them all, but not GH_APP_AUTH_CONFIG cleared
+  // for one start of agy. Both kinds also read the git past
   // a wrapper or shell the guard doesn't read through. A `program` row meets
   // only a segment that runs that program, its words starting with the row's first part, so text that names the
   // command (a pattern, a string) doesn't. An `anyCase` row is matched lower-cased, `gh.exe` read as gh; with
   // `wordEnd`, its last part ends a word; with `flagCluster`, its last part, a short flag, also meets a cluster of short
   // flags holding its letter. None becomes a Claude Code deny rule: the hook holds the same rows for every harness.
   identityRow('identity-git-config', 'gitConfig', ['credential.', 'url.', 'http.', 'include', 'remote.', 'branch.', 'alias.', 'core.askpass', 'core.sshcommand'],
-    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take git off the app. NEXT: run git without them; git\'s config is the owner\'s to change.'),
+    'These git config keys steer credentials, remotes, URLs, includes and aliases, and could take git off the app. NEXT: run git without them; git\'s config is the owner\'s to change. A plain git config <key> <value> passes for a remote\'s https address and a branch\'s remote, merge and description.'),
   identityRow('identity-git-config-env', 'contains', ['git', '--config-env'],
     'git --config-env sets git config from a variable, and could take git off the app. NEXT: run git without it.', { program: 'git' }),
   identityRow('identity-git-env-set', 'envSet', ['GIT_CONFIG*', 'GIT_SSL_NO_VERIFY', 'GIT_ASKPASS', 'SSH_ASKPASS', 'GIT_SSH*'],
-    'Setting or clearing a GIT_CONFIG, askpass or GIT_SSH variable, or GIT_SSL_NO_VERIFY, could take git off the app or off its checks. NEXT: run git with the environment the install wrote.'),
+    'Setting or clearing a GIT_CONFIG, askpass or GIT_SSH variable, or GIT_SSL_NO_VERIFY, could take git off the app or off its checks. NEXT: run git with the environment the install wrote.' + START_AGY),
   identityRow('identity-gh-env-set', 'envSet', ['GH_CONFIG_DIR', 'GH_HOST', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
-    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.`),
+    `Setting or clearing GH_CONFIG_DIR, GH_HOST or a token variable could run gh as someone other than the app. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.${START_AGY}`),
   identityRow('identity-app-env', 'envSet', ['GH_APP_*'],
-    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.`),
+    `Setting or clearing a GH_APP_ variable changes how gh-app-auth runs. NEXT: run gh as ${GH_FORM}, with the environment the install wrote.${START_AGY}`),
   identityRow('identity-app-key', 'contains', ['gh-app-auth:'],
     `gh-app-auth's keyring items hold the apps' keys, which a session never reads. NEXT: run gh as ${GH_FORM}; gh-app-auth reads the key itself.`, { anyCase: true }),
   identityRow('identity-app-folder', 'contains', ['extensions', 'gh-app-auth'],
-    `gh-app-auth's extension folder holds its program and config, which a session never reads or runs by path. NEXT: run gh as ${GH_FORM}, or gh app-auth list.`, { anyCase: true }),
+    `gh-app-auth's extension folder holds its program and config, whose files a session never reads, changes or runs. NEXT: run gh as ${GH_FORM}; search for gh-app-auth alone; or put text that names the folder in a file with the harness's own editor.`, { anyCase: true }),
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => identityRow(`identity-gh-auth-${sub}`, 'contains', ['gh auth', ` ${sub}`], WHY_GH_AUTH, { program: 'gh', anyCase: true, wordEnd: true })),
   // `-t` stands for --show-token too, which holds it; flagCluster meets a short-flag cluster holding t, such as -at, whose
   // letters before t hold no h, which takes a value. Any -t after gh auth counts, so -at before status does too (PACT-187 N8).

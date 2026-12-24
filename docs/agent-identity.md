@@ -255,13 +255,16 @@ token, a key or a file's content.
   - `git -c`, `git clone -c` or `--config`, and a `git config` write, on
     `credential.`, `url.`, `http.`, `include`, `remote.`, `branch.`, `alias.`,
     `core.askpass` and `core.sshcommand`, a section removed or renamed that
-    holds one, `git config --edit`, and `git --config-env`; in Antigravity,
-    its exact `-c "include.path=<the agent gitconfig>"` passes;
+    holds one, `git config --edit`, and `git --config-env`; a plain write of a
+    remote's `https` address, or of a branch's `remote`, `merge` or
+    `description`, passes, and in Antigravity its exact
+    `-c "include.path=<the agent gitconfig>"` passes;
   - a command that sets or clears a `GIT_CONFIG*`, `GIT_SSH*`, `GIT_ASKPASS`,
     `SSH_ASKPASS` or `GIT_SSL_NO_VERIFY` variable, `GH_CONFIG_DIR`, `GH_HOST`,
     a token key, or any `GH_APP_*` key, read in `NAME=` before a command,
     `env`, `export`, `unset`, `$env:NAME =`, `Set-Item` or `Remove-Item` on
     `Env:`, and `[Environment]::SetEnvironmentVariable`; `env -i` too;
+    `env -u GH_APP_AUTH_CONFIG` for one start of `agy` passes;
   - every gh-app-auth subcommand but `exec` (with only `--repo` before `--`),
     `list` and help, however gh-app-auth is run; an `exec` whose child isn't
     `gh`; and `git credential fill`, `approve` and `reject`, `git
@@ -323,6 +326,14 @@ Your own login and credentials stay on the machine, and these routes stay open:
 - **A Claude Code or Codex session that loses `GH_APP_AUTH_CONFIG`** acts as
   Antigravity's app, whose config is gh-app-auth's default. The state check
   denies the next shell call.
+- **A session can start Antigravity** with that variable cleared for the one
+  command (`env -u GH_APP_AUTH_CONFIG agy`), which Antigravity needs to work
+  there. It then acts as the app its home's config names, or none. If its hook
+  doesn't run and the session's other variables don't reach it, its git and gh
+  act as you, as in any `agy` you start.
+- **A plain `git config` write** can point a remote at another `https`
+  address, or a branch at another remote. `git remote set-url` and
+  `git branch --set-upstream-to` can too.
 - **A change the rows don't read:** cmd's `set NAME=`, a variable set inside a
   script file or a program before it starts gh or git, a command inside another
   shell's string, and another spelling of a program. In Codex, a `-c` override

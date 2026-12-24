@@ -465,7 +465,7 @@ function tokenizeMode(command, bash, depth = 0) {
   const endSegment = (sep, rawEnd = -1) => {
     endToken(rawEnd);
     if (tokens.length) {
-      segments.push({ tokens, rawTokens, tokenOffsets });
+      segments.push({ tokens, rawTokens, tokenOffsets, end: sep });
       tokens = [];
       rawTokens = [];
       tokenOffsets = [];
@@ -1845,11 +1845,31 @@ function startsWithIncludeForm(tokens, at, gitconfig, isWin, bashOfPs = false) {
 }
 
 /**
+ * What ends a command's words for good (PACT-441); null is the call's end. At any other end, a bracket, a brace or a
+ * backtick, the shell may read more words than the segment holds.
+ */
+const WHOLE_ENDS = new Set([null, '\n', ';', '&&', '||', '|', '&', ')']);
+/** The keys a plain `git config` may write, each with the values that pass: they name a repository or a branch, and git runs nothing from them. */
+const PLAIN_CONFIG = Object.freeze([
+  [/^remote\.[\w-]+\.url$/i, /^https:\/\/[A-Za-z0-9.-]+\/[\w.~/-]*$/],
+  [/^branch\.[\w./@+-]+\.remote$/i, /^\w[\w.-]*$/],
+  [/^branch\.[\w./@+-]+\.merge$/i, /^(?!-)[\w./-]+$/],
+  [/^branch\.[\w./@+-]+\.description$/i, /^(?!-)/],
+]);
+/** Whether the words after `git config` are only a key of PLAIN_CONFIG, or one and a value that passes, with no flag but a `--local` before the key. */
+function plainConfig(/** @type {string[]} */ args) {
+  const set = args[0] === 'set';
+  const [key, value, ...more] = args.slice(Number(set)).filter((a, i) => i > 0 || a !== '--local');
+  return key !== undefined && more.length === 0 && !(set && value === undefined) && PLAIN_CONFIG.some(([k, v]) => k.test(key) && (value === undefined || v.test(value)));
+}
+
+/**
  * Whether a `gitConfig` row meets the segment: git's `-c <key>=` among its global options, a `git config` write on a
  * key, a section of those keys removed or renamed, or git's config opened in an editor. `skip` is how many tokens after
- * git the caller read as Antigravity's own form, which the row passes over.
+ * git the caller read as Antigravity's own form, which the row passes over. `whole` says the segment holds all of the
+ * command's words, so a plain read or write (plainConfig) passes.
  */
-function gitConfigRowMet(row, tokens, at, skip = 0) {
+function gitConfigRowMet(row, tokens, at, skip = 0, whole = false) {
   if (at >= tokens.length || programName(tokens[at]) !== 'git') return false;
   const keyed = key => {
     const k = key.split('=')[0].toLowerCase();
@@ -1887,6 +1907,7 @@ function gitConfigRowMet(row, tokens, at, skip = 0) {
   }
   if (tokens[i] !== 'config') return false;
   const args = tokens.slice(i + 1);
+  if (whole && plainConfig(args)) return false;
   const words = args.filter(a => !a.startsWith('-'));
   if (args.includes('--edit') || args.includes('-e') || words[0] === 'edit') return true;
   if (args.includes('--remove-section') || args.includes('--rename-section') || words[0] === 'remove-section' || words[0] === 'rename-section') return words.some(sectioned);
@@ -1905,10 +1926,18 @@ const SET_ENV_CALL = /\[\s*(?:system\.)?environment\s*\]\s*::\s*setenvironmentva
  * The variable names a segment sets or clears in the environment, in the forms a shell does it: `NAME=` before the
  * program, `env NAME=`, `env -u NAME`, `export`, `unset` and their kin, PowerShell's `$env:NAME =`, and an item
  * command on `Env:NAME` (Remove-Item, Set-Item and their aliases). A name may hold a wildcard.
+ * GH_APP_AUTH_CONFIG cleared for one start of `agy` isn't counted (PACT-441): Antigravity's own check refuses every call
+ * while it is set. That holds only when the clear is all that stands between `env` and `agy`, with no `mise` or `npx`
+ * before, which can run something else under that name.
  * @param {string[]} tokens @param {number} at @param {string} prog @returns {string[]}
  */
 function namesSet(tokens, at, prog) {
   const names = [];
+  const envAt = prog === 'agy' ? tokens.findIndex(t => programName(t) === 'env') : -1;
+  const startsAgy = envAt >= 0 && /^(?:-u ?|--unset[ =])GH_APP_AUTH_CONFIG$/.test(tokens.slice(envAt + 1, at).join(' ')) && !tokens.slice(0, envAt).some(t => ['mise', 'npx'].includes(programName(t)));
+  const cleared = (/** @type {string} */ name) => {
+    if (!startsAgy) names.push(name);
+  };
   const readEnvArgs = (/** @type {number} */ from, /** @type {number} */ to, inEnv = false) => {
     for (let i = from; i < to; i++) {
       const t = tokens[i];
@@ -1917,9 +1946,9 @@ function namesSet(tokens, at, prog) {
       // env with an emptied environment clears every name.
       if (inEnv && (t === '-i' || t === '-' || t === '--ignore-environment')) names.push('*');
       else if (assigned) names.push(assigned);
-      else if (t === '-u' || t === '--unset') names.push(tokens[++i] ?? '');
-      else if (/^-u./.test(t)) names.push(t.slice(2));
-      else if (t.startsWith('--unset=')) names.push(t.slice(8));
+      else if (t === '-u' || t === '--unset') cleared(tokens[++i] ?? '');
+      else if (/^-u./.test(t)) cleared(t.slice(2));
+      else if (t.startsWith('--unset=')) cleared(t.slice(8));
     }
   };
   readEnvArgs(0, Math.min(at, tokens.length));
@@ -2408,7 +2437,7 @@ function projectPolicySet(cwd, home) {
 /** The fixed reason for a call refused by the state check: the keys and files, never a value. */
 const STATE_NEXT = "NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.";
 /** For Antigravity's one lost name an install can't mend: it sets no GH_APP_AUTH_CONFIG there, so another app's session passed it on. */
-const INHERITED_NEXT = 'NEXT: GH_APP_AUTH_CONFIG came from the program that started this session, and an install cannot clear it. Stop and tell the owner; they start Antigravity on its own, not from another app.';
+const INHERITED_NEXT = 'NEXT: GH_APP_AUTH_CONFIG came from the program that started this session, and an install cannot clear it. Stop and tell the owner; they start Antigravity on its own, not from another app, or that app starts it with the variable cleared, in a Bash shell: env -u GH_APP_AUTH_CONFIG agy <args>.';
 const stateReason = (/** @type {string[]} */ lost, /** @type {string} */ provider, next = STATE_NEXT) => `The pact's guard blocks this call: ${HARNESS_NAMES[/** @type {'claude'} */ (provider)]}'s agent identity is not as the install wrote it (${lost.join(', ')}). ${next}`;
 
 // ------------------------------------------------------------ rule table parsing
@@ -2748,9 +2777,10 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
   /**
    * The table's rows on one segment's tokens, the program at `at`; `skip` tokens after git are Antigravity's form.
    * `raws` are the words as written; without them the rows with a `mention` are passed over, the whole segment having been read.
-   * @param {string[]} tokens @param {number} at @param {string} prog @param {number} skip @param {string[]} [raws]
+   * `whole` says the segment holds all of the command's words.
+   * @param {string[]} tokens @param {number} at @param {string} prog @param {number} skip @param {string[]} [raws] @param {boolean} [whole]
    */
-  const tableOn = (tokens, at, prog, skip, raws) => {
+  const tableOn = (tokens, at, prog, skip, raws, whole = false) => {
     if (prog) {
       const dList = denyRulesByWord.get(prog);
       if (dList) for (const { ri, r } of dList) if (ri < bestDenyIdx && wordsMatch(tokens, at, r.words)) bestDenyIdx = ri;
@@ -2767,7 +2797,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       for (const { ri, r } of denyContains) if (ri < bestDenyIdx && met(r)) bestDenyIdx = ri;
       if (bestDenyIdx === Infinity) for (const { ri, r } of askContains) if (ri < bestAskIdx && met(r)) bestAskIdx = ri;
     }
-    for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at, skip)) bestDenyIdx = ri;
+    for (const { ri, r } of gitConfigRows) if (ri < bestDenyIdx && gitConfigRowMet(r, tokens, at, skip, whole)) bestDenyIdx = ri;
     if (envSetRows.length > 0) {
       const names = namesSet(tokens, at, prog);
       for (const { ri, r } of envSetRows) if (ri < bestDenyIdx && names.some(n => envSetMet(r.envSet, n))) bestDenyIdx = ri;
@@ -2782,7 +2812,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const prog = at < tokens.length ? programName(tokens[at]) : '';
       const include = agGitconfig !== null && prog === 'git' && startsWithIncludeForm(tokens, at, agGitconfig, isWin, modeInfo === bashMode && shell === 'powershell');
       if (provider === 'antigravity' && agMode && TAUGHT.some(c => RUNS_TAUGHT[c.id]({ tokens, at, prog, include }))) sawChainedTool = true;
-      tableOn(tokens, at, prog, include ? 2 : 0, seg.rawTokens);
+      tableOn(tokens, at, prog, include ? 2 : 0, seg.rawTokens, WHOLE_ENDS.has(seg.end));
       // Past a wrapper or shell the guard doesn't read, the first git, gh or gh-app-auth word gets the git config and
       // variable rows and the identity checks as if it ran there.
       const inner = UNREAD_WRAPPERS.has(prog) || SHELL_PROGRAMS.has(prog) ? innerProgramAt(tokens, at) : -1;
