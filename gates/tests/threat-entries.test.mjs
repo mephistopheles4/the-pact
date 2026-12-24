@@ -22,6 +22,7 @@ const SOURCES = {
   text_steers_from_handed_file: 'a file someone hands a session to load',
   text_steers_from_decision_model: "a decision model's answer",
   text_steers_from_coverage_hint: "`coverage`'s answer and hint, from any backend, Jev's included",
+  text_steers_from_vault_name: "the vault, item and field names signet's `list` prints, and `linear-app guide` with it",
 };
 
 /** The single allow-listed qualifier on the tracker text bullet. */
