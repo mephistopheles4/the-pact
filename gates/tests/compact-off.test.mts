@@ -21,7 +21,7 @@ for (const [name, ownerLive] of [
       const o = JSON.parse(readFileSync(p, 'utf8'));
       delete o.hooks;
       writeFileSync(p, `${JSON.stringify(o, null, 2)}\n`);
-      rmSync(join(root, 'pact', 'hooks', 'compact-handoff.mjs'));
+      rmSync(join(root, 'pact', 'hooks', 'compact-handoff.mts'));
     });
     const a = home(t);
     const b = home(t);

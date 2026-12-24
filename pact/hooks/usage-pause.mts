@@ -90,45 +90,35 @@ const REFRESH_MARK = 'PACT_USAGE_REFRESH';
 // A refresh stops itself before this many seconds, however many copies it tries.
 const REFRESH_LIMIT = 50;
 const TAIL = 256 * 1024;
-const CODEX_WINDOWS = /** @type {const} */ ({ 300: 'five_hour', 10080: 'weekly' });
+const CODEX_WINDOWS = { 300: 'five_hour', 10080: 'weekly' } as const;
 const WRAP_RE = /^[A-Za-z0-9_-]{1,8192}$/;
 
-/** @typedef {{ used_pct: number, resets_at: number }} Window */
-/** @typedef {{ five_hour: Window | null, weekly: Window | null, unknown: string[] }} Figures */
+type Window = { used_pct: number, resets_at: number };
+type Figures = { five_hour: Window | null, weekly: Window | null, unknown: string[] };
 
 const NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
 const USAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'usage');
 const now = () => Math.floor(Date.now() / 1000);
-/** @param {unknown} v @returns {number | null} */
-const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/**
- * A window from a share used and a reset, or null when either is missing or out of range.
- * @param {number | null} used
- * @param {number | null} resets
- * @returns {Window | null}
- */
-function windowOf(used, resets) {
+/** A window from a share used and a reset, or null when either is missing or out of range. */
+function windowOf(used: number | null, resets: number | null): Window | null {
   if (used === null || resets === null || used < 0 || used > 100 || resets <= 0) return null;
   return { used_pct: Math.round(used * 100) / 100, resets_at: Math.floor(resets) };
 }
 
-/** @param {any} input @returns {Figures | null} */
-function fromClaude(input) {
+function fromClaude(input: any): Figures | null {
   const rl = input?.rate_limits;
   if (!rl || typeof rl !== 'object') return null;
-  /** @param {string} k */
-  const w = k => windowOf(num(rl[k]?.used_percentage), num(rl[k]?.resets_at));
+  const w = (k: string) => windowOf(num(rl[k]?.used_percentage), num(rl[k]?.resets_at));
   return { five_hour: w('five_hour'), weekly: w('seven_day'), unknown: [] };
 }
 
-/** @param {any} input @returns {Figures | null} */
-function fromAntigravity(input) {
+function fromAntigravity(input: any): Figures | null {
   const q = input?.quota;
   if (!q || typeof q !== 'object' || Array.isArray(q)) return null;
-  /** @type {Figures} */
-  const out = { five_hour: null, weekly: null, unknown: [] };
-  for (const [id, b] of /** @type {[string, any][]} */ (Object.entries(q))) {
+  const out: Figures = { five_hour: null, weekly: null, unknown: [] };
+  for (const [id, b] of (Object.entries(q) as [string, any][])) {
     if (!BUCKET_RE.test(id) || !b || typeof b !== 'object' || b.disabled === true) continue;
     const kind = WEEKLY_RE.test(id) ? 'weekly' : FIVE_HOUR_RE.test(id) ? 'five_hour' : null;
     if (kind === null) {
@@ -150,10 +140,8 @@ function fromAntigravity(input) {
 /**
  * The newest token_count event in a Codex transcript's last 256 KB, as figures
  * and the time it was written; null when there is none or its shape is unknown.
- * @param {unknown} path
- * @returns {{ figures: Figures, at: number } | null}
  */
-function fromCodexTranscript(path) {
+function fromCodexTranscript(path: unknown): { figures: Figures, at: number } | null {
   if (typeof path !== 'string' || !isAbsolute(path)) return null;
   const fd = openSync(path, 'r');
   let text;
@@ -184,10 +172,9 @@ function fromCodexTranscript(path) {
     if (!rl || typeof rl !== 'object') continue;
     const stamp = typeof doc.timestamp === 'string' ? Date.parse(doc.timestamp) / 1000 : NaN;
     const at = Number.isFinite(stamp) ? Math.floor(stamp) : now();
-    /** @type {Figures} */
-    const out = { five_hour: null, weekly: null, unknown: [] };
-    for (const r of Object.values(rl)) {
-      const kind = CODEX_WINDOWS[/** @type {300 | 10080} */ (num(r?.window_minutes))];
+    const out: Figures = { five_hour: null, weekly: null, unknown: [] };
+    for (const r of Object.values<any>(rl)) {
+      const kind = CODEX_WINDOWS[num(r?.window_minutes) as 300 | 10080];
       if (kind === undefined) continue;
       const inSeconds = num(r.resets_in_seconds);
       const resets = num(r.resets_at) ?? (inSeconds !== null ? at + inSeconds : null);
@@ -199,33 +186,22 @@ function fromCodexTranscript(path) {
   return null;
 }
 
-/**
- * Writes a file whole: to a temp name beside it, then renamed over it.
- * @param {string} path
- * @param {string} text
- */
-function writeWhole(path, text) {
+/** Writes a file whole: to a temp name beside it, then renamed over it. */
+function writeWhole(path: string, text: string) {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, text);
   renameSync(tmp, path);
 }
 
-/**
- * @param {string} harness
- * @param {Figures} got
- * @param {number} at
- */
-const writeSnapshot = (harness, got, at) => writeWhole(join(USAGE_DIR, `${harness}.json`), `${JSON.stringify({ schema: 1, harness, at, ...got })}\n`);
+const writeSnapshot = (harness: string, got: Figures, at: number) => writeWhole(join(USAGE_DIR, `${harness}.json`), `${JSON.stringify({ schema: 1, harness, at, ...got })}\n`);
 
 /**
  * Runs the owner's wrapped status-line command with the same stdin, prints its
  * output unchanged and sets its exit status. The shell is the session's own
  * (SHELL) when that names a file, else Node's default.
- * @param {string} command
- * @param {Buffer} stdin
  */
-function runWrapped(command, stdin) {
+function runWrapped(command: string, stdin: Buffer) {
   const sh = process.env.SHELL;
   const r = spawnSync(command, { input: stdin, shell: sh && existsSync(sh) ? sh : true, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   if (r.stdout) process.stdout.write(r.stdout);
@@ -236,9 +212,8 @@ function runWrapped(command, stdin) {
  * The harnesses with a usage command: where its program can be, the first
  * version with the command (an older one could take it for a prompt), its
  * arguments, and its answer as figures.
- * @type {Record<string, { places: (win: boolean) => string[], file: string, version: RegExp, since: number[], args: string[], read: (out: string) => Figures | null }>}
  */
-const COMMANDS = {
+const COMMANDS: Record<string, { places: (win: boolean) => string[], file: string, version: RegExp, since: number[], args: string[], read: (out: string) => Figures | null }> = {
   claude: {
     places: () => [join(homedir(), '.local', 'bin', 'claude')],
     file: 'claude',
@@ -247,9 +222,8 @@ const COMMANDS = {
     args: ['-p', '/usage', '--output-format', 'stream-json', '--verbose', '--no-session-persistence', '--safe-mode', '--strict-mcp-config', '--tools', '', '--no-chrome'],
     read: out => {
       const report = out.split('\n').filter(l => l.includes('"usage_report"')).map(l => JSON.parse(l).usage_report).find(Boolean);
-      /** @param {string} kind */
-      const w = kind => {
-        const row = report.rate_limits.limits.find((/** @type {any} */ l) => l.kind === kind);
+      const w = (kind: string) => {
+        const row = report.rate_limits.limits.find((l: any) => l.kind === kind);
         const at = Date.parse(row?.resets_at) / 1000;
         const got = windowOf(num(row?.percent), Number.isFinite(at) ? at : null);
         // An unused window may have no reset yet; any other row that can't be read spoils the answer.
@@ -270,18 +244,18 @@ const COMMANDS = {
     since: [1, 5, 28],
     args: ['usage', '--json'],
     read: out => {
-      const buckets = JSON.parse(out).command.data.groups.flatMap((/** @type {any} */ g) => g.buckets);
+      const buckets = JSON.parse(out).command.data.groups.flatMap((g: any) => g.buckets);
       // As for Claude Code: of the buckets for a window, only an unused one may lack its reset.
-      const spoiled = (/** @type {any} */ b) => (WEEKLY_RE.test(b.id) || FIVE_HOUR_RE.test(b.id)) && b.disabled !== true && b.remaining_fraction !== 1
+      const spoiled = (b: any) => (WEEKLY_RE.test(b.id) || FIVE_HOUR_RE.test(b.id)) && b.disabled !== true && b.remaining_fraction !== 1
         && windowOf(num((1 - (num(b.remaining_fraction) ?? NaN)) * 100), num(Date.parse(b.reset_time) / 1000)) === null;
       if (buckets.some(spoiled)) return null;
-      return fromAntigravity({ quota: Object.fromEntries(buckets.map((/** @type {any} */ b) => [b.id, b])) });
+      return fromAntigravity({ quota: Object.fromEntries(buckets.map((b: any) => [b.id, b])) });
     },
   },
 };
 
-/** Whether `path` is `folder` or in it. @param {string} path @param {string} folder */
-const within = (path, folder) => {
+/** Whether `path` is `folder` or in it. */
+const within = (path: string, folder: string) => {
   const r = relative(folder, path);
   return r === '' || (!isAbsolute(r) && r.split(sep)[0] !== '..');
 };
@@ -289,9 +263,8 @@ const within = (path, folder) => {
 /**
  * The folders a session works in, each as the repository around it when there
  * is one, by their real paths.
- * @param {any} input
  */
-function workFolders(input) {
+function workFolders(input: any) {
   const named = [process.cwd(), process.env.CLAUDE_PROJECT_DIR, input.cwd, ...(Array.isArray(input.workspacePaths) ? input.workspacePaths : [])];
   return named.filter(d => typeof d === 'string' && isAbsolute(d) && existsSync(d)).map(d => {
     const real = realpathSync(d);
@@ -307,14 +280,11 @@ function workFolders(input) {
  * places, then the first on the PATH that is not in a folder the session works
  * in, where a downloaded project could have put it. A bare name would let
  * Windows look in the session's folder first.
- * @param {string} harness
- * @param {string[]} folders
  */
-function programs(harness, folders) {
+function programs(harness: string, folders: string[]) {
   const { places, file } = COMMANDS[harness];
   const win = process.platform === 'win32';
-  /** @param {string[]} paths */
-  const there = paths => paths.filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p)).filter(p => {
+  const there = (paths: string[]) => paths.filter(p => isAbsolute(p)).map(p => (win ? `${p}.exe` : p)).filter(p => {
     try {
       return statSync(p).isFile();
     } catch {
@@ -329,14 +299,9 @@ function programs(harness, folders) {
 /** The Claude Code process this hook runs for: the desktop app and the IDE extension bring a program of their own, in no fixed place. */
 const claudePid = () => (/^[1-9][0-9]{0,9}$/.test(process.env.CLAUDE_PID ?? '') ? Number(process.env.CLAUDE_PID) : null);
 
-/**
- * The full path of the program a process runs; null when the system doesn't say.
- * @param {number} pid
- * @returns {string | null}
- */
-export function programOf(pid) {
-  /** @param {string} exe @param {string[]} args */
-  const ask = (exe, args) => spawnSync(exe, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, killSignal: 'SIGKILL', windowsHide: true }).stdout ?? '';
+/** The full path of the program a process runs; null when the system doesn't say. */
+export function programOf(pid: number): string | null {
+  const ask = (exe: string, args: string[]) => spawnSync(exe, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, killSignal: 'SIGKILL', windowsHide: true }).stdout ?? '';
   try {
     let path;
     if (process.platform === 'linux') path = realpathSync(`/proc/${pid}/exe`);
@@ -352,12 +317,8 @@ export function programOf(pid) {
  * Starts one background refresh of a harness's figures, unless one started in
  * the last `every` seconds. Its file, named for the slot of that length and made
  * only when it isn't there, settles which of several sessions starts it.
- * @param {string} harness
- * @param {number} t
- * @param {number} every
- * @param {any} input
  */
-function startRefresh(harness, t, every, input) {
+function startRefresh(harness: string, t: number, every: number, input: any) {
   const asked = programs(harness, workFolders(input));
   if (asked.length === 0 && (harness !== 'claude' || claudePid() === null)) return;
   const dir = join(USAGE_DIR, 'refresh');
@@ -372,12 +333,8 @@ function startRefresh(harness, t, every, input) {
     .unref();
 }
 
-/**
- * Runs a harness's usage command, on each copy of its program in turn until one gives figures.
- * @param {string | undefined} harness
- * @param {string[]} asked
- */
-function refresh(harness, asked) {
+/** Runs a harness's usage command, on each copy of its program in turn until one gives figures. */
+function refresh(harness: string | undefined, asked: string[]) {
   if (harness === undefined || !Object.hasOwn(COMMANDS, harness)) return;
   const { version, since, args, read } = COMMANDS[harness];
   const end = Date.now() + REFRESH_LIMIT * 1000;
@@ -386,8 +343,7 @@ function refresh(harness, asked) {
   const pid = harness === 'claude' ? claudePid() : null;
   const running = pid === null ? null : programOf(pid);
   for (const exe of new Set([...(running === null ? [] : [running]), ...asked])) {
-    /** @param {string[]} a */
-    const ask = a => {
+    const ask = (a: string[]) => {
       const left = end - Date.now();
       if (left <= 0) return '';
       const r = spawnSync(exe, a, { cwd: USAGE_DIR, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: Math.min(left, 30000), killSignal: 'SIGKILL', maxBuffer: 4 * 1024 * 1024, windowsHide: true });
@@ -406,8 +362,7 @@ function refresh(harness, asked) {
   }
 }
 
-/** @param {string[]} args */
-function snapshot(args) {
+function snapshot(args: string[]) {
   const [harness, flag, encoded, ...extra] = args;
   if (harness === undefined || !HARNESSES.includes(harness)) return;
   let wrapped = null;
@@ -428,11 +383,8 @@ function snapshot(args) {
   }
 }
 
-/**
- * A line from its argument: 0 to 100; null when absent or `off`; NaN when bad.
- * @param {string | undefined} text
- */
-function line(text) {
+/** A line from its argument: 0 to 100; null when absent or `off`; NaN when bad. */
+function line(text: string | undefined) {
   if (text === undefined || text === 'off') return null;
   return /^(0|[1-9][0-9]?|100)$/.test(text) ? Number(text) : NaN;
 }
@@ -441,14 +393,10 @@ function line(text) {
  * The hook on one parsed input: what to print (null for nothing), and `done`,
  * which writes down what the session has now heard and runs after the print;
  * null when there is neither.
- * @param {any} input
- * @param {string[]} args
- * @returns {{ out: any, done: () => void } | null}
  */
-export function hook(input, args) {
+export function hook(input: any, args: string[]): { out: any, done: () => void } | null {
   if (process.env[REFRESH_MARK]) return null;
-  /** @type {Record<'weekly' | 'five_hour', number | null>} */
-  const lines = { weekly: null, five_hour: null };
+  const lines: Record<'weekly' | 'five_hour', number | null> = { weekly: null, five_hour: null };
   for (let i = 0; i < args.length; i += 2) {
     const v = line(args[i + 1]);
     if (Number.isNaN(v)) return null;
@@ -456,8 +404,7 @@ export function hook(input, args) {
     else if (args[i] === '--session') lines.five_hour = v;
     else return null;
   }
-  /** @type {keyof typeof NAMES} */
-  let harness;
+  let harness: keyof typeof NAMES;
   let sid, event;
   if (typeof input.hookEventName === 'string') {
     [harness, sid, event] = ['antigravity', input.conversationId, input.hookEventName];
@@ -479,8 +426,7 @@ export function hook(input, args) {
     }
   }
 
-  /** @type {any} */
-  let snap = null;
+  let snap: any = null;
   try {
     snap = JSON.parse(readFileSync(join(USAGE_DIR, `${harness}.json`), 'utf8'));
   } catch {}
@@ -497,15 +443,12 @@ export function hook(input, args) {
   }
 
   const statePath = join(USAGE_DIR, 'sessions', `${harness}-${sid}.json`);
-  /** @type {Record<string, number>} */
-  let heard = {};
+  let heard: Record<string, number> = {};
   try {
     heard = JSON.parse(readFileSync(statePath, 'utf8')) ?? {};
   } catch {}
-  /** @param {string} text */
-  const say = text => (harness === 'antigravity' ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } });
-  /** @param {Record<string, number>} state */
-  const write = state => writeWhole(statePath, `${JSON.stringify(state)}\n`);
+  const say = (text: string) => (harness === 'antigravity' ? { injectSteps: [{ systemMessage: { systemMessage: text } }] } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } });
+  const write = (state: Record<string, number>) => writeWhole(statePath, `${JSON.stringify(state)}\n`);
 
   const recent = at !== null && t - at <= MAX_AGE;
   const seen = recent && ((lines.weekly !== null && snap.weekly) || (lines.five_hour !== null && snap.five_hour));
@@ -522,7 +465,7 @@ export function hook(input, args) {
 
   const said = [];
   const next = { ...heard };
-  for (const [kind, name] of /** @type {const} */ ([['five_hour', '5-hour'], ['weekly', 'weekly']])) {
+  for (const [kind, name] of ([['five_hour', '5-hour'], ['weekly', 'weekly']] as const)) {
     const w = snap[kind];
     const limit = lines[kind];
     if (limit === null || !w || num(w.used_pct) === null || num(w.resets_at) === null) continue;

@@ -47,7 +47,7 @@ try {
     if (input?.tool_name !== 'Bash' || typeof input.tool_input?.command !== 'string') failed('call');
     else {
       code = 'guard';
-      const guard = await import('./guard.mjs');
+      const guard = await import('./guard.mts');
       code = 'internal';
       const met = guard.answerCall({
         command: input.tool_input.command,

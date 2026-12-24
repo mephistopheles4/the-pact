@@ -20,20 +20,17 @@
 
 import { readFileSync } from 'node:fs';
 
-/** @typedef {{ out: any, done?: () => void }} Answer */
+type Answer = { out: any, done?: () => void };
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--handoff');
 const usageArgs = at < 0 ? args : args.toSpliced(at, 2);
-/** @type {(() => Promise<Answer | null>)[]} */
-const jobs = [];
-/** @type {any} */
-let input;
-if (at >= 0) jobs.push(async () => (await import('./compact-handoff.mjs')).hook(input, args[at + 1]));
-if (usageArgs.length) jobs.push(async () => (await import('./usage-pause.mjs')).hook(input, usageArgs));
+const jobs: (() => Promise<Answer | null>)[] = [];
+let input: any;
+if (at >= 0) jobs.push(async () => (await import('./compact-handoff.mts')).hook(input, args[at + 1]));
+if (usageArgs.length) jobs.push(async () => (await import('./usage-pause.mts')).hook(input, usageArgs));
 
-/** @type {Answer[]} */
-const answers = [];
+const answers: Answer[] = [];
 try {
   input = JSON.parse(readFileSync(0, 'utf8'));
   for (const job of jobs) {

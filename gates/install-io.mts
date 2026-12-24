@@ -645,8 +645,7 @@ export function swapDeps({ depsHome, stageDeps, want, env, cli }: { depsHome: st
   try {
     renameSync(join(next, 'node_modules'), nm);
   } catch {
-    // Codex's guard reads its settings with one of these packages, so with none there it blocks every command.
-    const missing = (olds: string) => ({ rule: 'deps-busy', why: `the new packages could not be moved into place: a program may be using ~/.pact/deps. ~/.pact/deps/node_modules is missing now, and ${olds}. Until it is back, a Codex session with agent identity on can run no command, so run the next step outside Codex.` });
+    const missing = (olds: string) => ({ rule: 'deps-busy', why: `the new packages could not be moved into place: a program may be using ~/.pact/deps. ~/.pact/deps/node_modules is missing now, and ${olds}.` });
     if (!had) return missing('there were no old packages to put back');
     try {
       renameSync(old, nm);

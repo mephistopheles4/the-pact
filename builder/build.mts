@@ -67,7 +67,7 @@ import { renderHarnesses, tierRows } from '../gates/harness-render.mts';
 import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, NODE_FLOOR, nodeTooOld, Refused, Report, scanText } from '../gates/shared.mts';
 import { readStrictJson } from '../gates/strict-json.mts';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mts';
-import { GH_FORM } from '../pact/guard/github-commands.mjs';
+import { GH_FORM } from '../pact/guard/github-commands.mts';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
@@ -84,8 +84,9 @@ export function isKit(root) {
   return existsSync(join(root, KIT_RULES_REL));
 }
 
-/** A gate script under `root`: a clone's is TypeScript, and the installed kit holds the plain copy the install writes. */
-const gateScript = (root: string, name: string) => join(root, 'gates', `${name}${isKit(root) ? '.mjs' : '.mts'}`);
+/** The ending of a moved script under `root`: a clone's is TypeScript, and the installed kit holds the plain copy the install writes. */
+const ending = (root: string) => (isKit(root) ? '.mjs' : '.mts');
+const gateScript = (root: string, name: string) => join(root, 'gates', `${name}${ending(root)}`);
 
 /** The rules source under `root`; refused when it holds both or neither. */
 export function rulesPath(root) {
@@ -127,7 +128,8 @@ const DATA_SLOT = '__pact_data__';
 // it may take, which import nothing (PACT-320; decision 428, on PACT-320; PACT-378).
 // A package is never one, though CI's checks fetch theirs to gates/node_modules (PACT-395).
 const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gates/', 'harnesses/']);
-const PAGE_INPUT_FILES = Object.freeze(['pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
+// esbuild takes a .mts input's types out, so the page holds plain JavaScript from either root.
+const pageInputFiles = (root: string) => ['env-glob', 'github-commands'].map(name => `pact/guard/${name}${ending(root)}`);
 
 /** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
 export class PageRefused extends Error {}
@@ -206,8 +208,9 @@ export function pageCode(root: string, text: string) {
       throw new PageRefused(`builder: builder/scriptorium.mjs would not bundle: ${bundleError(root, e.errors[0])}`);
     }
   });
-  const outside = Object.keys(r.metafile.inputs).filter(k => !PAGE_INPUT_FILES.includes(k) && (k.split('/').includes('node_modules') || !PAGE_INPUT_DIRS.some(d => k.startsWith(d))));
-  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...PAGE_INPUT_FILES].join(', ')} in the root`);
+  const files = pageInputFiles(root);
+  const outside = Object.keys(r.metafile.inputs).filter(k => !files.includes(k) && (k.split('/').includes('node_modules') || !PAGE_INPUT_DIRS.some(d => k.startsWith(d))));
+  if (outside.length) refusePage(`the page's script took ${outside[0]}, which lies outside ${[...PAGE_INPUT_DIRS, ...files].join(', ')} in the root`);
   if (Object.values<any>(r.metafile.outputs).some(o => o.exports.length)) refusePage('builder/scriptorium.mjs exports, which the page cannot carry');
   const code = r.outputFiles[0].text;
   if (code.split(JSON.stringify(DATA_SLOT)).length !== 2) refusePage('the bundled page script does not hold the data slot exactly once');

@@ -9,6 +9,7 @@
 // in install-io.mts. No error's own text is ever printed.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,6 +130,15 @@ function runCheck(check, argv, prefix, what) {
   for (const l of core.showLines(lines.filter(l => !l.startsWith('ROOT ')), prefix)) say(l);
   return { report, lines: core.checkVerdict(report, what) };
 }
+
+/**
+ * The trial's own program: loads the guard its first argument names, and prints its answer with the table the second names.
+ * Not in install-core.mts, which the builder page takes in: the page may hold no import().
+ */
+const GUARD_TRIAL = `import { pathToFileURL } from 'node:url';
+const [guard, tableFile] = process.argv.slice(1);
+const { answerCall } = await import(pathToFileURL(guard).href);
+process.stdout.write(JSON.stringify(answerCall({ command: '${core.TRIAL_COMMAND}', provider: 'claude', env: {}, tableFile })));`;
 
 async function main() {
   const run = core.parseRunnerArgs(ctx.argv);
@@ -426,15 +436,23 @@ async function main() {
       else destinations.push([wf.rel, { dest: destRel, sha256: wf.sha256, harness: core.PACT_ID }]);
     }
   }
-  // rules.json, and on Windows each wrapper's launcher, are the install's own, made here after seam A, which refuses a commit that holds one.
+  // rules.json, the guard's copy of the TOML parser, and on Windows each wrapper's launcher, are the install's own, made here after seam A, which refuses a commit that holds one.
   if (guardOn) {
-    const make = (rel, dest, text) => {
-      const bytes = Buffer.from(text, 'utf8');
+    const make = (rel: string, dest: string, content: string | Buffer) => {
+      const bytes = Buffer.from(content);
       mkdirSync(dirname(live(stage, rel)), { recursive: true });
       writeFileSync(live(stage, rel), bytes);
       destinations.push([rel, { dest, sha256: io.sha256(bytes), harness: core.PACT_ID }]);
     };
-    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster'), providers: Object.fromEntries(ghProviders.map(p => [p, true])) } : null));
+    const identity = identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster') } : null;
+    make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identity && { ...identity, providers: Object.fromEntries(ghProviders.map(p => [p, true])) }));
+    // The package's one file, from the packages this run installed in its stage and checked against the lockfile.
+    if (ghProviders.includes('codex')) make(core.GUARD_TOML_REL, core.GUARD_TOML_DEST, readFileSync(createRequire(join(stageDeps, 'package.json')).resolve('smol-toml')));
+    // The trial's table names no provider: with one named, the guard reads the identity files, which this run hasn't written yet.
+    const trialTable = join(work, 'guard-trial.json');
+    writeFileSync(trialTable, core.guardTableText(rules, identity));
+    const { NODE_OPTIONS: _, ...trialEnv } = ctx.env;
+    core.checkGuardTrial(spawnSync(process.execPath, ['--input-type=module', '-e', GUARD_TRIAL, live(stage, 'pact/guard/guard.mjs'), trialTable], { cwd: work, env: trialEnv, encoding: 'utf8', windowsHide: true, timeout: 60000 }));
     if (process.platform === 'win32') {
       const launcherFormats = new Set([...wired.map(h => h.hooks.format), ...(claudeGuardOn ? ['claude'] : [])]);
       for (const format of launcherFormats) make(core.guardLauncherRel(format), core.guardLauncherDest(format), core.guardLauncherText(format, {}));

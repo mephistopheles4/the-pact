@@ -11,15 +11,14 @@
 //                        the session once per window and session
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { programOf } from '../../pact/hooks/usage-pause.mjs';
-import { REPO } from './text.mts';
+import { programOf } from '../../pact/hooks/usage-pause.mts';
+import { copyInstalled } from './gate-files.mts';
 import { tempDir } from './tree.mts';
 import { until } from './wait.mts';
 
-const SOURCE = join(REPO, 'pact', 'hooks', 'usage-pause.mjs');
 const NOW = () => Math.floor(Date.now() / 1000);
 
 function setup(t) {
@@ -27,8 +26,7 @@ function setup(t) {
   const h = tempDir({ after: remove => t.after(() => until(() => (remove(), true), 'the background check to end')) }, 'pact-usage-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'usage-pause.mjs');
-  cpSync(SOURCE, script);
-  cpSync(join(REPO, 'pact', 'hooks', 'run.mjs'), join(h, '.pact', 'hooks', 'run.mjs'));
+  for (const name of ['usage-pause', 'run']) copyInstalled(`pact/hooks/${name}.mjs`, join(h, '.pact', 'hooks', `${name}.mjs`));
   return { h, script, dir: join(h, '.pact', 'usage'), cwd: tempDir(t, 'pact-usage-cwd-') };
 }
 
