@@ -64,9 +64,10 @@ function makeHome(t, { apps = { claude: appEntry('claude') }, configs } = {}) {
  * What the poster's program calls see, by the file each runs. gh-app-auth's `list` answers from the config the
  * environment selects (GH_APP_AUTH_CONFIG, else gh-app-auth's default path), and its `exec` runs its child as that
  * config's app; any other file is a gh, the owner's own. Every call is recorded with its file and environment. `items`
- * is what the repo holds, by API path.
+ * is what the repo holds, by API path; `target` is the one repo there is, and `repoOwner` the owner GitHub gives for it.
+ * `exec` has no credential for a repo the config's patterns don't cover, as gh-app-auth has none.
  */
-function github(home, { ownerId = IDS.owner, items = {}, notInstalled = false, listFails = false, list } = {}) {
+function github(home, { target = TARGET, repoOwner = target.split('/')[0], items = {}, notInstalled = false, listFails = false, list } = {}) {
   const calls = [];
   const store = structuredClone(items);
   const configOf = env => {
@@ -87,6 +88,10 @@ function github(home, { ownerId = IDS.owner, items = {}, notInstalled = false, l
     let bot = null;
     if (appAuth) {
       assert.deepEqual([args[0], args[1], args[3], args[4]], ['exec', '--repo', '--', ghOf(home)], 'the one exec form, its child the recorded gh');
+      if (!configOf(env).patterns.some(p => args[2].startsWith(p))) {
+        calls.push({ kind: 'exec', env, args, file, method: 'FAILED' });
+        return { ok: false, stdout: '', stderr: `Error: no credential configured for ${args[2]}` };
+      }
       if (notInstalled) {
         calls.push({ kind: 'exec', env, args, file, method: 'FAILED' });
         return { ok: false, stdout: '', stderr: 'no installation for this repository' };
@@ -101,7 +106,7 @@ function github(home, { ownerId = IDS.owner, items = {}, notInstalled = false, l
     calls.push({ kind: as === 'app' ? 'exec' : 'gh', as, env, args, file, method, path, input });
     const user = { login: as === 'app' ? bot : OWNER };
     if (method === 'GET' && path === 'user') return ok(user);
-    if (method === 'GET' && path === `repos/${TARGET}`) return ok({ owner: { login: OWNER, id: ownerId } });
+    if (method === 'GET' && path === `repos/${target}`) return ok({ owner: { login: repoOwner } });
     if (method === 'POST') {
       const req = JSON.parse(input);
       if (path === `repos/${TARGET}/issues`) {
@@ -424,19 +429,24 @@ test('C6: post/tracker refuses an app-written comment quoted as the owner\'s, an
   assert.ok(good.gh.calls.find(c => c.path?.endsWith('issues/comments/4001')).as === 'owner', 'the tracker comment is read as the owner');
 });
 
-// #604 S8: the repo's owner is the pinned owner, by name and by id
-test('S8: a repo whose owner is not the pinned owner is refused, by name before the post and by id from GitHub\'s own record', async t => {
-  const wrongId = setup(t, { gh: { ownerId: 5 } });
-  const a = await run(t, wrongId, 'issue-comment', note);
-  assert.ok(refusedBy(a, 'owner/github', 'repo'), text(a));
-  assert.equal(wrongId.gh.writes().length, 0);
-  const named = setup(t);
-  const dir = tempDir(t, 'pact-poster-app-');
-  writeTree(dir, { 'body.md': 'A plain body.\n' });
-  writeFileSync(join(dir, 'post.json'), JSON.stringify({ repo: `${LOWER}/sandbox`, signer: LABEL, body_file: 'body.md', as: BOT, ...note, kind: 'note' }));
-  const d = await postAsApp(['issue-comment', '--post', join(dir, 'post.json')], named.io);
-  assert.ok(refusedBy(d, 'owner/repo', 'repo'), text(d));
-  assert.equal(named.gh.writes().length, 0);
+// PACT-304: the poster refuses no owner in app mode either: gh-app-auth decides, and nothing falls back to the owner's login.
+test('PACT-304: a post to a repo an organization owns reaches gh-app-auth, whose answer decides, and never goes out as the owner', async t => {
+  const target = 'some-org/sandbox';
+  const s = setup(t, { gh: { target } });
+  const r = await run(t, s, 'issue-comment', { ...note, repo: target });
+  assert.equal(r.code, 3, text(r));
+  assert.ok(!text(r).includes('REFUSED'), text(r));
+  assert.ok(text(r).includes('no credential configured for github.com/some-org/sandbox'), text(r));
+  assert.equal(s.gh.writes().length, 1);
+  noOwnerWrite(s);
+});
+
+// #280 C7, PACT-304: the renamed or moved repo is still noticed in app mode, before the write.
+test('S8: a repo GitHub says another account owns now is refused before the post', async t => {
+  const s = setup(t, { gh: { repoOwner: 'someone' } });
+  const r = await run(t, s, 'issue-comment', note);
+  assert.ok(refusedBy(r, 'owner/github', 'repo'), text(r));
+  assert.equal(s.gh.writes().length, 0);
 });
 
 // ---------------------------------------------------------------- S8: decisions in app mode

@@ -27,7 +27,7 @@ PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; AD
 
 - **Keep `gh-app.mjs` and harden it.** It kept the key handling in the pact, on three platforms, with tests that needed a live keyring in CI.
 - **The poster calls `gh app-auth exec` by name.** That form runs whatever `gh` and extension the session's `PATH` finds; the recorded paths don't.
-- **Check the pin against GitHub on each post.** The install checks the app, its owner, its events and its installation; the state check holds the config's digest; the poster checks the repo's owner by id. A call per post added little to those.
+- **Check the pin against GitHub on each post.** The install checks the app, its owner, its events and its installation; the state check holds the config's digest. A call per post added little to those.
 - **Run `git` in the caller's folder to learn which repo a write goes to.** It runs config the repo controls.
 - **Deny rules in the harness's settings, with no hook.** They can't scope by repo, name the way out, or read the pin.
 - **A shell-profile line that sets Antigravity's environment.** The install would write the owner's shell profiles, and a sandboxed command can't read the PowerShell profile.

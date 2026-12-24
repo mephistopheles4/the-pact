@@ -184,8 +184,8 @@ when no other row answers the sentence.
     relayed.
   - When my words trip the content scan or hold a personal detail, leave that span out of the
     passage as `[left out]` and tell me in chat what you left out.
-- **The poster.** When your rules file says to post through the poster: on a
-  repo your gh login owns, post to GitHub, or edit what you posted, with
+- **The poster.** When your rules file says to post through the poster: post
+  to GitHub, or edit what you posted, with
   `node ~/.pact/tools/poster.mjs <surface> --post <file>` in a POSIX
   shell, or `node "$HOME/.pact/tools/poster.mjs" <surface> --post <file>`
   in PowerShell (in Antigravity, use the literal tool path from your rules file); `schema` in place of the surface prints the fields and the

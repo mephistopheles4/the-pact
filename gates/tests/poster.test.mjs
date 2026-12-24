@@ -239,32 +239,33 @@ test('a label read back in another capitalisation is noted and still verifies', 
 
 // ---------------------------------------------------------------- C4, C11: whose account, and from where
 
-// #246 C4
-test("a repo another account owns is refused after the login read, with no post", t => {
-  const w = world();
-  const r = run(t, 'issue-comment', w, { repo: 'someone/sandbox' });
-  assert.equal(r.code, 2, out(r));
-  assert.deepEqual(r.lines.filter(l => l.startsWith('REFUSED ')).map(l => l.split(' ')[1]), ['owner/repo']);
-  assert.equal(last(r), 'RESULT: refused 1');
-  assert.equal(w.calls.length, 1);
-});
+// PACT-304: who owns the repo is no reason to refuse; GitHub decides whether the login may write there.
+for (const surface of Object.keys(POSTS)) {
+  test(`PACT-304: ${surface} on a repo an organization owns goes out and verifies`, t => {
+    const w = world({ owner: 'some-org' });
+    const r = run(t, surface, w, { repo: 'some-org/sandbox' });
+    assert.equal(r.code, 0, out(r));
+    assert.match(last(r), new RegExp(`^RESULT: verified ${surface} https://github\\.com/some-org/sandbox/\\S+ as ${ME}$`));
+    assert.equal(w.calls.filter(c => c.args.includes('POST')).length, 1);
+  });
+}
 
-// #280 C7: a name the login once owned, now renamed or transferred, can never carry a post to its new owner.
-test('a repo GitHub says another account owns is refused after the repo read, with no post', t => {
-  const w = world({ owner: 'someone' });
-  const r = run(t, 'issue-comment', w);
-  assert.equal(r.code, 2, out(r));
-  assert.deepEqual(r.lines, ['REFUSED owner/github repo', NEXT_FOR['owner/github'], 'RESULT: refused 1']);
-  assert.deepEqual(w.calls.map(c => c.args.at(-1)), ['user', 'repos/tester/sandbox']);
-});
+// #280 C7, PACT-304: a name that was renamed or transferred never carries a post to its new owner, whoever held it.
+for (const [repo, owner] of [[TARGET, 'someone'], ['some-org/sandbox', 'someone'], ['some-org/sandbox', ME]]) {
+  test(`${repo}, which GitHub says ${owner} owns now, is refused after the repo read, with no post`, t => {
+    const w = world({ owner });
+    const r = run(t, 'issue-comment', w, { repo });
+    assert.equal(r.code, 2, out(r));
+    assert.deepEqual(r.lines, ['REFUSED owner/github repo', NEXT_FOR['owner/github'], 'RESULT: refused 1']);
+    assert.deepEqual(w.calls.map(c => c.args.at(-1)), ['user', `repos/${repo}`]);
+  });
+}
 
-// #280 C7: GitHub's owner is compared exactly, as the name is.
-test("a repo whose owner GitHub writes in other capitals is refused", t => {
-  const w = world({ owner: 'Tester' });
-  const r = run(t, 'issue-comment', w);
-  assert.equal(r.code, 2, out(r));
-  assert.ok(r.lines.includes('REFUSED owner/github repo'), out(r));
-  assert.equal(w.calls.length, 2);
+// PACT-304: GitHub's logins ignore capitals, so another spelling of the same owner is no rename.
+test('a repo owner that differs from GitHub\'s only in capitals is the same owner, and the post goes out', t => {
+  const w = world({ owner: 'Some-Org' });
+  const r = run(t, 'issue-comment', w, { repo: 'some-org/sandbox' });
+  assert.equal(r.code, 0, out(r));
 });
 
 for (const [what, gh] of [
@@ -283,16 +284,7 @@ for (const [what, gh] of [
 }
 
 for (const name of ['GH_TOKEN', 'GITHUB_TOKEN', 'gh_token']) {
-  // #246 C4: the owner compares exactly, capitals included
-test('a repo owner that differs from the login only in case is refused', t => {
-  const w = world();
-  const r = run(t, 'issue-comment', w, { repo: 'Tester/sandbox' });
-  assert.equal(r.code, 2, out(r));
-  assert.ok(r.lines.includes('REFUSED owner/repo repo'), out(r));
-  assert.equal(w.calls.length, 1);
-});
-
-// #246 C11: a token in the environment needs --as, checked against the login
+  // #246 C11: a token in the environment needs --as, checked against the login
   test(`with ${name} set, a missing --as is refused before any gh call`, t => {
     const w = world();
     const r = run(t, 'issue-comment', w, { env: { [name]: 'x' } });
@@ -547,9 +539,9 @@ test('a verified post, a dry run and an unavailable result print no NEXT line; a
     assert.equal(r.code, code, out(r));
     assert.deepEqual(nextLines(r), [], out(r));
   }
-  const refused = run(t, 'issue-comment', world(), { repo: 'someone/sandbox', machine: OTHER });
+  const refused = run(t, 'issue-comment', world({ owner: 'someone' }), { machine: OTHER });
   assert.equal(refused.code, 2, out(refused));
-  assert.deepEqual(nextLines(refused), [NEXT_FOR['owner/repo']], out(refused));
+  assert.deepEqual(nextLines(refused), [NEXT_FOR['owner/github']], out(refused));
 });
 
 // ---------------------------------------------------------------- refusals: rows of planted cases, run as dry runs

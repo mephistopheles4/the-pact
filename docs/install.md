@@ -723,8 +723,8 @@ parts:
   changes; `--review-folder` shows the rule. Taking the name out of the list
   deletes the poster and its rule at the next install. The rule names the
   poster under `~/.pact`, so with `--home` elsewhere, leave `tools` empty. Before it posts, the poster checks that
-  your `gh` login owns the repo, by name and again by GitHub's answer for the
-  repo, so a repo you have transferred can't take a post. The install
+  GitHub still gives the repo the owner the post names, so a repo that was
+  renamed or transferred can't take a post under its old name. The install
   refuses:
   - **Your own file at the tool's path.** A `~/.pact/tools/<name>.mjs`
     the last install's record doesn't list (`unlisted-live`). Move it, or take
