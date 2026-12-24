@@ -43,7 +43,7 @@ RUN mkdir -p /home/runner/.claude/agents \
  && git config --global init.defaultBranch main
 # The pact's packages (PACT-290): npm ci from a copy of pact/deps's manifest
 # and lockfile warms npm's cache in the image, so a run, offline, installs them
-# with with-deps.sh. The copy is held equal to pact/deps by deps.test.mjs.
+# with with-deps.sh. The copy is held equal to pact/deps by deps.test.mts.
 COPY --chown=runner deps /tmp/pact-deps
 RUN cd /tmp/pact-deps \
  && npm ci --ignore-scripts --no-bin-links --no-audit --no-fund --loglevel=error \
