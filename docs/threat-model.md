@@ -111,7 +111,7 @@ flowchart LR
 **Residual classes:** `Text steers a session`, `A session takes checkpoints alone`.
 
 - **Rules this boundary rests on (each a control):**
-  - *Whose text counts (`docs/agents/issue-tracker.md`, and `docs/agents/agent-apps.md` while an agent app is pinned):* governs pull request text and the owner's private tracker.
+  - *Whose text counts (`docs/agents/issue-tracker.md`, and `docs/agents/agent-apps.md` while an agent app is pinned):* governs text on GitHub and the owner's private tracker.
   - *Checkpoint rule:* what the rules bring to the owner, offer, leave to them or call theirs (a merge, shipping, a deletion nothing can restore) is the session's own logged pick, reviewed after. Only what the rules file's "What waits" lists and the cleaner's override wait.
   - *Install apply:* a checkpoint like any other, the session's own logged pick, reviewed after. No pact rule makes it wait; in this repo, `AGENTS.md` treats asking for a pact install as the go-ahead for its dry run and clean apply (stopping on drift, a checkout behind the last install, or an install the session starts on its own).
   - *Stop and removal rules:* as listed above.
