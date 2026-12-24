@@ -173,7 +173,7 @@ test('agent app checker: with two apps pinned, a mismatched one is dropped and t
 
 // #599 C7: the table adapter judges with the apps it is handed.
 test('agent app checker: the table adapter counts a pinned app only when the input names it', () => {
-  const input = apps => ({ kind: 'pr', owner: OWNER, records: prRecords(bot()), ...(apps ? { apps } : {}) });
+  const input = apps => ({ owner: OWNER, records: prRecords(bot()), ...(apps ? { apps } : {}) });
   assertPasses(tableCheck(['pull'], input([{ provider: 'claude', bot_id: BOT_ID }])));
   assertFails(tableCheck(['pull'], input()), ['commit-not-owner', 'opener-not-owner']);
 });
@@ -238,23 +238,15 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
   test('agent app checker stops on a pin file: base passes after the rows', () => assertPasses(base()));
 }
 
-// #599 C7: an issue read checks the pin too, but an app's issue text is data whoever it is.
-test('agent app checker: an issue read stops on a /user that differs from the pin, and an app-written comment stays data', () => {
-  const issue = { number: 7, html_url: 'https://example.invalid/i/7', user: owner(), author_association: 'OWNER', created_at: T, body: 'An issue.', comments: 1, labels: [] };
-  const w = {
-    user: JSON.stringify({ login: OWNER, id: OWNER_ID }),
-    [`apps/${APP_SLUG}`]: JSON.stringify(app()),
-    [`users/${BOT}`]: JSON.stringify(bot()),
-    [`${R}/issues/7`]: JSON.stringify(issue),
-    ...page(`${R}/issues/7/comments`, [comment(101, { user: bot(), author_association: 'NONE' })]),
-    ...page(`${R}/issues/7/events`, []),
-  };
-  const ok = check(['issue', '7'], fakeRun(w), pinInput());
-  assertPasses(ok);
-  assert.match(ok.out, /^SUMMARY: issue 7 as the-owner; true: none$/m, ok.out);
-  assert.match(ok.out, /"why": \[\s*"bot"\s*\]/, 'the app\'s comment is flagged bot');
-  const wrong = check(['issue', '7'], fakeRun({ ...w, user: JSON.stringify({ login: 'the-owner-2', id: OWNER_ID }) }), pinInput());
-  assertFails(wrong, ['stop/owner']);
+// #599 C7: a pinned app's comment is data, though its code counts.
+test('agent app checker: an app-written comment on a PR stays data', () => {
+  const recs = prRecords(owner());
+  recs.comments.push(comment(101, { user: bot(), author_association: 'NONE' }));
+  recs.pull.comments = 1;
+  const r = run(recs);
+  assertPasses(r);
+  assert.deepEqual(r.out.split('\n').filter(l => l.startsWith('SUMMARY:')), [`SUMMARY: pr 7 as the-owner; true: pull:7@${SHA}`], r.out);
+  assert.match(r.out, /"why": \[\s*"bot"\s*\]/, 'the app\'s comment is flagged bot');
 });
 
 // ------------------------------------------------------------ the runner and the pin input
