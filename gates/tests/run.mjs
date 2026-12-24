@@ -12,8 +12,8 @@
 // refs/heads/main, never a tag or other ref of that name.
 // The runner starts this same Node (process.execPath) with --test, the cap of
 // four files at once, and an explicit file list, with NODE_OPTIONS and
-// NODE_TEST_CONTEXT cleared. A test file ends .test.mts, or .test.mjs until it
-// moves to TypeScript (PACT-210); a name that only looks like a test's is
+// NODE_TEST_CONTEXT cleared. A test file ends .test.mts, and one
+// ending .test.mjs still runs; a name that only looks like a test's is
 // refused, since a file the runner passed over would leave the run green. It
 // never reports a pass it didn't earn: an empty pick, a refused name or a usage error exits 2 without starting node, and a
 // killed node, a node that didn't start or a non-zero status exits 1. Its own
@@ -39,7 +39,7 @@ import { posix } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from '../../pact/tools/args.mts';
-import { treeMatchesLock } from '../deps.mjs';
+import { treeMatchesLock } from '../deps.mts';
 import { COPY_DIRS, COPY_FILES } from './copy-list.mts';
 
 export const TIERS = Object.freeze(['changed', 'fast', 'full']);
@@ -439,7 +439,7 @@ const REPO = resolve(HERE, '..', '..');
 // The next steps the runner's refusals name (PACT-209): fixed words on a NEXT: line straight above the RESULT line.
 export const NEXT_FOR = Object.freeze({
   usage: 'NEXT: fix the command line as the run: line says, against the usage line, and run again; a --base that does not resolve needs a fetch first (git fetch origin) or a local ref.',
-  names: 'NEXT: give each named test file a plain name ending .test.mts, or .test.mjs for one not moved yet, as a regular file, then run again.',
+  names: 'NEXT: give each named test file a plain name ending .test.mts, as a regular file, then run again.',
   empty: 'NEXT: nothing to run: run the fast or full tier, or a --base your change differs from.',
   record: 'NEXT: give --record a file in a folder that exists and may be written, and run again.',
   deps: 'NEXT: run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root, then run again.',

@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { check } from '../typecheck/check.mjs';
+import { check } from '../typecheck/check.mts';
 import { REPO } from './text.mts';
 
 const A = "a.mjs(3,7): error TS2339: Property 'x' does not exist on type '{}'.";
@@ -114,7 +114,7 @@ test('typecheck: --lower writes the first baseline when there is none, and not a
 
 // C4, as CI starts it: a failure reaches the exit code. The argument is refused before the compiler is looked for, so the run is the same with and without the packages.
 test('typecheck: run as a script, a failure exits 1 and says so last', () => {
-  const r = spawnSync(process.execPath, [join(REPO, 'gates', 'typecheck', 'check.mjs'), '--raise'], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(REPO, 'gates', 'typecheck', 'check.mts'), '--raise'], { encoding: 'utf8' });
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stdout, /--raise[^]*\ntypecheck: fail\n$/);
 });
@@ -133,10 +133,10 @@ const lockFile = () => JSON.parse(readFileSync(join(REPO, 'gates', 'package-lock
 // The three checks (PACT-395): each pin, and the files git tracks for them in gates/.
 const PINS = ['@types/node', 'eslint', 'markdownlint-cli2', 'typescript'];
 const FILES = [
-  ...['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mjs', 'eslint.config.mjs', 'eslint.d.ts'].map(f => `eslint/${f}`),
-  ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mjs', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
+  ...['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mts', 'eslint.config.mjs', 'eslint.d.ts'].map(f => `eslint/${f}`),
+  ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mts', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
   'package-lock.json', 'package.json',
-  ...['baseline.json', 'check.mjs', 'same-code.mts', 'tsconfig.page.json', 'unchecked-tests.txt'].map(f => `typecheck/${f}`),
+  ...['baseline.json', 'check.mts', 'same-code.mts', 'tsconfig.page.json', 'unchecked-tests.txt'].map(f => `typecheck/${f}`),
 ];
 test("checks: the lock file takes each package from npm's registry, by hash", () => {
   const lock = lockFile();

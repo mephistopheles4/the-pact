@@ -2,7 +2,7 @@
 // qualities (#273) and cost limits (#278). This module is their one source: the default data, the compiler
 // that turns data into each part's text, and the builder's checks on it.
 //
-// build.mjs imports it to check a builder file and to run the compiled parts
+// build.mts imports it to check a builder file and to run the compiled parts
 // through the installer's renderer, and bundles it into the builder page with
 // builder/scriptorium.mjs (PACT-320). So the page and the check compile with
 // the same code. It imports only the text helpers it shares with the renderer,
@@ -30,7 +30,7 @@
 // sensitive part has no mark there: it is the paragraph every workflow with
 // the route carries (PACT-374).
 
-import { SENSITIVE_OWN, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mjs';
+import { SENSITIVE_OWN, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -399,7 +399,7 @@ export function upgradeParts(p, opts = {}) {
   return p;
 }
 
-// Agents the pact retired (#302): a saved builder file that still names one loses the name when it loads. The renderer (gates/render-core.mjs) and the install (gates/install-core.mjs) keep their own copies, which a test holds equal to each other; no test holds this one equal to them.
+// Agents the pact retired (#302): a saved builder file that still names one loses the name when it loads. The renderer (gates/render-core.mjs) and the install (gates/install-core.mts) keep their own copies, which a test holds equal to each other; no test holds this one equal to them.
 export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
 
 /**
@@ -737,7 +737,7 @@ export function rosterPairs(p) {
 
 /**
  * What is wrong with the four parts' data: [{ part, level: 'error' | 'warn', text }].
- * An error is a builder refusal (the page won't save; build.mjs refuses the
+ * An error is a builder refusal (the page won't save; build.mts refuses the
  * file). A warn is a finding. Messages are fixed text, ids and lens names
  * that passed their patterns, never a field's own words.
  */
@@ -1086,7 +1086,7 @@ export function skillsProblems(v) {
 }
 
 // ------------------------------------------------------------ across harnesses
-// The page's Across-harnesses section and the overview page `build.mjs --overview` writes read the same
+// The page's Across-harnesses section and the overview page `build.mts --overview` writes read the same
 // columns from the installer's renderer, handed in as `lib`, so neither works a value out itself.
 
 /** Every place in the parts that may hold a model and an effort, as [part, the object that holds it, its key]. */

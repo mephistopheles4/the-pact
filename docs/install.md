@@ -842,7 +842,7 @@ It installs these files in your home folder:
   `agent-identity` setting is on; the identity step also installs gh-app-auth
   through gh, outside `~/.pact` ([agent-identity](agent-identity.md));
 - `.pact/builder/`, the builder kit `/pact:scriptorium` (`pact-scriptorium`) runs: the builder
-  (`builder/build.mjs` and its parts module), the shipped page and presets,
+  (`builder/build.mts` and its parts module), the shipped page and presets,
   the pact's agents, the renderer it checks parts with, the brand mark, the
   example builder file, the pact's default configuration
   (`builder/default-config/`, which the install renders from its stage, and
@@ -1368,7 +1368,8 @@ format, get the active rules from a `pact-guard` hook the install adds.
   rules follow the cleaner ([cleaner.md](cleaner.md) lists the commands),
   signet's rules follow [signet](signet.md) (a direct `pass-cli` or `op` call,
   and a use, not a mention, of the token variables, signet's folders,
-  `signet.mjs setup` or the installed key store), and identity rules follow [agent identity](agent-identity.md) when
+  `signet.mjs setup` or `signet.mts setup`, or the key store, installed or in
+  the clone the launcher keeps under `~/.pact`), and identity rules follow [agent identity](agent-identity.md) when
   `agent-identity` is on. In Claude Code the hook judges the whole table too:
   signet's rows, and the cleaner's where it is on, by the program's base name in
   lower case, past wrappers such as `env` or `timeout` and in every segment of a

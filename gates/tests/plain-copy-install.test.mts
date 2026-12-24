@@ -10,7 +10,7 @@ import { plainFile } from '../plain-copy.mts';
 import { applyBoundInProcess, home, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, sharedRepoFor, total } from './install-harness.mts';
 
 const at = (root: string, rel: string) => join(root, ...rel.split('/'));
-const TOOLS = ['poster', 'cleaner', 'signet', 'linear-app'];
+const TOOLS = ['poster', 'cleaner', 'clef', 'signet', 'linear-app'];
 
 /** A home holding Claude Code, Codex and Antigravity, with every tool that loads a shared script on. */
 function three(t) {
@@ -22,11 +22,16 @@ function three(t) {
 
 /** Today's repo with each shipped script already plain, under its .mjs name. */
 const plainRepo = () => sharedRepoFor('plain', (root: string) => {
-  const rels = readdirSync(at(root, 'pact'), { recursive: true }).map(f => `pact/${String(f).replaceAll('\\', '/')}`).filter(rel => /\.m[jt]s$/.test(rel));
-  for (const from of [...rels, 'gates/install-identity.mjs']) {
+  const rels = ['pact', 'builder'].flatMap(dir => readdirSync(at(root, dir), { recursive: true }).map(f => `${dir}/${String(f).replaceAll('\\', '/')}`)).filter(rel => /\.m[jt]s$/.test(rel));
+  for (const from of rels) {
     const { rel, bytes } = plainFile(from, readFileSync(at(root, from)));
     rmSync(at(root, from));
     writeFileSync(at(root, rel), bytes);
+  }
+  // The installer runs as committed, so its own loads of those scripts follow them.
+  for (const f of readdirSync(at(root, 'gates')).filter(f => /\.m[jt]s$/.test(f))) {
+    const p = at(root, `gates/${f}`);
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/('\.\.\/pact\/[^']+)\.mts'/g, "$1.mjs'"));
   }
 });
 

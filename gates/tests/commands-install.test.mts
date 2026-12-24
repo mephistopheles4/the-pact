@@ -245,7 +245,7 @@ test('bad case: a listed command that is not in this pact refuses at seam A', as
 const RUNNER_ARGS = "[stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--usage', usage ? 'on' : 'off', '--harness', core.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })]";
 /** Replace the runner's seam A arguments with `to`, in the repo's committed runner. */
 const plantRunnerArgs = to => root => {
-  const p = join(root, 'gates', 'install-run.mjs');
+  const p = join(root, 'gates', 'install-run.mts');
   const s = readFileSync(p, 'utf8');
   const planted = s.replace(RUNNER_ARGS, to);
   assert.notEqual(planted, s, 'the plant landed in the runner');

@@ -9,8 +9,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PROVIDERS } from '../../pact/tools/poster.mjs';
-import { APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mjs';
+import { PROVIDERS } from '../../pact/tools/poster.mts';
+import { APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mts';
 import { GATE, assertFails, assertPasses } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -334,7 +334,7 @@ function cli(t, files: Record<string, string>, args = ['pr', '7']) {
   env.PATH = tempDir(t, 'pact-no-gh-');
   env.HOME = home;
   env.USERPROFILE = home;
-  const r = spawnSync(process.execPath, [join(GATE, 'tracker-authors.mjs'), ...args], { encoding: 'utf8', env });
+  const r = spawnSync(process.execPath, [join(GATE, 'tracker-authors.mts'), ...args], { encoding: 'utf8', env });
   return { code: r.status, stdout: r.stdout, out: `${r.stdout}${r.stderr}` };
 }
 

@@ -1,22 +1,22 @@
 // The shared gate module (#91): the strict JSON reader, the text scanner, the
 // safe-path test, the name filter, the report and refusal types and the marker
-// pattern live in gates/shared.mjs, the strict JSON reader in
-// gates/strict-json.mjs (PACT-320), and seam A and the renderer hold no copy of
+// pattern live in gates/shared.mts, the strict JSON reader in
+// gates/strict-json.mts (PACT-320), and seam A and the renderer hold no copy of
 // their own.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as shared from '../shared.mjs';
-import * as strictJson from '../strict-json.mjs';
+import * as shared from '../shared.mts';
+import * as strictJson from '../strict-json.mts';
 import { moduleFiles } from './gate-files.mts';
 import { GATE } from './text.mts';
 
-const SHARED = join(GATE, 'shared.mjs');
-const STRICT_JSON = join(GATE, 'strict-json.mjs');
-// What gates/strict-json.mjs holds; the rest of MOVED is gates/shared.mjs's.
+const SHARED = join(GATE, 'shared.mts');
+const STRICT_JSON = join(GATE, 'strict-json.mts');
+// What gates/strict-json.mts holds; the rest of MOVED is gates/shared.mts's.
 const IN_STRICT_JSON = ['readStrictJson'];
-const USERS = ['seam-a.mjs', 'render.mjs'];
+const USERS = ['seam-a.mts', 'render.mts'];
 
 // Every piece that moved, by its declared name.
 const MOVED = [
@@ -65,7 +65,7 @@ for (const file of USERS) {
 }
 
 test('bad case: a copy planted back into seam A is caught', () => {
-  const planted = `${readFileSync(join(GATE, 'seam-a.mjs'), 'utf8')}\nfunction scanText(buf) {\n  return buf;\n}\nconst MAX_BYTES = 1;\n`;
+  const planted = `${readFileSync(join(GATE, 'seam-a.mts'), 'utf8')}\nfunction scanText(buf) {\n  return buf;\n}\nconst MAX_BYTES = 1;\n`;
   assert.deepEqual(ownCopies(planted), ['MAX_BYTES', 'scanText']);
 });
 
@@ -73,11 +73,11 @@ const importLines = file => readFileSync(file, 'utf8')
   .split('\n')
   .filter(l => /^\s*import\b/.test(l) || /\bimport\s*\(|\brequire\s*\(/.test(l));
 
-// PACT-320: the Scriptorium page bundles gates/shared.mjs, so it loads nothing.
+// PACT-320: the Scriptorium page bundles gates/shared.mts, so it loads nothing.
 test('the shared module loads nothing', () => {
   assert.deepEqual(importLines(SHARED), []);
 });
 
 test("the strict JSON reader loads only the pact's package loader and the shared module", () => {
-  for (const line of importLines(STRICT_JSON)) assert.match(line, /^import \{[A-Za-z0-9_, ]+\} from '(?:\.\.\/pact\/deps-load\.mjs|\.\/shared\.mjs)';$/, line);
+  for (const line of importLines(STRICT_JSON)) assert.match(line, /^import \{[A-Za-z0-9_, ]+\} from '(?:\.\.\/pact\/deps-load\.mts|\.\/shared\.mts)';$/, line);
 });

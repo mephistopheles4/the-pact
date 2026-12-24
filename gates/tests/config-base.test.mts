@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DEFAULT_CONFIG_DIR } from '../install-core.mjs';
+import { DEFAULT_CONFIG_DIR } from '../install-core.mts';
 import { runCore } from './gate-run.mts';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';

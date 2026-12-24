@@ -10,12 +10,12 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { buildPage, checkBuilder } from '../../builder/build.mjs';
-import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mjs';
+import { buildPage, checkBuilder } from '../../builder/build.mts';
+import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mts';
 import { skillsProblems } from '../../builder/parts.mjs';
-import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mjs';
+import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mts';
 import { runCore } from './gate-run.mts';
-import { SENSITIVE_OWN } from '../shared.mjs';
+import { SENSITIVE_OWN } from '../shared.mts';
 import { gateCode } from './gate-files.mts';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
@@ -69,20 +69,20 @@ function homeWith(t, doc) {
 // #183 T4a C3
 test('the committed default is what the generator builds from the preset, and the installer reads it where the generator writes it', () => {
   assert.equal(DEFAULT_CONFIG_DIR, DEFAULT_DIR_REL);
-  assert.equal(defaultUpToDate(REPO), true, 'run node builder/default-config.mjs');
+  assert.equal(defaultUpToDate(REPO), true, 'run node builder/default-config.mts');
   assert.equal(DEFAULT_CONFIG_NAME, JSON.parse(readFileSync(join(REPO, DEFAULT_PRESET_REL), 'utf8')).title, "the dry run names the default by the preset's title");
 });
 
 // #183 T4a C3
 test('bad case: a stale copy of the default fails the generator\'s --check, and the generator rebuilds it', t => {
   const r = root(t);
-  const gen = args => spawnSync(process.execPath, [join(r, 'builder', 'default-config.mjs'), ...args], { encoding: 'utf8' });
+  const gen = args => spawnSync(process.execPath, [join(r, 'builder', 'default-config.mts'), ...args], { encoding: 'utf8' });
   assert.equal(gen(['--check']).status, 0, 'a copied root starts up to date');
   const block = join(r, DEFAULT_DIR_REL, 'blocks', 'workflow-software-delivery.md');
   writeFileSync(block, readFileSync(block, 'utf8').replace('| Plan |', '| Plan, edited |'));
   const stale = gen(['--check']);
   assert.equal(stale.status, 1, stale.stdout + stale.stderr);
-  assert.match(stale.stdout, /^builder\/default-config is out of date: run node builder\/default-config\.mjs$/m);
+  assert.match(stale.stdout, /^builder\/default-config is out of date: run node builder\/default-config\.mts$/m);
   assert.equal(defaultUpToDate(r), false);
   assert.equal(gen([]).status, 0);
   assert.equal(gen(['--check']).status, 0, 'the rebuild leaves it up to date');

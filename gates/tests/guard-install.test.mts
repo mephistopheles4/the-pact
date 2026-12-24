@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mjs';
+import * as core from '../install-core.mts';
 import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { REPO } from './text.mts';
 
@@ -602,7 +602,7 @@ function ghRepo(t, { gate = false, stray = false } = {}) {
     "writeSettings = (file, bytes) => { if (io.present(join(home, 'settings-throws'))) throw new Error('planted'); io.writeReplacing(file, bytes); };",
   ].join('\n  ');
   return sharedRepoFor(`gh gate=${gate} stray=${stray}`, root => {
-    const p = join(root, 'gates', 'install-run.mjs');
+    const p = join(root, 'gates', 'install-run.mts');
     const s = readFileSync(p, 'utf8');
     assert.equal(s.split('// @@TEST-GH-ENV-HOOK@@').length, 2);
     writeFileSync(p, s.replace('// @@TEST-GH-ENV-HOOK@@', () => plant));
@@ -748,7 +748,7 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   // process that is the harness's copy of the bootstrap's step; the PACT-307 identity test holds it equal to the bootstrap.
   const [run] = stepRuns(h);
   assert.equal(stepRuns(h).length, 1, 'the step ran once');
-  assert.equal(run.script, 'gates/install-identity.mjs');
+  assert.equal(run.script, 'gates/install-identity.mts');
   assert.ok(run.keys.includes('PACT_TEST_OWNER_KEY'), JSON.stringify(run.keys));
   if (process.env.APPDATA !== undefined) assert.ok(run.keys.some(k => k.toUpperCase() === 'APPDATA'), JSON.stringify(run.keys));
   assert.deepEqual(run.keys.filter(k => DROPPED.test(k)), []);

@@ -3,7 +3,7 @@
 // those tests are about something else. `withRoles` gives each role-less
 // passage of such a post the role `both`, and leaves every other post as it is,
 // so a test of the roles themselves writes its own.
-import { KINDS } from '../../pact/tools/poster.mjs';
+import { KINDS } from '../../pact/tools/poster.mts';
 
 const SORTED = new Set(Object.keys(KINDS).filter(kind => KINDS[kind].roles));
 

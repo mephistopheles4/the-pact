@@ -1,4 +1,4 @@
-// The two entry points gates/mdlint/check.mjs imports from markdownlint-cli2, which
+// The two entry points gates/mdlint/check.mts imports from markdownlint-cli2, which
 // ships no types. Declared here so the type check reads the same whether or not
 // gates/node_modules is installed.
 declare module 'markdownlint-cli2' {

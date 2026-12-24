@@ -1,15 +1,17 @@
 // The install's plain copy (PACT-210): what lands under the home folder is
 // plain JavaScript, whatever ending the repo's script has. The runner
-// (gates/install-run.mjs) hands each staged file here once its bytes match the
+// (gates/install-run.mts) hands each staged file here once its bytes match the
 // commit, and writes what comes back to a second folder, which the checks, the
 // renders and the copy step read. The stage stays as committed, since the
 // install's own code runs from it. Nothing here runs on import.
 import { isUtf8 } from 'node:buffer';
 import { stripTypeScriptTypes } from 'node:module';
-import { stops } from './install-core.mjs';
+import { stops } from './install-core.mts';
 
 // Both patterns match text, not syntax: a string or a comment worded as a load counts as one, and a load whose path is
-// worked out as it runs is not seen. The gate's tests load every installed tool, which catches a miss at load.
+// worked out as it runs is not seen. Nor is a load
+// through a function under another name. The gate's tests load every installed tool, which catches a miss that fails as
+// the tool loads; one in the guard, a hook or the builder kit, or one that runs later, they don't catch.
 // The loads the copy points at .mjs: import and export from, import(), and createRequire(...)('...').
 const LOAD = /(\bfrom\s*|\bimport\s*(?:\(\s*)?|\bcreateRequire\((?:[^()\n]|\([^()\n]*\))*\)\(\s*)(['"])(\.{1,2}\/[^'"\n]+)\.mts\2/g;
 // White space and comments, each of which ends at its own end.

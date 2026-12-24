@@ -9,13 +9,14 @@ import { existsSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { NEXT_FOR, makeGh, normalise, post, scan } from '../../pact/tools/poster.mjs';
+import { NEXT_FOR, makeGh, normalise, post, scan } from '../../pact/tools/poster.mts';
+import { installedBytes } from './gate-files.mts';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mts';
 import { childEnv } from './gate-run.mts';
 import { REPO, assertFails, assertPasses } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
-const POSTER = join(REPO, 'pact', 'tools', 'poster.mjs');
+const POSTER = join(REPO, 'pact', 'tools', 'poster.mts');
 const ME = 'tester';
 const TARGET = `${ME}/sandbox`;
 const WEB = `https://github.com/${TARGET}`;
@@ -998,7 +999,7 @@ test('the file run as a child ends with its result line, gh absent from PATH: a 
 // PACT-294: the poster loads the entities package from deps/ beside tools/; a copy with none there refuses the scan with the NEXT line that installs it, and sends nothing.
 test('bad case: a poster with no packages beside it refuses an HTML5 name with the NEXT line that installs them', async t => {
   const tools = join(tempDir(t, 'pact-poster-deps-'), 'tools');
-  writeTree(tools, { 'poster.mjs': readFileSync(join(REPO, 'pact', 'tools', 'poster.mjs'), 'utf8'), 'args.mts': readFileSync(join(REPO, 'pact', 'tools', 'args.mts'), 'utf8'), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  writeTree(tools, { 'poster.mjs': installedBytes('pact/tools/poster.mts'), 'args.mjs': installedBytes('pact/tools/args.mts'), '../deps-load.mjs': installedBytes('pact/deps-load.mts') });
   const copy = await import(pathToFileURL(join(tools, 'poster.mjs')).href);
   assert.equal(copy.normalise('a&amp;b'), 'a&b', "control: the floor's names need no package");
   assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), e => e instanceof copy.DepsMissing && /^the pact's npm packages are not installed/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));

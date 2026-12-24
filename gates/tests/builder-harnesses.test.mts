@@ -9,9 +9,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mjs';
-import { renderHarnesses } from '../harness-render.mjs';
-import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mjs';
+import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mts';
+import { renderHarnesses } from '../harness-render.mts';
+import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mts';
 import { RENDER, REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
@@ -318,7 +318,7 @@ function machine(t, files) {
   delete env.NODE_OPTIONS;
   delete env.CLAUDE_CONFIG_DIR;
   Object.assign(env, { HOME: home, USERPROFILE: home });
-  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env, cwd: dirname(home) });
+  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env, cwd: dirname(home) });
   return { home, cli };
 }
 

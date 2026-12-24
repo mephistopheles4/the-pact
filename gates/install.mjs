@@ -7,7 +7,7 @@
 // Node still reaches the floor message) and reads no option but --home, only
 // after the runner passed and asked for the identity step. It stages
 // HEAD's files through one batched git read, each blob checked by its id, and
-// starts the runner (gates/install-run.mjs) from the stage, committed code only,
+// starts the runner (gates/install-run.mts) from the stage, committed code only,
 // with an allow-listed environment and a time limit. Every error becomes a
 // fixed message.
 import { spawn, spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FLOOR = '24.15'; // the lowest Node 24 the pact's packages take; equal to gates/shared.mjs's NODE_FLOOR
+const FLOOR = '24.15'; // the lowest Node 24 the pact's packages take; equal to gates/shared.mts's NODE_FLOOR
 const LIMIT_MS = 300000; // the runner's checks, until it prints CHECKS DONE (S5, control 3)
 const WIN = process.platform === 'win32';
 const FOLD = WIN || process.platform === 'darwin';
@@ -27,7 +27,7 @@ const FOLD = WIN || process.platform === 'darwin';
 const GIT_REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'];
 // The only variables git and the runner get from the owner's environment.
 const KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
-// PACT-290: what the runner's npm needs beyond KEEP: its cache, config and proxy. The runner gets them; git never does. gates/deps.mjs's NPM_ENV_KEYS, which a test holds equal.
+// PACT-290: what the runner's npm needs beyond KEEP: its cache, config and proxy. The runner gets them; git never does. gates/deps.mts's NPM_ENV_KEYS, which a test holds equal.
 const NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
 const SIGNALS = WIN ? ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
 // What a run that ends between the runner's BACKUP STARTED and CHECKS DONE says (#272, S9): core.STAGING_LEFT's words, which this file can't import.
@@ -86,7 +86,7 @@ const sessionEnv = () => ({
 // PACT-287: after an apply with the agent-identity switch on, the runner's last
 // line but one names its providers (core.identityStepMark's words, read with
 // core.IDENTITY_STEP_RE's pattern), and the bootstrap runs the identity step,
-// gates/install-identity.mjs from the stage, committed code only, once for each,
+// gates/install-identity.mts from the stage, committed code only, once for each,
 // in order. The step gets the owner's own environment, which gh needs to find
 // their login, less gh's token, host and config keys (and NODE_OPTIONS), with
 // HOME and USERPROFILE naming the home the apply wrote to; its stdout is
@@ -231,8 +231,8 @@ function main() {
     }
   }
 
-  const runner = join(stage, 'gates', 'install-run.mjs');
-  if (!existsSync(runner)) refuse('the commit holds no install runner (gates/install-run.mjs).', COMMIT);
+  const runner = join(stage, 'gates', 'install-run.mts');
+  if (!existsSync(runner)) refuse('the commit holds no install runner (gates/install-run.mts).', COMMIT);
 
   // The runner: committed code only, with no exec options, an allow-listed
   // environment, its own process group on Unix, and the command line as typed.
@@ -283,7 +283,7 @@ function main() {
     const mark = ok && checksDone && before !== null ? REFRESH_RE.exec(before) : null;
     for (const provider of mark ? mark[1].split(',') : []) {
       const home = homeOf(process.argv.slice(2));
-      const r = stepRun(process.execPath, join(work, 'stage', 'gates', 'install-identity.mjs'), refreshEnv(home), home, provider, repo);
+      const r = stepRun(process.execPath, join(work, 'stage', 'gates', 'install-identity.mts'), refreshEnv(home), home, provider, repo);
       const shown = String(r.stdout || '').split(/\r?\n/).filter(l => l !== '');
       shown.forEach(l => say(l));
       if (r.error || r.status !== 0) {

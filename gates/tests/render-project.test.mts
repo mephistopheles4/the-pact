@@ -498,7 +498,7 @@ test('bad case: a project file over 64 KiB refuses', t => {
 function plantedRenderer(t, from, to) {
   const g = copyGate(tempDir(t, 'pact-render-gate-'));
   plantModule(g, 'render', from, to);
-  return join(g, 'render.mjs');
+  return join(g, 'render.mts');
 }
 
 const LEAD = "'# Pact settings for this project',";

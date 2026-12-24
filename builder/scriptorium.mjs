@@ -1,11 +1,11 @@
 // @ts-check
-// Scriptorium's own page script (PACT-153). builder/build.mjs bundles it, with
+// Scriptorium's own page script (PACT-153). builder/build.mts bundles it, with
 // the modules it imports (builder/parts.mjs and the installer's harness code),
 // into the page's script with esbuild-wasm (PACT-320), then puts the data
 // between the pact-data marks where PACT_DATA stands. Its imports must
 // resolve inside the kit and load no node: built-in, and it exports nothing;
 // the build refuses any of these. Edit the page's code here, then run
-// node builder/build.mjs.
+// node builder/build.mts.
 //
 // Types that name another module go here, above 'use strict', since the page's
 // content policy refuses the text import( anywhere in the page.
@@ -16,7 +16,7 @@
  * The builder file's half is the accepted branch of loadBuilder's result: the
  * refused one writes builder: null, which TypeScript, not yet strict, reads as
  * any, and any would swallow the whole type.
- * @typedef {typeof import('./build.mjs')} Build
+ * @typedef {typeof import('./build.mts')} Build
  * @typedef {ReturnType<Build['pactData']>
  *   & Extract<ReturnType<Build['loadBuilder']>, { givenParts: string[] }>['builder']
  *   & { presets: ReturnType<Build['shippedPresets']>, ownPresets: ReturnType<Build['personalPresets']>['presets'], machine: ReturnType<Build['machineData']>['data'] | null }} PactData
@@ -56,9 +56,9 @@ import {
   enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, plainLight, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tierCell, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
-import * as described from '../gates/harnesses.mjs';
-import * as rendered from '../gates/harness-render.mjs';
-import { Refusal } from '../gates/install-core.mjs';
+import * as described from '../gates/harnesses.mts';
+import * as rendered from '../gates/harness-render.mts';
+import { Refusal } from '../gates/install-core.mts';
 const harnessLib = { ...described, ...rendered, Refusal };
 
 // The block rules, mirrored from gates/render-core.mjs for usability only: the

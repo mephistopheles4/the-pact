@@ -9,7 +9,7 @@
 
 import type { ChildProcess, SpawnOptions, SpawnSyncOptions } from 'node:child_process';
 import { delimiter as hostDelimiter, dirname, isAbsolute } from 'node:path';
-import { depsRequire } from '../deps-load.mjs';
+import { depsRequire } from '../deps-load.mts';
 
 /** An environment, as process.env gives it. */
 type Env = Record<string, string | undefined>;

@@ -17,12 +17,12 @@ import {
   evalRead,
   extraText,
   generate,
-} from '../../evals/gen.mjs';
+} from '../../evals/gen.mts';
 import { childEnv, runCore } from './gate-run.mts';
 import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
-const GEN = join(REPO, 'evals', 'gen.mjs');
+const GEN = join(REPO, 'evals', 'gen.mts');
 const RULES = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8');
 const CASES = readdirSync(CASES_DIR).sort();
 const LIMITS = ['--ablation none', '--runs 1', '--model haiku', '--judge-model haiku', '--max-cost-usd 1', '--no-publish', '--trust-plugin'];

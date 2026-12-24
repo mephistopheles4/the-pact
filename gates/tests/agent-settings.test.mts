@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, 
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { AGENT_EFFORTS, AGENT_MODEL_RE, AGENT_NAMES } from '../install-core.mjs';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, AGENT_NAMES } from '../install-core.mts';
 import { copyGate, moduleMatch, plantModule } from './gate-files.mts';
 import { GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
@@ -292,7 +292,7 @@ test('bad case: each sign alone marks integrity-lens security-set; with none it 
   // On the fixed security-set list (#261).
   const listed = copyGate(tempDir(t, 'pact-agents-gate-'));
   plantModule(listed, 'render', "const SECURITY_SET = Object.freeze(['adversarial-lens', 'data-lens', 'executability-lens']);", "const SECURITY_SET = Object.freeze(['adversarial-lens', 'data-lens', 'executability-lens', 'integrity-lens']);");
-  assert.equal(classify(t, 'integrity-lens', { renderer: join(listed, 'render.mjs') }).words, 'security-set override local');
+  assert.equal(classify(t, 'integrity-lens', { renderer: join(listed, 'render.mts') }).words, 'security-set override local');
   // Its own file carries a risk-floor block.
   const floor = AGENT.replace('# integrity-lens', '<!-- pact:begin risk-floor -->\nThe risk floor.\n<!-- pact:end risk-floor -->\n\n# integrity-lens');
   assert.notEqual(floor, AGENT);
@@ -301,14 +301,14 @@ test('bad case: each sign alone marks integrity-lens security-set; with none it 
   const gate = copyGate(tempDir(t, 'pact-agents-gate-'));
   const doubt = "  'unstated-lens': 'it asks whether security-sensitive work should have had a security review',";
   plantModule(gate, 'render', doubt, `${doubt}\n  'integrity-lens': 'planted',`);
-  assert.equal(classify(t, 'integrity-lens', { renderer: join(gate, 'render.mjs') }).words, 'security-set override local');
+  assert.equal(classify(t, 'integrity-lens', { renderer: join(gate, 'render.mts') }).words, 'security-set override local');
 });
 
 test('bad case: a renderer whose output would change another line refuses by its own self-check', t => {
   const gate = copyGate(tempDir(t, 'pact-agents-gate-'));
   const from = '  out[effortAt[0]] = `effort: ${effort}`;';
   plantModule(gate, 'render', from, `${from}\n  out[toolsAt[0]] = 'tools: [Read, Glob, Grep, Bash]';`);
-  const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet' } }), { renderer: join(gate, 'render.mjs') });
+  const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet' } }), { renderer: join(gate, 'render.mts') });
   assert.equal(r.code, 1, r.out);
   assert.match(r.stdout, /would differ from the source beyond its model and effort lines/);
   assert.deepEqual(r.outFiles, []);
@@ -324,7 +324,7 @@ test('bad case: the fixed security-set list alone marks data-lens and executabil
   assert.equal(classify(t, 'executability-lens', { agent: exBare }).words, 'security-set override local');
   const gate = copyGate(tempDir(t, 'pact-agents-gate-'));
   plantModule(gate, 'render', "const SECURITY_SET = Object.freeze(['adversarial-lens', 'data-lens', 'executability-lens']);", "const SECURITY_SET = Object.freeze(['adversarial-lens']);");
-  const renderer = join(gate, 'render.mjs');
+  const renderer = join(gate, 'render.mts');
   assert.equal(classify(t, 'data-lens', { renderer }).words, 'plain override local');
   assert.equal(classify(t, 'executability-lens', { agent: exBare, renderer }).words, 'plain override local');
 });

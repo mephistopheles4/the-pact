@@ -205,7 +205,7 @@ function listsUnder(text, depth, name) {
  */
 async function buildRestoreText(handoff) {
   try {
-    const { depsRequire } = await import('../deps-load.mjs');
+    const { depsRequire } = await import('../deps-load.mts');
     ({ fromMarkdown } = depsRequire('mdast-util-from-markdown'));
   } catch {
     return null;

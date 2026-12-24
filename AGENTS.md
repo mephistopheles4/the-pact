@@ -58,7 +58,7 @@ This section covers installing the pact itself, not other packages or tools.
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
 - **The type check** runs after the suite in CI's `gate` job. After changing a script
-  outside `gates/tests/`, run `node gates/typecheck/check.mjs` on the host;
+  outside `gates/tests/`, run `node gates/typecheck/check.mts` on the host;
   never raise a count to pass it. Install and baseline:
   [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
@@ -90,11 +90,11 @@ This section covers installing the pact itself, not other packages or tools.
   new one fails unless it is added there with its reason in the pull request.
   [ADR 0234](docs/adr/0234-scripts-are-typescript-that-node-runs-as-it-is.md).
 - After a change to the pact text, the builder or
-  `builder/presets/level-3-full.json`, run `node builder/default-config.mjs`
+  `builder/presets/level-3-full.json`, run `node builder/default-config.mts`
   to refresh [`builder/default-config/`](builder/default-config/), the
   pact's default configuration.
 - After a change to a figure source in `docs/img/src/`, run
-  `node docs/img/build.mjs`.
+  `node docs/img/build.mts`.
 - After a heading change in a doc over 100 lines, or a doc crossing 100
   lines either way, run `node docs/toc.mjs`, which rewrites its table of
   contents.

@@ -1,9 +1,9 @@
-// The canonical path relations (gates/paths.mjs): whole segments, never a
+// The canonical path relations (gates/paths.mts): whole segments, never a
 // string prefix, and case folded only where the system folds case.
 import assert from 'node:assert/strict';
 import { sep } from 'node:path';
 import { test } from 'node:test';
-import { FOLD_CASE, isClaudeSegment, within } from '../paths.mjs';
+import { FOLD_CASE, isClaudeSegment, within } from '../paths.mts';
 
 const P = (...segs) => (sep === '\\' ? `C:\\${segs.join('\\')}` : `/${segs.join('/')}`);
 

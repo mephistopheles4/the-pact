@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { depsRequire } from '../../pact/deps-load.mjs';
+import { depsRequire } from '../../pact/deps-load.mts';
 
 const REPO = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const SCRIPT = /^(?!site\/)[^]*\.[cm]?[jt]sx?$/;

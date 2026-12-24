@@ -12,12 +12,12 @@ import { Server } from 'node:net';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import * as clef from '../../pact/tools/clef.mjs';
+import * as clef from '../../pact/tools/clef.mts';
 import { REPO } from './text.mts';
 import { longTmp, tempDir } from './tree.mts';
 import { afterImmediates, alive, until } from './wait.mts';
 
-const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
+const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mts');
 const WIN = process.platform === 'win32';
 
 const STUB = `

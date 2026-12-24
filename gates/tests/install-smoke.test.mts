@@ -8,15 +8,15 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { applyBoundInProcess, git, home, install, installInProcess, listTree, makeRepo, NPM_HOOK, refused, renderedHash, sharedRepo, total, WIN } from './install-harness.mts';
-import { treeHash } from '../deps.mjs';
-import { parseKnown } from '../harnesses.mjs';
+import { treeHash } from '../deps.mts';
+import { parseKnown } from '../harnesses.mts';
 import { forClaude, lowestRulesCap, REPO, underRulesCap } from './text.mts';
 
 // #261 C7
 test('dry run on a clean tree passes and shows Node, the check and the gate', t => {
   const repo = sharedRepo();
   // PACT-303: the harness's repos plant npm over; without it every install runs the real npm and the gate triples.
-  assert.ok(!readFileSync(join(repo, 'gates', 'deps.mjs'), 'utf8').includes(NPM_HOOK), 'the shared repo plants npm over');
+  assert.ok(!readFileSync(join(repo, 'gates', 'deps.mts'), 'utf8').includes(NPM_HOOK), 'the shared repo plants npm over');
   const h = home(t);
   const r = install(repo, h);
   assert.equal(r.code, 0, r.out);
@@ -46,7 +46,7 @@ test('dry run on a clean tree passes and shows Node, the check and the gate', t 
 test('--apply installs today\'s agents and workflows byte for byte, records the gate, keeps the rules below the caps, and the next dry run has nothing to do', async t => {
   const repo = makeRepo(t, undefined, { npm: 'real' });
   // The hook check makes the packages check below evidence of npm ci: the stand-in would copy the same files.
-  assert.ok(readFileSync(join(repo, 'gates', 'deps.mjs'), 'utf8').includes(NPM_HOOK), 'this repo runs the real npm');
+  assert.ok(readFileSync(join(repo, 'gates', 'deps.mts'), 'utf8').includes(NPM_HOOK), 'this repo runs the real npm');
   const h = home(t);
   // The planted repo's dry run gives the hash, so the real npm runs for the apply and the last dry run alone (PACT-371).
   const hash = renderedHash(await installInProcess(sharedRepo(), h));
@@ -69,32 +69,32 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
   // The Node install's gate is the gate folder alone (#153, S9). The tracker
   // author checker (#183, T2) is staged with it and never run by the install.
   assert.deepEqual(gatePaths, [
-    'gates/audit.mjs',
-    'gates/contained.mjs',
-    'gates/deps.mjs',
-    'gates/harness-render.mjs',
-    'gates/harnesses.mjs',
-    'gates/install-core.mjs',
-    'gates/install-identity.mjs',
-    'gates/install-io.mjs',
-    'gates/install-run.mjs',
+    'gates/audit.mts',
+    'gates/contained.mts',
+    'gates/deps.mts',
+    'gates/harness-render.mts',
+    'gates/harnesses.mts',
+    'gates/install-core.mts',
+    'gates/install-identity.mts',
+    'gates/install-io.mts',
+    'gates/install-run.mts',
     'gates/install.mjs',
     'gates/launch-builder.mjs',
-    'gates/paths.mjs',
+    'gates/paths.mts',
     'gates/plain-copy.mts',
-    'gates/project-core.mjs',
-    'gates/project.mjs',
+    'gates/project-core.mts',
+    'gates/project.mts',
     'gates/render-core.mjs',
-    'gates/render.mjs',
-    'gates/review-core.mjs',
-    'gates/review.mjs',
-    'gates/seam-a-core.mjs',
-    'gates/seam-a.mjs',
+    'gates/render.mts',
+    'gates/review-core.mts',
+    'gates/review.mts',
+    'gates/seam-a-core.mts',
+    'gates/seam-a.mts',
     'gates/settings-allowlist.json',
-    'gates/shared.mjs',
-    'gates/strict-json.mjs',
-    'gates/tracker-authors-core.mjs',
-    'gates/tracker-authors.mjs',
+    'gates/shared.mts',
+    'gates/strict-json.mts',
+    'gates/tracker-authors-core.mts',
+    'gates/tracker-authors.mts',
   ]);
   assert.ok(!listTree(h).some(f => /AGENTS/.test(f)), listTree(h).join('\n'));
   // #261 S5: the review file installs byte for byte, and the manifest lists it.
@@ -107,7 +107,7 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
   assert.deepEqual(readFileSync(join(h, '.pact', 'tree-check.md')), readFileSync(join(repo, 'pact', 'tree-check.md')));
   assert.deepEqual(readFileSync(join(h, '.pact', 'references', 'threat-model.md')), readFileSync(join(repo, 'pact', 'references', 'threat-model.md')));
   // #280 C2: the poster is off by default, so neither its install path nor any other copy of it is in the home folder.
-  assert.ok(existsSync(join(repo, 'pact', 'tools', 'poster.mjs')), 'the control: the repo holds the poster');
+  assert.ok(existsSync(join(repo, 'pact', 'tools', 'poster.mts')), 'the control: the repo holds the poster');
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'poster.mjs')) && !listTree(h).some(f => /poster/.test(f)), listTree(h).join('\n'));
   // scout installs as .claude/agents/scout.md from pact/agents/ (#262 S18).
   assert.equal(readFileSync(join(h, '.claude', 'agents', 'scout.md'), 'utf8'), forClaude(readFileSync(join(repo, 'pact', 'agents', 'scout.md'), 'utf8')));

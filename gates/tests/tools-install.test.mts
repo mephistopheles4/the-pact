@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, guardRules, guardTableText } from '../install-core.mjs';
+import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK, guardRules, guardTableText } from '../install-core.mts';
 import { plainFile } from '../plain-copy.mts';
 import { applyBound, applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mts';
 import { tempDir } from './tree.mts';
@@ -74,7 +74,7 @@ test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs as
   assert.match(dry.stdout, /^Tools:\r?\n {2}poster: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool poster; it installs to \.pact\/tools\/poster\.mjs and posts and edits on GitHub as your gh account\. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^Add: \d+\r?\n(?: {2}.*\r?\n)* {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
-  assert.deepEqual(readFileSync(join(h, ...LIVE)), plainFile('pact/tools/poster.mjs', readFileSync(join(repo, 'pact', 'tools', 'poster.mjs'))).bytes);
+  assert.deepEqual(readFileSync(join(h, ...LIVE)), plainFile('pact/tools/poster.mts', readFileSync(join(repo, 'pact', 'tools', 'poster.mts'))).bytes);
   const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.ok(record.files.some(f => f.path === '.pact/tools/poster.mjs'), 'the record lists the tool');
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^- \*\*Post through the poster,\*\*/m, 'the rules file carries its rule');
@@ -180,7 +180,7 @@ test('clef on: the dry run warns, the apply adds .pact/tools/clef.mjs and no oth
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool clef; it installs to \.pact\/tools\/clef\.mjs and, when you run its setup, downloads a llama\.cpp server build \(about 12–38 MB\) and a Clef model \(about 6\.7 GB, or about 19\.5 GB for the full variant\) from GitHub and Hugging Face, then runs them on this machine, listening on 127\.0\.0\.1 only\.\r?$/m, dry.out);
   const added = Object.keys(filesOf(on)).filter(f => !f.startsWith('.claude/pact-clef/') && !(f in filesOf(off)));
   assert.deepEqual(added, ['.pact/tools/clef.mjs']);
-  assert.deepEqual(readFileSync(join(on, '.pact', 'tools', 'clef.mjs')), readFileSync(join(repo, 'pact', 'tools', 'clef.mjs')));
+  assert.deepEqual(readFileSync(join(on, '.pact', 'tools', 'clef.mjs')), plainFile('pact/tools/clef.mts', readFileSync(join(repo, 'pact', 'tools', 'clef.mts'))).bytes);
   assert.deepEqual(differ(filesOf(folder), before), [], 'an install leaves the clef folder as it was');
   writeFileSync(join(on, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools: [] })}\n`);
   await installed(repo, on);
@@ -358,8 +358,8 @@ test('signet alone: signet and the key store install as the plain copy holds the
   const plain = file => plainFile(`pact/tools/${file}`, readFileSync(join(repo, 'pact', 'tools', file))).bytes;
   const dry = await installed(repo, h);
   assert.ok(dry.stdout.includes('  WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass'), dry.out);
-  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), plain('signet.mjs'));
-  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), plain('keystore.mjs'));
+  assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'signet.mjs')), plain('signet.mts'));
+  assert.deepEqual(readFileSync(join(h, ...KEYSTORE_LIVE)), plain('keystore.mts'));
   // PACT-289: the argument reader comes with signet too, recorded like the key store.
   assert.deepEqual(readFileSync(join(h, '.pact', 'tools', 'args.mjs')), plain('args.mts'));
   assert.ok(JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.some(f => f.path === '.pact/tools/args.mjs'), 'the record lists the argument reader');

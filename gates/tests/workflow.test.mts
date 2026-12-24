@@ -62,22 +62,22 @@ const DRY_RUN = 'env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP
 const DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\n${DRY_RUN}\n`;
 // The Windows step also plants a real Claude folder with a plain subfolder in the runner's home, as the Linux container's image does, so the installer's real-folder guards run (q11).
 const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOME/.claude/agents"\n${DRY_RUN}\n`;
-// PACT-82: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mjs, so a Mac run shows the real server starting.
-const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs';
+// PACT-82: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mts, so a Mac run shows the real server starting.
+const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mts';
 // PACT-395: one fetch brings the packages of the three checks (the type check, the Markdown lint and the test-hygiene lint), in the one job that was already required and after the suite, so they are not on disk while the dry run and the suite run.
 const CHECKS_FETCH = 'env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund';
-const TYPECHECK = 'env -u NODE_OPTIONS node gates/typecheck/check.mjs';
+const TYPECHECK = 'env -u NODE_OPTIONS node gates/typecheck/check.mts';
 // PACT-322, D8: the three required jobs end with npm's own signature and provenance check of the pact's packages.
 const SIGS = 'env -u NODE_OPTIONS npm audit signatures --prefix pact/deps';
 // PACT-316 and PACT-319: neither lint ever fixes.
-const MDLINT = 'env -u NODE_OPTIONS node gates/mdlint/check.mjs';
-const ESLINT = 'env -u NODE_OPTIONS node gates/eslint/check.mjs';
+const MDLINT = 'env -u NODE_OPTIONS node gates/mdlint/check.mts';
+const ESLINT = 'env -u NODE_OPTIONS node gates/eslint/check.mts';
 // PACT-316: the table-of-contents check runs after the suite and before the fetch.
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
 const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
 // PACT-290, the owner's ask: the audit gate is a job of its own, so an advisory is reported once, not once per job; it reads every lockfile and installs nothing.
-const AUDIT = 'env -u NODE_OPTIONS node gates/audit.mjs';
+const AUDIT = 'env -u NODE_OPTIONS node gates/audit.mts';
 const JOB_IDS = 'holds other jobs than audit, gate, gate-macos, gate-windows and gate-node26';
 // PACT-322: the three required jobs run the key store's real-backend tests, which PACT_KEYRING_TESTS=1 turns on; on Linux the
 // suite runs under a D-Bus session with gnome-keyring unlocked, since the runner has no desktop session.
@@ -390,10 +390,10 @@ const sameSet = (a, b) => same(sorted(a), sorted(b));
 
 // A file allowed a load the check can't read, with why it can't load a test file.
 const UNREAD_LOADS = new Map([
-  ['gates/install-run.mjs', "loads a gate module's core from the staged copy, by names the runner holds; the install stages no test file"],
+  ['gates/install-run.mts', "loads a gate module's core from the staged copy, by names the runner holds; the install stages no test file"],
   // PACT-290, PACT-297: the one package loader. createRequire rooted at a deps manifest beside it, loading a bare package
   // name its callers give as a literal; it refuses a relative or absolute specifier, so it loads no file by path.
-  ['pact/deps-load.mjs', "loads the pact's npm packages by bare name, through createRequire rooted at the deps folder beside it"],
+  ['pact/deps-load.mts', "loads the pact's npm packages by bare name, through createRequire rooted at the deps folder beside it"],
   // PACT-298: vendored unchanged by other repos, which have no deps-load.mjs, so it loads its packages itself,
   // by literal bare names, through createRequire rooted at ../pact/deps/package.json.
   ['docs/toc.mjs', "loads its npm packages by literal bare name, through createRequire rooted at pact/deps in the folder above the script's folder"],
@@ -772,7 +772,7 @@ const realSources = () => {
 test('nothing outside gates/tests/ loads a file inside it', () => {
   const sources = realSources();
   // A listing that came back empty or cut short would pass everything below.
-  assert.ok(sources.size > 20 && sources.has('gates/install.mjs') && sources.has('pact/tools/poster.mjs') && [...sources.keys()].some(p => p.endsWith('.mts')), `the listing holds ${sources.size} files`);
+  assert.ok(sources.size > 20 && sources.has('gates/install.mjs') && sources.has('pact/tools/poster.mts') && [...sources.keys()].some(p => p.endsWith('.mts')), `the listing holds ${sources.size} files`);
   assert.deepEqual(premiseProblems(sources), []);
 });
 

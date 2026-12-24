@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, git, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mts';
-import { isStaged } from '../install-core.mjs';
+import { isStaged } from '../install-core.mts';
 import { REPO } from './text.mts';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
@@ -28,7 +28,7 @@ test('C1: a dry run, an apply and a refusal print what the bootstrap prints', as
 
 // A runner that stops without a RESULT line: the bootstrap's own REFUSED and NEXT lines, before and after it began writing.
 const stopAt = (from, to) => root => {
-  const p = join(root, 'gates', 'install-run.mjs');
+  const p = join(root, 'gates', 'install-run.mts');
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(from).length, 2, from);
   writeFileSync(p, s.replace(from, () => to));
@@ -49,7 +49,7 @@ test('C1: a runner that ends with no RESULT line gets the bootstrap\'s refusal, 
 
 test('C2: each install loads the runner afresh, even for the same commit', async t => {
   const counted = root => {
-    const p = join(root, 'gates', 'install-run.mjs');
+    const p = join(root, 'gates', 'install-run.mts');
     writeFileSync(p, readFileSync(p, 'utf8').replace('async function main() {', "globalThis.pactLoads = (globalThis.pactLoads ?? 0) + 1;\nasync function main() {\n  say(`LOADS ${globalThis.pactLoads}`);"));
   };
   const repo = makeRepo(t, counted);
@@ -61,7 +61,7 @@ test('C2: each install loads the runner afresh, even for the same commit', async
 
 test('C2: each install loads its own repo\'s runner, never one loaded before', async t => {
   const plant = mark => root => {
-    const p = join(root, 'gates', 'install-run.mjs');
+    const p = join(root, 'gates', 'install-run.mts');
     writeFileSync(p, readFileSync(p, 'utf8').replace('async function main() {', `async function main() {\n  say('${mark}');`));
   };
   for (const mark of ['PLANTED ONE', 'PLANTED TWO']) {

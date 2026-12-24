@@ -1,6 +1,6 @@
 # Vellum, copied in
 
-The parts of [Vellum](https://github.com/mephistopheles4/vellum) the site uses, unchanged, from commit `8b576145523931ae47dbf3e59cf937fb5a0963e0`. It is the commit the Scriptorium carries too (`VELLUM_PIN` in `builder/build.mjs`).
+The parts of [Vellum](https://github.com/mephistopheles4/vellum) the site uses, unchanged, from commit `8b576145523931ae47dbf3e59cf937fb5a0963e0`. It is the commit the Scriptorium carries too (`VELLUM_PIN` in `builder/build.mts`).
 
 | File | From |
 | --- | --- |

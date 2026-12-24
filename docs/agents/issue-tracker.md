@@ -201,7 +201,7 @@ The edit rule, for the body, each review and each comment: use `userContentEdits
 ### When GraphQL is refused
 
 A cloud thread's proxy refuses GraphQL, so the read above fails there. The
-checker, `gates/tracker-authors.mjs`, makes the same read through REST and
+checker, `gates/tracker-authors.mts`, makes the same read through REST and
 decides in code what counts. REST shows no editor, so it is
 stricter: an edited comment, and every PR or review body, never count.
 
@@ -219,9 +219,9 @@ stricter: an edited comment, and every PR or review body, never count.
   ```sh
   git fetch origin main
   d=$(mktemp -d)
-  git show origin/main:gates/tracker-authors.mjs > "$d/tracker-authors.mjs"
-  git show origin/main:gates/tracker-authors-core.mjs > "$d/tracker-authors-core.mjs"
-  env -u NODE_OPTIONS node "$d/tracker-authors.mjs" pr <n>
+  git show origin/main:gates/tracker-authors.mts > "$d/tracker-authors.mts"
+  git show origin/main:gates/tracker-authors-core.mts > "$d/tracker-authors-core.mts"
+  env -u NODE_OPTIONS node "$d/tracker-authors.mts" pr <n>
   ```
 
   In PowerShell 7:
@@ -229,9 +229,9 @@ stricter: an edited comment, and every PR or review body, never count.
   ```powershell
   git fetch origin main
   $d = New-Item -ItemType Directory (Join-Path $env:TEMP ([guid]::NewGuid()))
-  git show origin/main:gates/tracker-authors.mjs > "$d/tracker-authors.mjs"
-  git show origin/main:gates/tracker-authors-core.mjs > "$d/tracker-authors-core.mjs"
-  $env:NODE_OPTIONS = $null; node "$d/tracker-authors.mjs" pr <n>
+  git show origin/main:gates/tracker-authors.mts > "$d/tracker-authors.mts"
+  git show origin/main:gates/tracker-authors-core.mts > "$d/tracker-authors-core.mts"
+  $env:NODE_OPTIONS = $null; node "$d/tracker-authors.mts" pr <n>
   ```
 
   The repo is fixed, `<n>` is 1 to 9 digits, and anything else exits 2

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { GH_FORM, gitForm, posterCommand } from '../../pact/guard/github-commands.mjs';
-import { antigravityIdentityGrants, antigravityPosterGrant, isIdentityGrant, isPosterGrant } from '../install-core.mjs';
+import { antigravityIdentityGrants, antigravityPosterGrant, isIdentityGrant, isPosterGrant } from '../install-core.mts';
 import { REPO } from './text.mts';
 
 /** The least number of correct copies of each command each document holds. A document that gains or loses one changes its row. */

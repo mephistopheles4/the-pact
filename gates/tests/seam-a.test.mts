@@ -465,11 +465,11 @@ test('PACT-330 C1: reference files list for install, and a bad path, name or cou
 function gateCopy(t, edit) {
   const g = copyGate(tempDir(t));
   edit(g);
-  return join(g, 'seam-a.mjs');
+  return join(g, 'seam-a.mts');
 }
 
 test('gate: no stage root is a usage failure', t => {
-  const r = spawnSync(process.execPath, [join(GATE, 'seam-a.mjs')], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(GATE, 'seam-a.mts')], { encoding: 'utf8' });
   assert.notEqual(r.status, 0);
   assert.equal(lastLine(r.stdout), 'RESULT: fail');
 });

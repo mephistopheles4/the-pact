@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { applyBound, applyBoundInProcess, basePath, commitAll, git, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mts';
 import { plantModule } from './gate-files.mts';
 import { runCore } from './gate-run.mts';
+import { NODE_FLOOR } from '../shared.mts';
 import { READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
@@ -101,13 +102,13 @@ test('bad case: an edited install script is flagged in the dry run', t => {
   const repo = makeRepo(t);
   const h = home(t);
   assert.equal(applyBound(repo, h).code, 0);
-  const p = join(repo, 'gates', 'install-run.mjs');
+  const p = join(repo, 'gates', 'install-run.mts');
   writeFileSync(p, `${readFileSync(p, 'utf8')}// edited\n`);
   commitAll(repo);
   const r = install(repo, h);
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Gate: CHANGED since the last install$/m, r.out);
-  assert.match(r.stdout, /^ {2}changed gates\/install-run\.mjs$/m, r.out);
+  assert.match(r.stdout, /^ {2}changed gates\/install-run\.mts$/m, r.out);
 });
 
 // ------------------------------------------------------------ fails closed
@@ -135,7 +136,8 @@ test('bad case: a Node older than the bootstrap\'s floor refuses', t => {
   assert.doesNotMatch(r.stdout, /^Install from commit /m, r.out);
 });
 
-// PACT-440: the launcher's builder choice stops before it deletes a package or starts npm. The preload makes it read Node 24.14.
+// PACT-440: the launcher's builder choice stops before it deletes a package or starts npm. The preload makes it read Node 24.14, and with type
+// stripping off, as on a Node too old for it, a .mts loaded before the refusal would crash instead.
 test('bad case (PACT-440): gates/launch-builder.mjs on Node 24.14 refuses, says to update Node, and touches no package', t => {
   const repo = makeRepo(t);
   const h = home(t);
@@ -144,10 +146,12 @@ test('bad case (PACT-440): gates/launch-builder.mjs on Node 24.14 refuses, says 
   writeFileSync(kept, 'x');
   const { NODE_OPTIONS: _, ...env } = process.env;
   const as = `data:text/javascript,${encodeURIComponent("Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '24.14.0' } });")}`;
-  const r = spawnSync(process.execPath, ['--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 60000 });
+  const r = spawnSync(process.execPath, ['--no-experimental-strip-types', '--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 60000 });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['REFUSED: the builder needs Node 24.15 or later; this is Node 24.14.0. [node-old]', 'NEXT: update Node to 24.15 or later, then run the same command again.', 'RESULT: refused']);
   assert.ok(existsSync(kept), 'the packages were deleted before the refusal');
+  const text = readFileSync(join(repo, 'gates', 'launch-builder.mjs'), 'utf8');
+  assert.equal(/^const FLOOR = '([^']+)'/m.exec(text)?.[1], NODE_FLOOR);
   assert.equal(existsSync(join(h, '.pact')), false);
 });
 
@@ -185,7 +189,7 @@ test('a node.cmd shim first on PATH is never run', { skip: !WIN && 'a .cmd shim 
 // prints first shows which one refused (#210, round 2).
 test('bad case: two paths in the commit that differ only in case refuse', t => {
   const MARK = 'MARK the runner started';
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mjs', "  const tree = core.parseTree(readFileSync(join(work, 'tree')));", `  say('${MARK}');\n  const tree = core.parseTree(readFileSync(join(work, 'tree')));`));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  const tree = core.parseTree(readFileSync(join(work, 'tree')));", `  say('${MARK}');\n  const tree = core.parseTree(readFileSync(join(work, 'tree')));`));
   assert.ok(install(repo, home(t)).stdout.includes(MARK), 'control: the planted runner prints its marker when it starts');
   // Built in the index, since a folding disk cannot hold both files.
   const tmp = join(repo, 'Executability-lens.tmp');
@@ -411,7 +415,7 @@ test('bad case: a renderer that reports a hash other than its output\'s refuses'
 test('the renderer and the rules file come from the commit: working-tree-only edits to them are not what runs', t => {
   const repo = makeRepo(t);
   const { configured } = rulesOf(t, repo);
-  writeFileSync(join(repo, 'gates', 'render.mjs'), "process.stdout.write('RESULT: fail\\n');\nprocess.exit(1);\n");
+  writeFileSync(join(repo, 'gates', 'render.mts'), "process.stdout.write('RESULT: fail\\n');\nprocess.exit(1);\n");
   const md = join(repo, 'pact', 'rules.md');
   writeFileSync(md, `${readFileSync(md, 'utf8')}CANARYworktree\n`);
   const r = install(repo, home(t));
@@ -430,9 +434,9 @@ test('bad case: a commit with no renderer refuses', t => {
 
 // Fail closed (#155): a core the runner can't load refuses before it runs.
 test("bad case: a commit with seam A's core deleted refuses, since the runner can't load it", t => {
-  const repo = makeRepo(t, root => rmSync(join(root, 'gates', 'seam-a-core.mjs')));
+  const repo = makeRepo(t, root => rmSync(join(root, 'gates', 'seam-a-core.mts')));
   const r = install(repo, home(t));
-  refused(r, /^REFUSED: the commit's gates\/seam-a-core\.mjs could not be loaded\./m);
+  refused(r, /^REFUSED: the commit's gates\/seam-a-core\.mts could not be loaded\./m);
   assert.doesNotMatch(r.stdout, /^seam-a\| /m, r.out);
 });
 

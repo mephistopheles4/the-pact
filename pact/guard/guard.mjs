@@ -2252,7 +2252,7 @@ function tomlParser() {
   if (parseOnce !== null) return parseOnce;
   let loader;
   try {
-    loader = process.getBuiltinModule('node:module').createRequire(import.meta.url)('../deps-load.mjs');
+    loader = process.getBuiltinModule('node:module').createRequire(import.meta.url)('../deps-load.mts');
   } catch {
     throw new TomlMissing(STATE_NEXT);
   }

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { judge, main as prTitleMain, makeApi, NEXT_FOR } from '../../.github/scripts/check-pr-title.mjs';
-import { renderBody } from '../../pact/tools/poster.mjs';
+import { renderBody } from '../../pact/tools/poster.mts';
 
 const sha = c => c.repeat(40);
 

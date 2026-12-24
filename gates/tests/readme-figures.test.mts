@@ -1,4 +1,4 @@
-// The README's figures (#202, PACT-158): docs/img/build.mjs renders each
+// The README's figures (#202, PACT-158): docs/img/build.mts renders each
 // figure's source in docs/img/src/ to a single light cotton-vellum SVG. These
 // tests fail when a committed SVG is stale, when a dark variant still sits in
 // docs/img/, and when a figure's text line would overflow its box. Nothing here
@@ -9,10 +9,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FILES, renderFigure, render } from '../../docs/img/build.mjs';
+import { FILES, renderFigure, render } from '../../docs/img/build.mts';
 import { REPO } from './text.mts';
 
-const FIX = 'node docs/img/build.mjs';
+const FIX = 'node docs/img/build.mts';
 const THREE = [
   'fig-01-moves.svg',
   'fig-02-tiers.svg',

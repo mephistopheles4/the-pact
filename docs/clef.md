@@ -237,7 +237,7 @@ The server should not outlive its supervisor. What ends it depends on the platfo
 
 ## Changing the pins
 
-For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) run lists a newer llama.cpp release in its summary. The pin table is in [`pact/tools/clef.mjs`](../pact/tools/clef.mjs). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mts`](../gates/tests/clef.test.mts) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
+For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) run lists a newer llama.cpp release in its summary. The pin table is in [`pact/tools/clef.mts`](../pact/tools/clef.mts). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mts`](../gates/tests/clef.test.mts) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
 
 1. **Write the pin** by hand. For the server, set `SERVER.tag`, then each platform's `asset`, `size`, `sha256` and `kind`. For a model, set `commit`, `file`, `size` and `sha256`, and skip to step 4.
 
@@ -258,7 +258,7 @@ For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) r
 3. **Read the report. Any flag stops the pin** and goes to the owner: a longer list of allowed libraries is a decision, not a fix.
    - **macOS:** a library outside `@rpath/`, `@loader_path/`, `@executable_path/`, `/usr/lib/` and `/System/`; a search path that leaves the kept folder; an `@rpath/` name no kept file provides; a file that isn't built for the row's CPU alone. It also prints each file's `minos`, which sets the macOS version this page asks for. [`clef-macho.test.mts`](../gates/tests/clef-macho.test.mts) holds the bad cases.
    - **Linux and Windows:** a library no kept file provides and the allowed list doesn't name, a file built for another CPU, and an ARM64EC image. On Linux it prints the glibc floor, which goes in the row's `glibc`, and the versions the [table above](#on-linux) gives. [`clef-binary.test.mts`](../gates/tests/clef-binary.test.mts) holds the bad cases.
-4. **Run the six cases** before the pull request merges. Set up the new pin from the branch's own `clef.mjs` on a real machine, and send the cases in [`clef-cases.json`](clef-cases.json) through the supervisor. Each must land in the same band as its `baseline`, or give the same top pick. Record each gap, a warm answer's time (the budget is 100 ms on the owner's GPU machine) and the peak memory. No script or CI job does this.
+4. **Run the six cases** before the pull request merges. Set up the new pin from the branch's own `pact/tools/clef.mts` on a real machine, and send the cases in [`clef-cases.json`](clef-cases.json) through the supervisor. Each must land in the same band as its `baseline`, or give the same top pick. Record each gap, a warm answer's time (the budget is 100 ms on the owner's GPU machine) and the peak memory. No script or CI job does this.
 
 The record also names the release page, says whether the release is marked immutable, and says it came from the `ggml-org` account.
 

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mjs';
-import { grantWindowsAcl } from '../install-io.mjs';
+import * as core from '../install-core.mts';
+import { grantWindowsAcl } from '../install-io.mts';
 import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepoFor, WIN } from './install-harness.mts';
 
 test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of sensitive folders, and shared user bin dirs', () => {
@@ -256,7 +256,7 @@ test('PACT-351 S2: applyAntigravityWindowsAcls skips absent targets, logs redact
 
 test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json and hooks written before verify', async t => {
   const repo = sharedRepoFor('acl-fail', root => {
-    const p = join(root, 'gates', 'install-run.mjs');
+    const p = join(root, 'gates', 'install-run.mts');
     const s = readFileSync(p, 'utf8');
     assert.equal(s.split('// @@TEST-ACL-HOOK@@').length, 2);
     const plant = "if (!agAclPending.length) agAclPending.push({ path: join(home, '.pact', 'tools'), grant: '(OI)(CI)(RX)' });\n  grantAcl = () => ({ ok: false, status: 5 });";
@@ -279,7 +279,7 @@ test('PACT-351 S2: a failing ACL grant during apply still leaves settings.json a
 // PACT-371: every other install test answers for icacls, so this one runs the real program: what the apply grants, the next dry run reads back.
 test('an apply whose Windows ACL grant runs out of time says to run the install again, and that run grants with the real icacls and leaves none to grant', { skip: !WIN && 'icacls is a Windows program' }, async t => {
   const repo = makeRepo(t, root => {
-    const p = join(root, 'gates', 'install-run.mjs');
+    const p = join(root, 'gates', 'install-run.mts');
     const s = readFileSync(p, 'utf8');
     assert.equal(s.split('// @@TEST-ACL-HOOK@@').length, 2);
     const plant = "const cut = join(home, '.pact', 'cut-once');\n  const real = grantAcl;\n  if (existsSync(cut)) grantAcl = (target, grant) => { if (!target.endsWith('tools')) return real(target, grant); unlinkSync(cut); return io.grantWindowsAcl(target, grant, ctx.env, 1); };";

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { PAGE_REL } from '../../builder/build.mjs';
+import { PAGE_REL } from '../../builder/build.mts';
 import { REPO } from './text.mts';
 import { applyBoundInProcess, home, install, installInProcess, listTree, refused, sharedRepo } from './install-harness.mts';
 import { tempDir } from './tree.mts';

@@ -9,7 +9,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join, parse, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import * as mcp from '../../pact/tools/search-mcp.mjs';
+import * as mcp from '../../pact/tools/search-mcp.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 import { until } from './wait.mts';
@@ -21,7 +21,7 @@ type Answer = { result?: any; error?: { message: string } };
 
 const { LIMITS, rootFolders, search, validRoots } = mcp;
 const WIN = process.platform === 'win32';
-const SCRIPT = join(REPO, 'pact', 'tools', 'search-mcp.mjs');
+const SCRIPT = join(REPO, 'pact', 'tools', 'search-mcp.mts');
 
 /** A folder with `files`, as its real path; a git repository unless `repo` is false. */
 function folder(t: TestContext, files: Record<string, string>, { repo = true } = {}) {

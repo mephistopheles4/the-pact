@@ -95,13 +95,13 @@ how every session in every repo behaves. So:
   run's render.
 - **Sensitive work is data.** The `sensitive` key holds the labels, the route
   and the stage of its one later offer. The route's cells, like a tier's, may
-  give a harness its own effort in brackets; `parseChoice` in `gates/shared.mjs`
+  give a harness its own effort in brackets; `parseChoice` in `gates/shared.mts`
   reads a cell for the renderer, the builder and the page. The key refuses a
   name that is neither in `harnesses/known.json` nor in `harnesses.own`. The renderer fills the labels and the
   tier into the paragraph above the stage table of each workflow with a
   `Sensitive route` column: the shipped files, the configuration's own, and a
   stage table an edit puts in the rules file. The wording lives in
-  `sensitiveParagraph` in `gates/shared.mjs`, and a test holds the shipped
+  `sensitiveParagraph` in `gates/shared.mts`, and a test holds the shipped
   files in `pact/workflows/` to it, so change them together. The dry run names
   each shipped file the key or an edit changes. The install checks each one's
   source against the commit and its output against the reported hash.
@@ -208,9 +208,9 @@ how every session in every repo behaves. So:
   [`builder/scriptorium.mjs`](../../builder/scriptorium.mjs): edit it there,
   never in the page. After a change to it, the pact text, the renderer's
   lists, the example blocks or a preset in `builder/presets/`, run
-  `node builder/build.mjs` to refresh the page; a gate test fails until you do. After a change to the pact text, the builder or
+  `node builder/build.mts` to refresh the page; a gate test fails until you do. After a change to the pact text, the builder or
   `builder/presets/level-3-full.json`, also run
-  `node builder/default-config.mjs` to refresh `builder/default-config/`, the
+  `node builder/default-config.mts` to refresh `builder/default-config/`, the
   pact's default configuration; `--check` exits 1, and a gate test fails,
   while it is stale. Each file in `pact/workflows/` must equal what
   `builder/parts.mjs` compiles from `DEFAULT_PARTS.playbooks`, so change both
@@ -225,14 +225,14 @@ how every session in every repo behaves. So:
   the person's own presets from `~/.pact/presets/`, a folder the
   install never writes, lists or deletes, and the page lists them under
   "Your presets" with their agent rows unticked; a clone's run reads none.
-  With no `--out`, `build.mjs --builder <file>` writes the page to
+  With no `--out`, `build.mts --builder <file>` writes the page to
   `~/.pact/scriptorium.html`,
   through a temporary file renamed over the last page; it refuses a link or
   a folder at that path, and the install never touches the file. Only to write that
   page does it read the config's harnesses, agents, commands, tools and settings, the record's
   harness ids and the detect folders; the bootstrap's builder choice writes it before any
   install. With `--out`,
-  such a page belongs outside any repo: `build.mjs` refuses to write one
+  such a page belongs outside any repo: `build.mts` refuses to write one
   inside this clone or any git work tree, the kit, `~/.pact`, the Claude home
   folder, any `.claude` or `.pact` folder, or over a file
   ([ADR 0171](../adr/0171-the-scriptorium-page-has-a-fixed-path.md),
@@ -240,7 +240,7 @@ how every session in every repo behaves. So:
 - **One agent's model in one harness,** an `agentModels` key on that harness's own
   entry, is written by hand. The page keeps it, shows it under that app in Agents, and
   clears only that key when told to. ([ADR 0237](../adr/0237-one-agents-panel-sets-every-model-and-effort.md))
-- **The table alone.** `node builder/build.mjs --overview <file>` writes the
+- **The table alone.** `node builder/build.mts --overview <file>` writes the
   across-harnesses table, from the home configuration or the pact's default one,
   to a new page outside any repo. It holds no path, installs nothing and takes no
   other flag.

@@ -10,7 +10,7 @@ export function GET() {
   const dir = mkdtempSync(join(tmpdir(), 'pact-site-'));
   const out = join(dir, 'scriptorium.html');
   try {
-    execFileSync(process.execPath, ['builder/build.mjs', '--builder', 'builder/presets/level-3-full.json', '--out', out], { cwd: repo, stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(process.execPath, ['builder/build.mts', '--builder', 'builder/presets/level-3-full.json', '--out', out], { cwd: repo, stdio: ['ignore', 'ignore', 'inherit'] });
     return new Response(readFileSync(out), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   } finally {
     rmSync(dir, { recursive: true, force: true });

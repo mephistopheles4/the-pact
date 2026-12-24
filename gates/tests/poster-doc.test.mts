@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { EXAMPLES, KINDS, NEXT_FOR, SCHEMA, SURFACES, post, renderBody } from '../../pact/tools/poster.mjs';
+import { EXAMPLES, KINDS, NEXT_FOR, SCHEMA, SURFACES, post, renderBody } from '../../pact/tools/poster.mts';
 import { withRoles } from './poster-roles.mts';
 import { tempDir, writeTree } from './tree.mts';
 

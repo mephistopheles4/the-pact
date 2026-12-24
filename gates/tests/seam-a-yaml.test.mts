@@ -5,7 +5,7 @@
 // new tightening shows here first.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { yamlReadsAsNonText } from '../seam-a-core.mjs';
+import { yamlReadsAsNonText } from '../seam-a-core.mts';
 
 // The rules seam A used before the swap, kept as the reference.
 const YAML_WORDS = new Set(['~', 'null', 'true', 'false', 'yes', 'no', 'on', 'off', 'y', 'n']);

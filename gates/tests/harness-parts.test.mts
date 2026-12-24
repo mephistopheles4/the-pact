@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mjs';
+import * as core from '../install-core.mts';
 import { SETTINGS } from '../render-core.mjs';
 import { check, partsOf } from './harness-parts.mts';
 import { applyBoundInProcess, home, passed, sharedRepo } from './install-harness.mts';

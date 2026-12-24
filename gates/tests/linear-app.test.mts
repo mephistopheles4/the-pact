@@ -9,15 +9,15 @@ import * as fs from 'node:fs';
 import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as linearApp from '../../pact/tools/linear-app.mjs';
-import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
-import { Refusal, timeLeft } from '../../pact/tools/keystore.mjs';
-import { BACKENDS } from '../../pact/tools/signet.mjs';
+import * as linearApp from '../../pact/tools/linear-app.mts';
+import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mts';
+import { Refusal, timeLeft } from '../../pact/tools/keystore.mts';
+import { BACKENDS } from '../../pact/tools/signet.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir } from './tree.mts';
 import { afterImmediates, until } from './wait.mts';
 
-const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
+const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mts');
 // The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.
 const TOKEN_URL = 'https://api.linear.app/oauth/token';
 const REVOKE_URL = 'https://api.linear.app/oauth/revoke';

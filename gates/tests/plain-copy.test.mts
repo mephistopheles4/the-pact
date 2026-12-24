@@ -2,7 +2,7 @@
 // The install as a whole is in plain-copy-install.test.mts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Refusal } from '../install-core.mjs';
+import { Refusal } from '../install-core.mts';
 import { plainFile, plainFiles } from '../plain-copy.mts';
 
 const plain = (rel: string, text: string) => {
@@ -44,8 +44,10 @@ test('bad case: a load left ending .mts in each form the copy knows, types that 
     "const b = await import( // why\n  './b.mts');",
     "const b = await import(('./b.mts'));",
     "import { b } from /* why */ './b.mts';",
+    "import /* why */ './b.mts';",
     "const b = require('./b.mts');",
     "const at = require.resolve('./b.mts');",
+    "const at = import.meta.resolve('./b.mts');",
     "const at = new URL('./b.mts', import.meta.url);",
     'const b = createRequire(import.meta.url)(`./b.mts`);',
     "const load = createRequire(import.meta.url);\nconst b = load('./b.mts');",

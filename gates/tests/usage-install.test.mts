@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync,
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { config, hookNode, live, pactGroup, runScript, usageScript, writeLive } from './compact-harness.mts';
-import { HOOK_NODE_NOTE, antigravitySandboxReadPlan, bareNode } from '../install-core.mjs';
+import { HOOK_NODE_NOTE, antigravitySandboxReadPlan, bareNode } from '../install-core.mts';
 import { applyBound, applyBoundInProcess, home, installInProcess, nodeEnv, sharedRepo } from './install-harness.mts';
 
 const compactScript = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');

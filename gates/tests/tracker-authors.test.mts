@@ -10,12 +10,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SLUG, check, decide, ghArgs, ghEnv, ghOptions, makeRun, tableCheck } from '../tracker-authors-core.mjs';
+import { SLUG, check, decide, ghArgs, ghEnv, ghOptions, makeRun, tableCheck } from '../tracker-authors-core.mts';
 import { GATE, assertFails, assertPasses, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 
-const MODULE = 'gates/tracker-authors-core.mjs';
-const CLI = join(GATE, 'tracker-authors.mjs');
+const MODULE = 'gates/tracker-authors-core.mts';
+const CLI = join(GATE, 'tracker-authors.mts');
 const OWNER = 'the-owner';
 // Another account whose login starts with the owner's, so a loose match is caught.
 const OTHER = 'the-owner-2';

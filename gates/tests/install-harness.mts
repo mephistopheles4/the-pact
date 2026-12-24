@@ -153,7 +153,7 @@ function plantRefresh(root) {
 // names, a folder holding a package.json and an index.cjs that loads that
 // package by name from this checkout's pact/deps/node_modules, which the
 // runner holds to the lockfile. That is what an install needs to see the
-// packages as installed: its checks load them through pact/deps-load.mjs,
+// packages as installed: its checks load them through pact/deps-load.mts,
 // it hashes, compares and moves the tree, and refuses a link in it, and the
 // stand-in tree is plain folders and files. It is two files a package, not
 // the 1,293 files of the real tree, which each install linked before. The
@@ -166,9 +166,9 @@ const NPM_TREE = join(REPO, 'pact', 'deps', 'node_modules');
 const NPM_FROM = join(REPO, 'pact', 'deps', 'stand-in.cjs');
 const npmStandIn = from => `if (args[0] === '--version') return { status: 0, out: '11.0.0\\n' }; if (args[0] === 'config') return { status: 0, out: 'https://registry.npmjs.org/\\n' }; if (args[0] === 'ci') { const fs = process.getBuiltinModule('node:fs'); const from = Buffer.from('${Buffer.from(from, 'utf8').toString('hex')}', 'hex').toString('utf8'); for (const name of Object.keys(JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).dependencies ?? {})) { const p = join(dir, 'node_modules', ...name.split('/')); fs.mkdirSync(p, { recursive: true }); fs.writeFileSync(join(p, 'package.json'), JSON.stringify({ name, private: true, main: 'index.cjs' })); fs.writeFileSync(join(p, 'index.cjs'), 'module.exports = require("node:module").createRequire(' + JSON.stringify(from) + ')(' + JSON.stringify(name) + ');\\n'); } return { status: 0, out: '' }; }`;
 function plantNpm(root) {
-  const p = join(root, 'gates', 'deps.mjs');
+  const p = join(root, 'gates', 'deps.mts');
   const s = readFileSync(p, 'utf8');
-  assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mjs holds the npm hook once');
+  assert.equal(s.split(NPM_HOOK).length, 2, 'deps.mts holds the npm hook once');
   assert.ok(existsSync(NPM_TREE), `${NPM_TREE} is missing; run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root`);
   writeFileSync(p, s.replace(NPM_HOOK, () => npmStandIn(NPM_FROM)));
 }
@@ -181,10 +181,10 @@ const ACL_CALLS = [
   ["const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: limit });", 'const r = { error: undefined, status: 0 };'],
 ];
 function plantAcl(root) {
-  const p = join(root, 'gates', 'install-io.mjs');
+  const p = join(root, 'gates', 'install-io.mts');
   let s = readFileSync(p, 'utf8');
   for (const [from, to] of ACL_CALLS) {
-    assert.equal(s.split(from).length, 2, 'install-io.mjs holds each icacls call once');
+    assert.equal(s.split(from).length, 2, 'install-io.mts holds each icacls call once');
     s = s.replace(from, () => to);
   }
   writeFileSync(p, s);
@@ -199,7 +199,7 @@ function standInOnly(args) {
 
 /** Runs node with `args`, one of which must name the Node install script (#153). */
 export function spawnNodeInstall(args, options) {
-  if (!args.some(a => /install(-run)?\.mjs$/i.test(String(a)))) throw new Error('spawnNodeInstall: no argument names the Node install script, so this is not an install');
+  if (!args.some(a => /install(?:\.mjs|-run\.mts)$/i.test(String(a)))) throw new Error('spawnNodeInstall: no argument names the Node install script, so this is not an install');
   standInOnly(args);
   started += 1;
   return spawnSync(process.execPath, args, options);
@@ -207,7 +207,7 @@ export function spawnNodeInstall(args, options) {
 
 /** spawnNodeInstall's async form, for a test that signals or waits on a running install. */
 export function spawnNodeInstallAsync(args, options) {
-  if (!args.some(a => /install(-run)?\.mjs$/i.test(String(a)))) throw new Error('spawnNodeInstallAsync: no argument names the Node install script, so this is not an install');
+  if (!args.some(a => /install(?:\.mjs|-run\.mts)$/i.test(String(a)))) throw new Error('spawnNodeInstallAsync: no argument names the Node install script, so this is not an install');
   standInOnly(args);
   started += 1;
   return spawn(process.execPath, args, options);
@@ -402,7 +402,7 @@ function identitySteps(lines, r, bootEnv, home) {
   r.shown.pop(); // RESULT: pass, said after the steps
   const env = { ...Object.fromEntries(Object.entries(bootEnv).filter(([k, v]) => v !== undefined && !BOOT_REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home };
   for (const provider of mark[1].split(',')) {
-    writeFileSync(join(home, 'identity-runs'), JSON.stringify({ keys: Object.keys(env), home: env.HOME, userprofile: env.USERPROFILE, provider, script: 'gates/install-identity.mjs' }) + '\n', { flag: 'a' });
+    writeFileSync(join(home, 'identity-runs'), JSON.stringify({ keys: Object.keys(env), home: env.HOME, userprofile: env.USERPROFILE, provider, script: 'gates/install-identity.mts' }) + '\n', { flag: 'a' });
     const fails = existsSync(join(home, 'identity-fails'));
     r.shown.push(...(fails ? [`REFUSED: agent identity (${provider}): planted.`, 'NEXT: planted.'] : [`agent identity (${provider}): planted`]));
     if (fails) {
@@ -450,7 +450,7 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
     writeFileSync(join(work, 'reachable'), s.reachable);
     // The identity step runs as the test repo's planted stand-in for the bootstrap's stepRun; a stage without it takes install().
     if (!readFileSync(join(s.dir, 'gates', 'install.mjs'), 'utf8').includes(IDENTITY_STAND_IN)) return install(repo, home, { apply, path, env, extra, script, cwd });
-    const { run } = await import(pathToFileURL(join(work, 'stage', 'gates', 'install-run.mjs')).href);
+    const { run } = await import(pathToFileURL(join(work, 'stage', 'gates', 'install-run.mts')).href);
     let text = '';
     const code = await run({ argv: [work, state.commit, '0', '--', ...words], env: runnerEnv(envWith(path, env), cwd), write: t => { text += t; }, homedir });
     const lines = text.split('\n');
@@ -541,10 +541,10 @@ export function applyBound(repo, home, { fresh = false, ...opts } = {}) {
  * in `root`'s gate folder; the caller commits it.
  */
 export function wrapCheck(root, core, { before = '', after = '' }) {
-  const p = join(root, 'gates', `${core}.mjs`);
+  const p = ['.mts', '.mjs'].map(end => join(root, 'gates', `${core}${end}`)).find(f => existsSync(f)) ?? '';
   const s = readFileSync(p, 'utf8');
   const head = 'export function check(argv) {';
-  assert.equal(s.split(head).length, 2, `expected exactly one check() in gates/${core}.mjs`);
+  assert.equal(s.split(head).length, 2, `expected exactly one check() in gates/${core}`);
   writeFileSync(p, `${s.replace(head, 'function checkUnplanted(argv) {')}\nexport function check(argv) {\n  const fs = process.getBuiltinModule('node:fs');\n  ${before}\n  const r = checkUnplanted(argv);\n  ${after}\n  return r;\n}\n`);
   return p;
 }
