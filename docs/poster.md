@@ -320,7 +320,8 @@ Give that `updated_at` as the post's `read_at`. The poster compares it with the
 an edit drafted from an old read doesn't undo a change made since, such as a
 personal detail the owner removed. On an issue or a pull request the time also
 moves with a comment, a label or a push, so an edit can be refused though the
-body is the same: read it again and redraft. The field is optional: with it left
+body is the same: read it again, and if the body hasn't changed, keep the draft
+and give the new time. The field is optional: with it left
 out nothing is compared and the edit goes, because a session still working from
 an older `posting.md` doesn't know the field.
 
@@ -334,8 +335,8 @@ owned-line checks and the per-field scans. After the login, the `as` check and
 the read of the item, and before it sends, it runs the item's checks, the
 content scan of the whole rendered body and the body bound. So a dry run of an
 edit reads nothing and prints one fixed line saying which checks did not run
-(`edit/ask`, `edit/status`, `edit/confirm`, `post/tracker` and the content scan
-of the full body): an edit isn't checked in full until it is sent.
+(`edit/changed`, `edit/ask`, `edit/status`, `edit/confirm`, `post/tracker` and
+the content scan of the full body): an edit isn't checked in full until it is sent.
 
 The author, target and signature checks are the edit's controls. The decision
 check is a best-effort backstop: it reads the source text, not GitHub's
@@ -706,6 +707,7 @@ source; no test holds them.
   writes it; a change made between the two is overwritten unseen. An edit with no
   `read_at` widens that window to its drafting time, so a change made since, a
   removed line included, comes back. `updated_at` counts whole seconds, so a
-  change in the same second as the session's read passes too.
+  change in the same second as the session's read passes too. The poster can't tell
+  which read a text came from: a new `read_at` on an old draft passes.
 - **A home folder elsewhere.** `posting.md` names `~/.pact`; an install with
   `--home` elsewhere puts the poster where the rule doesn't point.

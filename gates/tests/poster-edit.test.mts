@@ -40,7 +40,7 @@ const URLS = {
   'issue-comment-edit': `${WEB}/issues/5#issuecomment-9001`,
   'review-thread-reply-edit': `${WEB}/pull/7#discussion_r8080`,
 };
-const DRY_EDIT = 'dry-run: the item was not read; edit/ask, edit/status, edit/confirm, post/tracker and the content scan of the full body did not run';
+const DRY_EDIT = 'dry-run: the item was not read; edit/changed, edit/ask, edit/status, edit/confirm, post/tracker and the content scan of the full body did not run';
 
 /** The items a fake GitHub holds, each with `body` as its current text. */
 function items(body = SIGNED, user = ME) {
@@ -124,12 +124,16 @@ test("PACT-5: an edit whose read_at isn't the item's updated_at is refused edit/
     assert.ok(refusedBy(r, 'edit/changed', 'item'), `${surface}: ${text(r)}`);
     assert.ok(r.lines.some(l => l.startsWith('NEXT: ') && l.includes('Read it again')), text(r));
     assert.equal(patches(moved).length, 0);
+    assert.ok(refusedBy(edit(t, surface, world({ store: at('2026-12-24T06:59:59Z') }), { change: drafted }), 'edit/changed', 'item'), `${surface}: an earlier time`);
     const same = world({ store: at(read_at) });
     assert.equal(edit(t, surface, same, { change: drafted }).code, 0, surface);
     assert.equal(patches(same).length, 1);
     // Left out, the edit goes as it did before the field existed.
     assert.equal(edit(t, surface, world({ store: at('2026-12-24T07:00:01Z') })).code, 0, surface);
   }
+  // Another account's item is refused for its author alone, its time never compared.
+  const theirs = edit(t, 'issue-edit', world({ store: Object.fromEntries(Object.entries(items(SIGNED, 'stranger')).map(([k, v]) => [k, { ...v, updated_at: '2026-12-24T07:00:01Z' }])) }), { change: drafted });
+  assert.deepEqual(theirs.lines.filter(l => l.startsWith('REFUSED ')), ['REFUSED edit/author item'], text(theirs));
   // An answer with no updated_at can't be compared, so nothing is sent.
   const none = world();
   const u = edit(t, 'issue-edit', none, { change: drafted });

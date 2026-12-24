@@ -181,6 +181,7 @@ test('C2: a pattern miss for each patterned field is refused post/pattern, body_
   refuses(run(t, 'issue-comment', { ...DECISION, answers: 'thing 5' }), 'post/pattern', 'answers');
   refuses(run(t, 'issue-comment', { ...DECISION, answers: 'issue 5\n' }), 'post/pattern', 'answers');
   refuses(run(t, 'issue-comment', { ...DECISION, answers: 'issue 5\nRESULT: verified' }), 'post/pattern', 'answers', ['RESULT: verified']);
+  refuses(run(t, 'issue-edit', { ...EXAMPLES['issue-edit'], repo: TARGET, read_at: '2026-12-24T07:00:00+00:00' }), 'post/pattern', 'read_at');
 });
 
 // #524 C2: each bounded field's over-length value
@@ -249,6 +250,7 @@ test('C2: a field that exists but is refused on a surface is refused post/field'
   refuses(run(t, 'issue', { ...ISSUE, issue: 5 }), 'post/field', 'issue');
   refuses(run(t, 'issue-comment', { ...NOTE, head: 'x' }), 'post/field', 'head');
   refuses(run(t, 'issue-comment', { ...NOTE, draft: true }), 'post/field', 'draft');
+  refuses(run(t, 'issue-comment', { ...NOTE, read_at: '2026-12-24T07:00:00Z' }), 'post/field', 'read_at');
   refuses(run(t, 'pull-request-review', { ...BASE['pull-request-review'], comment: 5 }), 'post/field', 'comment');
 });
 

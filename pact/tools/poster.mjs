@@ -1879,7 +1879,7 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
 }
 
 const DRY_TRACKER = 'dry-run: no tracker comment was read; post/tracker did not run';
-const DRY_EDIT = 'dry-run: the item was not read; edit/ask, edit/status, edit/confirm, post/tracker and the content scan of the full body did not run';
+const DRY_EDIT = 'dry-run: the item was not read; edit/changed, edit/ask, edit/status, edit/confirm, post/tracker and the content scan of the full body did not run';
 
 /**
  * The tracker comments a quote cites, read before the post goes (S3.2): each
@@ -1919,7 +1919,7 @@ function trackerChecks(plan, login, io, ctx) {
 export const NEXT_FOR = Object.freeze({
   'edit/author': 'NEXT: the poster edits only an item its own login wrote. Post a new comment instead, or ask the owner to edit the item by hand.',
   'edit/target': "NEXT: the item isn't where the post says. Check the issue, pull request and comment numbers against the item's page and post again with the right ones. An issue number that is a pull request's, or a thread's first comment, can't be edited here.",
-  'edit/changed': "NEXT: the item changed after the read this edit was drafted from, so sending it could undo that change. Read it again, body and `updated_at` in one call, redraft from that body, and post with the new `read_at`.",
+  'edit/changed': "NEXT: the item changed after the read this edit was drafted from, so sending it could undo that change. Read it again, body and `updated_at` in one call, redraft from that body, and post with the new `read_at`. If the body is the one you drafted from, keep the draft and only change `read_at`.",
   'edit/unsigned': 'NEXT: the item and the new body must each carry exactly one `Signed: <signer>` line for this post\'s signer, outside a fence: a fence your body_file leaves open hides the new one, so close it. Edit only an item you signed with that signer. For an item posted unsigned, post a new comment, or ask the owner to type the fix on GitHub.',
   'edit/decision': 'NEXT: a body holding the words "owner decision" is never edited, even a quote of them. Post a new comment instead.',
   'edit/ask': "NEXT: an ask item's quote and intent must be the item's own, word for word. Rebuild them from the posted item, never from a kept file, or post a new comment instead.",
