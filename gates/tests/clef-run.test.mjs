@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync as clefRm, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { spawn, spawnSync } from 'node:child_process';
+import { fork, spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createServer, request } from 'node:http';
 import { Server } from 'node:net';
@@ -36,7 +36,6 @@ if (cfg.writeLoop) { process.stdout.on('error', () => {}); setInterval(() => pro
 createServer(async (req, res) => {
   // /props as b12211 answers it: the ready check comes before the key check.
   if (req.url === '/props') {
-    if (cfg.propsDelayMs) await new Promise(resolve => setTimeout(resolve, cfg.propsDelayMs));
     const how = req.headers.authorization === undefined ? 'none' : req.headers.authorization === 'Bearer ' + key ? 'right' : 'wrong';
     if (cfg.propsLog) appendFileSync(cfg.propsLog, how + '\\n');
     if (cfg.anyBearer) { res.writeHead(200); return res.end('{}'); }
@@ -83,7 +82,9 @@ createServer(async (req, res) => {
     const held = () => (cfg.release && !existsSync(cfg.release) ? setTimeout(held, 5) : answer());
     setTimeout(held, cfg.answerDelayMs || 0);
   });
-}).listen(Number(arg('--port')), '127.0.0.1');
+}).listen(Number(arg('--port')), '127.0.0.1', function () {
+  if (cfg.listening) writeFileSync(cfg.listening, this.address().port + '\\n');
+});
 `;
 
 /** The fixture's own folder. On Windows a stopped server can hold it for a moment, so the removal retries, for about 3 s at most, then fails the test. */
@@ -1342,6 +1343,69 @@ test('ensure: a caller that saw no supervisor, then finds the lock free, starts 
   assert.equal(existsSync(f.run.lock), false, 'the caller let go of the lock it took');
 });
 
+// PACT-399: the supervisor is held once its server has its key and before run.json is written, the first moments of a start.
+test('stop: during a start it leaves the key alone, then ends that start, and the next ensure is not held back', async t => {
+  const f = fixture(t);
+  f.stoppers.push(() => stopFixture(f));
+  const go = join(f.root, 'go');
+  const held = join(f.root, 'held');
+  f.stoppers.push(() => writeFileSync(go, ''));
+  const preload = join(f.root, 'hold-listen.mjs');
+  writeFileSync(preload, `import { existsSync, writeFileSync } from 'node:fs';
+import { Server } from 'node:http';
+const { listen } = Server.prototype;
+Server.prototype.listen = function (...args) {
+  writeFileSync(${JSON.stringify(held)}, '');
+  const timer = setInterval(() => {
+    if (!existsSync(${JSON.stringify(go)})) return;
+    clearInterval(timer);
+    listen.apply(this, args);
+  }, 5);
+  return this;
+};
+`);
+  const { file, args } = wrapperFor(f)();
+  await ensure(f, { supervisorCommand: () => ({ file, args: ['--import', pathToFileURL(preload).href, ...args] }) });
+  await until(() => existsSync(held), 'the supervisor is about to listen');
+  const { pid } = await f.recorded();
+  const early = await clef.stopRun({ dir: f.dir, waitMs: 0 });
+  assert.equal(early.code, 1);
+  assert.match(early.lines.join('\n'), /^NEXT: /m);
+  assert.ok(existsSync(f.run.key), 'the starting server keeps its key');
+  // The call looks at run.lock and run.json before it returns, so this stop has seen the start still under way.
+  const stopping = clef.stopRun({ dir: f.dir, waitMs: 60_000 });
+  writeFileSync(go, '');
+  assert.deepEqual(await stopping, { lines: ['stopped'], code: 0 });
+  await gone(pid, 'the server went with its supervisor');
+  for (const p of [f.run.run, f.run.key, f.run.fail, f.run.lock]) assert.equal(existsSync(p), false);
+  assert.equal((await ensure(f, { wait: 20 })).out.state, 'ready');
+  // Another caller takes the lock as this one is ended: what is in the folder then is that caller's.
+  writeFileSync(f.run.lock, `${process.pid}\n`);
+  writeFileSync(f.run.fail, '{}');
+  assert.deepEqual((await clef.stopRun({ dir: f.dir })).lines, ['stopped']);
+  assert.ok(existsSync(f.run.fail), 'the other caller\'s files are left');
+  clefRm(f.run.lock);
+});
+
+// PACT-399: a lock that can't be taken but that no caller holds is no start under way.
+test('stop: with no clef folder, or a lock that can not be written, none is running', async t => {
+  const none = { lines: ['none running'], code: 0 };
+  assert.deepEqual(await clef.stopRun({ dir: join(fixtureDir(t), 'none'), waitMs: 0 }), none);
+  const f = fixture(t);
+  mkdirSync(f.run.lock);
+  assert.deepEqual(await clef.stopRun({ dir: f.dir, waitMs: 0 }), none);
+});
+
+// PACT-399: a caller that reads the last line must not take a stop that ended nothing for one that did.
+test('main: a stop or a remove that leaves things as they were ends in RESULT: fail', async t => {
+  const f = fixture(t);
+  for (const argv of [['stop'], ['remove', '--yes']]) {
+    const out = [];
+    const code = await clef.main(argv, { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, account: f.cfgHome, platform: 'darwin', out: l => out.push(l), sweep: async () => ({ result: 'kept', pid: 1 }) });
+    assert.deepEqual([code, out.at(-1)], [1, `RESULT: fail ${argv[0]}`]);
+  }
+});
+
 // ------------------------------------------------------------ the keeper
 
 /** A fake keeper process: its sends are recorded, and a send's callback runs on the next turn. */
@@ -1396,6 +1460,50 @@ test('keep: the channel closing sends the server SIGKILL and the keeper leaves',
   p.emit('disconnect');
   assert.deepEqual(srv.signals, ['SIGKILL']);
   assert.deepEqual(p.exits, [0]);
+});
+
+// PACT-410: the supervisor was killed before the keeper could send the server's pid.
+test('keep: a {pid} that cannot be sent sends the server SIGKILL and the keeper leaves', async () => {
+  const p = fakeProc();
+  const srv = fakeServer();
+  p.send = (m, cb) => queueMicrotask(() => cb?.(new Error('the channel is closed')));
+  clef.keep({ proc: p, spawnFn: () => srv });
+  p.emit('message', MSG);
+  await afterImmediates();
+  assert.deepEqual(srv.signals, ['SIGKILL']);
+  assert.deepEqual(p.exits, [0]);
+});
+
+// PACT-410: the same over a real channel, closed while the keeper is still loading, as a supervisor's death closes it.
+test('keep: a channel closed before the keeper reads its message leaves no server behind', async t => {
+  const f = fixture(t);
+  writeFileSync(f.run.key, `${randomHex()}\n`);
+  let piped = true;
+  f.stoppers.push(async () => piped && process.kill((await f.recorded()).pid, 'SIGKILL'));
+  // Notes the keeper's spawn: its server can be ended before it writes anything itself.
+  const spawned = join(f.root, 'spawned');
+  const preload = join(f.root, 'note-spawn.mjs');
+  writeFileSync(preload, `import cp from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const { spawn } = cp;
+cp.spawn = (...args) => {
+  const child = spawn(...args);
+  writeFileSync(${JSON.stringify(spawned)}, String(child.pid));
+  return child;
+};
+syncBuiltinESMExports();
+`);
+  const keeper = fork(CLEF_PATH, ['keep'], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'], execArgv: ['--import', pathToFileURL(preload).href] });
+  // The server holds the keeper's stdout, so the pipe ends only once both have gone.
+  keeper.stdout.resume().once('close', () => (piped = false));
+  let code = null;
+  keeper.once('exit', c => (code = c));
+  keeper.send({ file: process.execPath, args: [f.stub, f.cfg, '--port', '0', '--api-key-file', f.run.key], cwd: f.root, env: clef.serveEnv(process.env, process.platform, f.p.runtime) }, () => keeper.disconnect());
+  await until(() => code !== null, 'the keeper leaves');
+  assert.equal(code, 0, 'the keeper did not crash');
+  assert.ok(existsSync(spawned), 'it had started the server');
+  await until(() => !piped, 'the server is gone');
 });
 
 test('keep: SIGTERM sends the server SIGTERM, then SIGKILL after the wait', t => {
@@ -1674,6 +1782,20 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
 
 // ------------------------------------------------------------ the server record and keyed probe
 
+/** A stub server left running as an orphan, with run.server and run.key written as its supervisor would have. It names its own port once it listens. */
+async function orphan(f, cfgExtra = {}, { started = new Date().toISOString() } = {}) {
+  const key = randomHex();
+  const propsLog = join(f.root, 'props.txt');
+  const listening = join(f.root, 'listening');
+  writeFileSync(f.run.key, `${key}\n`);
+  f.setCfg({ propsLog, listening, ...cfgExtra });
+  const child = spawn(process.execPath, [f.stub, f.cfg, '--port', '0', '--api-key-file', f.run.key], { stdio: 'ignore' });
+  f.stoppers.push(() => child.kill('SIGKILL'));
+  const port = await until(() => Number(/^(\d+)\n$/.exec(readFileSync(listening, 'utf8'))?.[1]), 'the orphan listens');
+  writeFileSync(f.run.server, JSON.stringify({ run: 'old', pid: child.pid, port, started }));
+  return { pid: child.pid, key, props: () => (existsSync(propsLog) ? readFileSync(propsLog, 'utf8').split('\n').filter(Boolean) : []) };
+}
+const noSpawn = () => assert.fail('nothing is spawned beside a loading orphan');
 const randomHex = () => Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
 test('serve on the keeper line: run.server names the server, is mode 0600, and goes with run.key on a stop', async t => {
   const f = fixture(t);
@@ -1686,6 +1808,73 @@ test('serve on the keeper line: run.server names the server, is mode 0600, and g
   await h.stop('test');
   assert.equal(existsSync(f.run.server), false);
   assert.equal(existsSync(f.run.key), false);
+});
+
+// PACT-217: each question waits for the answer to the one before, so the run's key goes only to a server that refused the others.
+test('sweep: an orphan is ended only after it refuses no key and a wrong key and takes the run\'s key', async t => {
+  const f = fixture(t);
+  const o = await orphan(f);
+  const steps = [];
+  const probe = async q => {
+    const how = q.key === undefined ? 'none' : q.key === o.key ? 'right' : 'wrong';
+    steps.push(how);
+    const status = await clef.probeProps(q);
+    steps.push(status);
+    return status;
+  };
+  assert.deepEqual(await clef.sweepServer({ dir: f.dir, boundMs: 0, probe }), { result: 'ended', pid: o.pid });
+  assert.deepEqual(steps, ['none', 401, 'wrong', 401, 'right', 200]);
+  assert.deepEqual(o.props(), ['none', 'wrong', 'right'], 'and the server saw the same');
+  await gone(o.pid, 'the sweep ended the orphan');
+  for (const p of [f.run.server, f.run.key]) assert.equal(existsSync(p), false);
+});
+
+// PACT-217
+for (const [label, cfgExtra, rec, asked] of [
+  ['whose listener takes any key', { stranger: 'any key' }, {}, ['none', 'wrong']],
+  ['dated before boot', {}, { started: new Date(0).toISOString() }, []],
+]) {
+  test(`sweep: a record ${label} ends nothing and is removed`, async t => {
+    const f = fixture(t);
+    const o = await orphan(f, cfgExtra, rec);
+    const killed = [];
+    const r = await clef.sweepServer({ dir: f.dir, boundMs: 0, kill: p => killed.push(p) });
+    assert.equal(r.result, 'dropped');
+    assert.deepEqual(killed, []);
+    assert.deepEqual(o.props(), asked, 'the run\'s key never went out');
+    assert.equal(existsSync(f.run.server), false);
+  });
+}
+
+// PACT-217
+test('sweep: an orphan still loading keeps its record: ensure starts nothing, stop and remove exit 1, status names it, and no output holds the key', async t => {
+  const f = fixture(t);
+  const o = await orphan(f, { propsNotReady: true });
+  const e = await clef.ensure({ dir: f.dir, wait: 0, line: 'keeper', supervisorCommand: noSpawn });
+  assert.deepEqual(e, { out: { state: 'starting' }, code: 0 });
+  assert.deepEqual(o.props(), ['none', 'wrong'], 'it asked once and did not wait');
+  const loading = `orphan still loading (pid ${o.pid}); run stop again`;
+  const st = await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 0 });
+  assert.deepEqual(st, { lines: [loading], code: 1 });
+  const rm = await clef.removeRun({ dir: f.dir, yes: true, line: 'keeper', orphanWaitMs: 0 });
+  assert.equal(rm.code, 1);
+  assert.equal(rm.lines.at(-1), loading);
+  for (const p of [f.run.server, f.run.key]) assert.ok(existsSync(p), 'nothing is removed');
+  const status = await clef.statusRun({ dir: f.dir });
+  assert.ok(status.lines.includes(`orphan: pid ${o.pid}`));
+  assert.ok(alive(o.pid));
+  assert.ok(!JSON.stringify([e, st, rm, status]).includes(o.key), 'no output holds the run key');
+});
+
+// PACT-217: the orphan finishes loading in the sweep's own pause between two rounds.
+test('sweep: an orphan that finishes loading during the sweep is ended', async t => {
+  const f = fixture(t);
+  const readyWhen = join(f.root, 'loaded');
+  const o = await orphan(f, { readyWhen });
+  const r = await clef.sweepServer({ dir: f.dir, boundMs: 60_000, pause: async () => writeFileSync(readyWhen, '') });
+  assert.deepEqual(r, { result: 'ended', pid: o.pid });
+  assert.deepEqual(o.props(), ['none', 'wrong', 'none', 'wrong', 'right']);
+  await gone(o.pid, 'the sweep ended the orphan');
 });
 
 test('sweep: a live pid whose port stays closed for 2 s ends nothing and is removed', async t => {
@@ -1705,12 +1894,45 @@ test('sweep: a live pid whose port stays closed for 2 s ends nothing and is remo
   assert.ok(alive(other.pid));
 });
 
-test('stop on the keeper line: a stop under another holder\'s lock leaves run.key', async t => {
+// PACT-217
+test('stop on the keeper line: under another holder\'s lock, a loading record and its key are left and nothing is asked or ended', async t => {
   const f = fixture(t);
-  writeFileSync(f.run.key, `${randomHex()}\n`);
+  const o = await orphan(f, { propsNotReady: true });
   writeFileSync(f.run.lock, `${process.pid}\n`);
-  await clef.stopRun({ dir: f.dir, line: 'keeper', orphanWaitMs: 300 });
-  assert.ok(existsSync(f.run.key));
+  assert.equal((await clef.stopRun({ dir: f.dir, line: 'keeper', waitMs: 0 })).code, 1);
+  for (const p of [f.run.server, f.run.key]) assert.ok(existsSync(p));
+  assert.ok(alive(o.pid));
+  assert.deepEqual(o.props(), [], 'a sweep without the lock sends nothing');
+});
+
+// PACT-217
+test('remove --yes on the keeper line: an orphan is swept and ended, then the folder is deleted, and no output holds the key', async t => {
+  const f = fixture(t);
+  const o = await orphan(f);
+  const r = await clef.removeRun({ dir: f.dir, yes: true, line: 'keeper' });
+  assert.equal(r.code, 0);
+  assert.deepEqual(o.props(), ['none', 'wrong', 'right']);
+  await gone(o.pid, 'remove ended the orphan');
+  assert.equal(existsSync(f.dir), false);
+  assert.ok(!r.lines.join('\n').includes(o.key));
+});
+
+// PACT-217
+test('main: setup on the keeper line (macOS, and Linux without setpriv) refuses clef-orphan while a recorded server is still loading, before any fetch', async t => {
+  const f = fixture(t);
+  const o = await orphan(f, { propsNotReady: true });
+  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, orphanWaitMs: 0 };
+  const machines = [{ platform: 'darwin', arch: 'arm64', exists: () => true }, { platform: 'linux', arch: 'x64', exists: p => p !== '/usr/bin/setpriv' }];
+  for (const machine of machines) {
+    for (const argv of [['setup', '--yes'], ['setup']]) {
+      const out = [];
+      const label = `${machine.platform} ${argv.join(' ')}`;
+      assert.equal(await clef.main(argv, { ...base, ...machine, out: l => out.push(l) }), 2, label);
+      assert.equal(out.at(-1), 'RESULT: refused clef-orphan', label);
+      assert.ok(!out.join('\n').includes(o.key), `${label}: no output holds the run key`);
+    }
+  }
+  assert.ok(existsSync(f.run.server) && alive(o.pid), 'the record and the server are left');
 });
 
 // `setup --yes` sweeps with the 60-second bound, as stop does, and the tests that need less inject it.
