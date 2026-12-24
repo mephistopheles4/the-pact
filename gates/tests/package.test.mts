@@ -78,7 +78,7 @@ function runAs(t, version, script, args, extra = {}) {
   const as = `data:text/javascript,${encodeURIComponent(`Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '${version}' } });`)}`;
   const home = tempDir(t, 'pact-node-floor-');
   const { NODE_OPTIONS: _, ...env } = process.env;
-  const r = spawnSync(process.execPath, ['--import', as, join(REPO, script), ...args], { cwd: home, env: { ...env, HOME: home, USERPROFILE: home, ...extra }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--import', as, join(REPO, script), ...args], { cwd: home, env: { ...env, HOME: home, USERPROFILE: home, ...extra }, encoding: 'utf8', timeout: 60000 });
   return { status: r.status, lines: r.stdout.trim().split(/\r?\n/), out: r.stdout + r.stderr };
 }
 

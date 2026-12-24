@@ -144,7 +144,7 @@ test('bad case (PACT-440): gates/launch-builder.mjs on Node 24.14 refuses, says 
   writeFileSync(kept, 'x');
   const { NODE_OPTIONS: _, ...env } = process.env;
   const as = `data:text/javascript,${encodeURIComponent("Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '24.14.0' } });")}`;
-  const r = spawnSync(process.execPath, ['--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 60000 });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['REFUSED: the builder needs Node 24.15 or later; this is Node 24.14.0. [node-old]', 'NEXT: update Node to 24.15 or later, then run the same command again.', 'RESULT: refused']);
   assert.ok(existsSync(kept), 'the packages were deleted before the refusal');
