@@ -154,7 +154,7 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 
 **To update,** copy the file and the two `pact/deps/` files again, and change the Source line.
 
-**Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, when the packages won't load, on a bad config, a copy with no config, or a folder outside a git work tree.
+**Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, when the packages won't load, on a bad config, a copy with no config, or a folder outside a git work tree. Each prints a `NEXT:` line that says what to do.
 
 In this repo, CI's `gate` job runs `--check` and fails on a stale or missing table. Run `node docs/toc.mjs` after a heading change; `--check` lists what is off.
 
