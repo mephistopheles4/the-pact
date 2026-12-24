@@ -2,7 +2,7 @@
 // safe-path test, the name filter, the report and refusal types and the marker
 // pattern live in gates/shared.mts, the strict JSON reader in
 // gates/strict-json.mts (PACT-320), and seam A and the renderer hold no copy of
-// their own.
+// their own. So do the lists the installer and the builder share with them (PACT-450).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import * as shared from '../shared.mts';
 import * as strictJson from '../strict-json.mts';
 import { moduleFiles } from './gate-files.mts';
-import { GATE } from './text.mts';
+import { GATE, REPO } from './text.mts';
 
 const SHARED = join(GATE, 'shared.mts');
 const STRICT_JSON = join(GATE, 'strict-json.mts');
@@ -40,10 +40,46 @@ const MOVED = [
   // the marker pattern
   'MARKER_RE',
 ];
+// The lists, values and patterns the installer, seam A, the renderer and the builder share (PACT-450).
+const LISTS = [
+  'DEFAULT_COMMANDS',
+  'PACT_COMMANDS',
+  'PACT_TOOLS',
+  'PACT_MODULES',
+  'SEARCH_FILES',
+  'PACT_HOOKS',
+  'HOOK_SWITCH',
+  'GUARD_SCRIPTS',
+  'REVIEW_REL',
+  'REVIEW_DEST',
+  'REVIEW_DIAGRAMS_REL',
+  'REVIEW_DIAGRAMS_DEST',
+  'POSTING_REL',
+  'POSTING_DEST',
+  'TREE_CHECK_REL',
+  'TREE_CHECK_DEST',
+  'WORK_RENDER',
+  'WORK_DEST',
+  'HARNESS_ID_RE',
+  'BANNED_SETTINGS',
+  'RETIRED_AGENTS',
+  'AGENT_MODEL_RE',
+  'SKILL_REPO_RE',
+  'SKILL_COMMIT_RE',
+  'SKILL_SEGMENT_RE',
+  'SKILL_PATHS_MAX',
+  'WORKFLOWS_MAX',
+  'BUILDER_KIT',
+  'BUILDER_KIT_PATTERNS',
+  'inKit',
+];
+MOVED.push(...LISTS);
+// The other scripts that use the lists. harnesses.mts has a SEGMENT_RE of its own, so only the lists are looked for here.
+const SHARERS = ['gates/install-core.mts', 'gates/install-run.mts', 'gates/harnesses.mts', 'gates/harness-render.mts', 'builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.mjs'];
 
-/** The moved names `text` declares at its top level: its own copies. */
-function ownCopies(text) {
-  return MOVED.filter(name => new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+${name}\\b`, 'm').test(text));
+/** The names among `names` that `text` declares at its top level: its own copies. */
+function ownCopies(text, names = MOVED) {
+  return names.filter(name => new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+${name}\\b`, 'm').test(text));
 }
 
 test('the shared module exports every moved piece', () => {
@@ -64,9 +100,35 @@ for (const file of USERS) {
   });
 }
 
+const RE_EXPORT = /^export\s*(?:\*|\{[^}]*\})\s*from\b/m;
+test('the installer and the builder hold no copy of a shared list, and no script passes one on', () => {
+  const read = rel => readFileSync(join(REPO, rel), 'utf8');
+  for (const rel of SHARERS) assert.deepEqual(ownCopies(read(rel), LISTS), [], rel);
+  for (const rel of [...SHARERS, 'gates/seam-a-core.mts', 'gates/render-core.mjs']) assert.doesNotMatch(read(rel), RE_EXPORT, rel);
+  // Bad cases: a copy planted back into the install, and a list passed on.
+  const core = read('gates/install-core.mts');
+  assert.deepEqual(ownCopies(`${core}\nexport const PACT_TOOLS = Object.freeze(['poster']);\n`, LISTS), ['PACT_TOOLS']);
+  assert.match(`${core}\nexport { PACT_TOOLS } from './shared.mts';\n`, RE_EXPORT);
+});
+
 test('bad case: a copy planted back into seam A is caught', () => {
   const planted = `${readFileSync(join(GATE, 'seam-a.mts'), 'utf8')}\nfunction scanText(buf) {\n  return buf;\n}\nconst MAX_BYTES = 1;\n`;
   assert.deepEqual(ownCopies(planted), ['MAX_BYTES', 'scanText']);
+});
+
+// PACT-450: the values that no other test here holds, written out.
+test('the shared values with no other check are the fixed ones', () => {
+  assert.deepEqual(shared.PACT_MODULES, { keystore: ['signet', 'linear-app'], args: ['poster', 'cleaner', 'signet', 'linear-app'], program: ['cleaner', 'signet', 'linear-app'] });
+  assert.deepEqual(shared.SEARCH_FILES, ['search-mcp', 'program']);
+  assert.equal(shared.WORK_DEST, '.pact/work.md');
+  assert.equal(shared.WORKFLOWS_MAX, 12);
+  assert.match('m'.repeat(128), shared.AGENT_MODEL_RE);
+  assert.deepEqual(shared.BUILDER_KIT, ['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gates/harness-render.mjs', 'gates/harnesses.mjs', 'gates/install-core.mjs', 'gates/render-core.mjs', 'gates/render.mjs', 'gates/shared.mjs', 'gates/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
+  assert.ok(Object.isFrozen(shared.BUILDER_KIT) && Object.isFrozen(shared.BUILDER_KIT_PATTERNS));
+  for (const id of ['claude', 'a', 'a-1', 'a'.repeat(32)]) assert.match(id, shared.HARNESS_ID_RE);
+  for (const id of ['', '1a', '-a', 'A', 'a.b', 'a/b', 'a_b', 'a'.repeat(33), 'a\n']) assert.doesNotMatch(id, shared.HARNESS_ID_RE);
+  for (const rel of ['pact/agents/a.md', 'pact/commands/a.md', 'pact/workflows/a.md', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets/a.json', 'builder/default-config/config.json', 'builder/default-config/blocks/a.md']) assert.ok(shared.inKit(rel), rel);
+  for (const rel of ['pact/agents/a/b.md', 'pact/tree-check.md', 'pact/tools/a.mjs', 'gates/install.mjs', 'builder/default-config/a.json']) assert.ok(!shared.inKit(rel), rel);
 });
 
 const importLines = file => readFileSync(file, 'utf8')

@@ -173,6 +173,7 @@ Before you change or replace a decision, read [When a decision changes](../agent
 - [0235](0235-the-coverage-hint-is-removed.md) — **The coverage hint is removed.** The `coverage` tool, its rule and the hosted model Jev go. A configuration that still names either installs with one note. Clef stays. Read before removing a pact tool, or before adding a hint on security findings.
 - [0236](0236-one-project-settings-file-read-by-every-harness.md) — **One project settings file, read by every harness.** The work file sends a session to `.claude/rules/pact-project.md`; the pact writes nothing into a team's `AGENTS.md`. Read before changing where a project install writes, or how a harness gets it.
 - [0237](0237-one-agents-panel-sets-every-model-and-effort.md) — **One Agents panel sets every model and effort.** Scriptorium has one control for each, a tier has a light effort, and a save keeps what the page doesn't edit. Read before adding a model or effort control, or a key the page saves.
+- [0238](0238-each-shared-list-has-one-home.md) — **Each shared list has one home.** A list, value or pattern that two of the gate's scripts use is declared once and imported; the two readings of which file installs where stay apart. Read before adding a list the installer and seam A both use, or a test that compares two copies.
 
 ## Deleted
 

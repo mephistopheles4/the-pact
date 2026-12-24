@@ -226,7 +226,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mts';
+import { AGENT_MODEL_RE, DEFAULT_COMMANDS, HARNESS_ID_RE, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, RETIRED_AGENTS, SEGMENT_RE, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, WORKFLOWS_MAX, Refused, Report, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mts';
 import { readStrictJson } from './strict-json.mts';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mts';
 import { GH_FORM } from '../pact/guard/github-commands.mts';
@@ -248,7 +248,6 @@ const OPS = Object.freeze(['replace', 'remove', 'add-after']);
 const EDIT_KEYS = Object.freeze(['mark', 'op', 'file']);
 const EDITS_MAX = 16;
 const WORKFLOW_KEYS = Object.freeze(['id', 'file']);
-const WORKFLOWS_MAX = 12;
 const WORKFLOW_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WORKFLOW_BLOCK_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.md$/;
 const WORKFLOW_OUTPUT_PREFIX = 'workflow-';
@@ -276,14 +275,6 @@ const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full']);
 // configuration that still holds either renders as if it did not, and one HINT-GONE line reports each.
 const GONE_TOOL = 'coverage';
 const GONE_MODEL = 'jev';
-const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-// Skill sources (#183 T4a): nothing fetches them; the render only
-// checks them and reports each path. builder/parts.mjs's skillsProblems holds
-// the same checks for the builder and its page, and a test holds the two equal.
-const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;
-const SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
-const SKILL_SEGMENT_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
-const SKILL_PATHS_MAX = 100;
 // The pact's default configuration (#183 T4a): a folder the install names
 // from its stage, holding config.json and blocks/ as a person's pact folder
 // does. It renders only on a home install with no user file.
@@ -296,19 +287,10 @@ const DEFAULT_BLOCKS_SHOWN = 'builder/default-config/blocks';
 // Agent settings: who may be set, to what. Names and efforts are matched
 // exactly against these constants; a model is the user's own text, printed
 // and written only once agentModel() has passed it. The install keeps its own
-// copy of the names, the shape and the efforts; a test holds them equal.
+// copy of the names and the efforts; a test holds them equal.
 const CONFIGURABLE_AGENTS = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
-// The agents the pact retired (#302). A key naming one is refused with a
-// message that says so, and a block or a project qualities list naming one
-// draws a warning line. Only these constants are ever printed. The install
-// keeps its own copy, a test holds them equal, and builder/parts.mjs keeps a third for the builder page.
-export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
 /** The retired agents `text` names as whole tokens, in RETIRED_AGENTS order: a longer name that contains one is no match. */
 const retiredIn = text => RETIRED_AGENTS.filter(a => new RegExp(`(?<![A-Za-z0-9_-])${a}(?![A-Za-z0-9_-])`).test(text));
-// Any Claude Code model: an alias (opus, sonnet, haiku, fable, inherit) or a
-// full or provider model ID. No space, '#', quote or line break can appear.
-// A model is one word: no space or line break, at most 128 characters (#262).
-export const AGENT_MODEL_RE = /^\S{1,128}$/;
 const AGENT_MODEL_SHAPE = 'one word: no space or line break, at most 128 characters';
 const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // The models the rules file's notice names as they are. Every session reads

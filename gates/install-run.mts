@@ -21,6 +21,7 @@ import { findProgram } from './install-identity.mts';
 import * as io from './install-io.mts';
 import { FOLD_CASE } from './paths.mts';
 import { plainFiles } from './plain-copy.mts';
+import { WORK_RENDER } from './shared.mts';
 
 // One run's caller: its arguments, environment, output and home lookup (PACT-305). The script entry at the
 // bottom passes the process's own; the gate's tests call run() in process. The temp folder is never the caller's.
@@ -120,7 +121,7 @@ function writeRenders({ stage, staged, taken, home, ids, workflows, node }) {
     writeFileSync(live(stage, rel), bytes, { flag: 'wx' });
     staged.set(rel, io.sha256(bytes));
   }
-  return { warnings, rules: taken.map(h => ({ id: h.id, sha256: staged.get(`${core.RENDERED_REL}${h.id}/rules.md`) })), work: staged.get(core.WORK_RENDER) };
+  return { warnings, rules: taken.map(h => ({ id: h.id, sha256: staged.get(`${core.RENDERED_REL}${h.id}/rules.md`) })), work: staged.get(WORK_RENDER) };
 }
 
 /** Runs a core in-process: its cleaned lines shown (ROOT lines never), its verdict needing both parts. */
@@ -917,7 +918,7 @@ async function main() {
   const writeReview = async () => {
     if (opts.reviewFolder === null) return;
     const review = await loadCore('review-core.mts');
-    const report = review([resolve(opts.reviewFolder), home, reviewFile, diffFile, ...(renders.work ? [live(stage, core.WORK_RENDER)] : [])]);
+    const report = review([resolve(opts.reviewFolder), home, reviewFile, diffFile, ...(renders.work ? [live(stage, WORK_RENDER)] : [])]);
     for (const l of core.showLines(core.outputLines(report.lines), 'review')) say(l);
     core.checkReviewLines(report, reviewHash, parsed.diffHash, renders.work);
     say(`Review output: rendered-rules.txt, ${renders.work ? 'rendered-work.txt, ' : ''}config.diff written to the review folder.`);

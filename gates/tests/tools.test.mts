@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, PACT_MODULES as INSTALL_MODULES, PACT_TOOLS as INSTALL_TOOLS, SEARCH_FILES as INSTALL_SEARCH } from '../install-core.mts';
-import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, PACT_TOOLS, SEARCH_FILES } from '../shared.mts';
+import { CLEANER_ASK, CLEANER_DENY } from '../install-core.mts';
+import { PACT_MODULES, PACT_TOOLS, SEARCH_FILES } from '../shared.mts';
 import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { pactData } from '../../builder/build.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
@@ -22,10 +22,9 @@ const GOOD = "console.log('a tool');\n";
 // ------------------------------------------------------------ the tools list (C3)
 
 // #280 C3
-test('the pact tool list is one list: the install keeps the same names in the same order', () => {
-  assert.deepEqual([...INSTALL_TOOLS], [...PACT_TOOLS]);
+test('the pact tool list is the fixed names, and it and the module list are frozen', () => {
   assert.deepEqual([...PACT_TOOLS], ['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
-  assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(INSTALL_TOOLS));
+  assert.ok(Object.isFrozen(PACT_TOOLS) && Object.isFrozen(PACT_MODULES) && Object.isFrozen(PACT_MODULES.keystore));
 });
 
 // ------------------------------------------------------------ seam A: the tool file (C3)
@@ -63,7 +62,6 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
 // PACT-368 C4: seam A lists the search server and the module it imports exactly when a harness takes the search part,
 // refuses a stage that lacks one, and never takes the server as a --tools name.
 test('seam A lists the search server for install exactly when a harness takes it', t => {
-  assert.deepEqual([...INSTALL_SEARCH], [...SEARCH_FILES]);
   const files = Object.fromEntries(SEARCH_FILES.map(n => [`pact/tools/${n}.mjs`, GOOD]));
   const installed = r => [...r.stdout.matchAll(/^INSTALL [0-9a-f]{64} \S+ \.pact\/tools\/(\S+)\.mjs$/gm)].map(m => m[1]).sort();
   const run = (tree, harness, tools = 'none') => runSeamA(stage(t, tree), undefined, { tools, harness });
@@ -93,11 +91,6 @@ test('seam A lists the key store for install exactly when a tool that imports it
   const named = runSeamA(root, undefined, { tools: 'keystore' });
   assert.equal(named.code, 1, named.out);
   assert.match(named.stdout, /^FAIL tools-name/m, named.out);
-});
-
-test('the module list is one list: the install keeps the same modules for the same tools', () => {
-  assert.deepEqual(INSTALL_MODULES, PACT_MODULES);
-  assert.ok(Object.isFrozen(PACT_MODULES) && Object.isFrozen(INSTALL_MODULES) && Object.isFrozen(PACT_MODULES.keystore));
 });
 
 // #280 C3: a tool file that is off is still scanned, as a command is.
@@ -380,17 +373,12 @@ test('the cleaner\'s deny rules are the sixteen fixed rules', () => {
   assert.deepEqual([...CLEANER_DENY], [...p.map(x => `Bash(${x})`), ...p.map(x => `PowerShell(${x})`)]);
   assert.ok(Object.isFrozen(CLEANER_DENY));
   assert.equal(CLEANER_DENY.length, 16);
-  // #464 T8: the copy the page shows is this one.
-  assert.deepEqual([...SHARED_DENY], [...CLEANER_DENY]);
-  assert.ok(Object.isFrozen(SHARED_DENY));
 });
 
-// #523 C19: the cleaner's ask rules, one for each ending the tool can have, pinned, held equal in both files, and matching the spellings the docs give.
-test('the cleaner\'s ask rules are the fixed rules for either ending, equal in both files, and match the override\'s spellings under a glob where * is any run of characters', () => {
+// #523 C19: the cleaner's ask rules, one for each ending the tool can have, pinned, and matching the spellings the docs give.
+test('the cleaner\'s ask rules are the fixed rules for either ending, and match the override\'s spellings under a glob where * is any run of characters', () => {
   assert.deepEqual([...CLEANER_ASK], ['Bash(*cleaner.mjs*remove*--override*)', 'Bash(*cleaner.mts*remove*--override*)', 'PowerShell(*cleaner.mjs*remove*--override*)', 'PowerShell(*cleaner.mts*remove*--override*)']);
   assert.ok(Object.isFrozen(CLEANER_ASK));
-  assert.deepEqual([...SHARED_ASK], [...CLEANER_ASK]);
-  assert.ok(Object.isFrozen(SHARED_ASK));
   const glob = rule => {
     const inner = /^(?:Bash|PowerShell)\((.*)\)$/.exec(rule)[1];
     return new RegExp(`^${inner.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's');

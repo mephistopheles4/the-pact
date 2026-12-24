@@ -11,8 +11,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mts';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
+import { BUILDER_KIT } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
-import { GATE, REPO, assertFails, assertPasses } from './text.mts';
+import { REPO, assertFails, assertPasses } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -967,7 +968,7 @@ test('the copy set with the builder kit: each kit file pairs under .pact/builder
 
 // #203 S6: with /scriptorium on, the kit is whole or the install refuses.
 test('the builder kit: with scriptorium on, a kit file the commit lacks refuses; with it off, nothing is asked', () => {
-  const whole = [...core.BUILDER_KIT];
+  const whole = [...BUILDER_KIT];
   assert.doesNotThrow(() => core.checkKit(['scriptorium'], whole));
   assert.deepEqual(decided(() => core.checkKit(['scriptorium'], whole.filter(r => r !== 'builder/parts.mjs'))).fails, ['kit-incomplete']);
   assert.doesNotThrow(() => core.checkKit(['finis'], []));
@@ -1671,7 +1672,7 @@ test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings 
 test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers and install-core load, and the Codex plan refuses codex-env-deps', async t => {
   // The builder kit's code as the install copies it, beside no deps folder.
   const root = join(tempDir(t, 'pact-nodeps-'), 'p');
-  for (const rel of core.BUILDER_KIT.filter(r => r.endsWith('.mjs'))) {
+  for (const rel of BUILDER_KIT.filter(r => r.endsWith('.mjs'))) {
     copyInstalled(rel, join(root, rel));
   }
   const builder = await import(pathToFileURL(join(root, 'builder', 'build.mjs')).href);
@@ -1866,15 +1867,6 @@ test('a check line is cleaned, cut and prefixed; at most 400 are shown', () => {
   assert.equal(shown.at(-1), 'p| (2 more lines not shown)');
   assert.deepEqual(core.outputLines(['a\nb', '', 'c']), ['a', 'b', 'c']);
   assert.equal(core.formatRule('Bash(\\ \u2013 x)'), 'Bash(\\u005c \\u2013 x)');
-});
-
-test('the configurable agents and the banned settings are the renderer\'s and seam A\'s lists', () => {
-  const list = (file, name) => {
-    const m = new RegExp(`const ${name} = Object\\.freeze\\(\\[([^\\]]*)\\]`).exec(readFileSync(join(GATE, file), 'utf8'));
-    return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
-  };
-  assert.deepEqual([...core.AGENT_NAMES], list('render-core.mjs', 'CONFIGURABLE_AGENTS'));
-  assert.deepEqual([...core.BANNED_SETTINGS], list('seam-a-core.mts', 'BANNED_SETTINGS'));
 });
 
 test('the configuration block: a removed configuration, changed and new files, and warnings, a security-set lens\'s as plain as any (#262)', () => {
