@@ -2,7 +2,7 @@
 
 Superseded in part by [ADR 0063](0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md) (2026-10-11): the pact sets no ask rules, so a session's `gh` command on rulesets or branch protection no longer prompts; only auto mode's classifier stands before one.
 
-Superseded in part by [ADR 0081](0081-ci-runs-the-full-tier.md) (2026-10-17): the workflow runs the `full` tier, so the Linux-only install tests run before every merge.
+Superseded in part by [ADR 0095](0095-ci-runs-the-gate-on-windows-too.md): the workflow runs the `full` tier, so the install tests that Windows skips run before every merge.
 
 Amended by [ADR 0095](0095-ci-runs-the-gate-on-windows-too.md) (2026-10-19): a second job, `gate-windows`, runs the same steps on Windows, and becomes a second required check once the owner adds it to the ruleset; only `gate.yml` may define either name, and "Linux only" no longer holds.
 

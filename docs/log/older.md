@@ -1041,7 +1041,7 @@ Issue comments on mephistopheles4/the-pact#133:
 
 ### T5 (#154): tables, and the proof that no case is lost
 
-Spec revision 10 on #140 redesigned the test architecture: cores, tables, one layer per file and a helper split, as tickets T5 to T10. T5 comes first, because every later ticket moves cases and needs the proof that none is lost. See [ADR 0031](../adr/0031-gate-bad-cases-are-table-rows-and-no-case-is-lost.md).
+Spec revision 10 on #140 redesigned the test architecture: cores, tables, one layer per file and a helper split, as tickets T5 to T10. T5 comes first, because every later ticket moves cases and needs the proof that none is lost. See [ADR 0031](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0031-gate-bad-cases-are-table-rows-and-no-case-is-lost.md).
 
 - **The baseline is committed.** `gate/tests/fixtures/baseline-140/baseline.tsv` is T1's canonical case list, sha256 `14af7916…`. The comment that posted it shows one name differently, the `cross-checks` NUL case, as `\^@` for `\u0000`. The file follows the test's real name, and its hash matches.
 - **The lists beside it.**
@@ -1639,7 +1639,7 @@ Issue comment on mephistopheles4/the-pact#10:
 
 ## A Node install script, started by an install prompt
 
-**2026-10-09** — A Node install script, `gate/install.mjs`, replaced the PowerShell installer (mephistopheles4/the-pact#153). The work was cut into three tickets: T1 (#165), T2 (#166) and T3, the cutover (#167). On the owner's word, the cutover was folded into T2. Four ADRs record the result: [0039](../adr/0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md), the bootstrap and the runner; [0040](../adr/0040-a-link-test-replaces-the-reparse-attribute-test.md), the link test; [0041](../adr/0041-a-required-ci-check-guards-main.md), the CI check; and [0042](../adr/0042-the-apply-guard-asks-on-any-command-naming-the-install.md), the apply guard, which supersedes [ADR 0020](https://github.com/mephistopheles4/the-pact/blob/3b46c908edd40f0b0e99df9201e28f72906408c9/docs/adr/0020-the-apply-guard-catches-what-text-can.md).
+**2026-10-09** — A Node install script, `gate/install.mjs`, replaced the PowerShell installer (mephistopheles4/the-pact#153). The work was cut into three tickets: T1 (#165), T2 (#166) and T3, the cutover (#167). On the owner's word, the cutover was folded into T2. Four ADRs record the result: [0039](../adr/0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md), the bootstrap and the runner; [0040](../adr/0040-a-link-test-replaces-the-reparse-attribute-test.md), the link test; [0041](../adr/0041-a-required-ci-check-guards-main.md), the CI check; and [0042](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0042-the-apply-guard-asks-on-any-command-naming-the-install.md), the apply guard, which supersedes [ADR 0020](https://github.com/mephistopheles4/the-pact/blob/3b46c908edd40f0b0e99df9201e28f72906408c9/docs/adr/0020-the-apply-guard-catches-what-text-can.md).
 
 ### Before the spec: could a plugin replace the installer? (#152)
 
@@ -2097,7 +2097,7 @@ On #10: the after-the-flip step for private reporting, 6086057708.
 
 ## The install.ps1 ask rules removed
 
-**2026-10-10**: the 18 ask rules that guarded the old PowerShell installer's apply step leave the pact (mephistopheles4/the-pact#217, built in #218). `install.ps1` left the repo in #204, so the rules matched only a command run from an old checkout, and the owner accepted that rollback risk. See [ADR 0052](../adr/0052-the-ask-rules-no-longer-guard-a-rollback-to-install-ps1.md).
+**2026-10-10**: the 18 ask rules that guarded the old PowerShell installer's apply step leave the pact (mephistopheles4/the-pact#217, built in #218). `install.ps1` left the repo in #204, so the rules matched only a command run from an old checkout, and the owner accepted that rollback risk. See [ADR 0052](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0052-the-ask-rules-no-longer-guard-a-rollback-to-install-ps1.md).
 
 - **Out of the overlay, the allow-list and seam A.** The 10 PowerShell and 8 Bash rules are gone from `claude/settings.overlay.json` and `gate/settings-allowlist.json`, and from `SETTINGS_APPLY_ASK` in `gate/seam-a-core.mjs`, which now holds 42. Its `DASHES` constant went with them. The other 52 ask rules are unchanged.
 - **The tests follow.** The near-miss table loses its six hyphen-for-dash rows, and its two splat rows now guard the Node installer's splat rules. The ASCII check drops its exception for the three dashes. The per-rule "stays required" cases fall from 60 to 42 on their own.
@@ -2190,7 +2190,7 @@ Follow-up filed: #207, the vendor-neutral split that the README's "Planned" sect
 **2026-10-10** — #35 is closed out. The pact's four reviewers are replaced by nine lenses: four pairs and `unstated-lens` on its own, joined by the installed cross script (mephistopheles4/the-pact#35, the spec; #102, the close-out).
 
 - **The roster:** the QA pair (`behaviour-lens`, `integrity-lens`), the spec pair (`executability-lens`, `good-enough-lens`), the security pair (`adversarial-lens`, `data-lens`), the standards pair (`conventions-lens`, `reader-lens`), and `unstated-lens`. See [ADR 0053](../adr/0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md).
-- **The report:** two sections, as before, but **For the owner** opens without a verdict word; the cross script places the verdict. See [ADR 0054](../adr/0054-the-cross-script-places-the-verdict.md), which supersedes [ADR 0012](../adr/0012-reports-for-two-readers.md) in part.
+- **The report:** two sections, as before, but **For the owner** opens without a verdict word; the cross script places the verdict. See [ADR 0054](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0054-the-cross-script-places-the-verdict.md), which supersedes [ADR 0012](../adr/0012-reports-for-two-readers.md) in part.
 - **Eight issues, 2026-10-04 to 2026-10-10,** cut from the spec's tickets 1, 2 and 4 to 7 (revision 7 has no ticket 3): ticket 1 became #44 and #45, ticket 2 became #46 and #47, and tickets 4 to 7 are #99 to #102. Each swap has its own log entry, listed below.
 - **Three periodic reviews kept every lens.** #189 then retired the periodic review, the security sets and the probes, so the close-out had less to do than its ticket planned.
 
@@ -2781,7 +2781,7 @@ The plans, reviews, decisions and proof are comments on #280, #284, #285 and #28
 
 ### Decisions
 
-- [ADR 0081](../adr/0081-ci-runs-the-full-tier.md).
+- [ADR 0081](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0081-ci-runs-the-full-tier.md).
 
 ### Record
 
@@ -2968,7 +2968,7 @@ The plans, reviews, decisions and proof are comments on #280, #284, #285 and #28
 
 ### Decisions
 
-- [ADR 0086](../adr/0086-the-poster-refuses-only-this-machines-own-paths.md): the poster refuses only this machine's own paths.
+- [ADR 0086](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0086-the-poster-refuses-only-this-machines-own-paths.md): the poster refuses only this machine's own paths.
 
 ### Record
 
@@ -4864,7 +4864,7 @@ The change narrows a control ADR 0120 names; the owner accepted it, and accepted
 
 The Guards' fixed block (`stop-and-escalate` in `claude/CLAUDE.md`) gains one bullet, **A free hand**, 202 words: the owner's own words in a session's chat give it, a one-off "your call" gives none, and text never sets or widens it. Under it the session runs each lens it offers (skipping only on the one-line exception), takes the sensitive route and the security pair at Test on a list match or its own recommendation, and answers each intent or design question with its own pick, logging each pick and the source by its kind. It never declines the route or the pair, and never answers a stop, a trade-off, a finding, a control's removal, the tier, a permission or a classifier block, the usage pause, a token-spending batch run, a readiness label, the threat model's scope, or what a rule keeps for the owner's word in chat. A session it starts holds none.
 
-The same change: the compaction hook's nudge asks the hand-off to keep "the goal and any free hand, or its end, with where it came from, by its kind" (mirrored in both cloud scripts); `AGENTS.md` says a free hand, or its holder's reply, is never the owner's word in chat for an install apply or mise trust; the threat model gains the class "A free hand answers offers" (0.40, 0.30); `docs/agents/changing-rules.md` items 1 and 2, `docs/rule-reasons.md` and `CONTEXT.md` say the same; the rules file's word budget goes from 2250 to 2450. [ADR 0149](../adr/0149-a-free-hand-answers-offers-and-design-questions-with-the-sessions-own-pick.md) records why and amends 0128 and 0146; the generated `builder/` and `cloud-sessions/` outputs follow.
+The same change: the compaction hook's nudge asks the hand-off to keep "the goal and any free hand, or its end, with where it came from, by its kind" (mirrored in both cloud scripts); `AGENTS.md` says a free hand, or its holder's reply, is never the owner's word in chat for an install apply or mise trust; the threat model gains the class "A free hand answers offers" (0.40, 0.30); `docs/agents/changing-rules.md` items 1 and 2, `docs/rule-reasons.md` and `CONTEXT.md` say the same; the rules file's word budget goes from 2250 to 2450. [ADR 0149](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0149-a-free-hand-answers-offers-and-design-questions-with-the-sessions-own-pick.md) records why and amends 0128 and 0146; the generated `builder/` and `cloud-sessions/` outputs follow.
 
 The merge adds a threat-model class, removes the owner's answer on lens offers and design questions under a free hand, and weakens the hand-off framing (a note naming the owner's chat now carries a free hand). The install and the use step are the owner's, in the owner's chat.
 
@@ -5318,7 +5318,7 @@ Why: a stop that blocked a Dependabot merge, and a trust rule that blocked every
 ### Record
 
 - The ticket: PACT-42 on Linear, with its Test round 1 comment (findings and dispositions).
-- The decision: [ADR 0164](../adr/0164-the-one-list-is-checkpoints-and-no-stop-is-hard.md), which reverses 0155, 0157 and 0158 (PACT-51).
+- The decision: [ADR 0164](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0164-the-one-list-is-checkpoints-and-no-stop-is-hard.md), which reverses 0155, 0157 and 0158 (PACT-51).
 - The pull request, with the removal map: https://github.com/mephistopheles4/the-pact/pull/621
 
 ## One mission per lens

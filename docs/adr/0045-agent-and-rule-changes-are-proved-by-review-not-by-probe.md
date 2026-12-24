@@ -25,7 +25,7 @@ What stays on purpose:
 - **The gate's skip of `familiars/*.practice-test.md`,** in the install's copy set and in seam A. Such a file never installs. The spec kept the gate's code unchanged apart from the warning text.
 - **The practice sandbox's Docker volume,** which kept a Claude sign-in between practice runs. It lives on the owner's machine, outside the repo. The owner chose to keep it (2026-10-10, in chat).
 
-The floor bullets for the test runner, the copy list, the table module, the in-process runner and its two guards went too. They are ordinary test code now, an accepted risk the threat model records as R21. ADRs 0030 and 0031 change in part to match; #189's second ticket records the rest.
+The floor bullets for the test runner, the copy list, the table module, the in-process runner and its two guards went too. They are ordinary test code now, an accepted risk the threat model records as R21. ADR 0030 changes in part to match; #189's second ticket records the rest.
 
 ## Why
 
@@ -46,7 +46,7 @@ Under the rule this ADR replaces, #189's own changes to the risk floor, the prot
 - ADR 0018, which let a small fix to a security-set case skip the plan review: no security-set cases remain to fix.
 - ADR 0022, on how a planted sign was scored, and ADR 0023, which judged an attack payload by running it: the scorer rules they describe are deleted.
 - [ADR 0027](0027-every-pact-lens-is-configurable-with-opinionated-defaults.md), in part: a change to a shipped lens's model no longer reruns a security set, and the override mark now means a lens runs off the default the pact ships and reviews.
-- [ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md) and [ADR 0031](0031-gate-bad-cases-are-table-rows-and-no-case-is-lost.md), in part: the runner, the copy list, the table module and the compare are no longer on a probe floor.
+- [ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md), in part: the runner and the copy list are no longer on a probe floor.
 
 ## How this was decided
 

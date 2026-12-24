@@ -13,7 +13,7 @@
 - **Gone from `run.mjs`:** `makeScrub`, `pathForms`, `splitSegs`, `wordRe`, `escapeRe`, `localScrub` and `localNames`, the leak check (`LEAK_RES`, `leakedLines`) and the exit 3 with `record: not written, N lines still held a local path or name`, and the imports only they used.
 - **Gone from `run.test.mjs`:** the five tests of the scrub forms, the POSIX scrub and leak check, the host-name scrub, the leak patterns and the host-name record. Two shell tests are rewritten to the new behaviour (a failing run and a passing run, each recorded as printed), and one is new (a record that can't be written).
 - **0030:** the record-mode bullet and its reason now describe the output as printed. Its probe-floor sentence "A change to the tiers, the exit handling, how node is started or record mode takes the security route and needs a bad case seen to fail." is struck, with none of its words kept. [0072](0072-this-repo-has-no-security-route-of-its-own.md) (no security route of this repo's own) and [0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) (the runner is ordinary test code, off the probe floor) had already overtaken it.
-- **0031:** its compare and the leak patterns it imported are gone ([0047](0047-install-cases-are-cut-by-covering-row.md), this ADR).
+- **The no-loss compare** and the leak patterns it imported are gone ([0047](0047-install-cases-are-cut-by-covering-row.md), this ADR).
 - **0126:** its "gate runner's record scrub" is settled here, no longer left to #449.
 
 ## What stays

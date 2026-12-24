@@ -8,7 +8,7 @@ export const OVERLAY = 'pact/settings.overlay.json';
 
 // #265 C5: the pact's retired ask rules, frozen as a literal. The first 52 are
 // the overlay's ask list on main at d2cd915, in its order; the last four are the
-// broad installer rules ADR 0049 retired. The install's own copy must equal it.
+// broad installer rules ADR 0063 names. The install's own copy must equal it.
 export const RETIRED_RULES = Object.freeze([
   'PowerShell(*--apply*)',
   'Bash(*--apply*)',

@@ -1,6 +1,6 @@
 # Review crossings go by template and judgment, with no cross script
 
-The cross script is gone. A session lays out each lens review from a template in the review procedure (`claude/review.md`), puts crossings first by judgment, and posts it. Nothing parses a report and nothing refuses one. Each lens ends its report with a plain list in place of the `lens-findings` JSON block. This supersedes [ADR 0053](0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md) in part, for how a pair is joined, and [ADR 0054](0054-the-cross-script-places-the-verdict.md) in part, for who places the verdict: its rule that a report opens without a verdict word stands (#264).
+The cross script is gone. A session lays out each lens review from a template in the review procedure (`claude/review.md`), puts crossings first by judgment, and posts it. Nothing parses a report and nothing refuses one. Each lens ends its report with a plain list in place of the `lens-findings` JSON block. This supersedes [ADR 0053](0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md) in part, for how a pair is joined. It replaces ADR 0054, for who places the verdict (#264).
 
 ## What changed
 
@@ -15,6 +15,13 @@ The cross script is gone. A session lays out each lens review from a template in
 
 The owner's view: the script makes more friction than it helps. In #260's measure, cross refusals were the largest single source of lens reruns, 11 each for `adversarial-lens` and `data-lens`. This follows the rewrite's direction: guards that check the shape of text give way to model judgment, while guards on what can run stay (ADR 0060, ADR 0061).
 
+## Why a report doesn't open with its verdict
+
+**For the owner** opens with what is wrong, why it matters and what the lens suggests. The `Verdict:` line comes at the end.
+
+- **A verdict read first anchors everything after it.** The owner often decides from the summary, and a report that opens with "clear" invites a rubber stamp.
+- **A pair has two lenses,** so a verdict on top of each report would put two in two places. The round's comment carries one, in its title.
+
 ## What the script checked that is now judgment
 
 - **Shape and character checks on posted reports,** which moved from a boundary to a rule. The threat model's R29 records the hidden-character gap and names the poster's scan (#246) as the code check that takes it over. The script never scanned for secrets; the threat model's R3, R13 and R23 now name the written no-secret read.
@@ -28,3 +35,4 @@ The owner's view: the script makes more friction than it helps. In #260's measur
 ## How this was decided
 
 - **2026-10-11** in mephistopheles4/the-pact#264: the owner decided to drop the script and leave the crossings to the model's judgment, with a template to show them. On spec revision 2 the owner chose proceed with one trim: drop the verdict re-derivation, which became revision 3. The security pair and `unstated-lens` read the spec.
+- **2026-12-23.** PACT-402: why a report doesn't open with its verdict moved here from ADR 0054, which is deleted.

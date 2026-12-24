@@ -1,6 +1,6 @@
 # Agent identity comes from gh-app-auth, and the pact keeps only config
 
-PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; ADR 0197, the `gh` environment on every harness and OS; and ADR 0202, the guard that read the repo's config. Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0192](0192-a-sessions-identity-comes-from-its-environment.md), [ADR 0203](0203-the-app-acts-wherever-it-is-installed.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
+PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; ADR 0192, a session's identity from its environment; ADR 0197, the `gh` environment on every harness and OS; and ADR 0202, the guard that read the repo's config. Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0203](0203-the-app-acts-wherever-it-is-installed.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
 
 ## Decision
 
@@ -15,6 +15,7 @@ PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; AD
 ## Why
 
 - **Less of the pact's own code touches the key.** Minting a token, keeping a key in three platforms' stores and caching tokens was the pact's largest piece of security code. A maintained tool that does only that, pinned by digest, leaves the pact with config, checks and guards.
+- **The identity sits in the environment, not in a parser's verdict.** The parser judged each command's text, and every new spelling was a new gap. With the environment set, in Claude Code and Codex, an ordinary `git` call is the app's by default and a plain `gh` finds only the placeholder login, so the guard has only to notice what changes that. A command that changes its own environment can still reach the owner's login, which the threat model accepts.
 - **State is easier to check than commands are to read.** The parser tried to predict, from a command's text, which repo a write would reach. The state check reads files and the hook's own environment, which no command spelling changes, and the rows that remain name keys and subcommands.
 - **The poster's programs are the install's.** A program found by name could be one placed earlier on `PATH`, and an extension `gh` dispatches by name could be another binary. Running the recorded paths keeps the poster on the binaries the install hashed and checked.
 - **The pin in the poster's own folder** keeps a variable that moves the home folder from pointing it at another pin.
@@ -52,6 +53,10 @@ The threat model lists these in full, under [What leaves the machine](../threat-
 
 - ADR 0163's rules for an agent app's text and PRs hold, with the pin read as this ADR says: a session counts an app as its own when the pin has an entry for its provider and `gh app-auth list` names that app.
 - ADR 0175's frame holds: the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
-- ADR 0192's placeholder login and empty token keys stay, now beside `GH_APP_AUTH_CONFIG`; its shim and `PATH` snapshot are gone.
+- The placeholder login and the empty token keys stay, beside `GH_APP_AUTH_CONFIG`.
 - ADR 0203's "the app acts wherever it is installed" holds for `gh` and git; over HTTPS to github.com, git no longer falls back to the owner where it isn't installed. An SSH remote or one of the owner's URL rewrites still pushes as the owner.
 - ADR 0204's key store stays for `signet` and `linear-app`.
+
+## How this was decided
+
+- **2026-12-23.** PACT-402: why the identity sits in the environment moved here from ADR 0192, which is deleted.

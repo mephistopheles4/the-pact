@@ -1,6 +1,6 @@
 # Reading agents write for two readers, and the session helps the owner decide
 
-Superseded in part by [ADR 0054](0054-the-cross-script-places-the-verdict.md) (2026-10-10): a lens report's **For the owner** no longer opens with the verdict word, because the cross script places the verdict, and the four reviewers named below were replaced by the lenses of [ADR 0053](0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md). The two sections, the verbatim posting and the way the session helps the owner decide still hold.
+Superseded in part by [ADR 0064](0064-review-crossings-by-template-and-judgment.md): a lens report's **For the owner** no longer opens with the verdict word, and the four reviewers named below were replaced by the lenses of [ADR 0053](0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md). The two sections, the verbatim posting and the way the session helps the owner decide still hold.
 
 Superseded in part by [ADR 0064](0064-review-crossings-by-template-and-judgment.md) (2026-10-11): the cross script is gone, so a lens's verdict is placed by the session from the lens's own `Verdict:` line, and the findings block became a plain list.
 

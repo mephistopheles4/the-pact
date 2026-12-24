@@ -869,13 +869,13 @@ Run the dry run again if you like. It should print `Nothing to do.`
 
 **Removing rules an older pact added.** The install takes out, by itself, the
 56 ask rules it holds as retired: the 52 an older pact set, and the four
-broad rules ADR 0049 retired. Some older pacts
+broad rules [ADR 0063](adr/0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md) names. Some older pacts
 added rules it doesn't know: two review rules,
 `PowerShell(*install.mjs*--rev*)` and `Bash(*nstall.mjs*--rev*)`, and the rules that guarded the PowerShell
 installer the pact used before the Node install. Do this after the install
 above. Open `~/.claude/settings.json` in an editor yourself, and delete from
 `permissions.ask` the two review rules, and every line that holds the search
-text in ADR 0052's bullet "The owner's live settings are cleaned by hand".
+text in ADR 0063's section "Rules the owner removes by hand".
 Search for that text rather than copying lines: some of these rules hold dash
 characters that look like hyphens on screen. This guide doesn't spell the
 text out, so that a search of the live docs for that installer's file name
@@ -890,7 +890,7 @@ first, delete the copy yourself once the install works: it holds the same
 keys, and keeps them after you change one. Then check two things yourself, not
 through a session:
 
-1. **None left:** your editor's search for `--rev*` and for ADR 0052's
+1. **None left:** your editor's search for `--rev*` and for ADR 0063's
    search text finds no match.
 2. **Nothing else broken:** run the dry run again. It must show no
    `NOTE: settings.json holds …` line about retired ask rules, no

@@ -1,10 +1,10 @@
 # Each harness builds on the model and effort public data favours
 
-PACT-376. Amends [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): its Claude Code executor, its Codex models, its Antigravity `light` model and its one Build effort for every harness no longer hold.
+PACT-376. With [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md), it replaces ADR 0220, which set one Build effort for every harness.
 
 ## Decision
 
-- **Models.** Claude Code plans and builds on `opus`, with `haiku` as `light`. Codex plans and builds on `gpt-6.3-astra`, with `gpt-6.2-sol` as `light`. Antigravity plans on `gemini-4-neon-<effort>` and uses `gemini-helium-<effort>` for the executor and `light`.
+- **Models.** Claude Code plans and builds on `opus`, with `haiku` as `light`. These names follow the newest model Claude Code knows, which is 5.6 from Claude Code 2.1.354 on; an older one gives 5.5. Codex plans and builds on `gpt-6.3-astra`, with `gpt-6.2-sol` as `light`. Antigravity plans on `gemini-4-neon-<effort>` and uses `gemini-helium-<effort>` for the executor and `light`.
 - **A cell may give one harness its own effort,** in brackets by harness id: `executor model, medium (claude: low, codex: medium, antigravity: high)`. The first effort is for a harness the cell doesn't name.
 - **Default Build efforts.** Claude Code builds Quick and Standard at `low`, and Thorough and the sensitive route at `medium`. Codex builds at `medium` and Antigravity at `high`, in every tier.
 - **The default's build cells name all three harnesses,** even where one's effort equals the first. Each harness then gets the sentence below and reads its own entry, and the first effort is left for a harness a person adds. Naming only the ones that differ left Codex with brackets its rules didn't explain.
@@ -28,7 +28,7 @@ The owner chose to follow [SotAnalysis](https://sotanalysis.com/en/), a public c
 | Antigravity | **Helium, high** | 53.9 | 2.6x |
 | Antigravity | Neon, medium | 57.0 | 4.2x |
 
-The owner took Helium at high for Antigravity. Neon at medium scores 3.1 more, at 1.6 times its cost.
+Antigravity builds on Helium because the owner asked for it as the builder. It came out on 2026-12-18 at the price of Hydrogen, the model before it, and secondary sources put it ahead on Artificial Analysis's index, 55 against 50; Google's own post was not read. The owner took it at high. Neon at medium scores 3.1 more, at 1.6 times its cost.
 
 Our own two trials are small. On quality they agree with the table that Opus at low effort is a sound pick. On cost PACT-135 points the other way: there Opus, on the 5.5 models, was cheaper than Sonnet at medium, while the table has it at 1.7 times:
 
@@ -43,3 +43,7 @@ Thorough and the sensitive route build at `medium` on Claude Code because of the
 - On Claude Code and Codex one model plans, builds and runs the lenses, so a blind spot of that model has fewer chances to be caught.
 - Grimoire reads the tier table to start sessions. A version that doesn't know the brackets can't read the default table, so update Grimoire to 0.328.0 or later before installing this.
 - The default configuration now sets the `sensitive` key, because the route's Build cell differs from the pact's own text. The dry run says so.
+
+## How this was decided
+
+- **2026-12-23.** PACT-402: why Antigravity builds on Helium moved here from ADR 0220, which is deleted.

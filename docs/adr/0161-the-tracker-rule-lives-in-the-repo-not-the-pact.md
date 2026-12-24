@@ -1,6 +1,6 @@
 # The tracker rule lives in the repo, not the pact
 
-#574. Reverses the placement in [0159](0159-the-pact-carries-one-linear-tracker-rule.md) and [0160](0160-linear-counts-as-the-owners-private-record.md): the rule stays, the pact stops carrying it.
+#574. Reverses the placement in ADR 0159, now deleted, and [0160](0160-linear-counts-as-the-owners-private-record.md): the rule stays, the pact stops carrying it.
 
 ## Decision
 

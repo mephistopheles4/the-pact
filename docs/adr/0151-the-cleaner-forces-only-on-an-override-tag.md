@@ -38,7 +38,7 @@ The refusals git gives (changed files, an untracked file, a lock) are right for 
 
 ## What the ask rule misses
 
-As [ADR 0042](0042-the-apply-guard-asks-on-any-command-naming-the-install.md) lists its own, the ask rule is a speed bump, not a boundary. It misses:
+As [ADR 0063](0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md) says of any rule on a command's text, the ask rule is a speed bump, not a boundary. It misses:
 
 - a path held in a variable or a splat;
 - `Cleaner.mjs` under the Bash tool, where the match is case-sensitive;
@@ -47,7 +47,7 @@ As [ADR 0042](0042-the-apply-guard-asks-on-any-command-naming-the-install.md) li
 - a shell glob in the path, a Windows 8.3 short name, arguments fed through `$(...)` or `xargs`, and `node -e` importing the tool's exported `clean()`;
 - every call under `bypassPermissions`.
 
-The list is not complete, as 0042's was not.
+The list is not complete.
 
 It will also prompt on any command whose text names those three words in that order, a commit message for example. That is accepted: in an ask rule a match it shouldn't make only prompts.
 

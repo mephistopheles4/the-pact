@@ -40,7 +40,7 @@ No lens was added, merged, retuned or cut at any of them. The standards pair arr
 
 ## Status
 
-Accepted. Builds on [ADR 0012](0012-reports-for-two-readers.md)'s two-section report, whose opening order [ADR 0054](0054-the-cross-script-places-the-verdict.md) changes. The lenses' placement is [ADR 0017](0017-lens-files-ship-unsealed.md), their red step [ADR 0016](0016-each-lens-opens-with-a-red-step.md), their settings [ADR 0027](0027-every-pact-lens-is-configurable-with-opinionated-defaults.md), and how a change to one is proved [ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md). What each pair checks is in [ADR 0021](0021-executability-is-judged-at-spec-time.md), [ADR 0024](0024-the-data-lens-checks-encryption-and-approved-flows.md) and [ADR 0044](0044-the-standards-pair-judges-written-rules-and-named-tells.md).
+Accepted. Builds on [ADR 0012](0012-reports-for-two-readers.md)'s two-section report, whose opening order [ADR 0064](0064-review-crossings-by-template-and-judgment.md) changes. The lenses' placement is [ADR 0017](0017-lens-files-ship-unsealed.md), their red step [ADR 0016](0016-each-lens-opens-with-a-red-step.md), their settings [ADR 0027](0027-every-pact-lens-is-configurable-with-opinionated-defaults.md), and how a change to one is proved [ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md). What each pair checks is in [ADR 0021](0021-executability-is-judged-at-spec-time.md), [ADR 0024](0024-the-data-lens-checks-encryption-and-approved-flows.md) and [ADR 0044](0044-the-standards-pair-judges-written-rules-and-named-tells.md).
 
 ## How this was decided
 

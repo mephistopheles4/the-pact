@@ -17,9 +17,13 @@ A gate module's bad cases are still rows: one plant on a base input that passes,
 
 ## Why
 
+- **A row must fail because of its plant.** A check that only looks for its rule among the `FAIL` lines can pass for the wrong reason: a second rule trips, or the runner always fails. So the base must pass, the row differs from it only by its plant, and the rule ids must match exactly. A runner that always passes fails every row, and one that always fails fails the base.
+- **The base runs again after the rows** to catch a row that left state behind in the process.
+- **A new bad case costs one row,** not a new test with its own setup.
 - **The owner's request** on #272: tests the owner can read and trust without learning a framework. `tables.mjs` was a 333-line framework with a 225-line self-test, and every reader of a bad case had to know what `table()` asserted.
 - **Nothing a row checked is lost.** The full run's test names before and after differ by exactly `tables.test.mjs`'s 29 tests and the helper import guard's test for `tables.mjs`, by the owner's reading of the spec's count claim (q1, relayed by the head chef, 2026-10-18).
 
 ## How this was decided
 
-- **2026-10-18** on #272: spec revision 5, its threat-model texts and the ticket cut, approved by the owner on the sensitive route and relayed by the head chef; this ADR for T1 on its own, by the owner's q2. It supersedes in part [ADR 0031](0031-gate-bad-cases-are-table-rows-and-no-case-is-lost.md), [ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) and [ADR 0047](0047-install-cases-are-cut-by-covering-row.md), where they describe the table module.
+- **2026-10-18** on #272: spec revision 5, its threat-model texts and the ticket cut, approved by the owner on the sensitive route and relayed by the head chef; this ADR for T1 on its own, by the owner's q2. It replaces ADR 0031, and supersedes in part [ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) and [ADR 0047](0047-install-cases-are-cut-by-covering-row.md), where they describe the table module.
+- **2026-12-23.** PACT-402: why the base must pass and only the plant may differ moved here from ADR 0031, which is deleted.

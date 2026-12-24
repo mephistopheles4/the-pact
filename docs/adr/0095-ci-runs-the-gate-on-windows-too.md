@@ -1,6 +1,6 @@
 # CI runs the gate on Windows too
 
-The `gate` workflow has two jobs (#351, T1 of #348). `gate` runs on `ubuntu-24.04` as before. `gate-windows` runs the same two steps, the install dry run against an empty home and the `full` tier, on `windows-2025`, with a 45-minute limit. Both jobs passing on the reviewed head are the Test evidence, and the local Windows `full` run at Test stops. This amends [ADR 0081](0081-ci-runs-the-full-tier.md), which gave CI one job, and [ADR 0041](0041-a-required-ci-check-guards-main.md), which names one required check and gave "Linux only" as a reason.
+The `gate` workflow has two jobs (#351, T1 of #348). `gate` runs on `ubuntu-24.04` as before. `gate-windows` runs the same two steps, the install dry run against an empty home and the `full` tier, on `windows-2025`, with a 45-minute limit. Both jobs passing on the reviewed head are the Test evidence, and the local Windows `full` run at Test stops. This replaces ADR 0081, which gave CI one job, and amends [ADR 0041](0041-a-required-ci-check-guards-main.md), which names one required check and gave "Linux only" as a reason.
 
 ## What the job is
 
@@ -31,6 +31,7 @@ The `gate` workflow has two jobs (#351, T1 of #348). `gate` runs on `ubuntu-24.0
 
 ## Why
 
+- **CI runs `full`, not `fast`,** because some install-tier tests can't run on Windows, and `fast` leaves that tier out. With `fast` in CI, no run before a merge reached them. A step for the install tier alone was not taken: the runner has no such tier, and `full` is one step with one result line.
 - **Nothing ran the suite on Windows before a merge** except a session on the owner's machine, so every Test, install and merge waited on a local Windows run (#348).
 - **The repo is public,** so standard hosted runners cost no minutes, and ADR 0041's "Windows runners cost double" no longer applies. The cost is wall time: a pull request waits for the slower job.
 - **A required Windows check** blocks a change that breaks Windows even when no one ran it locally.
@@ -49,3 +50,4 @@ The `gate` workflow has two jobs (#351, T1 of #348). `gate` runs on `ubuntu-24.0
 - **2026-10-19** on #348: spec revision 6, with D2 (`windows-2025`, pinned), D1 (required after its first green run on `main`), D4 (both CI jobs are the Test evidence, the owner's q3, landing with part 1 by q7) and q9 (the push and draft PR before Test). The owner's proceed was relayed by the head chef.
 - **2026-10-19** on #351, each relayed by the head chef: no local Git Bash run, the local `full` in Docker instead; q1, `shell: bash` kept; q2, the committed skip list; q3, the security pair's four fixes (the push rule, the allow-list, the concurrency wording, the folder check); q4, the threat-model edits; q5, the push and the probe; q6, temp folders by their long name; q7, the push rule's wording, the route for a skip that guards installer path or file handling, and three more checks (the skip list's shape, exact triggers, equal pins), with the follow-up read's F1 and F3 filed as #356 and #357; q8, a killed run's leftover junit report accepted under R21; q9, the last wording fixes; q10, the unreadable-file plant checks it took, and its case a reviewed Windows skip; q11, a real Claude folder on the Windows dry run, and one more reviewed skip.
 - **2026-10-19** on #351 at Test, relayed by the head chef: q12, the threat-model edits confirmed, with the crypto line covering every workflow; q14, bad cases for the full step's bash, setup-node's equal pin and `cancel-in-progress`.
+- **2026-12-23.** PACT-402: why CI runs `full` moved here from ADR 0081, which is deleted.
