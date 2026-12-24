@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { join, parse } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
+import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, realIo, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { Refusal } from '../../pact/tools/keystore.mjs';
 import { REPO } from './text.mjs';
 import { leaseFs, tempDir, writeTree } from './tree.mjs';
@@ -889,25 +889,37 @@ test('the --child shim passes SIGTERM on to the command', { skip: process.platfo
 });
 
 // PACT-448: a signal that lands as the program starts. The preload sends it from inside the shim's own call to spawn, so
-// nothing depends on time: once just before the program exists, once just after.
-for (const when of ['before', 'after']) {
-  test(`a SIGTERM that reaches the --child shim just ${when} its program starts leaves no program running`, { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows', timeout: 90_000 }, async t => {
+// nothing depends on time: just before the program exists, or just after.
+for (const [when, sig, status] of [['before', 'SIGTERM', 143], ['after', 'SIGINT', 130], ['after', 'SIGHUP', 129]]) {
+  test(`a ${sig} that reaches the --child shim just ${when} its program starts leaves no program running`, { skip: process.platform === 'win32' && 'CI cannot send a console signal to a child on Windows', timeout: 90_000 }, async t => {
     let shim;
     let pidFile = '';
     t.after(() => end(shim?.pid, pidOf(pidFile)));
     const dir = tempDir(t, 'pact-signet-start-');
     pidFile = join(dir, 'program.pid');
     const preload = join(dir, 'preload.cjs');
-    const send = "process.kill(process.pid, 'SIGTERM');";
+    const send = `process.kill(process.pid, '${sig}');`;
     writeFileSync(preload, `const cp = require('node:child_process');\nconst real = cp.spawn;\ncp.spawn = (...a) => {\n  ${when === 'before' ? send : ''}\n  const c = real(...a);\n  require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));\n  ${when === 'after' ? send : ''}\n  return c;\n};\nrequire('node:module').syncBuiltinESMExports();\n`);
     const env = { ...process.env };
     delete env.NODE_OPTIONS;
     shim = spawn(process.execPath, ['--require', preload, SIGNET, '--child', dir, '--', process.execPath, '-e', 'setInterval(() => {}, 1000)'], { env, stdio: 'ignore' });
     const [code, signal] = await new Promise(resolve => shim.on('exit', (...how) => resolve(how)));
-    assert.deepEqual([code, signal], [143, null], 'signet waits for its program to end, and gives its status');
-    assert.equal(alive(pidOf(pidFile)), false, 'the program was ended');
+    assert.deepEqual([code, signal], [status, null], 'signet waits for its program to end, and gives its status');
+    const pid = pidOf(pidFile);
+    assert.ok(Number.isInteger(pid) && pid > 0, 'the program was started');
+    assert.equal(alive(pid), false, 'the program was ended');
   });
 }
+
+// A missing program ends in the start's error event, and a name no system call takes makes the start itself throw.
+test('a program that cannot be started gives 127, and signet stops listening for signals', async t => {
+  const dir = tempDir(t, 'pact-signet-nostart-');
+  const before = processListeners();
+  for (const program of [join(dir, 'missing'), 'a\0b']) {
+    assert.equal(await realIo().runThrough(program, [], { cwd: dir, env: {} }), 127);
+    assert.deepEqual(processListeners(), before);
+  }
+});
 
 // The setting is setup's default; with none, or no file, it is Proton Pass, and a value no row has
 // refuses setup alone, before any spawn or store call.
