@@ -100,7 +100,7 @@
       "rules": { "status": "checked", "claim": "codex debug prompt-input showed the global rules file loaded whole.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md", "form": [
         ".codex/AGENTS.md: text"
       ] },
-      "agents": { "status": "unproved", "claim": "A lens took its model and effort from its file on 0.159.0. The features keys were read in the source, not run.", "issue": "PACT-422", "form": [
+      "agents": { "status": "checked", "claim": "Each agent ran with its file's model and effort. Its features block took away the request_permissions tool, memories and plugins, which a copy without the block kept. features.apps needs a real sign-in and was not seen to act.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/agents/<name>.toml: description: string",
         ".codex/agents/<name>.toml: developer_instructions: string",
         ".codex/agents/<name>.toml: features.apps: boolean",
@@ -111,13 +111,13 @@
         ".codex/agents/<name>.toml: model_reasoning_effort: string",
         ".codex/agents/<name>.toml: name: string"
       ] },
-      "commands": { "status": "unproved", "claim": "A linked skill was listed, and allow_implicit_invocation: false hid one. disable-model-invocation in SKILL.md was not tried.", "issue": "PACT-422", "form": [
+      "commands": { "status": "checked", "claim": "The linked skills were listed, but not one whose openai.yaml sets allow_implicit_invocation: false, and $name loaded a copy of one. $pact-winnow loaded nothing while two skills had that name. Codex ignores disable-model-invocation: a skill with that alone was listed.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".agents/skills/<name> (link)/SKILL.md: description: string",
         ".agents/skills/<name> (link)/SKILL.md: disable-model-invocation: boolean",
         ".agents/skills/<name> (link)/SKILL.md: name: string",
         ".agents/skills/<name> (link)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
       ] },
-      "guard": { "status": "unproved", "claim": "The installed entry refused a guarded command on 0.159.0. onFailure, added since, was run on 0.173.0 with a hook whose script is missing, and blocked the call. The entry as it is now was not run whole.", "issue": "PACT-422", "form": [
+      "guard": { "status": "checked", "claim": "The installed entry refused a guarded command with its reason and let another run. With its launcher or its script missing, it blocked the call. Hook trust was bypassed.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].command: string",
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].onFailure: string",
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].statusMessage: string",
@@ -125,7 +125,7 @@
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].type: string",
         ".codex/hooks.json: hooks.PreToolUse[].matcher: string"
       ] },
-      "usage": { "status": "unproved", "claim": "No real session has run the installed hook.", "issue": "PACT-422", "form": [
+      "usage": { "status": "checked", "claim": "The installed hook put its note into context after a tool call and with a new prompt, once in a turn of four calls while the reset time stayed the same. Hook trust was bypassed.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].command: string",
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].statusMessage: string",
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].timeout: number",
@@ -135,7 +135,7 @@
         ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
         ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].type: string"
       ] },
-      "hand-off": { "status": "unproved", "claim": "The events were probed before the build. The installed hook was not run. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "issue": "PACT-422", "form": [
+      "hand-off": { "status": "checked", "claim": "The nudge came, the sandboxed session wrote its hand-off file through the writable root, and after a compaction the file came back into context. Hook trust was bypassed. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/config.toml: sandbox_workspace_write.writable_roots[]: string",
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].command: string",
         ".codex/hooks.json: hooks.PostToolUse[].hooks[].statusMessage: string",
@@ -155,18 +155,18 @@
         ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
         ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].type: string"
       ] },
-      "status-line": { "status": "missing", "claim": "Codex's figures come from its session file, so the pact writes no status line.", "issue": "PACT-422" },
-      "allow-rules": { "status": "unproved", "claim": "codex execpolicy check took both files on 0.173.0. No session has loaded them.", "issue": "PACT-422", "form": [
+      "status-line": { "status": "missing", "claim": "Codex takes no command for its status line, only built-in items or an MCP tool. The pact needs none: the usage hook reads Codex's figures from its session file.", "issue": "PACT-422" },
+      "allow-rules": { "status": "checked", "claim": "A session ran git fetch, the cleaner's show and the app's gh form outside its sandbox, with a stand-in for gh. codex exec never asks, so a prompt was not ruled out. Commands no rule names stayed inside.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/rules/pact-cleaner.rules: host_executable(name, paths)",
         ".codex/rules/pact-cleaner.rules: prefix_rule(decision, justification, match, not_match, pattern)",
         ".codex/rules/pact-identity.rules: host_executable(name, paths)",
         ".codex/rules/pact-identity.rules: prefix_rule(decision, justification, match, not_match, pattern)"
       ] },
-      "github-app": { "status": "unproved", "claim": "No logged run on a current version.", "issue": "PACT-422", "form": [
+      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, and the shell loaded no profile. A live GitHub call was not made.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/config.toml: allow_login_shell: boolean",
         ".codex/config.toml: shell_environment_policy.set.<name>: string"
       ] },
-      "auto-mode": { "status": "missing", "claim": "The install sets no approval mode for Codex.", "issue": "PACT-422" }
+      "auto-mode": { "status": "missing", "claim": "The install sets no approval mode for Codex. Codex could take one: approval_policy with approvals_reviewer.", "issue": "PACT-422" }
     }
   },
   "antigravity": {
