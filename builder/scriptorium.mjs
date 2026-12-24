@@ -40,7 +40,7 @@
  */
 /**
  * What the page hands the workflow editor, each optional.
- * @typedef {{ onBadgesChanged?: () => void, mountShowGuide?: (slot: HTMLElement) => void, onSkillsSync?: () => void }} EditorOptions
+ * @typedef {{ onBadgesChanged?: () => void, mountShowGuide?: (slot: HTMLElement) => void, onSkillsSync?: () => void, openEfforts?: () => void }} EditorOptions
  */
 /**
  * The browser's folder picker, which TypeScript's DOM types don't hold yet.
@@ -133,10 +133,13 @@ const SETTING_ROWS = Object.freeze([
   { name: PACT.managerChoice.name, key: 'manager', def: PACT.managerChoice.def, ok: v => PACT.managerChoice.choices.includes(v) },
 ]);
 
-/** The settings the page starts at, by state key: the machine's saved ones where the installer takes them, else the defaults. */
+/**
+ * The settings the page starts at, by state key: the machine's saved ones where the installer takes them, else the defaults.
+ * @returns {{ usage: number | false, session: number | null, compact: number, identity: boolean, manager: string }}
+ */
 function startingSettings() {
   const saved = PACT.machine?.settings ?? {};
-  return Object.fromEntries(SETTING_ROWS.map(r => [r.key, Object.hasOwn(saved, r.name) && r.ok(saved[r.name]) ? saved[r.name] : r.def]));
+  return /** @type {any} */ (Object.fromEntries(SETTING_ROWS.map(r => [r.key, Object.hasOwn(saved, r.name) && r.ok(saved[r.name]) ? saved[r.name] : r.def])));
 }
 
 /** The names of the settings the person changed on this page. */
@@ -432,10 +435,16 @@ function playbooksExtra(parts, defBooks = PACT.parts.defaults.playbooks) {
  * Returns { text }, { skip } when there is nothing to keep, or { refuse }.
  */
 function builderWith(existing, state) {
+  let doc = null;
+  let unreadable = false;
+  try {
+    doc = JSON.parse(existing ?? 'null');
+  } catch {
+    unreadable = true;
+  }
+  // The file's own keys only: a workflow in it has skills of its own.
+  const [hasModels, hasFiles, hasSkills] = ['models', 'agentFiles', 'skills'].map(k => isObj(doc) && Object.hasOwn(doc, k));
   const modelsAtPact = JSON.stringify(state.models) === JSON.stringify(MODEL_NAMES);
-  const hasModels = existing !== null && /"models"\s*:/.test(existing);
-  const hasFiles = existing !== null && /"agentFiles"\s*:/.test(existing);
-  const hasSkills = existing !== null && /"skills"\s*:/.test(existing);
   const files = Object.fromEntries(Object.keys(state.own).sort().map(name => [name, ownFile(state, name)]));
   // PACT-169: the file takes the default configuration as its base and holds only the parts that differ from its parts.
   // The workflow and the playbooks go together, since a file that gives one takes the other from the same place.
@@ -446,10 +455,7 @@ function builderWith(existing, state) {
   const partKeys = Object.fromEntries(BUILDER_PART_KEYS.filter(k => (k === 'workflowGraph' || k === 'playbooks' ? workflowDiffers : differs(k))).map(k => [k, state.parts[k]]));
   const keys = { base: 'default', ...partKeys, ...(modelsAtPact && !hasModels ? {} : { models: state.models }), ...(!Object.keys(files).length && !hasFiles ? {} : { agentFiles: files }), ...(!state.skills.length && !hasSkills ? {} : { skills: state.skills }) };
   if (existing === null) return { text: `${JSON.stringify({ schema: 1, ...keys }, null, 2)}\n` };
-  let doc;
-  try {
-    doc = JSON.parse(existing);
-  } catch {
+  if (unreadable) {
     return { refuse: 'The folder already holds a builder.json that is not valid JSON, so nothing was written. Fix or move that file, then save again.' };
   }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { refuse: 'The folder already holds a builder.json that is not a JSON object, so nothing was written.' };
@@ -888,16 +894,18 @@ function copyEfforts(state, id) {
 
 // One change to the parts that can be taken back where it was made: { where, text, before, after }.
 let undoable = null;
+/** The parts as text, without where the canvas's cards sit, which drawing alone can move. */
+const partsText = parts => JSON.stringify(parts, (k, v) => (k === 'layout' ? undefined : v));
 
 /** Make `change` to the parts and offer to take it back, at `where`. */
 function withUndo(state, where, text, change) {
   const before = JSON.stringify(state.parts);
   change();
-  undoable = { where, text, before, after: JSON.stringify(state.parts) };
+  undoable = { where, text, before, after: partsText(state.parts) };
 }
 
 /** What can be taken back at `where`, or null: any other change to the parts ends the offer. */
-const undoOffer = (state, where) => (undoable?.where === where && undoable.after === JSON.stringify(state.parts) ? undoable : null);
+const undoOffer = (state, where) => (undoable?.where === where && undoable.after === partsText(state.parts) ? undoable : null);
 
 /** Put the parts back as they were before that change. */
 function takeBack(state) {
@@ -2894,8 +2902,9 @@ function workflowEditor(host, state, changed, opts = {}) {
   function tiersTab() {
     const { tiers } = state.parts;
     const called = (t, i) => t.name.trim() || `Tier ${i + 1}`;
-    const icon = (text, label, off, onclick) => {
-      const b = el('button', { type: 'button', class: 'row-x', title: label, 'aria-label': label, onclick }, text);
+    // Named for the focus by the tier's id, which a new name or place leaves as it is.
+    const icon = (t, text, label, off, onclick) => {
+      const b = el('button', { type: 'button', class: 'row-x', title: label, 'aria-label': label, 'data-focus': `${t.id} ${text}`, onclick }, text);
       b.disabled = off;
       return b;
     };
@@ -2910,9 +2919,9 @@ function workflowEditor(host, state, changed, opts = {}) {
       const twin = tiers.some(o => o !== t && o.name.trim().toLowerCase() === t.name.trim().toLowerCase());
       return el('div', { class: 'wf-group lens-row tier-card' },
         el('div', { class: 'row-line' }, el('span', { class: 'vl-num', text: String(i + 1).padStart(2, '0') }), name,
-          icon('↑', `Move ${called(t, i)} up`, i === 0, shift(-1)),
-          icon('↓', `Move ${called(t, i)} down`, i === tiers.length - 1, shift(1)),
-          icon('×', `Remove ${called(t, i)}`, tiers.length === 1, () => {
+          icon(t, '↑', `Move ${called(t, i)} up`, i === 0, shift(-1)),
+          icon(t, '↓', `Move ${called(t, i)} down`, i === tiers.length - 1, shift(1)),
+          icon(t, '×', `Remove ${called(t, i)}`, tiers.length === 1, () => {
             withUndo(state, 'tiers', `Removed ${called(t, i)}.`, () => removeTier(state, i));
             edited();
           })),
@@ -4274,11 +4283,11 @@ function boot() {
       editTiers(state, change);
       partsTouched();
     };
-    const other = c && c.model !== COLUMN_MODEL[key] ? [note(`Runs on ${c.model}`), chip(`Use the ${what} model`, false, () => {
+    const other = c && c.model !== COLUMN_MODEL[key] ? [note(`Runs on ${MODEL_NAMES.includes(c.model) ? 'the ' : ''}${c.model}`), chip(`Use the ${what} model`, false, () => {
       useColumnModel(state, at, key);
       partsTouched();
     }, 'vl-tool-chip--ghost')] : [];
-    if (other.length) other[1].setAttribute('data-focus', `${label}, model`);
+    if (other.length) other[1].setAttribute('aria-label', `Use the ${what} model for ${name}`);
     if (c && effortFixed(state, row, cell)) return [note("set in the model's name"), ...other];
     const sel = el('select', { class: 'vl-select', 'aria-label': label }, ...(c ? [] : [el('option', { value: 'none', text: 'no plan (saved)' })]), ...efforts.map(e => el('option', { value: e, text: e })));
     sel.value = c ? harnessLib.clampEffort(cellEfforts(cell, [row.id])[row.id], efforts) : 'none';

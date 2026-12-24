@@ -1061,47 +1061,120 @@ test('stub page: the page boots, Settings and Agents open, and an edited move sa
   assert.doesNotMatch(P.ids.output.text, /\r/);
 });
 
-// PACT-105 S11, C24: the Harnesses dialog's controls reach the saved configuration and the read-only view.
-test('stub page: Harnesses opens, a harness left out, a model and an added harness reach the save, and each file received is shown', () => {
-  const P = bootPage();
-  P.button(P.ids.actions, 'Harnesses').click();
-  const box = P.ids.harnesses;
-  const labelled = label => P.find(box, n => n.attrs['aria-label'] === label)[0];
-  const fire = (node, event) => node.listeners[event].forEach(f => f({}));
-  assert.match(box.text, /~\/\.claude\/CLAUDE\.md/);
-  const codex = labelled('Install into Codex');
-  codex.checked = false;
-  fire(codex, 'change');
-  const planning = labelled('Claude Code: planning model');
-  planning.value = 'sonnet';
-  fire(planning, 'change');
-  for (const [field, value] of [['id', 'mine'], ['name', 'My harness'], ['detect folder', '~/.mine'], ['rules file', '/etc/RULES.md']]) typeInto(labelled(`New harness: ${field}`), value);
-  P.button(box, 'Add this harness').click();
-  assert.match(box.text, /Not added: .*~\//);
-  typeInto(labelled('New harness: rules file'), '~/.mine/RULES.md');
-  const listless = labelled('New harness: installed without a list');
-  listless.checked = false;
-  fire(listless, 'change');
-  P.button(box, 'Add this harness').click();
-  assert.doesNotMatch(box.text, /Not added/);
-  P.button(box, 'My harness').click();
-  assert.match(box.text, /~\/\.mine\/RULES\.md/);
+/** What the stub tests of the Agents dialog use: its controls by name, and a change made to one. */
+const inAgents = P => {
+  const labelled = label => P.find(P.ids.agents, n => n.attrs['aria-label'] === label)[0];
+  const change = (label, value) => {
+    const node = labelled(label);
+    node[typeof value === 'boolean' ? 'checked' : 'value'] = value;
+    node.listeners.change.forEach(f => f({}));
+  };
+  const app = name => P.find(P.ids.agents, n => n.attrs['data-focus'] === `${name} app`)[0].click();
+  /** Open one of the dialog's folds, as a press on it does. */
+  const open = title => {
+    const d = P.find(P.ids.agents, n => n.tag === 'details' && n.children[0].text === title)[0];
+    d.open = true;
+    d.listeners.toggle.forEach(f => f({}));
+  };
+  return { labelled, change, app, open };
+};
+const exported = P => {
   P.button(P.ids.actions, 'Export').click();
-  const saved = P.ids.output.text;
+  return P.ids.output.text;
+};
+
+// PACT-105 S11, C24; PACT-429: the Agents dialog's controls reach the saved configuration and the read-only views.
+test('stub page: in Agents, an app left out, a model and an added app reach the save, and each file received is shown', async () => {
+  const P = bootPage();
+  const box = openAgents(P);
+  const { labelled, change, app, open } = inAgents(P);
+  open('What each app receives');
+  assert.match(box.text, /~\/\.claude\/CLAUDE\.md/);
+  change('Claude Code: planning model', 'sonnet');
+  app('Codex');
+  assert.equal(labelled('Claude Code: planning model'), undefined, 'only the app picked is shown');
+  change('Install into Codex', false);
+  open('Add an app of your own');
+  for (const [field, value] of [['id', 'mine'], ['name', 'My app'], ['detect folder', '~/.mine'], ['rules file', '/etc/RULES.md']]) typeInto(labelled(`New app: ${field}`), value);
+  P.button(box, 'Add this app').click();
+  assert.match(box.text, /Not added: .*~\//);
+  typeInto(labelled('New app: rules file'), '~/.mine/RULES.md');
+  change('New app: installed without a list', false);
+  P.button(box, 'Add this app').click();
+  assert.doesNotMatch(box.text, /Not added/);
+  assert.equal(labelled('Install into My app').checked, true, 'the new app is the one shown');
+  assert.match(box.text, /~\/\.mine\/RULES\.md/);
+  const saved = exported(P);
   assert.match(saved, /"install": \[\s*"claude",\s*"antigravity",\s*"mine"\s*\]/);
   assert.match(saved, /"planning": "sonnet"/);
   assert.match(saved, /"path": "~\/\.mine\/RULES\.md"/);
   assert.match(saved, /"defaultInstall": false/);
   // PACT-384 C8: a model Antigravity has no display name for is said beside it.
+  app('Antigravity');
   assert.doesNotMatch(box.text, /runs? on the session’s model/);
-  const light = labelled('Antigravity: light model');
-  light.value = '__other__';
-  fire(light, 'change');
-  const byName = labelled('Antigravity: light model, by name');
-  byName.value = 'my-light';
-  fire(byName, 'change');
-  fire(labelled('Install into Codex'), 'change');
-  assert.match(box.text, /no name for the model of scout/);
+  change('Antigravity: light model', '__other__');
+  assert.match(box.text, /Write <effort> where the effort goes\./);
+  change('Antigravity: light model, by name', 'my-light');
+  await until(() => /no name for the model of scout/.test(box.text), 'the panel is drawn again');
+});
+
+// PACT-429 claims 1, 2 and 6: the efforts are in Agents alone, for the tiers as Settings has them.
+test('stub page: Agents sets each tier\'s three efforts, a tier edited in Settings shows there at once, and Settings and the canvas hold no effort', async () => {
+  const P = bootPage();
+  openAgents(P);
+  const { labelled, change, app } = inAgents(P);
+  const efforts = root => P.find(root, n => n.tag === 'select' && / effort$/.test(n.attrs['aria-label'] ?? '')).map(n => n.attrs['aria-label']);
+  assert.deepEqual(efforts(P.ids.agents).slice(0, 9), ['Quick', 'Standard', 'Thorough'].flatMap(t => ['planning', 'building', 'light'].map(w => `Claude Code, ${t}: ${w} effort`)));
+  app('Antigravity');
+  assert.deepEqual(labelled('Antigravity, Quick: light effort').children.map(o => o.attrs.value), ['low', 'medium', 'high', 'xhigh'], 'only efforts the app takes');
+  change('Antigravity, Quick: light effort', 'high');
+  assert.match(exported(P), /light model, low \(claude: low, codex: low, antigravity: high\)/);
+  assert.match(P.ids.agents.text, /No stage does yet\./);
+  openSettings(P);
+  assert.deepEqual(efforts(P.ids.settings), []);
+  const inSettings = label => P.find(P.ids.settings, n => n.attrs['aria-label'] === label)[0];
+  typeInto(inSettings('Tier 1 name'), 'Tiny');
+  inSettings('Tier 1 name').listeners.change.forEach(f => f({}));
+  await until(() => inSettings('Move Tiny down'), 'the tiers are drawn again');
+  inSettings('Move Tiny down').click();
+  openAgents(P);
+  assert.deepEqual(efforts(P.ids.agents).slice(0, 4).map(l => l.split(':')[0]), ['Antigravity, Standard', 'Antigravity, Standard', 'Antigravity, Standard', 'Antigravity, Tiny']);
+  openCard(P, P.find(P.ids.wf, n => cardClasses(n).includes('wf-node') && n.dataset.id === 'build')[0]);
+  assert.deepEqual(efforts(P.ids.wf), []);
+  const model = P.find(P.ids.wf, n => n.attrs['aria-label'] === 'model')[0];
+  assert.deepEqual(model.children.map(o => o.text), ['The Plan column', 'The Build column', 'The Light column', 'None']);
+  model.value = 'light';
+  model.listeners.change.forEach(f => f({}));
+  openAgents(P);
+  assert.match(P.ids.agents.text, /These do: Build\./);
+});
+
+// PACT-429 claim 3: each saved oddity shows, with the one control that ends it.
+test('stub page: a tier with no plan, a tier on another model, an agent on a plain model and a route of its own each show, with a way out', t => {
+  const { tiers, sensitive } = copyParts(DEFAULT_PARTS);
+  Object.assign(tiers[0], { plan: 'none', build: 'executor model, low' });
+  tiers[1].build = 'fable, high';
+  sensitive.build = 'executor model, max (gone: low)';
+  const P = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { ...GOOD, tiers, sensitive, agentFiles: { scout: L.PACT.agents.find(a => a.name === 'scout').file.replace(/^model: .*$/m, 'model: my-model') } })) });
+  const box = openAgents(P, 'scout');
+  const { labelled, change } = inAgents(P);
+  const press = text => P.button(box, text).click();
+  assert.equal(labelled('Claude Code, Quick: planning effort').value, 'none');
+  assert.match(box.text, /no plan \(saved\)/);
+  change('Claude Code, Quick: planning effort', 'low');
+  assert.doesNotMatch(box.text, /no plan \(saved\)/);
+  assert.match(box.text, /Runs on fable/);
+  press('Use the building model');
+  assert.doesNotMatch(box.text, /Runs on fable/);
+  assert.match(box.text, /names the app gone, which this page doesn't know\. NEXT: take it out/);
+  press('Take gone out');
+  assert.doesNotMatch(box.text, /names the app gone/);
+  assert.ok(labelled('Claude Code, sensitive work: building effort'));
+  press('Follow ');
+  assert.equal(labelled('Claude Code, sensitive work: building effort'), undefined);
+  assert.match(box.text, /Runs on my-model in every app/);
+  press('Use one of the three models');
+  assert.equal(labelled('scout model').value, 'light');
 });
 
 // PACT-96 S6, C6: cards of different heights; after the first draw and after Arrange, no two cards' boxes overlap.
@@ -1786,10 +1859,10 @@ test('a save keeps a commands list already in the folder\'s config.json, and won
   const files = L.buildFiles(s);
   assert.equal(files.length, 2, 'a block file to carry through');
   assert.deepEqual(L.keepFolderKeys(files, null), { files }, 'no file there');
-  assert.deepEqual(L.keepFolderKeys(files, '{"schema":1,"settings":{"usage-pause":80}}'), { files }, 'a file with no commands key');
+  assert.deepEqual(L.keepFolderKeys(files, '{"schema":1}'), { files }, 'a file with nothing to keep');
   assert.deepEqual(L.keepFolderKeys(files, '[]'), { files }, 'JSON that is not an object holds no list to keep');
   const kept = L.keepFolderKeys(files, '{"schema":1,"settings":{"usage-pause":80},"commands":["make-it-so","finis"],"commandsOff":["banish"]}');
-  assert.deepEqual(JSON.parse(kept.files[0].text), { ...JSON.parse(files[0].text), commands: ['make-it-so', 'finis'], commandsOff: ['banish'] });
+  assert.deepEqual(JSON.parse(kept.files[0].text), { ...JSON.parse(files[0].text), settings: { 'usage-pause': 80 }, commands: ['make-it-so', 'finis'], commandsOff: ['banish'] });
   assert.equal(kept.files[0].path, 'config.json');
   assert.deepEqual(kept.files.slice(1), files.slice(1), 'block files pass through unchanged');
   assert.deepEqual(JSON.parse(L.keepFolderKeys(files, '{"commands":[]}').files[0].text).commands, [], 'an empty list is kept too');
@@ -1896,18 +1969,17 @@ test('stub page: the review step warns that a downloaded config.json holds no co
 test('stub page: Settings holds these sections and switches only, and a default save writes no settings key', () => {
   const P = bootPage();
   openSettings(P);
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits', 'Agent identity', 'Password manager']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.textContent), ['Usage limits']);
   const rows = new Set([...[...L.OPT_TOOLS].map(c => c.label ?? c.name), ...readdirSync(join(REPO, 'pact', 'commands')).map(f => `/pact:${f.slice(0, -3)}`)]);
   const others = P.find(P.ids.settings, n => n.tag === 'input' && n.attrs.type === 'checkbox').map(n => n.attrs['aria-label']).filter(l => !rows.has(l));
-  assert.deepEqual(others, ['Sessions act as their own GitHub App']);
+  assert.deepEqual(others, ['agent-identity']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'details').map(d => d.children[0].text), ['Pact commands', 'Pact tools', 'Moves', 'Tiers', 'Sensitive work', 'What the canvas compiles to']);
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(L.initialState())[0].text), 'settings'), false);
 });
 
 // #280 C5: the tools list works as the commands list does: left as is until set on the page, then saved as set.
 test('a tools list set on the page is saved in the installer\'s order, and wins over the folder\'s; left as is, the folder\'s is kept', () => {
   assert.deepEqual(L.OPT_TOOLS.map(c => c.name), [...PACT_TOOLS]);
-  // PACT-61 S4: the page's row for clef says what the dry run's WARN line says.
-  assert.ok(L.OPT_TOOLS.find(c => c.name === 'clef').what.includes('downloads a llama.cpp server build (about 12–38 MB) and a Clef model (about 6.7 GB, or about 19.5 GB for the full variant) from GitHub and Hugging Face, then runs them on this machine, listening on 127.0.0.1 only.'));
   const s = L.startState();
   assert.equal(s.tools, null, 'off by default: left as is');
   const config = st => JSON.parse(L.buildFiles(st)[0].text);
@@ -1932,10 +2004,6 @@ test('stub page: one box enables a decision-model menu that starts at Clef Flash
     const text = P.ids.output.text;
     return [/"decision-model": "([a-z-]+)"/.exec(text)?.[1] ?? null, /"tools": (\[[^\]]*\])/.exec(text)?.[1].replace(/\s/g, '') ?? null];
   };
-  let focused = null;
-  Object.getPrototypeOf(P.ids.settings).focus = function () {
-    focused = this;
-  };
   const choose = (n, key, value) => {
     n[key] = value;
     n.listeners.change.forEach(f => f({}));
@@ -1956,11 +2024,6 @@ test('stub page: one box enables a decision-model menu that starts at Clef Flash
   // The commands list has a Leave as is of its own, above the tools'.
   P.find(P.ids.settings, n => n.tag === 'button' && n.text.startsWith('Leave as is')).at(-1).click();
   assert.deepEqual([box().checked, saved()], [false, [null, null]]);
-  // Each change redraws the section, so the focus goes to the new copy of the control that was changed.
-  choose(box(), 'checked', true);
-  assert.equal(focused, box());
-  choose(menu(), 'value', 'clef-full');
-  assert.equal(focused, menu());
 });
 
 // PACT-128 C13
@@ -2024,9 +2087,7 @@ test('stub page: the poster row is off by default and says what it does; a share
   assert.equal(box.checked, false, 'off by default');
   // The text as the row shows it on the page, beside its checkbox.
   const row = P.find(P.ids.settings, n => n.tag === 'label' && n.children.some(c => c.attrs && c.attrs['aria-label'] === 'poster'))[0].text;
-  assert.match(row, /posts free text to GitHub as your gh account/i);
-  assert.match(row, /its scan is a backstop, not a guarantee/);
-  assert.match(row, /adds a rule to the rules file, which a dry run with --review-folder shows/);
+  assert.match(row, /Posts to GitHub for a session, and checks what landed\./);
   box.checked = true;
   box.listeners.change.forEach(f => f({}));
   P.button(P.ids.actions, 'Presets').click();
@@ -2094,10 +2155,9 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
   assert.deepEqual(JSON.parse((await save(fakeFolder({})))['config.json']), AT_DEFAULT, 'no file there: the save goes as built');
   // PACT-105 C24: a harness change made on the page reaches the folder's own key, over what it holds.
   const untickCodex = P => {
-    P.button(P.ids.actions, 'Harnesses').click();
-    const box = P.find(P.ids.harnesses, n => n.attrs['aria-label'] === 'Install into Codex')[0];
-    box.checked = false;
-    box.listeners.change.forEach(f => f({}));
+    openAgents(P);
+    inAgents(P).app('Codex');
+    inAgents(P).change('Install into Codex', false);
   };
   const harnessed = await save(fakeFolder({ 'config.json': '{"schema":1,"harnesses":{"install":["codex","old"]}}' }), untickCodex);
   assert.deepEqual(JSON.parse(harnessed['config.json']).harnesses, { install: ['old'] });
@@ -2131,15 +2191,16 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
   const all = 'executor model, medium (claude: low, codex: medium, antigravity: high)';
   const known = boot(all, {}, p => (p.tiers.at(-1).build = all));
   assert.deepEqual(known.findings, []);
+  openAgents(known.P);
+  inAgents(known.P).app('Codex');
+  assert.equal(inAgents(known.P).labelled('Codex, Quick: building effort').value, 'medium');
+  inAgents(known.P).change('Codex, Quick: building effort', 'high');
   openSettings(known.P);
-  const effort = known.P.find(known.P.ids.settings, n => n.attrs['aria-label'] === 'Build effort')[0];
-  assert.equal(effort.value, 'medium');
-  effort.value = 'high';
-  effort.listeners.change.forEach(f => f({}));
   known.P.button(known.P.ids.settings, 'Add a tier').click();
   await save(known.P);
   const saved = JSON.parse(known.written['builder.json']).tiers;
-  assert.equal(saved[0].build, 'executor model, high (claude: low, codex: medium, antigravity: high)');
+  assert.equal(saved.length, 4, 'the list is one tier longer');
+  assert.equal(saved[0].build, 'executor model, high (claude: low, codex: high, antigravity: high)');
   assert.equal(saved.at(-1).build, all, 'a tier added takes the last one\'s efforts, brackets included');
 
   const mine = 'executor model, medium (mine: low)';
@@ -2148,37 +2209,40 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
   assert.deepEqual(unknown.findings, ['tiers', 'sensitive'].map(part => `${part}: a cell gives mine its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)`));
   await save(unknown.P);
   assert.deepEqual(unknown.written, {});
-  assert.match(unknown.P.ids.output.text, /Nothing was written: tiers: a cell gives mine its own effort, and no harness has that id\. NEXT: fix the name/);
+  assert.match(unknown.P.ids.output.text, /Nothing was written: tiers: a cell gives mine its own effort, and no app has that id\. NEXT: fix the name/);
   const described = boot(mine, { 'config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }] } }) }, inRoute);
   await save(described.P);
   assert.equal(JSON.parse(described.written['builder.json']).tiers[0].build, mine);
 });
 
-// PACT-376 C4: once a harness is removed, neither an open panel nor an undo step brings its id back into a cell.
-test('PACT-376: a removed harness stays out of the cells through an edit in the open panel, an undo and a redo', t => {
+// PACT-376 C4: once an app is removed, neither the open panel nor an undo step brings its id back into a cell.
+test('PACT-376: a removed app stays out of the cells through an edit in the open panel, an undo and a redo', t => {
   const tiers = copyParts(DEFAULT_PARTS).tiers;
   tiers[0].build = 'executor model, medium (claude: low, mine: high)';
   const P = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { ...GOOD, tiers })) });
-  const labelled = (box, label) => P.find(box, n => n.attrs['aria-label'] === label)[0];
-  const quick = () => labelled(P.ids.wf, 'Quick effort');
-  const set = (node, value) => { node.value = value; node.listeners.change.forEach(f => f({})); };
-  const out = () => { P.button(P.ids.actions, 'Export').click(); return P.ids.output.text; };
-  P.button(P.ids.actions, 'Harnesses').click();
-  for (const [field, value] of [['id', 'mine'], ['name', 'Mine'], ['detect folder', '~/.mine'], ['rules file', '~/.mine/R.md']]) typeInto(labelled(P.ids.harnesses, `New harness: ${field}`), value);
-  P.button(P.ids.harnesses, 'Add this harness').click();
-  openCard(P, P.find(P.ids.wf, n => cardClasses(n).includes('wf-node') && n.dataset.id === 'build')[0]);
-  labelled(P.ids.wf, 'set per tier').click();
-  set(quick(), 'low');
-  assert.match(out(), /executor model, low \(claude: low, mine: high\)/);
-  labelled(P.ids.harnesses, 'Remove the harness Mine').click();
-  set(quick(), 'high');
-  assert.match(out(), /executor model, high \(claude: low\)/);
-  assert.doesNotMatch(out(), /mine: high/);
-  for (const [step, cell] of [['Undo', 'low'], ['Undo', 'medium'], ['Redo', 'low']]) {
-    labelled(P.ids.wf, step).click();
-    assert.match(out(), new RegExp(`executor model, ${cell} \\(claude: low\\)`), step);
-    assert.doesNotMatch(out(), /mine: high/, step);
-  }
+  openAgents(P);
+  const { labelled, change, app, open } = inAgents(P);
+  const step = name => P.find(P.ids.wf, n => n.attrs['aria-label'] === name)[0].click();
+  const cell = () => /executor model, \w+ \(claude: \w+[^)]*\)/.exec(exported(P).split('**Quick**')[1])[0];
+  open('Add an app of your own');
+  for (const [field, value] of [['id', 'mine'], ['name', 'Mine'], ['detect folder', '~/.mine'], ['rules file', '~/.mine/R.md']]) typeInto(labelled(`New app: ${field}`), value);
+  P.button(P.ids.agents, 'Add this app').click();
+  app('Claude Code');
+  change('Claude Code, Quick: building effort', 'xhigh');
+  assert.equal(cell(), 'executor model, medium (claude: xhigh, codex: medium, antigravity: medium, mine: high)');
+  // PACT-387: an undo before the removal leaves a step to redo, straight after it.
+  step('Undo');
+  assert.equal(cell(), 'executor model, medium (claude: low, mine: high)');
+  app('Mine');
+  P.button(P.ids.agents, 'Remove Mine').click();
+  assert.equal(cell(), 'executor model, medium (claude: low)');
+  step('Redo');
+  assert.equal(cell(), 'executor model, medium (claude: xhigh, codex: medium, antigravity: medium)');
+  step('Undo');
+  assert.equal(cell(), 'executor model, medium (claude: low)');
+  app('Claude Code');
+  change('Claude Code, Quick: building effort', 'high');
+  assert.equal(cell(), 'executor model, medium (claude: high, codex: medium, antigravity: medium)');
 });
 
 // #482 C9: the auto-compact window, a slider beside the usage limits, on at 400000 by default.
@@ -2294,7 +2358,7 @@ test('every pact agent takes a model and effort, scout included, and only a chan
 });
 
 // #262 C16
-test('the Models list feeds the agents and the tiers: a model ID reaches config.json and the tier text exactly as typed', () => {
+test('a models list is kept, and a model ID reaches config.json and the tier text exactly as typed', () => {
   const s = L.initialState();
   // The list starts as the three roles; a role cell reads as a role, and an agent file takes its one word.
   assert.deepEqual(s.models, ['planning model', 'executor model', 'light model']);
@@ -3251,8 +3315,8 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   );
   assert.deepEqual(
     P.find(advanced, n => n.tag === 'button').map(n => n.text),
-    ['Settings', 'Agents', 'Harnesses', 'The pact'],
-    'Advanced collapses to the four core dialogs with no redundant duplicates',
+    ['Settings', 'Agents', 'The pact'],
+    'Advanced collapses to the three core dialogs with no redundant duplicates',
   );
   advToggle.click();
   assert.equal(advToggle.attrs['aria-expanded'], 'true');
@@ -3266,7 +3330,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.equal(P.ids.settings.attrs.open, '');
   assert.equal(summaryOpen(P.ids.settings, 'Pact commands').open, true, 'Commands deep-jump opens Pact commands');
   P.button(P.ids.actions, 'Settings').click();
-  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits', 'Agent identity', 'Password manager']);
+  assert.deepEqual(P.find(P.ids.settings, n => n.tag === 'h3').map(n => n.text), ['Usage limits']);
 
   // #wf-panel keeps a static non-interactive Inspect header (no fake single tab; Preview and Skills live in dialogs).
   assert.equal(

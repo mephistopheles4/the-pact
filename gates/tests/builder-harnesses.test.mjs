@@ -22,7 +22,7 @@ const plain = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document; what they return is cloned into this realm. */
 function logic(page = PAGE) {
-  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'setAgentModel', 'agentTable', 'across', 'acrossTable', 'knownModels', 'unnamedAgents'];
+  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'clearAgentModel', 'savedAgentModels', 'across', 'acrossTable', 'unnamedAgents', 'touchedSettings'];
   const got = vm.runInContext(`${scriptOf(page)}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   // A state stays the page realm's object, so each setter changes it in place.
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, typeof v !== 'function' ? plain(v) : k === 'initialState' || k === 'startState' ? v : (...a) => plain(v(...a))]));
@@ -125,7 +125,7 @@ test('PACT-376 bad case: a cell naming a harness nobody described stops a save o
     s.parts.tiers[0].build = 'executor model, medium (mine: low, gone: high)';
     return lib.problems(s).filter(p => p.where === 'tiers').map(p => [p.level, p.text]);
   };
-  const text = id => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, or add that harness under Harnesses, then save again.`;
+  const text = id => `a cell gives ${id} its own effort, and no app has that id. NEXT: fix the name, take it out under Agents, or add that app there, then save again.`;
   assert.deepEqual(said(logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'))), [['error', text('gone')]]);
   assert.deepEqual(said(L), [['warn', text('mine')], ['warn', text('gone')]]);
 });
@@ -456,6 +456,11 @@ test('a page written with --out, and the committed page, read nothing from the m
 
 // ------------------------------------------------------------ PACT-111 C9: one harness's agent models
 
+/** Give one harness's own entry a model for one agent, as a saved configuration holds it. */
+const giveModel = (state, id, agent, model) => {
+  (state.harnesses.agentModels[id] ||= {})[agent] = model;
+};
+
 /** The lines of `after` that differ from `before`, per file: { path: [new lines] }. */
 function changedLines(before, after) {
   assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
@@ -466,16 +471,13 @@ function changedLines(before, after) {
     return [p, now.filter((l, i) => l !== was[i])];
   }));
 }
-const cellOf = (state, agent, id) => L.agentTable(state).rows.find(r => r.agent === agent).cells.find(c => c.id === id);
-const own = state => configOf(state).harnesses?.own;
-
 // PACT-111 C9.
 test('PACT-111 C9: one agent’s model for one harness writes only that harness’s own entry, and nothing else renders differently', t => {
   const s = L.initialState();
   // The rules' configuration notice holds the configuration's fingerprint, which any change moves.
   const renders = () => new Map([...installerRenders(t, s).rendered].map(([path, text]) => [path, text.replace(/^\*\*Configuration in effect\.\*\*.*$/m, '')]));
   const before = renders();
-  assert.equal(L.setAgentModel(s, 'codex', 'data-lens', 'big-model'), null);
+  giveModel(s, 'codex', 'data-lens', 'big-model');
   assert.deepEqual(configOf(s).harnesses, { own: [{ id: 'codex', agentModels: { 'data-lens': 'big-model' } }] });
   const changed = changedLines(before, renders());
   assert.deepEqual(Object.keys(changed), ['rendered/codex/agents/data-lens.toml']);
@@ -483,66 +485,13 @@ test('PACT-111 C9: one agent’s model for one harness writes only that harness�
 });
 
 // PACT-111 C9.
-test('PACT-111 C9: the cells show what the install would write, and choosing the default removes only that key', () => {
-  const s = L.startState();
-  const lens = () => cellOf(s, 'data-lens', 'antigravity');
-  assert.deepEqual([lens().model, lens().dropped, lens().fallback, lens().own], ['Gemini Neon (High)', false, 'Gemini Neon (High)', null]);
-  assert.deepEqual([cellOf(s, 'scout', 'claude').model, cellOf(s, 'scout', 'claude').effort], ['haiku', 'low']);
-  assert.equal(L.addHarness(s, { ...OWN, agentModels: { '*': 'every' } }), null);
-  L.setAgentModel(s, 'mine', 'scout', 'one');
-  assert.deepEqual([cellOf(s, 'scout', 'mine').model, cellOf(s, 'scout', 'mine').fallback], ['one', 'every']);
-  L.removeHarness(s, 'mine');
-  L.setAgentModel(s, 'antigravity', 'data-lens', 'flash');
-  L.setAgentModel(s, 'antigravity', 'scout', 'pro');
-  assert.deepEqual([lens().model, lens().dropped, lens().own, lens().fallback], ['flash', true, 'flash', 'Gemini Neon (High)']);
-  L.setAgentModel(s, 'antigravity', 'data-lens', null);
-  assert.deepEqual(own(s), [{ id: 'antigravity', agentModels: { scout: 'pro' } }]);
-});
-
-// PACT-111 C9.
-test('PACT-111 C9: over a folder’s own entry, a change writes its one key and “as the default says” removes only that key', () => {
+test('PACT-111 C9: over a folder’s own entry, clearing one agent’s model removes only that key', () => {
   const existing = JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'codex', agentModels: { scout: 'a', 'data-lens': 'b' } }] } });
   const s = L.initialState();
-  L.setAgentModel(s, 'codex', 'reader-lens', 'c');
-  L.setAgentModel(s, 'codex', 'scout', null);
+  L.clearAgentModel(s, 'codex', 'scout');
   const kept = JSON.parse(L.keepFolderKeys(L.buildFiles(s), existing, L.changesOf(s)).files[0].text);
-  assert.deepEqual(kept.harnesses.own[0].agentModels, { 'data-lens': 'b', 'reader-lens': 'c' });
+  assert.deepEqual(kept.harnesses.own[0].agentModels, { 'data-lens': 'b' });
 });
-
-// PACT-111 C9.
-test('PACT-111 C9: an agent the configuration gives a model shows it, locked, in every harness; a role does not lock', () => {
-  const s = L.initialState();
-  s.agents.scout.model = 'my-model';
-  s.agents['data-lens'].model = 'planning';
-  const row = name => L.agentTable(s).rows.find(r => r.agent === name).cells;
-  assert.deepEqual(row('scout').map(c => [c.id, c.model, c.locked]), KNOWN.map(h => [h.id, 'my-model', 'set by the configuration']));
-  assert.deepEqual(row('data-lens').map(c => c.locked), [null, null, null]);
-});
-
-// PACT-111 C9; PACT-135.
-test('PACT-111 C9: each harness’s model dropdowns offer its known models, and Antigravity’s also its four aliases', () => {
-  const s = L.initialState();
-  assert.deepEqual(L.knownModels(s, 'claude'), ['opus', 'haiku']);
-  assert.deepEqual(L.knownModels(s, 'antigravity'), ['inherit', 'pro', 'flash', 'flash_lite']);
-  // PACT-384: its agent files refuse the id a role would write.
-  assert.deepEqual(cellOf(s, 'data-lens', 'antigravity').roles, []);
-  // Below-minimum effort clamps up to the lowest effort the harness supports.
-  assert.equal(L.addHarness(s, { ...OWN, models: { planning: 'mine-<effort>', executor: 'mine-<effort>' }, efforts: ['medium', 'high'] }), null);
-  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-high', 'mine-high', 'mine-high']);
-  s.agents['data-lens'].effort = 'max';
-  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-high', 'mine-high', 'mine-high']);
-  s.agents['data-lens'].effort = 'low';
-  assert.deepEqual(cellOf(s, 'data-lens', 'mine').roles.map(o => o.model), ['mine-medium', 'mine-medium', 'mine-medium']);
-});
-
-// PACT-111 C9.
-for (const [name, model] of [['two words', 'two words'], ['a model holding <effort>', 'x-<effort>'], ['nothing', '']]) {
-  test(`bad agent model: ${name} is refused and nothing is written`, () => {
-    const s = L.initialState();
-    assert.match(L.setAgentModel(s, 'codex', 'scout', model) ?? '', /one word/);
-    assert.equal(Object.hasOwn(configOf(s), 'harnesses'), false);
-  });
-}
 
 /** A home whose pact folder holds the page's saved files, the way a save leaves it. */
 function savedMachine(t, state) {
@@ -559,7 +508,7 @@ function savedMachine(t, state) {
 // PACT-111 C9.
 test('PACT-111 C9: a page rebuilt from the saved configuration shows it, and saves it unchanged', t => {
   const s = L.initialState();
-  L.setAgentModel(s, 'codex', 'data-lens', 'big-model');
+  giveModel(s, 'codex', 'data-lens', 'big-model');
   // A renamed tier gives the save a builder file to rebuild from.
   s.parts.tiers[1].name = 'Deep';
   const m = savedMachine(t, s);
@@ -567,7 +516,7 @@ test('PACT-111 C9: a page rebuilt from the saved configuration shows it, and sav
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const P = logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'));
   const again = P.startState();
-  assert.equal(P.agentTable(again).rows.find(x => x.agent === 'data-lens').cells.find(c => c.id === 'codex').own, 'big-model');
+  assert.deepEqual(P.savedAgentModels(again), [{ id: 'codex', name: 'Codex', agent: 'data-lens', model: 'big-model' }]);
   const config = readFileSync(join(m.home, '.pact', 'config.json'), 'utf8');
   const kept = P.keepFolderKeys(P.buildFiles(again), config, P.changesOf(again), P.touchedAgents(again));
   assert.deepEqual(JSON.parse(kept.files[0].text).harnesses, JSON.parse(config).harnesses);
@@ -616,9 +565,9 @@ function holdsColumns(table, rendered) {
 }
 
 // PACT-111 C10.
-test('PACT-111 C10: the Across-harnesses section shows for each harness what the renderer writes for the same configuration', t => {
+test('PACT-111 C10: the table of how the apps differ shows for each harness what the renderer writes for the same configuration', t => {
   const s = L.initialState();
-  L.setAgentModel(s, 'codex', 'data-lens', 'big-model');
+  giveModel(s, 'codex', 'data-lens', 'big-model');
   const table = L.acrossTable(L.across(s));
   assert.deepEqual(table.heads.map(h => h.id), KNOWN.map(h => h.id));
   holdsColumns(table, installerRenders(t, s).rendered);
@@ -630,15 +579,17 @@ test('PACT-111 C10: the Across-harnesses section shows for each harness what the
 test('PACT-384 C8: an Antigravity agent its rules cannot name shows its own model or the session’s, and the page says which', () => {
   const s = L.initialState();
   assert.deepEqual(L.unnamedAgents(s, 'antigravity'), []);
-  L.setAgentModel(s, 'antigravity', 'scout', 'flash');
+  giveModel(s, 'antigravity', 'scout', 'flash');
   L.setHarnessModel(s, 'antigravity', 'planning', 'other-model');
   const rows = byLabel(L.acrossTable(L.across(s)));
   assert.equal(rows.scout.antigravity, 'flash, effort dropped');
   assert.equal(rows['data-lens'].antigravity, 'the session’s model');
-  const lens = cellOf(s, 'data-lens', 'antigravity');
-  assert.deepEqual([lens.model, lens.fallback, lens.dropped], ['the session’s model', 'the session’s model', false]);
   assert.deepEqual(L.unnamedAgents(s, 'antigravity'), L.PACT.agents.map(a => a.name).filter(n => n !== 'scout'));
   assert.deepEqual(L.unnamedAgents(s, 'claude'), []);
+  // An app of the person's own that takes its agents in the same format is told the same way.
+  assert.equal(L.addHarness(s, { ...OWN, agents: { dir: '~/.mine/agents', format: 'antigravity-md' }, agentModelNames: { mid: 'Mid' } }), null);
+  s.agents['data-lens'].model = 'executor';
+  assert.deepEqual(L.unnamedAgents(s, 'mine'), L.PACT.agents.map(a => a.name).filter(n => n !== 'data-lens' && n !== 'scout'));
 });
 
 const unescaped = s => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&');
@@ -655,7 +606,7 @@ function overviewMachine(t) {
   s.parts.tiers[0].name = 'Tiny';
   s.parts.tiers[0].build = 'planning model, max';
   assert.equal(L.addHarness(s, OWN), null);
-  assert.equal(L.setAgentModel(s, 'codex', 'reader-lens', 'a<b>&c'), null);
+  giveModel(s, 'codex', 'reader-lens', 'a<b>&c');
   const m = savedMachine(t, s);
   writeTree(m.home, { '.pact/install.json': JSON.stringify({ commit: 'abc', files: [{ path: join(m.home, '.claude', 'CLAUDE.md'), sha256: 'x' }] }) });
   return { ...m, state: s };
