@@ -18,6 +18,8 @@ export const GIT_NETWORK = Object.freeze(['fetch', 'pull', 'push']);
 /** Antigravity's git form's option (PACT-287 S3.D8), before the agent gitconfig's path. */
 export const INCLUDE_FORM = 'include.path=';
 export const POSTER_SCRIPT = 'poster.mjs';
+/** A path the rules teach with no quotes around it. */
+export const BARE_PATH_RE = /^[A-Za-z0-9_./:-]+$/;
 
 /**
  * Each taught command, with the short name the chaining refusal prints.
@@ -58,8 +60,14 @@ export function isGhForm(words, programName) {
 export const ghGrantStart = (/** @type {string} */ owner) => `${reEscape(`${GH_EXEC.join(' ')} ${REPO_PREFIX}${owner}`)}/${REPO_NAME_PATTERN} (?:${DASHES}|"${DASHES}") gh `;
 /** The start of Antigravity's git grant, up to the subcommand. */
 export const gitGrantStart = (/** @type {string} */ path) => `${reEscape(gitStart(path))} `;
-/** The start of Antigravity's poster grant, up to its arguments. */
-export const posterGrantStart = (/** @type {string} */ path) => `${reEscape(posterCommand(path))} `;
+/**
+ * The start of Antigravity's poster grant, up to its arguments: the path in straight single or double quotes, or
+ * bare where the rules teach it bare (PACT-390).
+ */
+export const posterGrantStart = (/** @type {string} */ path) => {
+  const forms = [...(BARE_PATH_RE.test(path) ? [path] : []), `'${path}'`, `"${path}"`];
+  return `${reEscape(posterCommand(''))}(?:${forms.map(reEscape).join('|')}) `;
+};
 
 /** The words of Codex's gh prefix rule, and the command its rules file gives as one the rule matches. */
 export const CODEX_GH_PREFIX = GH_EXEC;

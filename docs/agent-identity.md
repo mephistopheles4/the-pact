@@ -179,7 +179,9 @@ token, a key or a file's content.
   `~/.gemini/config/config.json` (in the legacy `command(unsandboxed(regex:^...$))`
   form, since `command(regex:^...$)` there is unproved), for its gh form on a
   repository under your account and for push, fetch and pull in its git form
-  (plus the anchored `poster.mjs` grant when the poster tool is on),
+  (plus the anchored `poster.mjs` grant when the poster tool is on, which takes
+  the poster's path in straight quotes, or bare where your rules file gives it
+  bare),
   keeping every no-parenthesis command it previously accepted and allowing
   parentheses only inside matching straight quotes (allowing the other quote
   kind inside, never `;`, `&`, `|`, `` ` ``, `$`, `<`, `>`, line breaks, or

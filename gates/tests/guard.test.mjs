@@ -1568,15 +1568,14 @@ function codexAllows(rulesText, tokens) {
 }
 
 // #PACT-378 C2, C3: each taught command, taken from the text that teaches it, passes the guard alone and meets its
-// harness's allow rule; chained in Antigravity it is refused.
-test('PACT-378 C2, C3: each taught command works alone on each harness, and a chained one is refused in Antigravity', async t => {
+// harness's allow rule; chained in Antigravity it is refused. A home that needs quotes is PACT-390's case.
+for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
   const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mjs')).href);
   const guarded = ['claude', ...core.GUARD_FORMATS];
   assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');
 
-  // A home whose path needs no quotes, so the poster is taught as its grant matches it (PACT-390 is the other case).
-  const at = identityHome(t, { name: 'plainhome' });
-  assert.match(slash(at.home), /^[\w./:~-]+$/, 'this test needs a temp folder whose path needs no quotes');
+  const at = identityHome(t, { name });
+  assert.equal(!/^[\w./:~-]+$/.test(slash(at.home)), quoted, 'this test needs a temp folder whose own path needs no quotes');
   const src = tempDir(t, 'pact-taught-');
   writeTree(src, { 'home/.pact/config.json': JSON.stringify({ schema: 1, tools: ['poster'], settings: { 'agent-identity': true } }) });
   mkdirSync(join(src, 'out'));
@@ -1609,7 +1608,7 @@ test('PACT-378 C2, C3: each taught command works alone on each harness, and a ch
       const forms = from === 'posting' ? taught.filter(f => f.includes('$HOME') === (shell === 'powershell')) : taught;
       assert.ok(forms.length > 0, `${harness} ${id}: its source teaches no command for ${shell}`);
       for (const form of forms) for (const args of TAUGHT_ARGS[id]) {
-        const command = `${form} ${args}`.replace('<owner>/<repo>', 'some-owner/r').replace('<scratch>', `${slash(at.home)}/scratch`);
+        const command = `${form} ${args}`.replace('<owner>/<repo>', 'some-owner/r').replace('<scratch>', 'C:/scratch');
         const ask = c => at.ask(c, harness, { shell, platform: shell === 'powershell' ? 'win32' : 'linux' });
         const said = what => wrong.push(`${harness} ${id}, ${shell}: ${what}: ${command}`);
         // PACT-309: Codex on Windows matches the gh form only with its -- quoted.

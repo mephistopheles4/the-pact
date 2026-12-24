@@ -17,7 +17,7 @@
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mjs';
 import { AGENT_EFFORTS, RENDERED_REL, Refusal, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mjs';
 import { parseChoice } from './shared.mjs';
-import { GH_FORM, POSTER_SCRIPT, gitForm, posterCommand } from '../pact/guard/github-commands.mjs';
+import { BARE_PATH_RE, GH_FORM, POSTER_SCRIPT, gitForm, posterCommand } from '../pact/guard/github-commands.mjs';
 
 export const ROLES = Object.freeze(['planning', 'executor', 'light']);
 const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -137,7 +137,6 @@ function effortWarnings(lines, h, warn) {
   for (const why of said) warn(why);
 }
 
-const SAFE_UNQUOTED_TOOL_RE = /^[A-Za-z0-9_./:-]+$/;
 const SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 const WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
 
@@ -154,7 +153,7 @@ function literalToolPath(home, toolName, platform) {
   if (!SAFE_QUOTED_TOOL_RE.test(full) || (platform === 'win32' && WIN_PATH_BAD.test(full))) {
     return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
   }
-  return { text: SAFE_UNQUOTED_TOOL_RE.test(full) ? full : `'${full}'`, isLiteral: true };
+  return { text: BARE_PATH_RE.test(full) ? full : `'${full}'`, isLiteral: true };
 }
 
 /**

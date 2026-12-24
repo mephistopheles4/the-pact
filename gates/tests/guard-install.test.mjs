@@ -994,10 +994,13 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
   const athanor2 = 'command(regex:^athanor run (?:--|\'--\'|"--") node --test [A-Za-z0-9_/-]+\\.test\\.mjs$)';
-  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2] } });
+  // The grants an install from before PACT-390 wrote, which this one replaces.
+  const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
+  const before = `regex:^node ${posterPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} [^;&|\`$()<>\\r\\n]+$`;
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2, `command(${before})`] } });
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: [`command(unsandboxed(${before}))`] } } });
   config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
-  const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
   const [posterCli] = core.antigravityPosterGrant(posterPath);
   const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
