@@ -39,7 +39,8 @@ const SKILL_POLICY = 'policy:\n  allow_implicit_invocation: false\n';
 // A table's second line, and the line between two cells of a row.
 const DELIMITER_RE = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
 const CELL_RE = /(?<!\\)\|/;
-const STAGES = Object.freeze({ plan: 'Plan', build: 'Build' });
+// The tiers table's effort columns. Light is there only when a tier or a stage uses it.
+const STAGES = Object.freeze({ plan: 'Plan', build: 'Build', light: 'Light' });
 
 const refuse = (rule, why) => {
   throw new Refusal(rule, why);
@@ -101,12 +102,13 @@ function tierTables(lines) {
   };
 }
 
-/** Each tier of the rules' tiers table: its name, and its Plan and Build cells as written. The overview of harnesses shows these. */
+/** Each tier of the rules' tiers table: its name, and its Plan, Build and, when the table has one, Light cells as written. The overview of harnesses shows these. */
 export function tierRows(rules) {
   const { tiers } = tierTables(rules.split('\n'));
   if (!tiers) return [];
   const [head, ...rows] = tiers;
-  return rows.filter(r => /^\*\*.+\*\*$/.test(cellText(r, 1))).map(r => ({ name: tierName(r), plan: cellText(r, column(head, STAGES.plan, 2)), build: cellText(r, column(head, STAGES.build, 2)) }));
+  const at = Object.entries(STAGES).map(([key, name]) => [key, column(head, name, 2)]).filter(([, i]) => i > 0);
+  return rows.filter(r => /^\*\*.+\*\*$/.test(cellText(r, 1))).map(r => ({ name: tierName(r), ...Object.fromEntries(at.map(([key, i]) => [key, cellText(r, i)])) }));
 }
 
 /** The harness ids the tables in `texts` give an effort of their own (PACT-376), each once. */

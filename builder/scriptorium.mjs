@@ -51,10 +51,10 @@
 const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA);
 
 import {
-  COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX,
+  COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX, TIER_CELLS,
   acrossColumn, acrossRows, agentModelOf, cellChoice, choiceText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
-  enoughCell, installedPlaybook, isObj, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, reconcileTiers, rosterPairs,
-  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tiersWords, unknownInCells, upgradeParts, wireSkill,
+  enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, reconcileTiers, rosterPairs,
+  sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tierCell, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
 import * as described from '../gates/harnesses.mjs';
 import * as rendered from '../gates/harness-render.mjs';
@@ -124,6 +124,24 @@ function startingTools(machine) {
   return { tools, decisionModel };
 }
 
+/** Each setting: its name in the configuration, where the state holds it, the value a save leaves out, and which values the installer takes. */
+const SETTING_ROWS = Object.freeze([
+  { name: PACT.setting.name, key: 'usage', def: PACT.setting.def, ok: v => v === PACT.setting.off || (Number.isInteger(v) && v >= PACT.setting.min && v <= PACT.setting.max) },
+  { name: PACT.session.name, key: 'session', def: null, ok: v => Number.isInteger(v) && v >= PACT.session.min && v <= PACT.session.max },
+  { name: PACT.compact.name, key: 'compact', def: PACT.compact.def, ok: v => v === PACT.compact.off || (Number.isInteger(v) && v >= PACT.compact.min && v <= PACT.compact.max && (v - PACT.compact.min) % PACT.compact.step === 0) },
+  { name: PACT.identitySwitch.name, key: 'identity', def: PACT.identitySwitch.def, ok: v => typeof v === 'boolean' },
+  { name: PACT.managerChoice.name, key: 'manager', def: PACT.managerChoice.def, ok: v => PACT.managerChoice.choices.includes(v) },
+]);
+
+/** The settings the page starts at, by state key: the machine's saved ones where the installer takes them, else the defaults. */
+function startingSettings() {
+  const saved = PACT.machine?.settings ?? {};
+  return Object.fromEntries(SETTING_ROWS.map(r => [r.key, Object.hasOwn(saved, r.name) && r.ok(saved[r.name]) ? saved[r.name] : r.def]));
+}
+
+/** The names of the settings the person changed on this page. */
+const touchedSettings = state => SETTING_ROWS.filter(r => !Object.is(state[r.key], state.settingsAt[r.key])).map(r => r.name);
+
 /** The page's state: the limits, each agent's setting, the parts Scriptorium builds and the Models list. */
 function initialState() {
   // Each agent starts at its file's own model and effort.
@@ -140,7 +158,7 @@ function initialState() {
   // but a page that looked at the machine starts tools at its config's list, so its boxes show ticked, with the clef row's model to match.
   const { tools, decisionModel } = startingTools(PACT.machine);
   // #183 T4a: skills holds the skill sources, which nothing fetches, as the builder file gives them; a save writes them into config.json.
-  return { usage: /** @type {number | false} */ (PACT.setting.def), session: null, compact: PACT.compact.def, identity: PACT.identitySwitch.def, manager: PACT.managerChoice.def, agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
+  return { ...startingSettings(), settingsAt: startingSettings(), agents, agentsAt: JSON.parse(JSON.stringify(agents)), own, parts: copyParts(PACT.ownParts || PACT.parts.defaults), models: [...(PACT.ownModels || MODEL_NAMES)], commands: null, tools, decisionModel, harnesses: { take: {}, models: {}, add: {}, remove: [], agentModels: {} }, skills: JSON.parse(JSON.stringify(PACT.ownSkills || [])) };
 }
 
 /** Each agent's fields the person changed on this page, by agent name. */
@@ -232,7 +250,7 @@ function ownProblems(state) {
 }
 
 /** What is said of a cell that gives a harness nobody described its own effort. */
-const unknownHarness = id => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, or add that harness under Harnesses, then save again.`;
+const unknownHarness = id => `a cell gives ${id} its own effort, and no harness has that id. NEXT: fix the name, take it out under Agents, or add that app there, then save again.`;
 
 /** Why the configuration a folder save writes can't stand, or null: a cell naming a harness that is neither known nor among that configuration's own. */
 function unknownInFolder(state, files) {
@@ -245,17 +263,17 @@ function unknownInFolder(state, files) {
 function problems(state) {
   const out = [];
   const s = PACT.setting;
-  if (state.usage !== s.off && (!Number.isInteger(state.usage) || state.usage < s.min || state.usage > s.max)) {
+  const settingOk = key => SETTING_ROWS.find(r => r.key === key).ok(state[key]);
+  if (!settingOk('usage')) {
     out.push({ where: s.name, level: 'error', text: `must be a whole number from ${s.min} to ${s.max}, or off` });
   }
   const ss = PACT.session;
-  if (state.session !== null && (!Number.isInteger(state.session) || state.session < ss.min || state.session > ss.max)) {
+  if (state.session !== null && !settingOk('session')) {
     out.push({ where: ss.name, level: 'error', text: `must be a whole number from ${ss.min} to ${ss.max}, or unset` });
   }
   // #482: the auto-compact window, off (0) or in tokens on its step.
   const cw = PACT.compact;
-  const cwOk = state.compact === cw.off || (Number.isInteger(state.compact) && state.compact >= cw.min && state.compact <= cw.max && (state.compact - cw.min) % cw.step === 0);
-  if (!cwOk) out.push({ where: cw.name, level: 'error', text: `must be ${cw.off} (off), or a whole number from ${cw.min} to ${cw.max} in steps of ${cw.step}` });
+  if (!settingOk('compact')) out.push({ where: cw.name, level: 'error', text: `must be ${cw.off} (off), or a whole number from ${cw.min} to ${cw.max} in steps of ${cw.step}` });
   for (const t of modelsProblems(state.models)) out.push({ where: 'models', level: 'error', text: t });
   for (const t of skillsProblems(state.skills)) out.push({ where: 'skills', level: 'error', text: t });
   out.push(...ownProblems(state));
@@ -282,14 +300,8 @@ function buildFiles(state) {
   // PACT-169: every save takes the pact's default configuration as its base, and writes only the sections that differ from it.
   /** @type {SavedConfig} */
   const config = { schema: 1, base: 'default' };
-  if (state.usage !== PACT.setting.def) config.settings = { [PACT.setting.name]: state.usage };
-  if (state.session !== null) config.settings = { ...config.settings, [PACT.session.name]: state.session };
-  // #482: the window is written only when it differs from the default; Off writes 0.
-  if (state.compact !== PACT.compact.def) config.settings = { ...config.settings, [PACT.compact.name]: state.compact };
-  // #603: the agent-identity switch is written only when on. It never goes into the tools list.
-  if (state.identity !== PACT.identitySwitch.def) config.settings = { ...config.settings, [PACT.identitySwitch.name]: state.identity };
-  // The password manager is written only when it is not the default.
-  if (state.manager !== PACT.managerChoice.def) config.settings = { ...config.settings, [PACT.managerChoice.name]: state.manager };
+  // Each setting is written only when it differs from its default. agent-identity never goes into the tools list (#603).
+  for (const { name, key, def } of SETTING_ROWS) if (state[key] !== def) config.settings = { ...config.settings, [name]: state[key] };
   // Only the fields that differ from the agent file's own are written.
   const agents = {};
   for (const a of PACT.agents) {
@@ -475,7 +487,8 @@ function topKeys(text) {
 /**
  * The files a save writes over `existing`, the text of the config.json already
  * in the folder, or null when there is none (#203), keeping its commands,
- * tools and harnesses. Until the person sets
+ * tools and harnesses, and each setting not in `settingsTouched`, the names of
+ * those the person changed on the page. Until the person sets
  * the commands on the page (S10), a commands list already there is kept as it
  * stands; without this, a save would drop it and the next install would
  * delete the commands. A tools list is kept the same way (#280). A list set
@@ -483,7 +496,7 @@ function topKeys(text) {
  * too, with `changes`, what the page changed of them, applied over them.
  * A file that isn't JSON is never replaced. Returns { files } or { refuse }.
  */
-function keepFolderKeys(files, existing, changes, touched = {}) {
+function keepFolderKeys(files, existing, changes, touched = {}, settingsTouched = []) {
   if (existing === null) return { files };
   let doc;
   try {
@@ -509,7 +522,9 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
   const object = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
   const filed = new Set(files.filter(f => f.agent).map(f => f.path));
   const settings = object(doc.agents) ? Object.entries(doc.agents).filter(([name, set]) => object(set) && !filed.has(`agents/${name}.md`)) : [];
-  if (!kept.length && !changed && !settings.length) return { files };
+  // A setting the pact retired goes; the install only prints a line for one.
+  const folderSettings = object(doc.settings) ? Object.entries(doc.settings).filter(([name]) => !PACT.retiredSettings.includes(name) && !settingsTouched.includes(name)) : [];
+  if (!kept.length && !changed && !settings.length && !folderSettings.length) return { files };
   // The installer refuses a key given twice, case folded; JSON.parse would keep the last one.
   const keys = topKeys(existing).map(k => k.toLowerCase());
   if (new Set(keys).size !== keys.length) return { refuse: 'The folder already holds a config.json that gives a key twice, which the installer refuses, so nothing was written. Fix that file, then save again.' };
@@ -518,6 +533,7 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
   // The coverage hint is gone (PACT-392): the install skips its two names in an older file, and a save leaves them out.
   if (kept.includes('tools') && Array.isArray(config.tools)) config.tools = config.tools.filter(n => n !== 'coverage');
   if (config['decision-model'] === 'jev') delete config['decision-model'];
+  if (folderSettings.length) config.settings = { ...config.settings, ...Object.fromEntries(folderSettings) };
   if (settings.length) {
     const written = config.agents || {};
     const merged = settings.map(([name, set]) => {
@@ -547,14 +563,14 @@ function keepFolderKeys(files, existing, changes, touched = {}) {
  * handle, and pass it through keepFolderKeys. No file there is not a problem;
  * a file that can't be read refuses, so nothing is written.
  */
-async function keepFolderKeysIn(dir, files, changes, touched) {
+async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched) {
   let existing = null;
   try {
     existing = await (await (await dir.getFileHandle('config.json')).getFile()).text();
   } catch (e) {
     if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.' };
   }
-  return keepFolderKeys(files, existing, changes, touched);
+  return keepFolderKeys(files, existing, changes, touched, settingsTouched);
 }
 
 // ------------------------------------------------------------ harnesses
@@ -721,20 +737,201 @@ function harnessProblems(state) {
   return out;
 }
 
-// ------------------------------------------------------------ agent models
+// ------------------------------------------------------------ efforts
 
-/** Set the model one agent takes in one harness, null for the default: null, or why the install would refuse it. */
-function setAgentModel(state, id, agent, model) {
-  if (model !== null && !(/^\S{1,128}$/.test(model) && !model.includes(harnessLib.EFFORT_SLOT))) return `a model is one word of at most 128 characters, without ${harnessLib.EFFORT_SLOT}`;
-  (state.harnesses.agentModels[id] ||= {})[agent] = model;
-  return null;
+// The model each column of the tiers table runs on: its role, and how a cell names it.
+const COLUMN_ROLE = Object.freeze({ plan: 'planning', build: 'executor', light: 'light' });
+const COLUMN_MODEL = Object.freeze({ plan: MODEL_NAMES[0], build: MODEL_NAMES[1], light: MODEL_NAMES[2] });
+// The route holds no light cell: a light stage there takes its tier's.
+const ROUTE_CELLS = Object.freeze(['plan', 'build']);
+
+const appIds = state => describedHarnesses(state).map(h => h.id);
+const effortsOf = h => h.efforts || EFFORTS;
+
+/** Each app's effort in a cell, { id: effort }, or null for a tier with no plan. */
+function cellEfforts(cell, ids) {
+  const c = cellChoice(cell);
+  if (!c) return null;
+  const own = new Map(c.apps);
+  return Object.fromEntries(ids.map(id => [id, own.get(id) ?? c.effort]));
 }
 
-/** The model names a harness's dropdowns offer: its known models, and Antigravity's four aliases. A name holding <effort> is a role's alone. */
-function knownModels(state, id) {
-  const h = PACT.harness.known.find(k => k.id === id) || describedHarnesses(state).find(x => x.id === id);
-  const aliases = h?.agents?.format === 'antigravity-md' ? ['inherit', 'pro', 'flash', 'flash_lite'] : [];
-  return [...new Set([...Object.values(h?.models || {}).filter(m => m && !m.includes(harnessLib.EFFORT_SLOT)), ...aliases])];
+/** Whether two cells give every app, those they name included, one model and one effort. */
+function sameCell(a, b, ids) {
+  const x = cellChoice(a);
+  const y = cellChoice(b);
+  if (!x || !y) return a === b;
+  const all = [...new Set([...ids, ...x.apps.map(([id]) => id), ...y.apps.map(([id]) => id)])];
+  return x.model === y.model && JSON.stringify(cellEfforts(a, all)) === JSON.stringify(cellEfforts(b, all));
+}
+
+/**
+ * A cell with every app's effort written into it. The one before the brackets
+ * is the most common; on a tie, the one `was` had when it is among them, else
+ * the first app's. A name no app here has keeps its own effort.
+ */
+function writtenCell(was, model, efforts, ids) {
+  const c = cellChoice(was);
+  const count = effort => ids.filter(id => efforts[id] === effort).length;
+  const most = Math.max(...ids.map(id => count(efforts[id])));
+  const tied = ids.map(id => efforts[id]).filter(e => count(e) === most);
+  return choiceText({
+    model: c?.model ?? model,
+    effort: c && tied.includes(c.effort) ? c.effort : tied[0],
+    apps: [...ids.map(id => /** @type {[string, string]} */ ([id, efforts[id]])), ...(c?.apps ?? []).filter(([id]) => !ids.includes(id))],
+  });
+}
+
+/** Set the efforts `changed`, by app, in the cell `key` of `at`, a tier or the route. No other app's effort moves, but a tier with no plan gets one in every app. */
+function setEfforts(state, at, key, changed) {
+  const apps = describedHarnesses(state);
+  const ids = apps.map(h => h.id);
+  const was = tierCell(at, key);
+  const had = cellEfforts(was, ids);
+  const first = Object.values(changed)[0];
+  const next = had ? { ...had, ...changed } : Object.fromEntries(apps.map(h => [h.id, harnessLib.clampEffort(first, effortsOf(h))]));
+  putCell(state, at, key, writtenCell(was, COLUMN_MODEL[key], next, ids), ids);
+}
+
+/** Write a cell, in the words it was loaded with, or not at all, when it says the same as they did: a change undone by hand leaves nothing to save. */
+function putCell(state, at, key, text, ids = appIds(state)) {
+  if (sameCell(tierCell(at, key), text, ids)) return;
+  const route = at === state.parts.sensitive;
+  const loaded = [PACT.ownParts, PACT.defaultConfig.parts].filter(Boolean).map(p => (route ? p.sensitive : p.tiers?.find(t => t.id === at.id))).filter(Boolean);
+  const before = loaded.find(x => sameCell(tierCell(x, key), text, ids));
+  if (!before) at[key] = text;
+  else if (Object.hasOwn(before, key)) at[key] = before[key];
+  else delete at[key];
+}
+
+/** Whether the sensitive route takes its tier's efforts, so the page shows no row of its own for it. */
+function routeFollows(state) {
+  const s = state.parts.sensitive;
+  const tier = state.parts.tiers.find(t => t.id === s.tier);
+  const ids = appIds(state);
+  return Boolean(tier) && ROUTE_CELLS.every(k => sameCell(s[k], tier[k], ids));
+}
+
+/** Give the sensitive route its tier's efforts. A tier with no plan has none to give, so the route keeps its own. */
+function followTier(state) {
+  const s = state.parts.sensitive;
+  const tier = state.parts.tiers.find(t => t.id === s.tier);
+  for (const k of ROUTE_CELLS) if (cellChoice(tier[k])) s[k] = tier[k];
+}
+
+/** Change the tiers or the route's tier with `change`: what named a tier now gone moves on, and a route that followed its tier still does. */
+function editTiers(state, change) {
+  const followed = routeFollows(state);
+  change();
+  syncPlaybooks(state.parts);
+  reconcileTiers(state.parts);
+  if (followed && !routeFollows(state)) followTier(state);
+}
+
+/** Add a tier after the last, at its efforts, on each column's own model. */
+function addTier(state) {
+  const { tiers } = state.parts;
+  let n = tiers.length + 1;
+  while (tiers.some(t => t.id === `tier-${n}` || t.name.trim().toLowerCase() === `tier ${n}`)) n++;
+  const last = tiers[tiers.length - 1];
+  const cells = TIER_CELLS.filter(k => Object.hasOwn(last, k)).map(k => [k, last[k] === 'none' ? 'none' : choiceText({ ...cellChoice(last[k]), model: COLUMN_MODEL[k] })]);
+  editTiers(state, () => tiers.push({ id: `tier-${n}`, name: `Tier ${n}`, fits: 'Describe the work it fits', ...Object.fromEntries(cells) }));
+}
+
+const removeTier = (state, i) => editTiers(state, () => state.parts.tiers.splice(i, 1));
+
+/** Swap a tier with its neighbour `d` places on. */
+function moveTier(state, i, d) {
+  const { tiers } = state.parts;
+  if (tiers[i + d]) [tiers[i], tiers[i + d]] = [tiers[i + d], tiers[i]];
+}
+
+/** Put a cell on its column's own model, its efforts kept. */
+const useColumnModel = (state, at, key) => editTiers(state, () => putCell(state, at, key, choiceText({ ...cellChoice(at[key]), model: COLUMN_MODEL[key] })));
+
+/** The model a cell runs on in one app, `row` of `harnessList`: '' when that app names none. */
+function cellModel(row, cell) {
+  const { model } = cellChoice(cell);
+  const role = Object.keys(COLUMN_MODEL).find(k => COLUMN_MODEL[k] === model);
+  return role ? row.models[COLUMN_ROLE[role]] || (role === 'light' ? row.models.executor : '') : model;
+}
+
+/** Whether an app takes the effort in the model's name: one of its own models, or one saved for it, holds the slot. */
+function effortInName(state, row) {
+  const known = PACT.harness.known.find(k => k.id === row.id);
+  const saved = describedHarnesses(state).find(h => h.id === row.id);
+  return [known, saved, row].some(h => Object.values(h?.models || {}).some(m => m && m.includes(harnessLib.EFFORT_SLOT)));
+}
+
+/** Whether a cell's effort does nothing in an app, since the name of the model there already fixes it. */
+const effortFixed = (state, row, cell) => effortInName(state, row) && !cellModel(row, cell).includes(harnessLib.EFFORT_SLOT);
+
+/** Give every other app the efforts of the app `id`, each at the nearest one it takes. */
+function copyEfforts(state, id) {
+  const row = harnessList(state).find(r => r.id === id);
+  const others = describedHarnesses(state).filter(h => h.id !== id);
+  const copy = (at, keys) => {
+    for (const key of keys) {
+      const cell = tierCell(at, key);
+      const from = cellEfforts(cell, [id])?.[id];
+      if (from && !effortFixed(state, row, cell)) setEfforts(state, at, key, Object.fromEntries(others.map(h => [h.id, harnessLib.clampEffort(from, effortsOf(h))])));
+    }
+  };
+  const own = !routeFollows(state);
+  editTiers(state, () => {
+    for (const t of state.parts.tiers) copy(t, TIER_CELLS);
+    if (own) copy(state.parts.sensitive, ROUTE_CELLS);
+  });
+}
+
+// One change to the parts that can be taken back where it was made: { where, text, before, after }.
+let undoable = null;
+
+/** Make `change` to the parts and offer to take it back, at `where`. */
+function withUndo(state, where, text, change) {
+  const before = JSON.stringify(state.parts);
+  change();
+  undoable = { where, text, before, after: JSON.stringify(state.parts) };
+}
+
+/** What can be taken back at `where`, or null: any other change to the parts ends the offer. */
+const undoOffer = (state, where) => (undoable?.where === where && undoable.after === JSON.stringify(state.parts) ? undoable : null);
+
+/** Put the parts back as they were before that change. */
+function takeBack(state) {
+  state.parts = JSON.parse(undoable.before);
+  syncPlaybooks(state.parts);
+  undoable = null;
+}
+
+// The models each app's menus offer, as [what is saved, what the menu says].
+const APP_MODELS = Object.freeze({
+  claude: ['opus', 'sonnet', 'haiku', 'fable'].map(m => [m, m]),
+  codex: ['gpt-6.3-astra', 'gpt-6.2-sol'].map(m => [m, m]),
+  antigravity: [['gemini-4-neon-<effort>', 'Gemini Neon'], ['gemini-helium-<effort>', 'Gemini Helium'], ['gemini-4-hydrogen-<effort>', 'Gemini Hydrogen']],
+});
+
+/** A model menu's entries for one app: its own, then those its entry and the page hold now, then the person's models list. */
+function modelMenu(state, row) {
+  const saved = describedHarnesses(state).find(h => h.id === row.id);
+  const listed = state.models.filter(m => !MODEL_NAMES.includes(m)).map(agentModelOf);
+  const menu = new Map(APP_MODELS[row.id]);
+  for (const m of [...Object.values(saved?.models || {}), ...Object.values(row.models), ...listed]) if (m && !menu.has(m)) menu.set(m, m);
+  return [...menu];
+}
+
+// ------------------------------------------------------------ agent models
+
+/** Take out the model an app's own entry gives one agent, or every agent for `*`. */
+function clearAgentModel(state, id, agent) {
+  (state.harnesses.agentModels[id] ||= {})[agent] = null;
+}
+
+/** The models the person's own entries give single agents, `*` for every other one: [{ id, name, agent, model }]. */
+function savedAgentModels(state) {
+  const own = harnessesWith(PACT.machine?.harnesses, changesOf(state))?.own || [];
+  const names = new Map(harnessList(state).map(r => [r.id, r.name]));
+  return own.flatMap(e => Object.entries(e.agentModels || {}).map(([agent, model]) => ({ id: e.id, name: names.get(e.id) ?? e.id, agent, model })));
 }
 
 /** The saved configuration and what the installer's renderer is handed for it. */
@@ -742,57 +939,6 @@ function rendering(state) {
   const { config, files } = savedConfig(state);
   const agents = new Map(PACT.agents.map(a => [a.name, configuredAgent(a, config)]));
   return { config, input: { rules: configuredRules(config, files), agents, commands: new Map(Object.entries(PACT.harness.commands)), workflows: shownPlaybooks(state).map(b => b.text) } };
-}
-
-/** The model a cell shows for what `acrossColumn` read of an agent, null for none. */
-const shownModel = pick => (pick?.dropped ? pickText(pick)[0] : (pick?.model ?? null));
-
-/**
- * One row per pact agent and a cell per listed harness: the model and effort the
- * install would write, the harness's own key, what applies without it
- * (`fallback`), the models its roles name, and why the cell is locked, or null.
- */
-function agentTable(state) {
-  const { config, input } = rendering(state);
-  const entries = config.harnesses?.own || [];
-  const all = resolved(entries);
-  // The same entries with no key of an agent's own: what "as the default says" names.
-  const bare = resolved(entries.map(e => (e.agentModels ? { ...e, agentModels: Object.fromEntries(Object.entries(e.agentModels).filter(([name]) => name === '*')) } : e)));
-  const columns = harnessList(state).map(row => {
-    const h = all.find(x => x.id === row.id);
-    return { id: row.id, name: row.name, h, own: entries.find(e => e.id === row.id)?.agentModels || {}, now: acrossColumn(harnessLib, input, h), unset: acrossColumn(harnessLib, input, bare.find(x => x.id === row.id)) };
-  });
-  const rows = PACT.agents.map(({ name }) => ({
-    agent: name,
-    cells: columns.map(({ id, h, own, now, unset }) => {
-      const set = config.agents?.[name]?.model;
-      // A model the configuration names stays; a role it names is still the harness's to map.
-      const fixed = set && !ROLES.includes(set) ? set : null;
-      const mine = id === 'claude' && Object.hasOwn(state.own, name);
-      const written = now.agents?.[name];
-      const effort = (state.agents[name] || {}).effort;
-      // A role is written as the model id it names now, which an Antigravity agent file refuses.
-      const roles = !h.models || h.agents?.format === 'antigravity-md' ? [] : ROLES.flatMap(role => {
-        const model = (role === 'light' && h.models.light) || h.models[role === 'light' ? 'executor' : role];
-        if (!model.includes(harnessLib.EFFORT_SLOT)) return [{ role, model }];
-        const taken = harnessLib.clampEffort(effort, h.efforts || PACT.agentChoices.efforts);
-        return taken ? [{ role, model: model.replace(harnessLib.EFFORT_SLOT, taken) }] : [];
-      });
-      return {
-        id,
-        files: Boolean(h.agents),
-        refusal: now.refusal,
-        locked: mine ? 'your own agent file' : fixed ? 'set by the configuration' : null,
-        model: mine ? fileModel(ownFile(state, name), {}).model : (fixed ?? shownModel(written)),
-        effort: written?.effort ?? null,
-        dropped: Boolean(written?.dropped && written.model !== null),
-        own: Object.hasOwn(own, name) ? own[name] : null,
-        fallback: shownModel(unset.agents?.[name]),
-        roles,
-      };
-    }),
-  }));
-  return { columns: columns.map(({ id, name }) => ({ id, name })), rows };
 }
 
 /** The agents one harness's rules can't name a model for, since the model their role names has no display name there. */
@@ -818,8 +964,8 @@ function acrossTable(columns) {
 function savedConfig(state) {
   const files = buildFiles(state);
   const m = PACT.machine;
-  const there = m && Object.fromEntries(Object.entries({ agents: m.agents, commands: m.commands, commandsOff: m.commandsOff, tools: m.tools, harnesses: Object.keys(m.harnesses).length ? m.harnesses : null }).filter(([, v]) => v));
-  const kept = there ? keepFolderKeys(files, JSON.stringify(there), changesOf(state), touchedAgents(state)) : { files };
+  const there = m && Object.fromEntries(Object.entries({ settings: m.settings, agents: m.agents, commands: m.commands, commandsOff: m.commandsOff, tools: m.tools, harnesses: Object.keys(m.harnesses).length ? m.harnesses : null }).filter(([, v]) => v));
+  const kept = there ? keepFolderKeys(files, JSON.stringify(there), changesOf(state), touchedAgents(state), touchedSettings(state)) : { files };
   return { config: JSON.parse(kept.files[0].text), files };
 }
 
@@ -912,7 +1058,7 @@ function receives(state, id) {
 }
 
 // Shown wherever the config.json download button is, with or without a folder picker.
-const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded config.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands. Unless you set the tools under Settings, a downloaded config.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools. A downloaded config.json never reads yours under Harnesses either: its harnesses key, there only when you change a harness, holds your changes over what this page knew, so merge it with yours, or the next install picks its harnesses without your entries.';
+const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded config.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands. Unless you set the tools under Settings, a downloaded config.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools. A downloaded config.json never reads yours for apps either: its harnesses key, there only when you change an app under Agents, holds your changes over what this page knew, so merge it with yours, or the next install picks its harnesses without your entries.';
 // Configurable pact commands (PACT-141), with defaults first and opt-in last.
 // /pact:scriptorium is not among them: every install puts it in place with the builder kit.
 const OPT_COMMANDS = Object.freeze([
@@ -1241,7 +1387,7 @@ function chip(label, on, onclick, extra, toggle) {
 // built with el() and textContent; the links are drawn on a 2D canvas, so the
 // page needs no markup string and no namespace address.
 
-const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', owner: 'None' };
+const WF_STAGE_MODELS = { plan: 'The Plan column', build: 'The Build column', light: 'The Light column', owner: 'None' };
 const WF_WHEN_LABELS = {
   'every-build': 'Every build',
   tiers: 'At these tiers',
@@ -1387,7 +1533,7 @@ const TOUR_TEXT = {
   canvas: 'A condition sits between a stage and its lenses and says when they are offered; dotted skill cards show local install status and wire below a stage. Lenses on one condition are offered together.',
   table: 'The workflow table for the active playbook, with an inline Table or Step-by-step view for the selected tier and route.',
   sim: 'Switch the active playbook, pick a tier or sensitive route, read Table or Step-by-step below, or press Run it through to animate active offers and skills.',
-  panel: 'Inspect whatever you select on the canvas here, including skill run order and local install details. Use Skills, Commands and Presets in the top bar for everyday choices, and Advanced for Settings, Agents, Harnesses and The pact.',
+  panel: 'Inspect whatever you select on the canvas here, including skill run order and local install details. Use Skills, Commands and Presets in the top bar for everyday choices, and Advanced for Settings, Agents and The pact.',
 };
 const TOUR_AT = { library: 1, zoom: 2, stage: 3, canvas: 4, table: 5, sim: 6, panel: 7 };
 const tourAt = key => ({ 'data-vl-tour': String(TOUR_AT[key]), 'data-vl-tour-text': TOUR_TEXT[key] });
@@ -4438,7 +4584,7 @@ function boot() {
       return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
     }
     // The folder's tier keys follow the tiers as last saved there.
-    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state));
+    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state));
     if (kept.refuse) return setStatus(kept.refuse, 'error');
     files = kept.files;
     const unknown = unknownInFolder(state, files);

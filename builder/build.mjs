@@ -470,7 +470,7 @@ function harnessData(root, src, renderSrc) {
 
 /**
  * What this machine's pact folder says, read only for the page
- * at its fixed path: the config's harnesses, commands and tools, and the rows
+ * at its fixed path: the config's harnesses, agents, settings, commands and tools, and the rows
  * the install dry run would list. Returns { data, findings }; what the
  * installer would refuse is a finding naming no text from the file, and the
  * page is written without it.
@@ -550,6 +550,8 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
     data: {
       harnesses: { ...(described.install ? { install: described.install } : {}), ...(own.length ? { own } : {}) },
       agents,
+      // Single values only: the page takes each it knows, and only in the shape the installer takes.
+      settings: object(config?.settings) ? Object.fromEntries(Object.entries(config.settings).filter(([, v]) => ['number', 'boolean', 'string'].includes(typeof v))) : null,
       commands: strings(config?.commands),
       commandsOff: strings(config?.commandsOff),
       tools: strings(config?.tools),

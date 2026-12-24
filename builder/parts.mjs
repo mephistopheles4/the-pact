@@ -9,7 +9,7 @@
 // and touches nothing: plain functions over plain data, safe in the page.
 //
 // The data, in a builder file (and in the page's state):
-//   tiers:         [{ id, name, fits, plan, build }]        1 to 6, lightest first; plan may be 'none'
+//   tiers:         [{ id, name, fits, plan, build, light? }]  1 to 6, lightest first; plan may be 'none', and light is LIGHT_CELL when absent
 //   sensitive:     { items: [..], tier, plan, build }       the list Claude looks for, and the route it recommends; tier is a tier id
 //   workflowGraph: { stages: [{ id, name, text, model: 'plan' | 'build' | 'owner', skipAt: [tier ids] }],
 //                    offers: [{ id, stage, when, words, agents: [names], on, tiers? }],   tiers: [tier ids], only with when 'tiers'
@@ -85,7 +85,13 @@ export function modelsProblems(list) {
   if (new Set(lower).size !== lower.length) out.push('the models list names one model twice');
   return out;
 }
-export const STAGE_MODELS = Object.freeze(['plan', 'build', 'owner']);
+export const STAGE_MODELS = Object.freeze(['plan', 'build', 'light', 'owner']);
+// A tier's cells, in the tiers table's order.
+export const TIER_CELLS = Object.freeze(['plan', 'build', 'light']);
+// A tier's light effort when it sets none.
+export const LIGHT_CELL = 'light model, low';
+/** A tier's cell for a column: its light one is optional. */
+export const tierCell = (t, key) => t[key] ?? (key === 'light' ? LIGHT_CELL : undefined);
 // Each offer condition and the words it compiles to. 'words' compiles to the
 // offer's own words, and 'tiers' to its tiers' names (tiersWords).
 export const OFFER_WHENS = Object.freeze({
@@ -499,8 +505,23 @@ function compileMoves(p) {
   return `${p.moves.map(m => [`- **${m.lead}.**`, ...wrap(m.text, 75).split('\n').map(l => `  ${l}`)].join('\n')).join('\n')}\n\n${wrap(NUDGE_LINE)}`;
 }
 
+/** Every workflow graph of the parts, each once: the default playbook's is `workflowGraph` itself on the page. */
+const graphsOf = p => [...new Set([p.workflowGraph, ...(Array.isArray(p.playbooks) ? p.playbooks : []).filter(pb => !pb.default).map(pb => pb.graph)])];
+
+/** The names of the stages that run on the light model, across every playbook. */
+export const lightStages = p => graphsOf(p).flatMap(g => g.stages).filter(st => st.model === 'light').map(st => st.name);
+
+/** Whether the light cell `v` says what a tier with none says: the light model, low in every harness. */
+function plainLight(v) {
+  const c = cellChoice(v);
+  return c !== null && c.model === MODEL_NAMES[2] && [c.effort, ...c.apps.map(([, e]) => e)].every(e => e === 'low');
+}
+
+/** The tiers table. Its Light column is there only when it says something, so a table without one stays as it was. */
 function compileTiers(p) {
-  return [row(['Tier', 'Fits', 'Plan', 'Build']), rule(4), ...p.tiers.map(t => row([`**${t.name}**`, t.fits, t.plan, t.build]))].join('\n');
+  const light = lightStages(p).length > 0 || p.tiers.some(t => !plainLight(tierCell(t, 'light')));
+  const more = cell => (light ? [cell] : []);
+  return [row(['Tier', 'Fits', 'Plan', 'Build', ...more('Light')]), rule(light ? 5 : 4), ...p.tiers.map(t => row([`**${t.name}**`, t.fits, t.plan, t.build, ...more(tierCell(t, 'light'))]))].join('\n');
 }
 
 /** The stage that holds the offer made when the sensitive route wasn't taken, by name; Test when none does. */
@@ -541,12 +562,16 @@ export function stagesInOrder(g) {
 
 /** What a tier, or the sensitive route, sets at a stage. */
 export function stageCell(p, st, tierIndex) {
-  if (tierIndex === null) return st.sensitiveText || (st.model === 'owner' ? OWNER_CELL : p.sensitive[st.model]);
+  if (tierIndex === null) {
+    if (st.sensitiveText || st.model === 'owner') return st.sensitiveText || OWNER_CELL;
+    // The route holds no light effort of its own: it takes its tier's.
+    return st.model === 'light' ? tierCell(p.tiers.find(t => t.id === p.sensitive.tier), 'light') : p.sensitive[st.model];
+  }
   const tierId = p.tiers[tierIndex].id;
   if (st.skipAt.includes(tierId)) return 'skipped';
   if (isObj(st.cells) && Object.hasOwn(st.cells, tierId)) return st.cells[tierId];
   if (st.model === 'owner') return OWNER_CELL;
-  const v = p.tiers[tierIndex][st.model];
+  const v = tierCell(p.tiers[tierIndex], st.model);
   return v === 'none' ? 'in the session, no plan' : v;
 }
 
@@ -733,13 +758,14 @@ export function partsProblems(p) {
   if (!Array.isArray(p.tiers) || !p.tiers.length || p.tiers.length > TIERS_MAX) err('tiers', `tiers must list 1 to ${TIERS_MAX} tiers`);
   else
     p.tiers.forEach((t, i) => {
-      if (!isObj(t) || !keysIn(t, ['id', 'name', 'fits', 'plan', 'build']) || typeof t.id !== 'string' || !ID_RE.test(t.id)) return err('tiers', `tier ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only name, fits, plan and build beside it`);
+      if (!isObj(t) || !keysIn(t, ['id', 'name', 'fits', ...TIER_CELLS]) || typeof t.id !== 'string' || !ID_RE.test(t.id)) return err('tiers', `tier ${i + 1}: needs an id of lowercase letters, digits and hyphens, and only name, fits, plan, build and light beside it`);
       if (tierIds.has(t.id)) err('tiers', `tier ${t.id}: the id is used twice`);
       tierIds.add(t.id);
       if (!lineOk(t.name, C.short) || !t.name.trim() || /\*/.test(t.name)) err('tiers', `tier ${t.id}: name must be one line of 1 to ${C.short} characters, with no bar or asterisk`);
       if (!lineOk(t.fits, C.line) || !t.fits.trim()) err('tiers', `tier ${t.id}: fits must be one line of 1 to ${C.line} characters, with no bar`);
       if (!(t.plan === 'none' || modelChoiceOk(t.plan))) err('tiers', `tier ${t.id}: plan must be none, or ${CELL_SHAPE}`);
       if (!modelChoiceOk(t.build)) err('tiers', `tier ${t.id}: build must be ${CELL_SHAPE}`);
+      if (Object.hasOwn(t, 'light') && !modelChoiceOk(t.light)) err('tiers', `tier ${t.id}: light must be ${CELL_SHAPE}`);
     });
   const names = (Array.isArray(p.tiers) ? p.tiers : []).filter(t => isObj(t) && typeof t.name === 'string').map(t => t.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) err('tiers', 'two tiers have one name');
@@ -773,7 +799,7 @@ export function partsProblems(p) {
       ids.add(st.id);
       if (!lineOk(st.name, C.short) || !st.name.trim()) werr(`stage ${st.id}: name must be one line of 1 to ${C.short} characters, with no bar`);
       if (!lineOk(st.text, C.line)) werr(`stage ${st.id}: text must be one line of at most ${C.line} characters`);
-      if (!STAGE_MODELS.includes(st.model)) werr(`stage ${st.id}: model must be plan, build or owner`);
+      if (!STAGE_MODELS.includes(st.model)) werr(`stage ${st.id}: model must be plan, build, light or owner`);
       if (!Array.isArray(st.skipAt) || st.skipAt.some(k => !tierIds.has(k)) || new Set(st.skipAt).size !== st.skipAt.length) werr(`stage ${st.id}: skipAt must list tiers, each once`);
       if (Object.hasOwn(st, 'cells') && (!isObj(st.cells) || Object.entries(st.cells).some(([k, v]) => !ID_RE.test(k) || !lineOk(v, PLAYBOOK_CAPS.cell) || !v.trim()))) {
         werr(`stage ${st.id}: cells must map tier ids to one-line text of 1 to ${PLAYBOOK_CAPS.cell} characters, with no bar`);
@@ -1068,7 +1094,7 @@ function cellPlaces(p) {
   const graphs = new Set([p.workflowGraph, ...(Array.isArray(p.playbooks) ? p.playbooks : []).map(pb => pb.graph)]);
   const stages = [...graphs].flatMap(g => g.stages);
   return [
-    ...p.tiers.flatMap(t => ['plan', 'build'].map(k => ['tiers', t, k])),
+    ...p.tiers.flatMap(t => TIER_CELLS.map(k => ['tiers', t, k])),
     ...['plan', 'build'].map(k => ['sensitive', p.sensitive, k]),
     ...stages.flatMap(st => [...Object.keys(st.cells ?? {}).map(k => ['workflow', st.cells, k]), ['workflow', st, 'sensitiveText']]),
   ];
@@ -1144,13 +1170,14 @@ export function acrossColumn(lib, input, h) {
 export function acrossRows(columns, names) {
   const row = (label, cell) => ({ label, cells: columns.map(c => (c.refusal ? 'the install would stop' : cell(c))) });
   const tiers = [...new Set(columns.flatMap(c => c.tiers.map(t => t.name)))];
+  const light = columns.some(c => c.tiers.some(t => Object.hasOwn(t, 'light')));
   const agentText = (c, name) => {
     const a = c.agents?.[name];
     return a ? pickText(a).join(', ') : 'no agent file';
   };
   return [
     { label: 'Models line', cells: columns.map(c => (c.refusal ? `The install would stop: ${c.refusal}` : (c.modelsLine ?? 'no models line'))) },
-    ...tiers.flatMap(name => [['Plan', 'plan'], ['Build', 'build']].map(([stage, key]) => row(`${name}, ${stage}`, c => c.tiers.find(t => t.name === name)?.[key] ?? 'no such tier'))),
+    ...tiers.flatMap(name => [['Plan', 'plan'], ['Build', 'build'], ...(light ? [['Light', 'light']] : [])].map(([stage, key]) => row(`${name}, ${stage}`, c => c.tiers.find(t => t.name === name)?.[key] ?? 'no such tier'))),
     ...names.map(name => row(name, c => agentText(c, name))),
   ];
 }
