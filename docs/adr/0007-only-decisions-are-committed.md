@@ -15,8 +15,8 @@ A plan, its review rounds, its check reports and its probe records are process, 
 - **2026-09-27** — Planned in `d692989`, with the owner's calls recorded in `b773cf8` and `c115eee`. `plan-reviewer` round 1 (`af2c056`) asked for an end-state check before `main` moves and for private material to stay with the main session; fixed in `8e899b7`. Round 2 returned `READY` (`b11335c`).
 - **2026-09-27** — The full story, and the commits that built it, are in [the ADR and log entry](../log/older.md#decisions-to-adrs-work-to-logs-and-a-check-against-the-owners-private-research).
 - **2026-10-04** — Amended by #52: live records moved from a plans folder in the tree to the issue, and the folder was retired. The main decision, that only decisions are committed, is unchanged. The owner approved the spec on #52 and chose to edit this ADR in place, not add a new one.
-- **2026-12-24** — PACT-413: the live records are on the work's issue, which is on Linear.
 - **2026-11-21** — Amended by #581: a spec in force is committed too, in `docs/spec/` behind an index. Plans, reviews and probe records stay on the issue.
 - **2026-12-11** — Amended by PACT-269: a new spec is a Linear document on its item, not a file in the tree. The owner, relayed by a lead session: "i want a linear document on the issue". The spec files already in `docs/spec/` stay until the owner decides.
 - **2026-12-11** — PACT-269: the owner decided, and the spec files are folded into the docs and the ADRs. `docs/spec/` is gone; git history keeps the files.
+- **2026-12-23** — PACT-413: the live records are on the work's issue, which is on Linear.
 - **Foreshadowed:** the root `AGENTS.md` already said, from `804e25a`, that once the GitHub repo exists only the lasting decision is committed, as one ADR.

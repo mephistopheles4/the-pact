@@ -22,4 +22,4 @@ The choice of tracker is the owner's for their own repos, not the pact's, and th
 
 ## How this was decided
 
-- **2026-12-24.** PACT-413: the tracker doc no longer says when GitHub issue text turns to data. The owner chose to say nothing about GitHub issues.
+- **2026-12-23.** PACT-413: the tracker doc no longer says when GitHub issue text turns to data. The owner chose to say nothing about GitHub issues.

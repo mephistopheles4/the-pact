@@ -2,7 +2,7 @@
 
 Holds only while an agent app is pinned. An app is pinned when it has an entry in `~/.pact/github.json` and its provider's gh-app-auth config is in place; the install checks both against GitHub when it writes them ([agent identity](../agent-identity.md) sets it up). A session counts an app as its agent app only when the pin has an entry for its own harness's provider (`claude`, `codex` or `antigravity`) and `gh app-auth list` names that app, by the pin's app id. Otherwise every app's PR is outsiders' code, and [the issue tracker doc](issue-tracker.md) holds as written. This doc changes the rules below and nothing else; the rule for Linear is unchanged.
 
-**Before you use the tracker,** state the app slug and app id that `gh app-auth list` names in your first chat message, in chat only: never in a post, or in a hand-off quoted to the record. If your clone's remote is an SSH address, or a URL rewrite sends it another way, say that your pushes go as the owner.
+**Before you read or post on GitHub,** state the app slug and app id that `gh app-auth list` names in your first chat message, in chat only: never in a post, or in a hand-off quoted to the record. If your clone's remote is an SSH address, or a URL rewrite sends it another way, say that your pushes go as the owner.
 
 ## Whose text counts
 

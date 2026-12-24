@@ -29,5 +29,5 @@ Before, an open security reason sat only in chat, in `~/.claude/pact/private/` o
 
 ## How this was decided
 
-- **2026-12-24.** PACT-413: the owner chose to say that Linear is the private tracker and to say nothing about GitHub issues, so the line on them is gone.
+- **2026-12-23.** PACT-413: the owner chose to say that Linear is the private tracker and to say nothing about GitHub issues, so the line on them is gone.
 - **2026-12-23.** PACT-402: why no author check runs moved here from ADR 0159, which is deleted.
