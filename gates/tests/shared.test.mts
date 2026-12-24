@@ -2,7 +2,7 @@
 // safe-path test, the name filter, the report and refusal types and the marker
 // pattern live in gates/shared.mts, the strict JSON reader in
 // gates/strict-json.mts (PACT-320), and seam A and the renderer hold no copy of
-// their own.
+// their own. So do the lists the installer and the builder share with them (PACT-450).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,6 +39,37 @@ const MOVED = [
   'Refused',
   // the marker pattern
   'MARKER_RE',
+  // the lists, values and patterns the installer, seam A, the renderer and the builder share (PACT-450)
+  'DEFAULT_COMMANDS',
+  'PACT_COMMANDS',
+  'PACT_TOOLS',
+  'PACT_MODULES',
+  'SEARCH_FILES',
+  'PACT_HOOKS',
+  'HOOK_SWITCH',
+  'GUARD_SCRIPTS',
+  'REVIEW_REL',
+  'REVIEW_DEST',
+  'REVIEW_DIAGRAMS_REL',
+  'REVIEW_DIAGRAMS_DEST',
+  'POSTING_REL',
+  'POSTING_DEST',
+  'TREE_CHECK_REL',
+  'TREE_CHECK_DEST',
+  'WORK_RENDER',
+  'WORK_DEST',
+  'HARNESS_ID_RE',
+  'BANNED_SETTINGS',
+  'RETIRED_AGENTS',
+  'AGENT_MODEL_RE',
+  'SKILL_REPO_RE',
+  'SKILL_COMMIT_RE',
+  'SKILL_SEGMENT_RE',
+  'SKILL_PATHS_MAX',
+  'WORKFLOWS_MAX',
+  'BUILDER_KIT',
+  'BUILDER_KIT_PATTERNS',
+  'inKit',
 ];
 
 /** The moved names `text` declares at its top level: its own copies. */
@@ -67,6 +98,17 @@ for (const file of USERS) {
 test('bad case: a copy planted back into seam A is caught', () => {
   const planted = `${readFileSync(join(GATE, 'seam-a.mts'), 'utf8')}\nfunction scanText(buf) {\n  return buf;\n}\nconst MAX_BYTES = 1;\n`;
   assert.deepEqual(ownCopies(planted), ['MAX_BYTES', 'scanText']);
+});
+
+// PACT-450: the values that no other test here holds, written out.
+test('the shared values with no other check are the fixed ones', () => {
+  assert.deepEqual(shared.PACT_MODULES, { keystore: ['signet', 'linear-app'], args: ['poster', 'cleaner', 'signet', 'linear-app'], program: ['cleaner', 'signet', 'linear-app'] });
+  assert.deepEqual(shared.SEARCH_FILES, ['search-mcp', 'program']);
+  assert.equal(shared.WORK_DEST, '.pact/work.md');
+  for (const id of ['claude', 'a', 'a-1', 'a'.repeat(32)]) assert.match(id, shared.HARNESS_ID_RE);
+  for (const id of ['', '1a', '-a', 'A', 'a.b', 'a/b', 'a_b', 'a'.repeat(33), 'a\n']) assert.doesNotMatch(id, shared.HARNESS_ID_RE);
+  for (const rel of ['pact/agents/a.md', 'pact/commands/a.md', 'pact/workflows/a.md', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets/a.json', 'builder/default-config/config.json', 'builder/default-config/blocks/a.md']) assert.ok(shared.inKit(rel), rel);
+  for (const rel of ['pact/agents/a/b.md', 'pact/tree-check.md', 'pact/tools/a.mjs', 'gates/install.mjs', 'builder/default-config/a.json']) assert.ok(!shared.inKit(rel), rel);
 });
 
 const importLines = file => readFileSync(file, 'utf8')

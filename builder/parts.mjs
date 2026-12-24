@@ -30,7 +30,7 @@
 // sensitive part has no mark there: it is the paragraph every workflow with
 // the route carries (PACT-374).
 
-import { SENSITIVE_OWN, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
+import { AGENT_MODEL_RE, RETIRED_AGENTS, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -47,15 +47,11 @@ export const MODEL_NAMES = Object.freeze(['planning model', 'executor model', 'l
 // Claude Code's short names, which an agent file takes in lower case.
 const CLAUDE_NAMES = Object.freeze(['Opus', 'Sonnet', 'Haiku', 'Fable']);
 export const EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
-// A model the person adds takes the renderer's agent model shape (#262): one
-// word, with no space or line break. The renderer keeps its own copy, and a
-// builder test holds them equal.
-export const MODEL_RE = /^\S{1,128}$/;
 export const MODELS_CAP = 32;
 
 /** Whether `m` is a model a table cell takes: a role, or one word of the gate's shape. */
 export function modelOk(m) {
-  return typeof m === 'string' && (MODEL_NAMES.includes(m) || MODEL_RE.test(m));
+  return typeof m === 'string' && (MODEL_NAMES.includes(m) || AGENT_MODEL_RE.test(m));
 }
 
 /** A tier's or the route's cell taken apart, { model, effort, apps }, or null for any other text; `choiceText` writes it back. */
@@ -399,8 +395,6 @@ export function upgradeParts(p, opts = {}) {
   return p;
 }
 
-// Agents the pact retired (#302): a saved builder file that still names one loses the name when it loads. The renderer (gates/render-core.mjs) and the install (gates/install-core.mts) keep their own copies, which a test holds equal to each other; no test holds this one equal to them.
-export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
 
 /**
  * Takes every retired agent's name out of `p`, in place: the lens offers, the
@@ -1038,10 +1032,6 @@ export function partsTexts(p) {
 // the path's last segment; nothing fetches them. The
 // installer's renderer keeps its own copy of these checks (a gate file imports
 // nothing from builder/), and a test holds the two equal on every bad case.
-export const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;
-export const SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
-const SKILL_SEGMENT_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
-export const SKILL_PATHS_MAX = 100;
 
 /**
  * What is wrong with a skills list, as fixed text naming entry and path

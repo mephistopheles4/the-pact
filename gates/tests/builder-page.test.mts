@@ -13,12 +13,12 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
-import { DEFAULT_PARTS, MODEL_RE, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
-import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mts';
-import { AGENT_MODEL_RE } from '../render-core.mjs';
+import { DEFAULT_PARTS, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
+import { CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, expectedCopySet, isStaged } from '../install-core.mts';
+import { BUILDER_KIT, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
 import { gateCode } from './gate-files.mts';
-import { GATE, RENDER, REPO, lastLine } from './text.mts';
+import { RENDER, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 import { timersNow, until } from './wait.mts';
 
@@ -2477,11 +2477,6 @@ test('a models list is kept, and a model ID reaches config.json and the tier tex
   // A model the gate would refuse is the page's error too.
   s.models.push('claude opus');
   assert.ok(L.problems(s).some(p => p.where === 'models' && p.level === 'error'));
-});
-
-// #262 S19: the builder's model shape is the renderer's.
-test('the builder takes the renderer\'s model shape', () => {
-  assert.equal(String(AGENT_MODEL_RE), String(MODEL_RE));
 });
 
 test('the page takes each lens\'s class from the renderer: five security-set, two of them egress, integrity-lens plain', () => {

@@ -9,8 +9,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_PARTS } from '../../builder/parts.mjs';
-import { BUILDER_KIT as INSTALL_KIT, BUILDER_KIT_PATTERNS as INSTALL_KIT_PATTERNS, DEFAULT_COMMANDS as INSTALL_DEFAULTS, PACT_COMMANDS as INSTALL_COMMANDS } from '../install-core.mts';
-import { BUILDER_KIT, BUILDER_KIT_PATTERNS, DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mts';
+import { DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { stage } from './payload.mts';
 import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
@@ -93,21 +92,12 @@ function seamWith(t, tree, argv) {
 }
 
 // #PACT-141 C1
-test('C1: the pact command and default lists are frozen and equal in shared.mts and install-core.mts', () => {
+test('C1: the pact command and default lists are the fixed names, frozen', () => {
   const wantDefaults = ['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur'];
   const wantAll = [...wantDefaults, 'make-it-so'];
-  assert.deepEqual([...INSTALL_DEFAULTS], [...DEFAULT_COMMANDS]);
   assert.deepEqual([...DEFAULT_COMMANDS], wantDefaults);
-  assert.deepEqual([...INSTALL_COMMANDS], [...PACT_COMMANDS]);
   assert.deepEqual([...PACT_COMMANDS], wantAll);
-  assert.ok([DEFAULT_COMMANDS, INSTALL_DEFAULTS, PACT_COMMANDS, INSTALL_COMMANDS].every(Object.isFrozen));
-});
-
-// #203 S8: seam A and the install each keep the builder kit's list; the two copies agree.
-test('the builder kit is one list: the install keeps the same files and patterns', () => {
-  assert.deepEqual([...INSTALL_KIT], [...BUILDER_KIT]);
-  assert.deepEqual(INSTALL_KIT_PATTERNS.map(String), BUILDER_KIT_PATTERNS.map(String));
-  assert.ok([BUILDER_KIT, INSTALL_KIT, BUILDER_KIT_PATTERNS, INSTALL_KIT_PATTERNS].every(Object.isFrozen));
+  assert.ok([DEFAULT_COMMANDS, PACT_COMMANDS].every(Object.isFrozen));
 });
 
 // ------------------------------------------------------------ the renderer: the commands key (S7)

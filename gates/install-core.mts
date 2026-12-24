@@ -6,48 +6,24 @@
 // paths, it does so without regard to case, except the hook key (#482), which
 // folds case on Windows only.
 //
-// Nothing here runs on import. Imports ../pact/guard/env-glob.mjs and
-// ../pact/guard/github-commands.mjs only.
+// Nothing here runs on import. Imports shared.mts, ../pact/guard/env-glob.mjs
+// and ../pact/guard/github-commands.mjs only.
 
 import { envGlob } from '../pact/guard/env-glob.mjs';
 import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mjs';
+import { AGENT_MODEL_RE, BANNED_SETTINGS, BUILDER_KIT, DEFAULT_COMMANDS, GUARD_SCRIPTS, HARNESS_ID_RE, HOOK_SWITCH, JSON_DEPTH_MAX, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, RETIRED_AGENTS, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, SKILL_PATHS_MAX, TREE_CHECK_DEST, TREE_CHECK_REL, WORKFLOWS_MAX, WORK_DEST, WORK_RENDER, inKit } from './shared.mts';
 
 export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
-// Retired lens names (#302), warned about and never deleted: the render warns when a block or a project qualities list names one, and the plan says so when a live agent file is named for one. Not RETIRED below, the old builders a first install does delete. A test holds this equal to the renderer's list; the builder page keeps a third copy in builder/parts.mjs.
-export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
-// The renderer's model shape and efforts (#262), copied: a test holds them equal.
-// A model is one word: no space or line break, at most 128 characters.
-export const AGENT_MODEL_RE = /^\S{1,128}$/;
+// The renderer's efforts (#262), copied: a test holds them equal.
 export const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // The old builder agents, which a first install deletes (#262). Not RETIRED_AGENTS above.
 export const RETIRED = Object.freeze(['agents/builder.md', 'agents/spec-builder.md', 'agents/security-builder.md']);
-// The pact's own commands (#203, PACT-141): the install's own copies of
-// DEFAULT_COMMANDS and PACT_COMMANDS in gates/shared.mts, so it works out its
-// copy set without seam A's list.
-export const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur']);
-export const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
-// The pact's own tools (#280): the install's own copy of PACT_TOOLS in
-// gates/shared.mts. A tool installs to TOOLS_DEST<name>.mjs only when the
-// configuration's tools list names it. linear-app is on it too, and the tools
-// list turns it on.
-export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
-// The modules that pact tools load: the install's own copy of PACT_MODULES in gates/shared.mts. A module
-// installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
-export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'signet', 'linear-app']) });
-// The files of Antigravity's search server (PACT-368): they install to .pact/tools/ while a harness takes the search part. The install's own
-// copy of SEARCH_FILES in gates/shared.mts.
-export const SEARCH_FILES = Object.freeze(['search-mcp', 'program']);
 const TOOLS_DEST = '.pact/tools/';
 export const SEARCH_DEST = `${TOOLS_DEST}search-mcp.mjs`;
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
 export const DEPS_LOADER_REL = 'pact/deps-load.mjs';
 export const DEPS_LOADER_DEST = '.pact/deps-load.mjs';
-// The pact's hook scripts (#482), the install's own copies of PACT_HOOKS and HOOK_SWITCH in gates/seam-a-core.mts: pact/hooks/<name>.mjs
-// installs to HOOKS_DEST<name>.mjs only while a switch of its own is on: compact-handoff with the auto-compact window, usage-pause with a
-// usage line, and run, the one script the entries start (PACT-361), with either.
-export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
-export const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
 export const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
 // Lens references (PACT-330).
@@ -210,7 +186,7 @@ export const CLEANER_DENY = permissionRules('cleaner', 'deny');
 /** Each switch's deny rules, as Claude Code's permission rules; the cleaner's are CLEANER_DENY. */
 export const SWITCH_DENY = Object.freeze(Object.fromEntries(Object.keys(DENY_KEYS).map(s => [s, s === 'cleaner' ? CLEANER_DENY : permissionRules(s, 'deny')])));
 // The cleaner's ask rules (#523 S3b): the same switch as its deny rules, in the ask list. The install records those it
-// adds under cleanerAsk. The builder's copy is in shared.mts, held equal to this one by a test.
+// adds under cleanerAsk. The builder page shows this list and CLEANER_DENY.
 export const CLEANER_ASK = permissionRules('cleaner', 'ask');
 // The terminal ask rule (PACT-240, ADR 0194): Claude Desktop's tool that types a line into the owner's own terminal tab,
 // where it runs as the owner, outside every guard hook and command rule. Claude Code asks before each call, on while
@@ -238,18 +214,10 @@ export const RETIRED_DENY = Object.freeze([
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule
 // is on. rules.json is made by the install beside them, never in a commit.
 export const GUARD_FORMATS = Object.freeze(['codex', 'antigravity']);
-export const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', ...GUARD_FORMATS]);
 const GUARD_DEST = '.pact/guard/';
 export const GUARD_TABLE_REL = 'pact/guard/rules.json';
 export const GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
 export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
-// The builder kit (#203 S6; #262), the install's own copy of seam A's list in
-// gates/shared.mts: installed under pact/builder/ in the repo's own layout
-// whenever /scriptorium installs. Its gate files are the only gate files that
-// ever install. The agents and the presets go by pattern.
-export const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gates/harness-render.mjs', 'gates/harnesses.mjs', 'gates/install-core.mjs', 'gates/render-core.mjs', 'gates/render.mjs', 'gates/shared.mjs', 'gates/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
-export const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/posting\.md$/, /^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
-export const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
 const KIT_DEST = '.pact/builder/';
 // The unrendered rules file, which the install copies into the stage for the kit; never in a commit.
 export const KIT_RULES_REL = 'pact/rules.source.md';
@@ -260,9 +228,6 @@ export const KIT_COMMAND = 'scriptorium';
 export const RULES_REL = 'pact/rules.md';
 // Where the install writes each harness's render in the stage; isStaged takes no commit's file there.
 export const RENDERED_REL = 'rendered/';
-// The work file (PACT-382): the rules source below its pact:work line, one for every harness.
-export const WORK_RENDER = `${RENDERED_REL}work.md`;
-export const WORK_DEST = '.pact/work.md';
 // Each agent format's names for the pact's tools; a tool with no name here is dropped from the agent.
 // Antigravity's are the names its command line gives a subagent (agy 1.6.3). It has none for Glob, Grep or WebFetch:
 // it takes the documented find_by_name, grep_search and read_url_content, and gives the agent nothing for them.
@@ -270,25 +235,12 @@ export const TOOL_TABLES = Object.freeze({
   'antigravity-md': Object.freeze({ Read: 'read_file', Bash: 'run_command', WebSearch: 'search_web' }),
 });
 export const OVERLAY_REL = 'pact/settings.overlay.json';
-// The review procedure file (#261): staged here, installed to one fixed live path.
-export const REVIEW_REL = 'pact/review.md';
-export const REVIEW_DEST = '.pact/review.md';
-// The diagram format file review.md points to: staged and installed beside it.
-export const REVIEW_DIAGRAMS_REL = 'pact/review-diagrams.md';
-export const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
-// The posting procedure (PACT-335): staged and installed beside the review file.
-export const POSTING_REL = 'pact/posting.md';
-export const POSTING_DEST = '.pact/posting.md';
-// The tree check (PACT-335), for a harness that can't hold an agent to its tools: staged and installed beside the review file.
-export const TREE_CHECK_REL = 'pact/tree-check.md';
-export const TREE_CHECK_DEST = '.pact/tree-check.md';
 /** The folder every harness's skills are linked from. */
 export const SKILLS_DEST = '.pact/skills/';
 // Every path the install works with is relative to the home folder.
 export const NEUTRAL_REL = '.pact';
 /** The harness id the neutral home's own files carry in the record and the backups; no harness may take it. */
 export const PACT_ID = 'pact';
-export const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // The skills folder Claude Code reads, where a skill shadows a command of its name.
 export const CLAUDE_SKILLS_REL = '.claude/skills';
 export const CONFIG_REL = '.pact/config.json';
@@ -303,12 +255,6 @@ export const LINE_CHARS = 300;
 export const RULES_CAP = 1024 * 1024;
 export const OUT_CAP = 4 * 1024 * 1024;
 export const PROJECT_CAP = 64 * 1024;
-export const JSON_DEPTH_MAX = 64;
-// Settings that run a command, load code or reach a tool server: the names
-// seam A refuses in the overlay (BANNED_SETTINGS in gates/seam-a-core.mts).
-// `hooks` left this list in #482: the overlay carries the pact's own hooks
-// block, which the allow-list holds exactly.
-export const BANNED_SETTINGS = Object.freeze(['mcpServers', 'statusLine', 'fileSuggestion', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'otelHeadersHelper', 'enabledPlugins', 'extraKnownMarketplaces', 'enableAllProjectMcpServers', 'enabledMcpjsonServers']);
 // Banned in the overlay, but the owner's own in the live file, which the merge keeps.
 export const LIVE_OWN_SETTINGS = Object.freeze(['enabledPlugins', 'extraKnownMarketplaces']);
 // The ask rules the pact once set and retired (#265, ADR 0063): the 52 the
@@ -979,7 +925,7 @@ function retiredSettingOf(l) {
   const name = RETIRED_SETTINGS.find(s => s === m[1]);
   return name ? [name, m[2]] : null;
 }
-// The auto-compact window (#482): the install's own copy of the default in gates/render-core.mjs, as it keeps PACT_TOOLS. A test holds them equal.
+// The auto-compact window (#482): the install's own copy of the default in gates/render-core.mjs. A test holds them equal.
 export const AUTO_COMPACT_DEFAULT = 400000;
 const AUTO_COMPACT_MIN = 100000;
 const AUTO_COMPACT_MAX = 1000000;
@@ -1016,13 +962,11 @@ const DECISION_MODEL_RE = /^DECISION-MODEL (clef-flash|clef-full)$/;
 const HINT_GONE_RE = /^HINT-GONE (coverage|jev)$/;
 // A skill source's path (#183 T4a), as the renderer checks it: owner/name, a full commit, a relative folder whose last segment is the skill's name.
 const SKILL_LINE_RE = /^SKILL ([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+ )(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt] )[A-Za-z0-9._-]+) ([0-9a-f]{40}) ([A-Za-z0-9._][A-Za-z0-9._-]*(?:\/[A-Za-z0-9._][A-Za-z0-9._-]*)*)$/;
-const SKILL_PATHS_MAX = 100;
 const WORKFLOW_LINE_RE = /^WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([a-z0-9][a-z0-9-]{0,63}\.md) ([0-9a-f]{64}) ([0-9a-f]{64})( default)?$/;
 // A shipped workflow file the sensitive key or an edit of `sensitive` changes (PACT-374): its hash in the commit, then the output's.
 const SHIPPED_WORKFLOW_RE = /^SHIPPED-WORKFLOW ([a-z0-9][a-z0-9-]{0,63}) ([0-9a-f]{64}) ([0-9a-f]{64})$/;
 const SENSITIVE_KEPT_RE = /^SENSITIVE-KEPT (?:(inline)|workflow ([a-z0-9][a-z0-9-]{0,63}))$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
-const WORKFLOWS_MAX = 12;
 // The pact's default configuration (#183 T4a): the stage folder the renderer
 // reads when the home folder holds no user file, and the preset it is
 // generated from, by title (a test holds the title equal to the preset's).

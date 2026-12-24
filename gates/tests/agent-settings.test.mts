@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, 
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { AGENT_EFFORTS, AGENT_MODEL_RE, AGENT_NAMES } from '../install-core.mts';
+import { AGENT_EFFORTS, AGENT_NAMES } from '../install-core.mts';
 import { copyGate, moduleMatch, plantModule } from './gate-files.mts';
 import { GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
@@ -336,7 +336,6 @@ test('the install script\'s list of agents equals the renderer\'s configurable l
   // The Node install keeps the list as a constant in its core (#153, S14).
   assert.deepEqual([...AGENT_NAMES], names(r[1]));
   assert.deepEqual(names(r[1]), PACT_AGENTS);
-  // #262: the install's copy of the model shape and the efforts.
-  assert.equal(moduleMatch(GATE, 'render', /const AGENT_MODEL_RE = (.*);/)[1], String(AGENT_MODEL_RE));
+  // #262: the install's copy of the efforts.
   assert.equal(moduleMatch(GATE, 'render', /const AGENT_EFFORTS = Object\.freeze\((\[.*\])\);/)[1], JSON.stringify(AGENT_EFFORTS).replace(/"/g, "'").replace(/,/g, ', '));
 });
