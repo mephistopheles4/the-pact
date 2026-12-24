@@ -517,7 +517,7 @@ async function main() {
     else if (text !== null && core.oldHelperIn(text)) placeholderFor.set(p, `${core.IDENTITY_GITCONFIG_PLACEHOLDER}${core.IDENTITY_OWNER_MARKER}\n${core.identityGitconfigSplit(text).owner}`);
   }
   if (ghProviders.length) {
-    idLines.unshift(`  the apply installs gh-app-auth ${core.GH_APP_AUTH.tag} with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back`);
+    idLines.unshift(`  the apply installs gh-app-auth ${core.GH_APP_AUTH.tag}, checks its sha256 and reads each app from GitHub, all with your own gh login, which it also finds when an agent session runs it; then it reads the helpers back`);
     if (findProgram('gh', ctx.env, process.platform) === null) idLines.push('WARN: agent-identity is on, but gh (GitHub CLI) is not on PATH; the apply\'s identity step needs it and refuses without it.');
     // The owner's global git config with every file it includes, as git reads it, under the home the install writes to.
     const git = findProgram('git', ctx.env, process.platform);
