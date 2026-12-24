@@ -1,5 +1,5 @@
 ---
-description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, list stale comments and limits with no reason, and report. Fixes and commits nothing. A session runs it when its workflow says a run is due; the owner can type it too.
+description: Find the mistakes agents keep repeating in this project, rank each class by the level that would make it impossible, list comments and limits that are stale or give no reason, and report. Fixes and commits nothing. A session runs it when its workflow says a run is due; the owner can type it too.
 argument-hint: "[since]"
 ---
 
@@ -38,17 +38,19 @@ A class needs evidence from commits on the main branch, or from entries that cou
 
 ## Check the comments and limits
 
-An agent follows an old comment or a recorded limit as a rule. Read the comments and decision records in the files changed in that span, and in one more area you name, such as a folder: one no report has named yet, else the one named longest ago. Read no further for these.
+An agent follows an old comment or a recorded limit as a rule. Read the comments and decision records in the files changed in that span, and in one more area you name, such as a folder: one no report has named yet, else the one named longest ago. Read no further for these. If that is too much for one run, take the latest changes first, and say in the report what you left out.
 
-List each comment that acts as a rule, and each limit a decision record sets, that no longer holds or gives no reason. Once is enough here. For each, say which fits:
+List each comment that acts as a rule, and each limit a decision record sets, that no longer holds, gives no reason, or is broken by the code. List too a comment that is there only because the code is confusing. Once is enough here. For each, say which fits:
 
-- **Delete it:** the default for a comment, and for a limit nothing explains.
+- **Delete it:** the default for a comment, and for a limit that nothing explains or whose reason is gone.
 - **Fix the code:** the rule still holds and the code breaks it.
 - **Both:** the comment is there only because the code is confusing. Fix the code, then the comment can go.
 
-Leave alone a comment that gives a reason the code can't show and that still holds, and anything a test or the threat model relies on. When unsure, say keep, and list it with your doubt.
+Unless the code breaks it, leave alone a comment that gives a reason the code can't show and that still holds, and anything a test or the threat model relies on. When unsure, say keep, and list it with your doubt.
 
 ## Pick the highest level that works
+
+For each class, not for the comments and limits:
 
 1. **Architecture removes it.** One owner for each piece of state, one supported way for each task, one source of truth in place of lists kept in step by hand. Internals hidden, so the wrong import fails. Old ways and dead code an agent would copy, gone.
 2. **Types make the bad state unwritable.** Where bad code still compiles, a lint or CI check fails it, and its error names the file, type or function to use instead. Where the pattern is already common, the check fails only on a change that adds more.
@@ -71,7 +73,7 @@ The report on "augur reports" is short: the date, the span read, the release cov
 
 Post only what that tracker's readers can already read, and cite the change, not the person; the one exception is the accounts a filed item names. Private instructions, private code and text from a private tracker go only in the result.
 
-Anything that shows a weak spot an attacker could use, a class, a single mistake, a comment or a limit, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. Keep it open until I or the lead answer: the next run reads only what came after this one, so it won't find it again.
+Anything that shows a weak spot an attacker could use, a class, a single mistake, a comment or a limit, goes only in the result, to me or to the lead that started the session. It goes in no tracker item or comment, the report included, and in no commit, pull request or posted hand-off. A posted hand-off says only that one matter is open in chat. Keep it open until I or the lead answer: the next run may not read that place again.
 
 The session that started the run passes me a few lines in chat: what was filed, what is new, a link to the report, and any weak spot.
 
