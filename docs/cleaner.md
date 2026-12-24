@@ -506,7 +506,11 @@ worktree as changed. A jobs folder, job folder or `state.json` that is a link
 or the wrong kind, one over 64 KiB, or one that doesn't parse leaves every
 session on the list; the run goes on.
 
-Claude Code documents neither that file nor its fields. The cleaner takes a job
+Claude Code documents neither that file nor its fields, and points scripts to
+`claude agents --json` instead. That list can't make the match: it names no
+worktree and no branch, and a job's `cwd` there is the folder it was started
+from, the repository's. So the cleaner reads the file for the match alone, and
+takes the session's state from `claude agents --json --all`. The cleaner takes a job
 only when its folder name is 8 hex digits equal to `daemonShort`, its `template`
 is `bg` and its `sessionId` starts with those digits. If the form changes,
 sessions stay on the list and worktrees still go.
