@@ -34,9 +34,10 @@ security ruling.
    "Where does `finding` sit on the machine's boundary?", a `choice` of
    "Something comes in from outside the machine.", "Something goes out from the
    machine to the outside." and "It starts and ends on the machine.", the last
-   counting only from 0.72. Never ask it over a network or in a cloud
-   session. Place the finding yourself too, and where the two differ, look
-   again with both answers. A finding is never dropped on its answer alone.
+   only from 0.72, and below that a boundary. Never ask it over a network or
+   in a cloud session. Place the finding yourself too, and where the two
+   differ, look again with both answers. A finding is never dropped on its
+   answer alone.
    The model never settles a security sort, a `security?` mark, a severity or
    a checkpoint pick.
 3. **Name the control that holds that boundary against this path** without
