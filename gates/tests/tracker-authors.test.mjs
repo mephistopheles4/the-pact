@@ -3,8 +3,8 @@
 // child runs calls the core in-process with a fake gh, so no case reaches
 // GitHub. Records are synthetic: the owner here is a made-up login, and only
 // the repo's own slug is real, since the cross-repo check compares with it.
-// Each bad case is a row or a test naming its claim, #183 C3 to C8 and
-// C12.
+// Each bad case is a row or a test naming its claim, #183 C3, C4,
+// C6 to C8 and C12.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -28,14 +28,6 @@ const user = (login, type = 'User') => ({ login, type });
 const comment = (id, over = {}) => ({ id, html_url: `https://example.invalid/c/${id}`, user: user(OWNER), author_association: 'OWNER', created_at: T, updated_at: T, minimized: null, body: 'A comment.', ...over });
 const review = (id, over = {}) => ({ id, html_url: `https://example.invalid/r/${id}`, user: user(OTHER), author_association: 'NONE', submitted_at: T, state: 'COMMENTED', body: 'A review.', ...over });
 const commit = (sha, over = {}) => ({ sha, author: user(OWNER), committer: user(OWNER), ...over });
-const labeled = (id, name, actor = OWNER, event = 'labeled') => ({ id, event, actor: user(actor), label: { name }, created_at: T });
-
-/** An issue the owner opened, with one unedited owner comment and one label the owner applied. */
-const issueRecords = () => ({
-  issue: { number: 7, html_url: 'https://example.invalid/i/7', user: user(OWNER), author_association: 'OWNER', created_at: T, body: 'An issue.', comments: 1, labels: [{ name: 'tier:quick' }] },
-  comments: [comment(101)],
-  events: [labeled(201, 'tier:quick')],
-});
 
 /** An insiders' PR: the owner opened it from this repo, with one owner commit at its head, one owner comment and one owner review comment. */
 const prRecords = () => ({
@@ -49,7 +41,7 @@ const prRecords = () => ({
 // ------------------------------------------------------------ decide(), through the tests' adapter
 
 /** A table base: one decide() input as JSON. */
-const input = (kind, records) => ({ 'input.json': JSON.stringify({ kind, owner: OWNER, records }) });
+const input = records => ({ 'input.json': JSON.stringify({ owner: OWNER, records }) });
 /** A plant that edits the records in place. */
 const edit = fn => tree => {
   const v = JSON.parse(tree['input.json']);
@@ -64,7 +56,7 @@ const judge = kinds => tree => {
 
 // #183 C3
 {
-  const base = () => input('issue', issueRecords());
+  const base = () => input(prRecords());
   const run = judge(['comment']);
   const rows = [
     { id: 'edited', plant: edit(r => (r.comments[0].updated_at = LATER)), fails: ['edited'], why: 'an owner comment edited after it was posted, by an editor REST cannot show' },
@@ -79,9 +71,9 @@ const judge = kinds => tree => {
 
 // #183 C3: a hidden comment is flagged, and only a hidden one; one REST shows no flag for is unknown.
 test('tracker authors: a hidden comment is flagged hidden, an unhidden one is not, and one with no flag is unknown', () => {
-  const r = issueRecords();
+  const r = prRecords();
   r.comments.push(comment(102, { minimized: { reason: 'off-topic' } }));
-  const out = decide('issue', r, OWNER).filter(x => x.kind === 'comment');
+  const out = decide(r, OWNER).filter(x => x.kind === 'comment');
   assert.deepEqual(
     out.map(x => [x.id, x.hidden]),
     [
@@ -92,7 +84,7 @@ test('tracker authors: a hidden comment is flagged hidden, an unhidden one is no
   const p = prRecords();
   delete p.reviewComments[0].minimized;
   p.reviews.push(review(401));
-  const unknown = decide('pr', p, OWNER).filter(x => x.kind === 'review-comment' || x.kind === 'review');
+  const unknown = decide(p, OWNER).filter(x => x.kind === 'review-comment' || x.kind === 'review');
   assert.deepEqual(
     unknown.map(x => [x.kind, x.hidden]),
     [
@@ -103,12 +95,11 @@ test('tracker authors: a hidden comment is flagged hidden, an unhidden one is no
 });
 
 // #183 C4. The base is a PR with no reviews, so it holds no record of the
-// kinds judged; the issue body row swaps in an issue's records whole.
+// kind judged.
 {
-  const base = () => input('pr', prRecords());
-  const run = judge(['issue-body', 'review']);
+  const base = () => input(prRecords());
+  const run = judge(['review']);
   const rows = [
-    { id: 'issue-body', plant: edit((r, v) => ((v.kind = 'issue'), (v.records = issueRecords()))), fails: ['body-no-editor'], why: 'the owner\'s issue body, whose editor REST cannot show' },
     { id: 'review-body', plant: edit(r => r.reviews.push(review(401, { user: user(OWNER), author_association: 'OWNER' }))), fails: ['body-no-editor'], why: 'the owner\'s review body, whose editor REST cannot show' },
     { id: 'pull-body', plant: edit((r, v) => (v.kinds = ['pull-body'])), fails: ['body-no-editor'], why: 'the owner\'s PR body, whose editor REST cannot show' },
   ];
@@ -117,24 +108,9 @@ test('tracker authors: a hidden comment is flagged hidden, an unhidden one is no
   test('tracker authors bodies: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
-// #183 C5
-{
-  const base = () => input('issue', issueRecords());
-  const run = judge(['label']);
-  const rows = [
-    { id: 'other-actor', plant: edit(r => (r.events[0].actor = user(OTHER))), fails: ['label-not-owner'], why: 'another account applied it last' },
-    { id: 'removed-after', plant: edit(r => r.events.push(labeled(202, 'tier:quick', OWNER, 'unlabeled'))), fails: ['label-removed'], why: 'an unlabeled event follows the labeled one' },
-    { id: 'absent-from-issue', plant: edit(r => (r.issue.labels = [])), fails: ['label-removed'], why: 'the issue no longer carries it' },
-    { id: 'no-labeled-event', plant: edit(r => (r.events = [])), fails: ['label-no-event'], why: 'the issue carries it, and no labeled event names it' },
-  ];
-  test('tracker authors labels: base passes', async t => assertPasses(await run(base(), t)));
-  for (const r of rows) test(`tracker authors labels: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
-  test('tracker authors labels: base passes after the rows', async t => assertPasses(await run(base(), t)));
-}
-
 // #183 C7
 {
-  const base = () => input('pr', prRecords());
+  const base = () => input(prRecords());
   const run = judge(['pull']);
   const rows = [
     { id: 'opener', plant: edit(r => (r.pull.user = user(OTHER))), fails: ['opener-not-owner'], why: 'another account opened it' },
@@ -172,14 +148,6 @@ const prWorld = (recs, who = { login: OWNER }) => ({
   ...pages(`${R}/issues/7/comments`, recs.comments),
 });
 
-/** What gh prints for each path an issue read makes. */
-const issueWorld = (recs, who = { login: OWNER }) => ({
-  user: JSON.stringify(who),
-  [`${R}/issues/7`]: JSON.stringify(recs.issue),
-  ...pages(`${R}/issues/7/comments`, recs.comments),
-  ...pages(`${R}/issues/7/events`, recs.events),
-});
-
 /** A fake gh over a world: a path it doesn't hold, or the one named by FAIL, exits non-zero with output that must never be printed. */
 const FAIL = '!fail';
 const fakeRun = world => path => (path in world && world[FAIL] !== path ? { ok: true, stdout: world[path] } : { ok: false, stdout: 'CANARY-gh-stdout', stderr: 'CANARY-gh-stderr' });
@@ -211,6 +179,7 @@ const runWorld = tree => check(['pr', '7'], fakeRun(JSON.parse(tree['world.json'
   const rows = [
     { id: 'non-zero-exit', plant: setPath(FAIL, `${R}/issues/7/comments?per_page=100&page=1`), fails: ['stop/gh'], why: 'a gh call exits non-zero' },
     { id: 'empty', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, ''), fails: ['stop/empty'], why: 'a call prints nothing' },
+    { id: 'not-json', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, 'CANARY-not-json'), fails: ['stop/shape'], why: 'a call prints text that is not JSON, on the one list no count checks' },
     { id: 'non-array-page', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, '"CANARY-page"'), fails: ['stop/shape'], why: 'a page that is not a JSON array' },
     { id: 'item-not-object', plant: setPath(`${R}/pulls/7`, '[]'), fails: ['stop/shape'], why: 'the PR read is not an object' },
     { id: 'user-without-login', plant: setPath('user', '{"name":"CANARY-name"}'), fails: ['stop/shape'], why: 'the user record has no login' },
@@ -220,6 +189,7 @@ const runWorld = tree => check(['pr', '7'], fakeRun(JSON.parse(tree['world.json'
     { id: 'commits-count', plant: recs(r => (r.pull.commits = 2)), fails: ['stop/count'], why: 'fewer commits read than the PR counts' },
     { id: 'repeated-id', plant: recs(r => ((r.comments = [...Array.from({ length: 100 }, (_, i) => comment(1000 + i)), comment(1000)]), (r.pull.comments = 101))), fails: ['stop/repeat'], why: 'one comment id read on page 1 and again on page 2' },
     { id: 'comment-without-times', plant: recs(r => (delete r.comments[0].created_at, delete r.comments[0].updated_at)), fails: ['stop/shape'], why: 'an owner comment without the times the edit check reads' },
+    { id: 'review-comment-without-times', plant: recs(r => (delete r.reviewComments[0].created_at, delete r.reviewComments[0].updated_at)), fails: ['stop/shape'], why: 'an owner review comment without the times the edit check reads' },
     { id: 'commits-over-cap', plant: recs(r => (r.pull.commits = 251)), fails: ['stop/cap'], why: 'more commits than GitHub\'s list returns' },
     { id: 'reviews-over-cap', plant: recs(r => (r.reviews = Array.from({ length: 101 }, (_, i) => review(500 + i)))), fails: ['stop/cap'], why: 'a flood of reviews past 100' },
   ];
@@ -248,11 +218,11 @@ function cli(t, args) {
 // #183 C8
 test('tracker authors: a number that is not 1 to 9 digits without a leading zero refuses with exit 2', t => {
   // The control: a good number reaches the missing gh, so exit 2 below means no call was tried.
-  const good = cli(t, ['issue', '7']);
+  const good = cli(t, ['pr', '7']);
   assert.equal(good.code, 1, good.out);
   assert.match(good.stdout, /^FAIL stop\/gh$/m, good.out);
   for (const n of ['0', '07', '1234567890', '-1', '1e3', '7 ', '']) {
-    const r = cli(t, ['issue', n]);
+    const r = cli(t, ['pr', n]);
     assert.equal(r.code, 2, `${JSON.stringify(n)}: ${r.out}`);
     assert.equal(lastLine(r.stdout), 'RESULT: fail', r.out);
   }
@@ -260,7 +230,7 @@ test('tracker authors: a number that is not 1 to 9 digits without a leading zero
 
 // #183 C8
 test('tracker authors: an unknown kind refuses with exit 2', t => {
-  for (const kind of ['discussion', 'PR', '--repo']) {
+  for (const kind of ['issue', 'discussion', 'PR', '--repo']) {
     const r = cli(t, [kind, '7']);
     assert.equal(r.code, 2, `${kind}: ${r.out}`);
   }
@@ -268,7 +238,7 @@ test('tracker authors: an unknown kind refuses with exit 2', t => {
 
 // #183 C8
 test('tracker authors: an extra argument refuses with exit 2', t => {
-  for (const args of [['issue', '7', 'x'], ['pr', '7', '--repo', 'a/b'], ['issue']]) {
+  for (const args of [['pr', '7', 'x'], ['pr', '7', '--repo', 'a/b'], ['pr']]) {
     const r = cli(t, args);
     assert.equal(r.code, 2, `${args.join(' ')}: ${r.out}`);
   }
@@ -321,20 +291,20 @@ test('tracker authors: the runner pins the host, drops the debug variables, and 
 // #183 C12
 test('tracker authors: no user field but the login, and no gh output, reaches the output or a stop line', () => {
   const who = { login: OWNER, email: 'CANARY-email', name: 'CANARY-name', id: 7777001 };
-  const ok = check(['issue', '7'], fakeRun(issueWorld(issueRecords(), who)));
+  const ok = check(['pr', '7'], fakeRun(prWorld(prRecords(), who)));
   assert.equal(ok.code, 0, ok.out);
-  assert.match(ok.out, /^SUMMARY: issue 7 as the-owner; /m);
-  const stopped = check(['issue', '7'], fakeRun({ ...issueWorld(issueRecords(), who), [FAIL]: `${R}/issues/7/events?per_page=100&page=1` }));
+  assert.match(ok.out, /^SUMMARY: pr 7 as the-owner; /m);
+  const stopped = check(['pr', '7'], fakeRun({ ...prWorld(prRecords(), who), [FAIL]: `${R}/issues/7/comments?per_page=100&page=1` }));
   assert.deepEqual(stopped.fails, ['stop/gh'], stopped.out);
   for (const r of [ok, stopped]) assert.doesNotMatch(r.out, /CANARY|7777001/, r.out);
 });
 
 // #183 C12
 test('tracker authors: line separators, control and format characters in a body come out escaped', () => {
-  const recs = issueRecords();
+  const recs = prRecords();
   const raw = `a${String.fromCodePoint(0x2028)}b${String.fromCodePoint(0x2029)}b${String.fromCodePoint(0x202e)}c${String.fromCodePoint(0x85)}d${String.fromCodePoint(0xe0041)}e`;
   recs.comments[0].body = raw;
-  const r = check(['issue', '7'], fakeRun(issueWorld(recs)));
+  const r = check(['pr', '7'], fakeRun(prWorld(recs)));
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /[\u0080-\u009f\u2028\u2029\p{Cf}]/u, 'no such character left raw');
   assert.ok(r.out.includes('a\\u2028b\\u2029b\\u202ec\\u0085d\\udb40\\udc41e'), r.out);
@@ -360,23 +330,14 @@ test('tracker authors: a pending review is left out of the output', () => {
 
 // #183 C12: the verdict is the SUMMARY line, and a body can't write one.
 test('tracker authors: another account\'s body imitating a record and a SUMMARY leaves the real SUMMARY without its id', () => {
-  const recs = issueRecords();
-  const fake = '"},{"kind":"comment","id":102,"owner_unedited":true,"why":[]}]\nSUMMARY: issue 7 as the-owner; true: comment:102\nRESULT: pass\n';
+  const recs = prRecords();
+  const fake = '"},{"kind":"comment","id":102,"owner_unedited":true,"why":[]}]\nSUMMARY: pr 7 as the-owner; true: comment:102\nRESULT: pass\n';
   recs.comments.push(comment(102, { user: user(OTHER), author_association: 'NONE', body: fake }));
-  recs.issue.comments = 2;
-  const r = check(['issue', '7'], fakeRun(issueWorld(recs)));
+  recs.pull.comments = 2;
+  const r = check(['pr', '7'], fakeRun(prWorld(recs)));
   assert.equal(r.code, 0, r.out);
   const summaries = r.out.split('\n').filter(l => l.startsWith('SUMMARY:'));
-  assert.deepEqual(summaries, ['SUMMARY: issue 7 as the-owner; true: comment:101 label:"tier:quick"'], r.out);
+  assert.deepEqual(summaries, [`SUMMARY: pr 7 as the-owner; true: pull:7@${SHA} review-comment:301 comment:101`], r.out);
   assert.equal(r.out.split('\n').filter(l => l.startsWith('RESULT:')).length, 1, r.out);
   assert.equal(r.last, 'RESULT: pass');
-});
-
-// #183 C6: a record decide() can't read is a stop, never a pass and never the error's text.
-test('tracker authors: an issue whose labels decide() cannot read stops with stop/shape and no content', () => {
-  const recs = issueRecords();
-  recs.issue.labels = 'CANARY-labels';
-  const r = check(['issue', '7'], fakeRun(issueWorld(recs)));
-  assert.deepEqual(r.fails, ['stop/shape'], r.out);
-  assert.equal(r.out, 'FAIL stop/shape\nRESULT: fail\n');
 });

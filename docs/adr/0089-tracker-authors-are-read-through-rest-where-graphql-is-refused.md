@@ -30,5 +30,6 @@ This page covers two parts of this repo's tracker rule, "Whose text counts" in [
 ## How this was decided
 
 - **2026-10-18.** #183, T2, on the owner's decisions in chat (D1 to D4 above). Until then, nothing counted until the owner confirmed the login.
-- **2026-12-23.** PACT-413: this repo's tracker is Linear, so this is about pull requests. The checker still has a mode for GitHub issues, which nothing teaches and PACT-414 removes.
+- **2026-12-23.** PACT-413: this repo's tracker is Linear, so this is about pull requests.
 - **2026-12-23.** PACT-408: the page takes in the pinned agent app, and drops a threat-model entry number that is gone.
+- **2026-12-24.** PACT-414: the checker reads pull requests only. Its mode for GitHub issues is gone, with the label records only that mode made: no guide used it, and it still marked GitHub issue text as the owner's.
