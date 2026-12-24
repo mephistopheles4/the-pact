@@ -187,6 +187,7 @@ jobs:
     name: gate-windows
     runs-on: windows-2025
     # Budget: 1.5 times its slowest, 24m06s, of its 11 successful runs from the merge of PR 1073 on (main and pull requests, 2026-12-24, from 19:12 UTC), rounded up.
+    #   One more run was cut off at the old 31 min limit and is not counted, so its true slowest is higher.
     timeout-minutes: 37
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -216,7 +217,7 @@ jobs:
     name: gate-node26
     runs-on: ubuntu-24.04
     # Budget: 1.5 times its slowest, 6m56s, of its 14 successful runs from the merge of PR 1073 on (main and pull requests, 2026-12-24, from 19:12 UTC), rounded up.
-    #   Three more runs were cut off at the old 7 min limit and are not counted, so its true slowest is higher.
+    #   Four more runs were cut off at the old 7 min limit and are not counted, so its true slowest is higher.
     timeout-minutes: 11
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
