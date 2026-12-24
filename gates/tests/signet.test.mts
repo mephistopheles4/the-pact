@@ -1039,6 +1039,7 @@ test('with 1Password, list calls op vault list and item list with the token, and
     BACKENDS['1password'].checkArgs(['run', '--', 'probe', word]);
     BACKENDS['1password'].checkArgs(['item', 'list', '--vault', word]);
   }
+  callsRefuse(opWorld(t), '1password');
 });
 
 // PACT-415: as for pass-cli, an updated op needs no setup.
@@ -1432,6 +1433,13 @@ const opItem = () => ({
   passkey: { privateKey: 'MARK-passkey' },
 });
 
+/** Each forbidden word sent through the manager's own call is refused, and starts nothing (PACT-424). */
+function callsRefuse(w, id) {
+  const { forbidden, call } = BACKENDS[id];
+  for (const word of forbidden) assert.throws(() => call(w.io, { path: 'x' }, ['item', word, 'x'], {}), { id: 'refused' }, `${id}: ${word}`);
+  assert.equal(w.spawns.length + w.runs.length, 0, id);
+}
+
 /** No marker on either stream, in a call's arguments or environment, or in any file under the world. */
 function noMarker(w, what) {
   assert.doesNotMatch(w.out.join(''), /MARK-/, what);
@@ -1468,6 +1476,8 @@ test('with Proton Pass, list --item prints an item\'s field names as a reference
     assert.deepEqual(w.err, [], what);
     assert.deepEqual(w.spawns.map(c => c.args), [['info'], ['item', 'view', '--vault-name', 'Agents', '--item-title', 'Linear client', '--output', 'json']], what);
     captured(w);
+    const { env } = w.spawns.at(-1).opts;
+    assert.deepEqual([env.PROTON_PASS_SESSION_DIR, env.PROTON_PASS_AGENT_REASON], [sessionDir(w.io, 'claude'), REASON], what);
     noMarker(w, what);
     // The use log names the vault and the item.
     const { mode, vault, item: logged } = JSON.parse(readFileSync(logFile(w.io), 'utf8').trim());
@@ -1481,6 +1491,7 @@ test('with Proton Pass, list --item prints an item\'s field names as a reference
     checkArgs(['run', '--', 'probe', word]);
     checkArgs(['item', 'list', '--vault-name', word]);
   }
+  callsRefuse(world(t), 'proton-pass');
 });
 
 test('with 1Password, list --item prints an item\'s field names as a reference takes them, and no value goes anywhere', async t => {

@@ -243,8 +243,8 @@ function refusal(w) {
   return id;
 }
 
-// PACT-220: the warning for an old token whose revoke failed on 2027-01-04, and its way out.
-const UNREVOKED = /an old token could not be revoked on 2027-01-04; it works until 2027-01-06, unless the client secret was rotated just before that or since/;
+// PACT-220: the warning for a token left working on 2027-01-04, and its way out.
+const UNREVOKED = /a token no longer in use was not revoked on 2027-01-04; it can work until 2027-01-06, unless the client secret was rotated just before that or since/;
 const ROTATE = /^NEXT: unless you already have for this token, rotate the client secret in Linear, save the new one in Proton Pass, then run linear-app\.mjs mint --provider (claude|codex|antigravity)$/m;
 
 async function setUp(w, p = 'claude') {
@@ -384,7 +384,7 @@ test('PACT-220: a failure that cannot be recorded says so, and the mint still su
   // The file breaks after the mint has read it.
   w.state.beforeRun = () => writeFileSync(configFile(w.io), '{');
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
-  assert.match(all(w), /^linear-app: the failed revoke could not be recorded in linear-app\.json$/m);
+  assert.match(all(w), /^linear-app: the token left working could not be recorded in linear-app\.json$/m);
 });
 
 test('PACT-220: a revoke that failed in the background is recorded by provider and dates only, and status says so until the old token expires', async t => {
@@ -401,7 +401,7 @@ test('PACT-220: a revoke that failed in the background is recorded by provider a
     assert.equal(await main(['status'], w.io), 0);
     assert.match(all(w), new RegExp(`^linear-app: ${p}: ${UNREVOKED.source}$`, 'm'));
     assert.equal(ROTATE.exec(all(w))?.[1], p, all(w));
-    assert.equal(all(w).split('could not be revoked').length, 2, 'the other providers have nothing to say');
+    assert.equal(all(w).split('was not revoked').length, 2, 'the other providers have nothing to say');
     // One millisecond before the old token's expiry it still shows; at the expiry it is gone.
     w.state.clock = NOW + 30 * DAY - 1;
     clear(w);
@@ -443,12 +443,126 @@ test('PACT-220: a record that is not two dates is left out, and the provider sta
   const w = world(t);
   await setUp(w);
   const cfg = JSON.parse(readFileSync(configFile(w.io), 'utf8'));
-  for (const unrevoked of ['x', { on: 'planted words', until: '2027-01-06T12:00:00.000Z' }, { on: '2027-01-04', until: '2099' }, { on: '2027-99-99', until: '2027-01-06T12:00:00.000Z' }, { on: ['2027-01-04'], until: ['2027-01-06T12:00:00.000Z'] }]) {
+  for (const unrevoked of ['x', { on: 'planted words', until: '2027-01-06T12:00:00.000Z' }, { on: '2027-01-04', until: '2099' }, { on: '2027-99-99', until: '2027-01-06T12:00:00.000Z' }, { on: ['2027-01-04'], until: ['2027-01-06T12:00:00.000Z'] }, { on: 'planted words', until: 'unknown' }]) {
     writeFileSync(configFile(w.io), JSON.stringify({ claude: { ...cfg.claude, unrevoked } }));
     clear(w);
     assert.equal(await main(['status'], w.io), 0);
     assert.match(all(w), /^claude: set up as linear-homunculus$/m);
-    assert.doesNotMatch(all(w), /could not be revoked/);
+    assert.doesNotMatch(all(w), /was not revoked/);
+  }
+});
+
+/** The way out for a refused new token: only a rotation after that day covers it. */
+const ROTATE_FRESH = /^NEXT: unless you have since that day, rotate the client secret in Linear, save the new one in Proton Pass, then run linear-app\.mjs mint --provider claude$/m;
+const savedRecord = w => JSON.parse(readFileSync(configFile(w.io), 'utf8')).claude.unrevoked;
+/** A background mint on 2027-01-04, two days before the stored token expires, with every revoke failing. */
+async function backgroundMint(w, code) {
+  w.state.clock = NOW + 28 * DAY;
+  w.state.revokeStatus = 503;
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), code, all(w));
+}
+
+test('PACT-425: a refused new token whose revoke failed is recorded by dates only, with no expiry guessed when Linear gave none', async t => {
+  const read = { access_token: 'lin_oauth_badscope_123456', expires_in: 30 * 86400, scope: 'read' };
+  for (const [json, until, id] of [
+    [read, '2027-02-03T12:00:00.000Z', 'grant/scopes'],
+    [{ ...read, expires_in: 86400, scope: SCOPES.join(',') }, '2027-01-05T12:00:00.000Z', 'grant/lifetime'],
+    // No lifetime, a text one, none left, and ones past any date or past the year 9999.
+    ...[undefined, '2592000', 0, -5, 1e300, 1e12].map(expires_in => [{ ...read, expires_in }, 'unknown', 'grant/scopes']),
+    [{ ...read, expires_in: 1e300, scope: SCOPES.join(',') }, 'unknown', 'grant/lifetime'],
+  ]) {
+    const what = JSON.stringify(json);
+    const w = world(t);
+    await setUp(w);
+    w.state.grant = { status: 200, json };
+    await backgroundMint(w, 1);
+    assert.equal(refusal(w), id, what);
+    assert.deepEqual(savedRecord(w), { on: '2027-01-04', until, fresh: true }, what);
+    assert.doesNotMatch(all(w) + w.state.childOut, /lin_oauth/, what);
+    assert.doesNotMatch(all(w), /revoked and not kept/, what);
+    assert.ok(!readFileSync(configFile(w.io), 'utf8').includes('lin_oauth'), what);
+    clear(w);
+    assert.equal(await main(['status'], w.io), 0);
+    assert.match(all(w), until === 'unknown' ? /was not revoked on 2027-01-04; Linear gave it no usable lifetime, so when it stops working is not known, unless the client secret was rotated after that$/m : new RegExp(`was not revoked on 2027-01-04; it can work until ${until.slice(0, 10)}, unless the client secret was rotated after that$`, 'm'), what);
+    assert.equal(/linear-app\.mjs forget --provider claude and a new setup clear this warning/.test(all(w)), until === 'unknown', what);
+    assert.match(all(w), ROTATE_FRESH, what);
+  }
+});
+
+test('PACT-425: a new token the key store refused, and whose revoke failed, is recorded', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.io.credStore.write = () => {
+    throw new Error('down');
+  };
+  await backgroundMint(w, 1);
+  assert.equal(refusal(w), 'store');
+  assert.deepEqual(savedRecord(w), { on: '2027-01-04', until: '2027-02-03T12:00:00.000Z', fresh: true });
+});
+
+test('PACT-425: the one record keeps the longest-lived token, and a revoke that worked records nothing', async t => {
+  const w = world(t);
+  await setUp(w);
+  const refused = expires_in => ({ status: 200, json: { access_token: 'lin_oauth_badscope_123456', expires_in, scope: 'read' } });
+  w.state.grant = refused(30 * 86400);
+  w.state.clock = NOW + 28 * DAY;
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 1);
+  assert.equal(savedRecord(w), undefined, 'the refused token was revoked');
+  await backgroundMint(w, 1);
+  // A day later the stored token is replaced, and its own failed revoke, good for one day, does not shorten the record.
+  w.state.grant = null;
+  w.state.clock += DAY;
+  assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0, all(w));
+  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-03T12:00:00.000Z', fresh: true });
+  // A longer-lived one extends it, and a new setup keeps the whole record.
+  w.state.grant = refused(30 * 86400);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-04T12:00:00.000Z', fresh: true });
+  w.state.grant = null;
+  w.state.revokeStatus = 200;
+  await setUp(w);
+  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-04T12:00:00.000Z', fresh: true });
+  w.state.revokeStatus = 503;
+  // One with no lifetime outlasts them all, whichever came first.
+  w.state.grant = refused(undefined);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(savedRecord(w).until, 'unknown');
+  w.state.grant = refused(30 * 86400);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(savedRecord(w).until, 'unknown');
+});
+
+test('PACT-425: an old token left to another minter, and a lost lease\'s own token, are recorded with their expiry', { timeout: 120_000 }, async t => {
+  for (const [at, code, until] of [['write', 0, '2027-01-06T12:00:00.000Z'], ['grant', 1, '2027-02-03T12:00:00.000Z']]) {
+    const w = world(t);
+    await setUp(w);
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
+    const lose = () => {
+      const theirs = new Date(Date.now() - 5_000);
+      utimesSync(lockPath(w.io, 'claude'), theirs, theirs);
+      t.mock.timers.tick(30_000);
+    };
+    const { fetch } = w.io;
+    w.io.fs = leaseFs(fs).fs;
+    w.io.fetch = async (url, opts) => {
+      if (url === TOKEN_URL && at === 'grant') {
+        lose();
+        await afterImmediates();
+      }
+      return fetch(url, opts);
+    };
+    const { write } = w.io.credStore;
+    w.io.credStore.write = (tg, b) => {
+      write(tg, b);
+      if (at !== 'write') return;
+      // The store's calls are synchronous, so only a lease check that answers at once can find the loss before the mint's next look.
+      w.io.fs.stat = (p, cb) => cb(null, fs.statSync(p));
+      lose();
+    };
+    await backgroundMint(w, code);
+    t.mock.timers.reset();
+    assert.match(w.state.childOut, at === 'write' ? /ok \S+ old=left until=/ : /refused lock\/lost revoke=failed until=/, at);
+    assert.deepEqual(savedRecord(w), { on: '2027-01-04', until, ...(at === 'grant' && { fresh: true }) }, at);
   }
 });
 
@@ -1602,6 +1716,7 @@ test('guide never fills in a field it can\'t tell or a shell could read, and the
     [['Client ID', 'Client Secret', 'Client Secret"'], 'Client ID', '', ['Client Secret"']],
     [['Client?ID', 'client/secret', '$(id)'], '', '', ['Client?ID', 'client/secret', '$(id)']],
     [[], '', '', []],
+    [[], '', '', [], true],
     [['key', 'creds/Client Secret'], '', 'creds/Client Secret', [], true],
   ]) {
     const w = world(t);
@@ -1611,8 +1726,10 @@ test('guide never fills in a field it can\'t tell or a shell could read, and the
     const what = JSON.stringify(fields);
     assert.deepEqual([r.id, r.secret], [base + id, base + secret], what);
     for (const name of fields) assert.equal(r.text.split('\n').find(l => l.startsWith(`      - "${name}"`))?.includes('rename the field'), marked.includes(name), `${what}: ${name}`);
-    assert.match(r.text, /add the field's name from the list, without its quotes, but never one marked "rename the field"/, what);
-    assert.equal(/where a line ends in \[ \]/.test(r.text), op === true, what);
+    // An item with no field has no list to add a name from: the next step is to add the two fields (PACT-424).
+    assert.equal(/add the field's name from the list, without its quotes, but never one marked "rename the field"/.test(r.text), fields.length > 0, what);
+    assert.equal(r.text.includes(`Add "Client ID" and "Client Secret" to the item in ${op ? '1Password' : 'Proton Pass'}, then run this guide again.`), fields.length === 0, what);
+    assert.equal(/where a line ends in \[ \]/.test(r.text), op === true && fields.length > 0, what);
     // Pasted unedited, setup refuses before it starts signet, mints or writes.
     clear(w);
     assert.equal(await main(r.args, w.io), 1, what);
