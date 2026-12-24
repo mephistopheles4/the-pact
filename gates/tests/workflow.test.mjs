@@ -819,8 +819,8 @@ test('bad case: the folder check refuses another workflow defining a job named p
 test('bad case: release-please.yml with one more step is refused', () => {
   const files = realFolder();
   const src = files.get('release-please.yml');
-  const broken = src.replace('    steps:\n', '    steps:\n      - run: curl -s https://example.invalid\n');
-  assert.notEqual(broken, src, 'the plant changed the file');
+  // Last, so the pin's own check on the first step still passes.
+  const broken = `${src}      - run: curl -s https://example.invalid\n`;
   assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
 });
 
@@ -834,7 +834,7 @@ test('release-please.yml may pin its action to any full commit, and to nothing e
     return folderProblems(new Map([...files, ['release-please.yml', changed]]));
   };
   assert.deepEqual(withPin(`googleapis/release-please-action@${'a'.repeat(40)}`), []);
-  for (const pin of ['googleapis/release-please-action@v5.0.1', `someone/release-please-action@${'a'.repeat(40)}`]) assert.ok(withPin(pin).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`), pin);
+  for (const pin of ['googleapis/release-please-action@v5.0.1', `someone/googleapis/release-please-action@${'a'.repeat(40)}`]) assert.ok(withPin(pin).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`), pin);
 });
 
 test('bad case: pr-title.yml checking out head.sha is refused', () => {
