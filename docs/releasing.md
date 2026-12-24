@@ -9,7 +9,7 @@ newest release, or `main` with `--main`, from GitHub, so a normal release never 
 
 No session runs `npm publish`, `git tag`, `gh release create`,
 `gh release edit` or a tag deletion. The workflow makes the tag and the
-release; the rest are your steps.
+release. `npm publish`, and any edit or deletion, is your step.
 
 <!-- toc -->
 
@@ -84,10 +84,11 @@ Do it all in one sitting. Before you merge that release's pull request:
 1. Check that your GitHub account signs in with a passkey or security key, and
    that you keep its recovery codes offline.
 2. On the repository's page, choose **Watch**, **Custom**, **Releases**, so a
-   release you did not make sends you an alert. It does not cover a tag pushed
-   without a release, which `npx` takes too, so look at the tags page as well.
-   It may not alert you to a release made from your own account unless your
-   notification settings include your own updates.
+   release sends you an alert. Look into any that doesn't follow a release pull
+   request you approved. It does not cover a tag pushed without a release, which
+   `npx` takes too, so look at the tags page as well. It may not alert you to a
+   release made from your own account unless your notification settings include
+   your own updates.
 3. Check the [settings](#the-settings-a-release-relies-on), but for the npm
    package's row, and that your npm account's email is one you mean to make
    public.

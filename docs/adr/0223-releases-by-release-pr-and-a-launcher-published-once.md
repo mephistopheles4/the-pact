@@ -6,7 +6,7 @@ PACT-238, PACT-393 and PACT-412. How it works today is in [Release the pact](../
 
 - **Merging the release pull request is the release.** `release-please` keeps one release pull request open. The owner's approval of it is the sign-off; its merge makes the `vX.Y.Z` tag and the GitHub release, with no other step. Any other merge releases nothing.
 - **The workflow uses its own token.** No stored key, app or environment, and no wait for main's checks: the release goes out on the checks its pull request passed.
-- **No rule limits who makes a tag.** No tag can be moved or deleted.
+- **No ruleset limits who makes a tag.** No tag can be moved or deleted.
 - **npm carries a thin launcher,** `@mephistopheles4/the-pact`, with no dependencies and no scripts, published by hand and only when it changes. It clones the newest stable tag and runs that clone's install, so a later release keeps what it relies on ([the list](../releasing.md#what-the-launcher-relies-on)).
 - **A normal install is one command.** In a terminal, after a clean dry run, the launcher asks once and applies the reviewed commit on `y` or `yes`.
 - **`npx @mephistopheles4/the-pact@latest --main` installs main's newest commit.** It reuses the release path: one more flag in the launcher, and the installer prints its `Prompt:` line for a checkout too. It says that main is untested, and doesn't look at main's checks.
@@ -47,4 +47,4 @@ The [threat model](../threat-model.md) holds these.
 
 - **2026-12-22.** PACT-238. Release pull requests and the launcher came in, in place of a beta tag for every green push (ADR 0208).
 - **2026-12-23.** PACT-393. The workflow drafted the release for the owner to publish, and `--main` came in.
-- **2026-12-24.** PACT-412. The draft and the owner-only tag rule went, on the owner's words above, and ADR 0231 was folded in here.
+- **2026-12-23.** PACT-412. The draft and the owner-only tag rule went, on the owner's words above, and ADR 0231 was folded in here.

@@ -1,4 +1,4 @@
-# 2026-12-24: Merging the release pull request is the release (PACT-412)
+# 2026-12-23: Merging the release pull request is the release (PACT-412)
 
 The pact now releases as Grimoire does: the merge of the release pull request the owner approved makes the tag and the GitHub release. [ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md) gives the reasons.
 

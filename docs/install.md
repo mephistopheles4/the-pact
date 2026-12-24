@@ -1078,10 +1078,11 @@ steered into driving a terminal ([threat model](threat-model.md)).
 
 **What you trust.** The same as for a clone install: the owner's GitHub
 account and whoever can write to the repository, since any of them can make a
-release tag and `npx` takes the highest. Nobody can move or delete one. npm adds the bootstrap, published once and changed rarely; `npx`
-checks no provenance before it runs it. The new release's own code runs during
-the dry run, before the question, so the question does not protect you from a
-bad release.
+release tag and `npx` takes the highest. Nobody can move or delete a tag. npm
+adds the bootstrap, published once and changed rarely; `npx` checks no
+provenance before it runs it. The new release's own code runs during the dry
+run, before the question, so the question does not protect you from a bad
+release.
 
 ### Test the latest main
 

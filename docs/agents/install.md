@@ -283,7 +283,7 @@ has the reasons.
   open. The owner's approval of it is the sign-off, and its merge makes the tag
   and the GitHub release.
 - **Whoever merges it checks** that the tag is there and names the merge
-  commit, and tells the owner, or says that the run is red
+  commit, and tells the owner, or says that no release appeared
   ([when no release appears](../releasing.md#when-no-release-appears)).
 - **`--main` is for testing.** `npx @mephistopheles4/the-pact@latest --main`
   installs main's newest commit without looking at its checks

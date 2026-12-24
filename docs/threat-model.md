@@ -154,7 +154,7 @@ flowchart LR
 **Controls:**
 
 - **GitHub.**
-  - *Tag ruleset:* with no bypass, no tag can be updated, deleted or force-pushed. It does not hold while the owner edits or disables it. Nothing limits who makes a tag: anyone who can write to the repository, a session included, can make a version tag, and `npx` installs the highest one (accepted under `Who counts as you`). What limits it is who has write access, and the rule that sessions make no tags.
+  - *Tag ruleset:* with no bypass, no tag can be updated, deleted or force-pushed. It does not hold while the owner edits or disables it. No ruleset limits who makes a tag: anyone who can write to the repository, a session included, can make a version tag, and `npx` installs the highest one (accepted under `Who counts as you`). What limits it is who has write access, and the rule that sessions make no tags.
   - *Workflows, Dependabot, and CodeQL:* every workflow pins its actions to full commit SHAs. Dependabot runs weekly action updates with a 14-day cooldown and security updates, and CodeQL runs through `codeql.yml` (default setup is not configured). They hold for what the pins and queries cover; every update is a PR read like any change.
 
 - **The pact's tools.**
