@@ -65,8 +65,7 @@ test('the same paths and the same code land in all three harnesses whichever end
   const call = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' }, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } });
   for (const f of wrappers) {
     const r = spawnSync(process.execPath, [at(typed, f)], { encoding: 'utf8', input: call });
-    assert.deepEqual([r.status, r.stderr], [0, ''], f);
-    assert.doesNotMatch(r.stdout, /deny|failed/, f);
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', ''], f);
   }
   // One repo's install over the other's.
   for (const [repo, h] of [[plainRepo(), typed], [sharedRepo(), old]]) {

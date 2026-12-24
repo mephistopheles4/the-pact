@@ -6,7 +6,7 @@
 // config and the record of their sha256 values. It reads them as data: it
 // spawns nothing, writes nothing, sends nothing. Codex's config.toml it reads
 // through the TOML parser in the pact's packages, or the copy beside this file
-// while they are missing, loaded for a Codex call's state check and never for
+// while they won't load, loaded for a Codex call's state check and never for
 // another harness's call.
 //
 // Every failure is thrown as a GuardFailure with a code from the wrappers'
@@ -2222,7 +2222,7 @@ let parseOnce: ((text: string) => any) | null = null;
 /**
  * The TOML parser, smol-toml, loaded only when a Codex call's state check first needs it: Claude Code's and
  * Antigravity's calls load none. It comes through the pact's one loader, `deps-load.mjs` beside the guard's folder, or,
- * while the packages folder is missing, from `toml.cjs`, the same package's file, which the install puts beside this
+ * when that fails for any reason, from `toml.cjs`, the same package's file, which the install puts beside this
  * one. TomlMissing when neither loads: with the loader there, its DEPS_NEXT; with no loader, the install is damaged, so
  * the state check's own NEXT.
  */

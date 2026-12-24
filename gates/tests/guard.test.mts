@@ -1385,12 +1385,12 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
   assert.equal(at.ask('ls', 'codex'), null, 'the names in a value or a comment are not keys');
 });
 
-/** The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs, with `toml` as the guard's own parser file when given. */
-async function guardAlone(t, toml?: Buffer | string) {
+/** The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs, with `toml` as the guard's own parser file when given, and without the loader when `loader` is false. */
+async function guardAlone(t, toml?: Buffer | string, loader = true) {
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
   for (const name of core.GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
-  writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
+  if (loader) writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   if (toml !== undefined) writeFileSync(join(bare, 'guard', 'toml.cjs'), toml);
   return import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
 }
@@ -1398,7 +1398,9 @@ async function guardAlone(t, toml?: Buffer | string) {
 // #PACT-456: the parser's one file, taken from the package the lockfile pins, works with nothing beside it.
 test('with no pact packages, the guard reads Codex\'s settings with its own parser file: each answer is the one the packages give', async t => {
   const at = identityHome(t);
-  const lone = await guardAlone(t, readFileSync(createRequire(join(REPO, 'pact', 'deps', 'package.json')).resolve('smol-toml')));
+  const parser = readFileSync(createRequire(join(REPO, 'pact', 'deps', 'package.json')).resolve('smol-toml'));
+  const lone = await guardAlone(t, parser);
+  const noLoader = await guardAlone(t, parser, false);
   const project = join(at.work, '.codex', 'config.toml');
   mkdirSync(dirname(project));
   const good = at.toml();
@@ -1417,13 +1419,18 @@ test('with no pact packages, the guard reads Codex\'s settings with its own pars
     writeFileSync(project, projectText);
     const r = at.ask(command, 'codex', { answer: lone.answerCall });
     assert.deepEqual(r, at.ask(command, 'codex'), what);
+    assert.deepEqual(at.ask(command, 'codex', { answer: noLoader.answerCall }), r, `${what}, with no loader either`);
     assert.equal(r?.id ?? null, id, what);
   }
 });
 
-for (const [what, toml] of [['no parser file', undefined], ['a parser file that will not load', 'exports.parse = (']] as [string, string | undefined][]) test(`PACT-315 claims 3, 4: with no pact packages and ${what}, a Codex call is denied with DEPS_NEXT, never allowed, and Claude Code and Antigravity answer as before`, async t => {
+for (const [what, toml, loader, next] of [
+  ['no parser file', undefined, true, DEPS_NEXT],
+  ['a parser file that will not load', 'exports.parse = (', true, DEPS_NEXT],
+  ['neither loader nor parser file', undefined, false, 'in their own terminal, and restart this session.'],
+] as [string, string | undefined, boolean, string][]) test(`PACT-315 claims 3, 4: with no pact packages and ${what}, a Codex call is denied with its next step, never allowed, and Claude Code and Antigravity answer as before`, async t => {
   const at = identityHome(t);
-  const lone = await guardAlone(t, toml);
+  const lone = await guardAlone(t, toml, loader);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
   for (const provider of ['claude', 'antigravity']) {
     for (const command of ['ls', 'git push', 'git worktree remove w']) assert.deepEqual(call(lone, provider, command), call(guard, provider, command), `${provider}: ${command}`);
@@ -1431,7 +1438,7 @@ for (const [what, toml] of [['no parser file', undefined], ['a parser file that 
   assert.equal(call(guard, 'codex'), null, 'with its packages, the Codex call passes');
   const r = call(lone, 'codex');
   checkDeny(r, 'identity-state', 'codex with no packages');
-  assert.ok(r.reason.includes('config.toml') && r.reason.endsWith(DEPS_NEXT), r.reason);
+  assert.ok(r.reason.includes('config.toml') && r.reason.endsWith(next), r.reason);
 });
 
 test('PACT-287: the table records the set-up providers, and refuses a providers block or a row of any other shape', () => {
