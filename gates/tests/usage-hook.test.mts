@@ -175,7 +175,7 @@ test('PACT-442: a reset time that moves by two seconds is the same window, and i
     return run(ctx, ['hook', '--weekly', '95', '--session', '90'], { ...PTU('s'), turn_id: 't', transcript_path: null });
   };
   assert.match(after(0).out, /5-hour usage is at 92%.*weekly usage is at 96%/);
-  for (const by of [2, 0, -2]) assert.deepEqual(after(by), QUIET, `moved by ${by}`);
+  for (const by of [2, 0, -2, 5, -5]) assert.deepEqual(after(by), QUIET, `moved by ${by}`);
   assert.match(after(5 * 3600).out, /5-hour usage is at 92%/, 'the next window is heard');
 });
 
