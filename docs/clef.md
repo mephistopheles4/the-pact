@@ -186,7 +186,7 @@ This interface is V1's. It changes only through a spec change, which adds a `v` 
 
 `--wait n` (0 to 60 seconds, default 0) waits for `ready`. A start that fails is recorded in `run.fail`; `stop` clears it.
 
-**A `stop` during a start** waits up to 10 seconds for the supervisor to write `run.json`, then ends it. If it still can't, or a `setup --yes` is running, it stops nothing, leaves every file alone, says `a start or a setup is under way; nothing was stopped` and exits 1, and `remove --yes` then deletes nothing.
+**A `stop` during a start** waits up to 10 seconds for the supervisor to write `run.json`, then ends it. If it still can't, or a `setup --yes` is running, it stops nothing, leaves every file alone, says `a start or a setup is under way; nothing was stopped` and exits 1, and `remove --yes` then deletes nothing. If neither is running, `run.lock` is left from a run that was killed, and its pid now belongs to another program: delete that file from the clef folder and run it again.
 
 **A server that ends while loading** the model gets one more line, on `ensure`'s stderr and in `status`: `the server stopped while loading the model on <platform key> (<code>); this build may not support this CPU or system. See docs/clef.md`. On a GPU build it adds ``; try `clef setup --cpu` ``. `<code>` is the server's exit code or signal name, and `unknown` on the [keeper](#when-the-supervisor-dies). `run.fail` records the stage, `load` or `serve`, that code and the platform key. The line shows only while the recorded platform key is the set-up one, and `status` drops it once a server is ready. Check [what your machine needs](#what-your-machine-needs) first.
 

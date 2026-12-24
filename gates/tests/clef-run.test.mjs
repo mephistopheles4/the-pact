@@ -1372,17 +1372,37 @@ Server.prototype.listen = function (...args) {
   assert.match(early.lines.join('\n'), /^NEXT: /m);
   assert.ok(existsSync(f.run.key), 'the starting server keeps its key');
   // The call looks at run.lock and run.json before it returns, so this stop has seen the start still under way.
-  const stopping = clef.stopRun({ dir: f.dir });
+  const stopping = clef.stopRun({ dir: f.dir, waitMs: 60_000 });
   writeFileSync(go, '');
   assert.deepEqual(await stopping, { lines: ['stopped'], code: 0 });
   await gone(pid, 'the server went with its supervisor');
   for (const p of [f.run.run, f.run.key, f.run.fail, f.run.lock]) assert.equal(existsSync(p), false);
   assert.equal((await ensure(f, { wait: 20 })).out.state, 'ready');
+  // Another caller takes the lock as this one is ended: what is in the folder then is that caller's.
+  writeFileSync(f.run.lock, `${process.pid}\n`);
+  writeFileSync(f.run.fail, '{}');
+  assert.deepEqual((await clef.stopRun({ dir: f.dir })).lines, ['stopped']);
+  assert.ok(existsSync(f.run.fail), 'the other caller\'s files are left');
+  clefRm(f.run.lock);
 });
 
-// PACT-399: no folder means no lock to take, which is not another caller holding it.
-test('stop: with no clef folder, none is running', async t => {
-  assert.deepEqual(await clef.stopRun({ dir: join(fixtureDir(t), 'none'), waitMs: 0 }), { lines: ['none running'], code: 0 });
+// PACT-399: a lock that can't be taken but that no caller holds is no start under way.
+test('stop: with no clef folder, or a lock that can not be written, none is running', async t => {
+  const none = { lines: ['none running'], code: 0 };
+  assert.deepEqual(await clef.stopRun({ dir: join(fixtureDir(t), 'none'), waitMs: 0 }), none);
+  const f = fixture(t);
+  mkdirSync(f.run.lock);
+  assert.deepEqual(await clef.stopRun({ dir: f.dir, waitMs: 0 }), none);
+});
+
+// PACT-399: a caller that reads the last line must not take a stop that ended nothing for one that did.
+test('main: a stop or a remove that leaves things as they were ends in RESULT: fail', async t => {
+  const f = fixture(t);
+  for (const argv of [['stop'], ['remove', '--yes']]) {
+    const out = [];
+    const code = await clef.main(argv, { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, account: f.cfgHome, platform: 'darwin', out: l => out.push(l), sweep: async () => ({ result: 'kept', pid: 1 }) });
+    assert.deepEqual([code, out.at(-1)], [1, `RESULT: fail ${argv[0]}`]);
+  }
 });
 
 // ------------------------------------------------------------ the keeper
@@ -1457,16 +1477,31 @@ test('keep: a {pid} that cannot be sent sends the server SIGKILL and the keeper 
 test('keep: a channel closed before the keeper reads its message leaves no server behind', async t => {
   const f = fixture(t);
   writeFileSync(f.run.key, `${randomHex()}\n`);
-  f.stoppers.push(async () => process.kill(JSON.parse(readFileSync(f.record, 'utf8')).pid, 'SIGKILL'));
-  const keeper = fork(CLEF_PATH, ['keep'], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'], execArgv: [] });
-  // The server holds the keeper's stdout, so the pipe ends only once both have gone.
   let piped = true;
+  f.stoppers.push(async () => piped && process.kill((await f.recorded()).pid, 'SIGKILL'));
+  // Notes the keeper's spawn: its server can be ended before it writes anything itself.
+  const spawned = join(f.root, 'spawned');
+  const preload = join(f.root, 'note-spawn.mjs');
+  writeFileSync(preload, `import cp from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+const { spawn } = cp;
+cp.spawn = (...args) => {
+  const child = spawn(...args);
+  writeFileSync(${JSON.stringify(spawned)}, String(child.pid));
+  return child;
+};
+syncBuiltinESMExports();
+`);
+  const keeper = fork(CLEF_PATH, ['keep'], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'], execArgv: ['--import', pathToFileURL(preload).href] });
+  // The server holds the keeper's stdout, so the pipe ends only once both have gone.
   keeper.stdout.resume().once('close', () => (piped = false));
   let code = null;
   keeper.once('exit', c => (code = c));
   keeper.send({ file: process.execPath, args: [f.stub, f.cfg, '--port', '0', '--api-key-file', f.run.key], cwd: f.root, env: clef.serveEnv(process.env, process.platform, f.p.runtime) }, () => keeper.disconnect());
   await until(() => code !== null, 'the keeper leaves');
   assert.equal(code, 0, 'the keeper did not crash');
+  assert.ok(existsSync(spawned), 'it had started the server');
   await until(() => !piped, 'the server is gone');
 });
 
