@@ -1018,8 +1018,7 @@ session.
 One command installs the latest release, with no clone of your own. It needs
 Node 24 or later and git. Run it from your home folder, or an empty folder
 outside every project: npm first reads the settings of a project around it,
-and those can point it at another registry. It works once the launcher is on
-npm, after the [first npm publish](releasing.md#the-first-npm-publish).
+and those can point it at another registry.
 
 ```sh
 npx @mephistopheles4/the-pact@latest
