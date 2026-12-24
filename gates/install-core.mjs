@@ -3268,7 +3268,7 @@ const GRANT_OLD_GIT_TAIL = `(?:${GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?
 // in github-commands.mjs changes, so the grants an older install wrote are still replaced (PACT-378).
 const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
 const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
-const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs\s/;
+const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs(?:["']\))?\s/;
 /**
  * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)` for
  * `~/.gemini/antigravity-cli/settings.json` (`agy acp`), or `{ legacy: true }` for `command(unsandboxed(regex:^...$))`
@@ -3285,7 +3285,8 @@ export function antigravityIdentityGrants(owner, gitconfigLiteral, { legacy = fa
   ];
 }
 /**
- * Antigravity's anchored grant for `poster.mjs` (PACT-370). Without a literal path, none.
+ * Antigravity's anchored grant for `poster.mjs` (PACT-370), its path in quotes, or bare where the rules teach it bare
+ * (PACT-390). Without a literal path, none.
  * @param {string | null} posterLiteral @param {{ legacy?: boolean }} [opts]
  */
 export function antigravityPosterGrant(posterLiteral, { legacy = false } = {}) {

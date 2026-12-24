@@ -1620,6 +1620,9 @@ of the configuration:
   removes its deny rules or its two
   ask rules, so they would stay in `settings.json`, where they look like your
   own. Nor does it remove `~/.codex/rules/pact-cleaner.rules`.
+- **The poster with Antigravity** (take `poster` out of `tools`): an installer
+  from before PACT-390 doesn't recognise the poster's allow rule in
+  Antigravity's `settings.json` and `config.json`, so it would stay there.
 - **`agent-identity`** (set it to `false` and apply at the newer commit first):
   an older installer doesn't know this one's `env` keys, its gitconfig, its
   record or its guard rows, so turning it off at the newer commit removes the
