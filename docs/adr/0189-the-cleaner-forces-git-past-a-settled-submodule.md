@@ -1,6 +1,6 @@
 # The cleaner forces git past a settled submodule
 
-PACT-175. Amends [ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md), under which the cleaner forced only on the owner's override tag, and [ADR 0187](0187-the-cleaner-removes-package-links-and-shows-gits-reason.md)'s submodule keep. [Spec 0028](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0028-cleaner-settled-submodules.md) has the checks and the bad cases.
+PACT-175. Amends [ADR 0151](0151-the-cleaner-overrides-a-soft-risk-only-on-the-owners-tag.md), under which the cleaner forced only on the owner's override tag, and [ADR 0187](0187-the-cleaner-removes-package-links-and-shows-gits-reason.md)'s submodule keep. [Spec 0028](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0028-cleaner-settled-submodules.md) has the checks and the bad cases.
 
 ## Decision
 

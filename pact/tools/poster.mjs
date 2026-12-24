@@ -52,7 +52,7 @@
 // the post's `as` (else as `claude`, when it is pinned). Its one write runs
 // gh-app-auth's `exec --repo github.com/<owner>/<repo> "--" gh …` with that
 // provider's gh-app-auth config, after checking the config names the pinned
-// app and owner; it reads as the owner's own gh. Both programs run by the
+// app; it reads as the owner's own gh. Both programs run by the
 // paths the install recorded in ~/.pact/identity.json. `post` is the owner's run,
 // unchanged and synchronous. See docs/poster.md, Posting as an agent app.
 //
@@ -2214,19 +2214,17 @@ export const ownerEnv = env => withoutGh(env);
 
 /**
  * Why a provider's gh-app-auth config doesn't fit the pin (PACT-287 S3.D9), from `gh app-auth list --format json`
- * under that config, as an id; null when it holds exactly one app, the pin's by app id, with the one pattern
- * `github.com/<owner>/` for the pinned owner, as the setup command the dry run printed writes it.
- * @param {{ ok: boolean, stdout: string }} listed @param {number} appId @param {string} owner
+ * under that config, as an id; null when it holds exactly one app, the pin's by app id. Where the app works is
+ * GitHub's to say.
+ * @param {{ ok: boolean, stdout: string }} listed @param {number} appId
  */
-export function configProblem(listed, appId, owner) {
+export function configProblem(listed, appId) {
   if (!listed.ok) return 'config/list';
   const doc = parseJson(listed.stdout);
   const apps = doc?.github_apps;
   const pats = doc?.pats;
   if (!Array.isArray(apps) || apps.length !== 1 || (pats !== null && pats !== undefined && (!Array.isArray(pats) || pats.length > 0))) return 'config/apps';
   if (apps[0]?.app_id !== appId) return 'config/app-id';
-  const patterns = apps[0]?.patterns;
-  if (!Array.isArray(patterns) || patterns.length !== 1 || patterns[0] !== `github.com/${owner.toLowerCase()}/`) return 'config/pattern';
   return null;
 }
 
@@ -2270,7 +2268,7 @@ export function pickProvider(pin, providers, as) {
  * `github.json` exists there; elsewhere() says whether one exists under another home the account goes by; readText(path) is a file's text or null; isFile(path) says whether a path is a regular file;
  * and makeGh(env, file) is a runner of the program at `file` in exactly that environment. With no `io.app`, no pin
  * file in either place, or no app in the pin, it is `post`. A pin only under another home stops the run. Otherwise, before anything is sent, the provider's gh-app-auth config must
- * exist and name the pinned app and owner, and the install's record must name gh and gh-app-auth as regular files;
+ * exist and name the pinned app, and the install's record must name gh and gh-app-auth as regular files;
  * the write runs through gh-app-auth's exec, the reads through that gh, and the run never falls back to the owner.
  */
 export async function postAsApp(argv, io) {
@@ -2293,7 +2291,7 @@ export async function postAsApp(argv, io) {
     if (!io.app.isFile(programs.gh) || !io.app.isFile(programs.appAuth)) return stoppedApp('pin/programs', 'programs/file');
     // gh-app-auth by its own path, its child gh by the recorded path: the form gh's `gh app-auth exec ... -- gh` runs.
     const run = io.app.makeGh(appEnv(io.env, home, provider), programs.appAuth);
-    const problem = configProblem(run(['list', '--format', 'json']), entry.app_id, pin.owner.login);
+    const problem = configProblem(run(['list', '--format', 'json']), entry.app_id);
     if (problem) return stoppedApp(rule, problem);
     const repo = `github.com/${s.plan.repo.owner.toLowerCase()}/${s.plan.repo.name}`;
     const write = (args, input) => run(['exec', '--repo', repo, '--', programs.gh, ...args], input);

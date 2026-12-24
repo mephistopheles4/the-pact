@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-fnIXhLdJ1m0C82wVzbR322qSwgPR2j39H8FmkSH4iMc='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-g/qZ3GhZqSv4OuncIlpZmtJJe8gPZyLa/AFhCk/KGck='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4326,7 +4326,7 @@ __export(harnesses_exports, {
 // pact/guard/github-commands.mjs
 var GH_EXEC = /* @__PURE__ */ Object.freeze(["gh", "app-auth", "exec", "--repo"]);
 var REPO_PREFIX = "github.com/";
-var REPO_NAME_PATTERN = "[A-Za-z0-9._-]+";
+var REPO_PATTERN = "[A-Za-z0-9-]+/[A-Za-z0-9._-]+";
 var DASHES = "--";
 var reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
@@ -4342,7 +4342,8 @@ var GH_FORM = `${GH_EXEC.join(" ")} ${REPO_PREFIX}<owner>/<repo> "${DASHES}" gh 
 var gitStart = (path) => `git -c "${INCLUDE_FORM}${path}"`;
 var gitForm = (path) => `${gitStart(path)} <args>`;
 var posterCommand = (path) => `node ${path}`;
-var GH_REPO_RE = new RegExp(`^${reEscape(REPO_PREFIX)}[A-Za-z0-9-]+/${REPO_NAME_PATTERN}$`);
+var GH_REPO_RE = new RegExp(`^${reEscape(REPO_PREFIX)}${REPO_PATTERN}$`);
+var GH_GRANT_START = `${reEscape(`${GH_EXEC.join(" ")} ${REPO_PREFIX}`)}${REPO_PATTERN} (?:${DASHES}|"${DASHES}") gh `;
 var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${REPO_PREFIX}owner/repo ${DASHES} gh pr view 1`;
 
 // gates/install-core.mjs
@@ -4617,14 +4618,12 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "home-work-tree": PATH_NEXT,
   "identity-config-missing": IDENTITY_SETUP,
   "identity-config": IDENTITY_SETUP,
-  "identity-config-pattern": IDENTITY_SETUP,
   "identity-gitconfig": IDENTITY_AGAIN,
   "identity-gitconfig-tail": `NEXT: move the sections the line names out of the agent gitconfig below its marker (only a credential section for another https host may stay), ${DRY_AGAIN}`,
   "identity-env-app-key": `NEXT: take the key the line names out of that harness's environment; the install sets the one gh-app-auth key it uses, ${DRY_AGAIN}`,
   "identity-gh-missing": "NEXT: install GitHub CLI (gh) and sign in with gh auth login in your own terminal, then run the install again.",
   "identity-gh": IDENTITY_AGAIN,
   "identity-manifest": `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
-  "identity-install-read": "NEXT: the owner installs the app on the repository the line names, then runs the install again.",
   "identity-antigravity-config": "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
   "antigravity-acl": "NEXT: grant read-and-execute (RX) or traverse (X) for ALL APPLICATION PACKAGES (*S-1-15-2-1) to the target the line names, or run the install from a shell with permission to update ACLs, then run the dry run again: node gates/install.mjs.",
   "identity-digest-remove": "NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.",
@@ -4635,7 +4634,6 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "identity-stray-file": "NEXT: delete the file the line names, rerun setup with the command the dry run printed once the keyring answers, then run the install again.",
   "identity-read": IDENTITY_AGAIN,
   "identity-app-id": IDENTITY_SETUP,
-  "identity-app-owner": "NEXT: the owner sets up an app they own, with the command the dry run printed, then runs the install again.",
   "identity-app-events": "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
   "identity-pin-owner": `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
   "identity-readback": IDENTITY_AGAIN,

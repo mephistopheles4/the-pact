@@ -12,7 +12,7 @@ This drops the old habit of adding a "Superseded" or "Amended by" line to a page
 
 ## The check
 
-`gates/tests/adr.test.mjs` fails when an ADR carries such a line, when a relative link leads to an ADR that isn't there, when a number is used twice, and when a number has neither a file nor a row in the Deleted list. Each failure names the rule. Pages that still carry an old line sit on its `TO_REWRITE` list. A rewritten page must leave the list; that none is added is held by whoever reviews a change to the test.
+`gates/tests/adr.test.mjs` fails when an ADR carries such a line, when a relative link leads to an ADR that isn't there, when a number is used twice, and when a number has neither a file nor a row in the Deleted list. Each failure names the rule.
 
 The test can't tell whether a page is true, only whether someone marked it instead of editing it, and it knows only a few words for that. It finds a deleted page by the gap in the numbers, so it misses one deleted from the end of the list.
 
@@ -32,3 +32,4 @@ The test can't tell whether a page is true, only whether someone marked it inste
 
 - **2026-12-02.** PACT-156. The owner chose deleting over an archive folder, by voice in the session's chat. The pull request was closed unmerged.
 - **2026-12-23.** The owner had the cleanup done after all, with a list kept of what was deleted. The check, and which pages go, were the lead's picks.
+- **2026-12-23.** PACT-407 rewrote the last pages that carried an old line, so the check's list of pages still to do is gone.

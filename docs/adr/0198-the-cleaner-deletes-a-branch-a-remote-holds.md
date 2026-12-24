@@ -1,6 +1,6 @@
 # The cleaner deletes a branch a remote holds
 
-PACT-267. Amends [ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands-and-never-forces.md), under which only `git branch -d` deleted a branch and any session status file kept a worktree. [Spec 0037](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0037-cleaner-stranded-branches.md) has the checks.
+PACT-267. Amends [ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands.md), under which only `git branch -d` deleted a branch and any session status file kept a worktree. [Spec 0037](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0037-cleaner-stranded-branches.md) has the checks.
 
 ## Decision
 

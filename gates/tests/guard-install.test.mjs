@@ -714,7 +714,7 @@ test('PACT-287: agent identity writes the placeholder login and nine keys with t
   const configDir = core.ghConfigDir(h);
   assert.match(dry.stdout, /^Agent identity: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}the apply installs gh-app-auth v0\.2\.0 with gh as you, checks its sha256, reads each app from GitHub as you, then reads the helpers back\r?$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}claude: the apply rewrites the pact part of ~\/\.pact\/gh-app-claude\.gitconfig, pins the app in ~\/\.pact\/github\.json, and records the sha256 of the pact part and of the gh-app-auth config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}claude: the apply rewrites the pact part of ~\/\.pact\/gh-app-claude\.gitconfig, pins the app in ~\/\.pact\/github\.json, writes the gh-app-auth config ~\/\.pact\/gh-app-auth\/claude\.yml as one entry for all of github\.com, and records the sha256 of the pact part and of that config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GH_CONFIG_DIR \(the pact's gh config folder\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GH_APP_AUTH_CONFIG \(the provider's gh-app-auth config\)\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set env\.GCM_INTERACTIVE = never\r?$/m, dry.out);
@@ -962,8 +962,8 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   const h = await seedIdentityHome(t);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
-  const grantsLegacy = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig', { legacy: true });
-  const grantsCli = core.antigravityIdentityGrants('some-owner', '/x/.pact/gh-app-antigravity.gitconfig');
+  const grantsLegacy = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig', { legacy: true });
+  const grantsCli = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig');
   put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsLegacy] } } });
   put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grantsCli], deny: ['d'] }, model: 'auto' });
   // A gitconfig already gone does not stop the switch turning off.
@@ -1175,7 +1175,7 @@ test('PACT-254 S5.2, C6: with Claude Code and Codex taken, the apply writes Code
   // The gitconfig's path holds the owner's home: named, never printed, as in Claude Code's block.
   assert.match(dry.stdout, /^ {2}set shell_environment_policy\.set\.GIT_CONFIG_GLOBAL \(the agent gitconfig\)\r?$/m, dry.out);
   assert.ok(!dry.stdout.includes(core.identityGitconfigPath(h, 'codex')), 'no gitconfig path');
-  assert.match(dry.stdout, /^ {2}codex: the apply writes ~\/\.pact\/gh-app-codex\.gitconfig \(first the helper reset alone, before the keys that name it\), pins the app in ~\/\.pact\/github\.json, and records the sha256 of the pact part and of the gh-app-auth config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}codex: the apply writes ~\/\.pact\/gh-app-codex\.gitconfig \(first the helper reset alone, before the keys that name it\), pins the app in ~\/\.pact\/github\.json, writes the gh-app-auth config ~\/\.pact\/gh-app-auth\/codex\.yml as one entry for all of github\.com, and records the sha256 of the pact part and of that config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   const applied = await applyBoundInProcess(repo, h, { env: NO_SESSION });
   passed(applied);
   const text = readFileSync(at(h, CODEX_CONFIG), 'utf8');
@@ -1232,7 +1232,7 @@ test('PACT-287: with Antigravity taken and set up, the apply writes the placehol
   put(h, AG, {});
   const dry = await installInProcess(repo, h, { env: NO_SESSION });
   passed(dry);
-  assert.match(dry.stdout, /^ {2}antigravity: the apply writes ~\/\.pact\/gh-app-antigravity\.gitconfig, pins the app in ~\/\.pact\/github\.json, and records the sha256 of the pact part and of the gh-app-auth config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}antigravity: the apply writes ~\/\.pact\/gh-app-antigravity\.gitconfig, pins the app in ~\/\.pact\/github\.json, writes the gh-app-auth config ~\/\.config\/gh\/extensions\/gh-app-auth\/config\.yml as one entry for all of github\.com, and records the sha256 of the pact part and of that config in ~\/\.pact\/identity\.json\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   for (const [, dest] of core.GH_ENV_FILES) assert.ok(existsSync(at(h, dest)), `${dest} exists`);
   assert.deepEqual(json(h, '.pact/guard/rules.json').identity, { enabled: true, posterOn: false, providers: { antigravity: true } });

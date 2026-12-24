@@ -374,7 +374,7 @@ function codeqlProblems(src, gateSrc) {
     }
     if (config) {
       extras('config', config, ['paths-ignore']);
-      if (!same(config['paths-ignore'], ['gates/tests/*.test.mjs'])) out.push('leaves other paths out of the scan than gates/tests/*.test.mjs');
+      if (!same(config['paths-ignore'], ['gates/tests/*.test.mjs', 'gates/tests/*.test.mts'])) out.push('leaves other paths out of the scan than the gate\'s test files');
     }
   } else if (init) out.push('holds no config for init');
   if (analyze && analyze.category !== '/language:${{ matrix.language }}') out.push("uploads under another category than default setup's");
@@ -527,7 +527,7 @@ function releasePleaseProblems(src) {
   return out;
 }
 
-// PACT-238 C3: the pr-title workflow runs read-only against base.sha and checks PR titles and version moves.
+// PACT-238 C3: the pr-title workflow runs read-only against base.sha and checks PR titles, version moves and the lens block (PACT-73 C5: again when a draft is marked ready).
 const PR_TITLE_ALLOW = 'is not exactly the pr-title workflow';
 const PR_TITLE_RUN = 'env -u NODE_OPTIONS node .github/scripts/check-pr-title.mjs';
 function prTitleProblems(src, gateSrc) {
@@ -551,7 +551,7 @@ function prTitleProblems(src, gateSrc) {
   const timeout = isMap(job) ? job['timeout-minutes'] : '';
   const want = {
     name: 'pr-title',
-    on: { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened'] } },
+    on: { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } },
     permissions: {},
     concurrency: { group: 'pr-title-${{ github.event.pull_request.number || github.sha }}', 'cancel-in-progress': 'true' },
     jobs: {
@@ -564,7 +564,7 @@ function prTitleProblems(src, gateSrc) {
           { uses: checkoutUse, with: { ref: '${{ github.event.pull_request.base.sha }}', 'persist-credentials': 'false' } },
           { uses: setupNodeUse, with: { 'node-version': '24' } },
           {
-            name: 'Check pull request title and version moves',
+            name: 'Check pull request title, version moves and lens block',
             env: {
               GITHUB_TOKEN: '${{ github.token }}',
               OWNER_ID: '${{ github.repository_owner_id }}',
@@ -765,14 +765,14 @@ for (const name of ['claude-code-review.yml', 'Claude-Code-Review.yml', 'claude-
 
 const realSources = () => {
   const listed = execFileSync('git', ['ls-files', '-z'], { cwd: REPO, encoding: 'utf8' }).split('\0');
-  return new Map(listed.filter(rel => /\.(?:mjs|js|cjs)$/.test(rel) && !rel.startsWith('gates/tests/')).map(rel => [rel, readFileSync(join(REPO, rel), 'utf8')]));
+  return new Map(listed.filter(rel => /\.[cm]?[jt]s$/.test(rel) && !rel.startsWith('gates/tests/')).map(rel => [rel, readFileSync(join(REPO, rel), 'utf8')]));
 };
 
 // #244 C3: nothing outside the test folder loads a file inside it, so leaving the test files out of the scan leaves no shipped code unscanned.
 test('nothing outside gates/tests/ loads a file inside it', () => {
   const sources = realSources();
   // A listing that came back empty or cut short would pass everything below.
-  assert.ok(sources.size > 20 && sources.has('gates/install.mjs') && sources.has('pact/tools/poster.mjs'), `the listing holds ${sources.size} files`);
+  assert.ok(sources.size > 20 && sources.has('gates/install.mjs') && sources.has('pact/tools/poster.mjs') && [...sources.keys()].some(p => p.endsWith('.mts')), `the listing holds ${sources.size} files`);
   assert.deepEqual(premiseProblems(sources), []);
 });
 

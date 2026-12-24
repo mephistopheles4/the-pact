@@ -1548,6 +1548,11 @@ Then roll back and turn on what you want there. If you already rolled back, take
 the `PreToolUse` hook that calls `.pact/guard/claude` out of
 `~/.claude/settings.json` by hand.
 
+**To a commit where the agent app works on one account only (PACT-304).** With
+`agent-identity` on, put back what gh-app-auth's setup wrote, with the one
+command in [Rolling back](agent-identity.md#rolling-back), then run the older
+version's dry run and apply. An older version refuses the newer config.
+
 **To a commit before gh-app-auth.** Turn `agent-identity` off and apply at the
 newer commit first, keep the old gh-app keys until the app has worked in every
 harness you use, and follow [Rolling back](agent-identity.md#rolling-back).
@@ -1715,8 +1720,9 @@ also repeat the removal by hand in step 5.
 
 ### Roll back to a release
 
-Take out of your configuration what the older pact doesn't know, as above, then
-run `npx @mephistopheles4/the-pact@latest --release vX.Y.Z` from your home folder. It is behind
+Take out of your configuration what the older pact doesn't know, as above. For
+1.2.0 or older with `agent-identity` on, also run the one command in
+[Rolling back](agent-identity.md#rolling-back). Then run `npx @mephistopheles4/the-pact@latest --release vX.Y.Z` from your home folder. It is behind
 your last install, so it asks nothing: read its dry run, then type the apply
 line it prints.
 

@@ -1,12 +1,14 @@
-# Pull request title and version-move check (PACT-238): enforces Conventional
-# Commit titles, owner-only breaking '!' and verified release-please version
-# bumps. Checks out base.sha (never head.sha) with no persisted credentials and
-# passes only read-only context via env.
+# Pull request title, version-move (PACT-238) and lens-block (PACT-73) check:
+# enforces Conventional Commit titles, owner-only breaking '!', verified
+# release-please version bumps, and a body that says whether each lens pair ran.
+# Runs again when a draft, which needs no lens block, is marked ready. Checks out
+# base.sha (never head.sha) with no persisted credentials and passes only
+# read-only context via env.
 name: pr-title
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions: {}
 
@@ -31,7 +33,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Check pull request title and version moves
+      - name: Check pull request title, version moves and lens block
         env:
           GITHUB_TOKEN: ${{ github.token }}
           OWNER_ID: ${{ github.repository_owner_id }}
