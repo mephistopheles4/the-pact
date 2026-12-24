@@ -380,4 +380,4 @@ Each "Also accepted" item above details what the class it names covers; it is no
 - Not yet the owner's: the Markdown linter's packages (PACT-316) and the test-hygiene linter's (PACT-319), the same widening.
 - Not yet the owner's: a bad release of `pass-cli` or `op`, the same widening (PACT-415).
 - Not yet the owner's: CI's keyring packages, the same widening, taken as the lead's pick (PACT-322, decision 436).
-- Not yet the owner's: PACT-105's other class widenings and placements; treat each as open ([ADR 0173](adr/0173-the-threat-model-takes-codex-and-antigravity.md)).
+- Not yet the owner's: PACT-105's other class widenings and placements; treat each as open ([ADR 0173](adr/0173-the-threat-model-covers-every-harness.md)).

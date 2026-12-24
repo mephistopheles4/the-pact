@@ -3,8 +3,7 @@
 # them after its prefix. The job fails on any skip this list lacks and on any listed skip that
 # ran, so a change here is a reviewed change to what Windows CI checks. A
 # line added for a test that guards the installer's link, path or file
-# handling is input validation: it matches the sensitive-work list, and the
-# skip goes to the owner.
+# handling loosens a check, which AGENTS.md counts as a spec change.
 # Taken from a local PowerShell full run at the part-1 PR's head (#351),
 # less the short-name case: GitHub's runner gives its temp folder a short
 # name, so that case runs there (spec S4.4's expected difference), and plus

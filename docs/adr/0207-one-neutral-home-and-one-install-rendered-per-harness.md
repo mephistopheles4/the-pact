@@ -1,6 +1,6 @@
 # One neutral home, and one install rendered per harness
 
-PACT-105 and PACT-147. This gathers the reasons and the rejected options of specs [0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md) and [0018](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0018-move-payload-to-pact.md), which the repo no longer holds (PACT-269). How it works today is in [Where the pact installs](../install.md#where-the-pact-installs). ADRs [0173](0173-the-threat-model-takes-codex-and-antigravity.md) to [0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md) cover the threat model, the page and the trusted machine.
+PACT-105 and PACT-147. This gathers the reasons and the rejected options of specs [0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md) and [0018](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0018-move-payload-to-pact.md), which the repo no longer holds (PACT-269). How it works today is in [Where the pact installs](../install.md#where-the-pact-installs). ADRs [0173](0173-the-threat-model-covers-every-harness.md) to [0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md) cover the threat model, the page and the trusted machine.
 
 ## Decision
 

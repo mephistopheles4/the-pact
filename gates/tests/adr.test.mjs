@@ -17,7 +17,6 @@ const RULE = '"When a decision changes" in docs/agents/work-records.md';
 /** Pages that still carry a mark, by the item that rewrites them. A rewrite takes its page off; nothing is ever added. */
 const TO_REWRITE = {
   'PACT-407': ['0036', '0124', '0151', '0163', '0175', '0187', '0203', '0204'],
-  'PACT-408': ['0140', '0182', '0193', '0195', '0196'],
 };
 
 /** Numbers that no page on the main branch ever had. */

@@ -1,6 +1,6 @@
 # The lenses go back to medium, and the security pair to high
 
-PACT-391. Amends [ADR 0182](0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md): its lens efforts no longer hold. Its roles, `scout`'s pin and its effort clamping stay.
+PACT-391. The roles the agents pin to, and how an effort a harness lacks is clamped, are in [ADR 0182](0182-the-three-model-roles-stay-and-agents-pin-to-one.md).
 
 ## Decision
 
@@ -15,7 +15,7 @@ PACT-391. Amends [ADR 0182](0182-subscription-harnesses-build-on-the-flagship-an
 
 ## Why
 
-- **The drop was not meant to last.** ADR 0182 lowered the lenses along with the builders to save usage. Its trial compared builders, never reviewers. The owner said the change slipped, and asked for the efforts the lenses had before it.
+- **The drop was not meant to last.** PACT-135 lowered the lenses along with the builders to save usage. Its trial compared builders, never reviewers. The owner said the change slipped, and asked for the efforts the lenses had before it.
 - **The same model was checking its own work at the same effort.** Since [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md), Claude Code builds Quick and Standard work on Opus at low. The lenses ran on Opus at low too.
 - **`scout` stays at low.** It searches and gives no verdicts, and the owner spoke only of the reviewers.
 

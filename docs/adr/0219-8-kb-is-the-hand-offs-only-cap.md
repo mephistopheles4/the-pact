@@ -1,6 +1,6 @@
 # 8 KB is the hand-off's only cap
 
-Amends [ADR 0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md), [ADR 0195](0195-the-hand-off-keeps-the-skills-invoked.md) and [ADR 0196](0196-the-hand-off-holds-only-what-is-live.md).
+What the hand-off holds is in [ADR 0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md), [ADR 0195](0195-the-hand-off-keeps-the-skills-invoked.md) and [ADR 0196](0196-the-hand-off-holds-only-what-is-live.md).
 
 ## Decision
 
