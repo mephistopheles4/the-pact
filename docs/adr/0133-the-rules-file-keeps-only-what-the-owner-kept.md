@@ -1,8 +1,8 @@
 # The rules file keeps only what the owner kept
 
-The prose of the rules file is what the owner kept after going through it line by line. How-to lives where it is used, not in the file every session loads: posting rules in `~/.pact/posting.md`, the cleaner's steps in its own `show` output. A tool that is on gets one short line. [ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) says how the rest is loaded.
+The rules file was cut to what the owner chose to keep, and later additions are held to [ADR 0129](0129-the-pact-keeps-only-what-no-other-guardrail-covers.md). Most how-to lives where it is used, not in the file every session loads: posting rules in `~/.pact/posting.md`, the cleaner's steps in its own `show` output. A tool that is on gets one bullet, with what a session needs before it reaches the tool. [ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) says how the rest is loaded.
 
-**Nudge once is a line under the moves, not a fifth move.** The moves are the owner's practices, and a nudge is what the agent does.
+**Nudge once is a line under the moves, not a fifth move.** The moves are the owner's practices, and the first two also say what both sides do ([ADR 0181](0181-judgment-comes-from-both-sides-in-the-first-two-moves.md)). A nudge is the agent's alone.
 
 ## Why
 
@@ -15,8 +15,8 @@ The owner's words: "i feel like deleting most of it to be honest, way too many r
 ## Consequences
 
 - **A session fooled into claiming the owner declined a review can drop it.** No rule asks where a decline was said.
-- **Some behaviour has no rule,** such as finishing a build with the reviews, or saying that the model or effort doesn't fit the work.
-- **An install with an edited part keeps its own text** until its builder file changes.
+- **Some behaviour has no rule,** such as finishing a build with the reviews, or saying that the model doesn't fit the work.
+- **An install with an edited part keeps its own text** until its builder file changes. A hand-written replacement of the moves loses Nudge once, unless it carries the line.
 
 ## How this was decided
 

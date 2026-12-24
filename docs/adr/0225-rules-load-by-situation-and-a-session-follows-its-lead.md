@@ -17,7 +17,7 @@ PACT-382. Amends [0101](0101-every-lens-runs-in-a-pair-and-a-cost-can-limit-the-
 
 Rules for posting, reviewing and tiers loaded in every session and contradicted each other, and sessions followed the most concrete one. A member also sat waiting for the owner after its lead had answered, because neither the pact nor the lead's skill said its answer counts.
 
-The pact once left messages between sessions to the harness (ADRs 0055 and 0128). Claude Code treats a message sent in from another session as a teammate's request, never the owner's consent. It covers no start or resume prompt, which auto mode can read as the owner's own ask, and no file. And it says nothing about whose answer settles a question.
+The pact once left messages between sessions to the harness (ADRs 0055 and 0128). Claude Code treats a message sent in from another session as a teammate's request, never the owner's consent. It covers no start or resume prompt, which auto mode can read as the owner's own ask, and no file. Whether it covers messages sent through the desktop session tool is not known. And it says nothing about whose answer settles a question.
 
 Separate source files were rejected: Brigade reads the tier table from the installed copy of the source. Importing the work file, or a skill per situation, would load it at every start or leave the routing to each harness.
 

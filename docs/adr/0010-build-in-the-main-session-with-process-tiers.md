@@ -4,7 +4,7 @@ Builds run in a main session the owner can watch. The pact ships no agent that b
 
 The tiers are quick, standard and thorough by default. [`pact/rules.md`](../../pact/rules.md), under "How much checking", says what each one fits, and each workflow file's stage table says what each sets per stage. In this repo the tier is also a `tier:*` label on the issue ([triage labels](../agents/triage-labels.md)). Work on the sensitive list is recommended the thorough tier, as [ADR 0065](0065-lenses-are-offers-and-the-sensitive-route-is-recommended.md) says.
 
-A session opened on an approved spec or ticket starts building, with no hand-off first, and ends with the Test stage in the same session.
+A session opened on an approved spec or ticket starts building, with no hand-off first, and runs the Test stage in the same session.
 
 ## Why
 

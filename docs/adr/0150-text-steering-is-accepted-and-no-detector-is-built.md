@@ -1,6 +1,6 @@
 # Text steering is accepted, and no further detector for injected wording is built
 
-The threat model's accepted class **Text steers a session** now covers prompt injection in full (#526). Any text a session or a lens reads while it works can move it: issues, comments, files, notes, hand-offs, tool output, a fetched page. The pact builds no further check to spot injected wording in that text. The steps kept for the owner (approval by the owner's words in chat, installs, mise trust, merges, anything published, worktree removals) are rules a steered session may break. A finding of the form "this text could steer a session" fits the class and needs nothing. Widening a class merges only on the owner's confirm in chat, as in [ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md). This adds no class and removes no control.
+The threat model's accepted class **Text steers a session** now covers prompt injection in full (#526). Any text a session or a lens reads while it works can move it: issues, comments, files, notes, hand-offs, tool output, a fetched page. The pact builds no further check to spot injected wording in that text. What a session waits for ("What waits" in the rules file, and the cleaner's override) and the checkpoints it takes itself, such as a merge, a publish, an install or a removal, are rules a steered session may break. A finding of the form "this text could steer a session" fits the class and needs nothing. Widening a class is a checkpoint, as in [ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md). This adds no class and removes no control.
 
 ## Why
 
@@ -13,13 +13,13 @@ The owner's words, in chat with the session leading the work: "i think all of th
 
 ## Consequences
 
-- **The owner-only steps are rules, not walls, and less stands behind them than the names suggest.** What stands without the session's cooperation, and what it does not do:
+- **These steps are rules, not walls, and less stands behind them than the names suggest.** What stands without the session's cooperation, and what it does not do:
   - Permission prompts exist only outside auto mode. The settings overlay pins auto mode, so on a default install they do not appear.
   - In auto mode the classifier is the brake, unless an installed mod approves the call. A mod can also approve a call a deny rule refuses (`docs/cleaner.md`). A start prompt a session writes can clear a soft block ([ADR 0063](0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md)).
   - Deny rules exist only for the cleaner's removals and for the stop commands while `session-stop-deny` is on. None covers merges, publishing, installs or mise trust, so the classifier is the only Claude Code brake on those.
   - The poster's refusals, of hidden characters and of a live environment secret's value, hold only for a body already sent through the poster. A steered session that posts with raw `gh` breaks a rule and is in this class. The refusals screen content, not approval.
   - Merges are gated by CI status, not by who merges, and a session whose token can manage the repo could edit or disable the ruleset ([ADR 0041](0041-a-required-ci-check-guards-main.md), Limits).
-- **A goal opens none of these steps.** A step kept for the owner opens only on the owner's own word, given in chat, in the record, or passed on by the lead ([ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md)). A goal only keeps the work going ([ADR 0137](0137-a-standing-goal-keeps-going-on-judgment.md)).
+- **A goal opens no step kept for the owner.** Such a step opens only on the owner's own word, as "What waits" says, and some refuse a relayed one ([ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md)). Merges, publishing and worktree removals are checkpoints a session takes itself, under a goal or not ([ADR 0165](0165-every-checkpoint-is-one-kind.md)). A goal only keeps the work going ([ADR 0137](0137-a-standing-goal-keeps-going-on-judgment.md)).
 - **"Holds for a steered session" means "enforced without the session's cooperation".** A finding that such a control fails is not in this class and comes to the owner. A change that weakens one of the owner-only rules or one of these controls also comes to the owner.
 - **A change that adds a route for outside text into a session, or carries it into one with more reach, is not in this class.** More reach means a lead, or a session that can merge, post or install. Such a change is reviewed as the change it is.
 - **Five checks stay, and none is a detector of injected wording.** This decision is no ground for removing them, and a gap in one, or its removal, stays under review:
@@ -35,3 +35,7 @@ The owner's words, in chat with the session leading the work: "i think all of th
 - **A review row dropped on the strength of this class is noted in its issue's record, citing this ADR.** A review row is a check that a spec or a review would have run.
 - **No pact-wide rule pins every merge to the reviewed head.** `/scry` pins a merge to the head its ask described, so "merges pin the reviewed head" holds only through `/scry`. The class line makes no pinning claim.
 - **Rollback:** revert the change, and reopen the rows found through the drop notes.
+
+## How this was decided
+
+- **2026-12-23.** PACT-404: the page listed installs, `mise trust`, merges and removals as steps kept for the owner, and gave them to a goal's holder. They are checkpoints now.
