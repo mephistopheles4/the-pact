@@ -183,7 +183,9 @@ when no other row answers the sentence.
   signature itself, below your text, so your `body_file` holds none of them. Sign every pull request `pr-<n>`, n the issue it works on,
   never the pull request's own number, so any session can edit it with
   `pull-request-edit`, `pr` its number and `signer` `pr-<the issue>`; with no
-  issue, use your label. An edit rebuilds `quote`, each `offer` in it and `intent` from the posted
+  issue, use your label. Draft an edit from one read that gives the item's body and
+  its `updated_at` together, and put that time in the post's `read_at`: the poster
+  then refuses the edit if the item changed since. An edit rebuilds `quote`, each `offer` in it and `intent` from the posted
   item, never from a kept file, and never removes text, except the status
   comment's old `Edited:` lines. On any other item, old `Edited:` lines go at
   the end of your `body_file`: the poster doesn't carry them. A pull request body

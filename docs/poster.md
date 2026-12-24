@@ -306,14 +306,26 @@ entities and no look-alike letters.
 
 An edit replaces the body of something the poster's login posted, and nothing
 else: no title, label or state. A review's body can't be edited. Read the
-item's current body with `gh api repos/<owner>/<name>/<path> --jq .body`,
-where the path is `issues/<n>`, `pulls/<n>`, `issues/comments/<id>` or
-`pulls/comments/<id>`, and write the `body_file` as the session's part of it:
+item's current body and its time in one call, with
+`gh api repos/<owner>/<name>/<path> --jq '{body, updated_at}'`, where the path is
+`issues/<n>`, `pulls/<n>`, `issues/comments/<id>` or `pulls/comments/<id>`, and write the `body_file` as the session's part of it:
 the text outside the poster's own parts, with no signature line, since the
 poster adds it. The post names the item (`issue`, `pr`, `comment`) and the
 item's own `signer`, and the poster renders the new body as it renders any
 other (How the poster builds the body). It appends nothing else: GitHub's edit
-history shows what changed. An older item may hold `Edited:` lines under its
+history shows what changed.
+
+Give that `updated_at` as the post's `read_at`. The poster compares it with the
+`updated_at` its own read gives, and refuses `edit/changed` when they differ, so
+an edit drafted from an old read doesn't undo a change made since, such as a
+personal detail the owner removed. On an issue or a pull request the time also
+moves with a comment, a label or a push, so an edit can be refused though the
+body is the same: read it again, and if the body hasn't changed, keep the draft
+and give the new time. The field is optional: with it left
+out nothing is compared and the edit goes, because a session still working from
+an older `posting.md` doesn't know the field.
+
+An older item may hold `Edited:` lines under its
 signature. They are plain text now, which the poster no longer carries: leave
 them out of a status comment, and on any other item put them at the end of the
 `body_file`.
@@ -323,8 +335,8 @@ owned-line checks and the per-field scans. After the login, the `as` check and
 the read of the item, and before it sends, it runs the item's checks, the
 content scan of the whole rendered body and the body bound. So a dry run of an
 edit reads nothing and prints one fixed line saying which checks did not run
-(`edit/ask`, `edit/status`, `edit/confirm`, `post/tracker` and the content scan
-of the full body): an edit isn't checked in full until it is sent.
+(`edit/changed`, `edit/ask`, `edit/status`, `edit/confirm`, `post/tracker` and
+the content scan of the full body): an edit isn't checked in full until it is sent.
 
 The author, target and signature checks are the edit's controls. The decision
 check is a best-effort backstop: it reads the source text, not GitHub's
@@ -426,6 +438,7 @@ fields are also scanned, each as its own field, so a refusal names it:
 | `head`, `base` | A branch; `head` may be `owner:branch` with the repo's own owner | `post/pattern`, `owner/head` |
 | `draft` | A boolean; opens the pull request as a draft | `post/type` |
 | `issue`, `pr`, `comment` | A positive whole number, a JSON number | `post/type`, `post/pattern` |
+| `read_at` | On an edit only, optional: the item's `updated_at` from the read the edit was drafted from, as `YYYY-MM-DDThh:mm:ssZ` (Edits) | `post/pattern`, `post/field`, `edit/changed` |
 | `signer` | The session's label: a lowercase letter or digit, then lowercase letters, digits and hyphens, at most 50 characters; or `pr-<KEY>-<n>`, KEY a capital, then 1 to 9 capitals or digits | `post/pattern`, `post/signer`, `edit/unsigned` |
 | `quote` | 1 to 5 passages (The quote and the read-back), each with a `role` on an `issue`, `pull-request` or `spec`, and an `offer` where the words answer one | `post/missing`, `post/when`, `post/tracker`, `post/field`, `post/pattern`, `post/length`, `post/owned-line` |
 | `intent_none`, `start_none` | In place of that quote's passages: one line, 1 to 200 characters, with no leading or trailing space, why no owner words are behind it (The two quotes) | `post/missing`, `post/pattern`, `post/length`, `post/field`, `post/owned-line`, `text/hidden-line` |
@@ -556,6 +569,7 @@ nothing sent.
 | `text/body-length` | The `body_file` text, or the whole rendered body, is over 65,536 characters |
 | `edit/author` | The item's author isn't the `gh` login |
 | `edit/target` | The item isn't where the post says, or is a pull request read as an issue, or a thread's first comment |
+| `edit/changed` | `read_at` is given and isn't the item's `updated_at` |
 | `edit/unsigned` | The item or the rendered body has no signature line for `signer`, or has one for another label |
 | `edit/decision` | The item or the new body holds the words "owner decision" |
 | `edit/ask` | An edit of an ask item whose `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` differs from the item's own: a passage's text, `offer`, source, comment, `when` or `role`, a no-owner-words reason, or the read-back text; or, with `where` as `item`, an item whose block the poster can't read because a line was added around its signature |
@@ -687,13 +701,16 @@ source; no test holds them.
 - **The decision mark and owned lines in disguise.** The checks read the source
   text, plain and after NFKC, not GitHub's rendered page, so a decision mark or
   an owned line written with a look-alike letter, markup such as bold, or an
-  entity passes. These gaps are accepted by class (threat model, Who counts as
-  you); reading GitHub's rendered page instead is #419.
+  entity passes. So does a fold opened after an escaped backtick, or one closed
+  only inside a fence. A comment opener in a closed fence, a fence marker in an
+  HTML block and a decision mark quoted in a fence are refused though the page
+  hides nothing. These gaps are accepted by class (threat model, Who counts as
+  you).
 - **A change between the read and the write.** The poster reads the item, then
-  writes it; a change made between the two is overwritten unseen. A session
-  that drafts from its own earlier read widens that window to its drafting
-  time, so a change made since, a removed line included, comes
-  back. A refusal when the item changed since that read
-  is #419.
+  writes it; a change made between the two is overwritten unseen. An edit with no
+  `read_at` widens that window to its drafting time, so a change made since, a
+  removed line included, comes back. `updated_at` counts whole seconds, so a
+  change in the same second as the session's read passes too. The poster can't tell
+  which read a text came from: a new `read_at` on an old draft passes.
 - **A home folder elsewhere.** `posting.md` names `~/.pact`; an install with
   `--home` elsewhere puts the poster where the rule doesn't point.
