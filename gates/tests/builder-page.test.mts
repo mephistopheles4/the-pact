@@ -12,10 +12,11 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mjs';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
-import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
+import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mts';
 import { AGENT_MODEL_RE } from '../render-core.mjs';
+import { copyInstalled } from './gate-files.mts';
 import { gateCode } from './gate-files.mts';
 import { GATE, RENDER, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
@@ -146,7 +147,7 @@ function pageProblems(html, pin = VELLUM_PIN) {
   return [...found];
 }
 
-/** The page with its policy hashes (and carried data) rebuilt, as builder/build.mjs writes it. */
+/** The page with its policy hashes (and carried data) rebuilt, as builder/build.mts writes it. */
 const rehash = html => buildPage(REPO, html);
 
 /** The page built with `code` added as the first line of its script's module, hashes rebuilt, so only the planted rule can fire. */
@@ -412,7 +413,7 @@ test('#427 claim 5: no local copy of a replaced component remains', () => {
 // #262: the builder is part of the pact: the page is staged, and installs only into the builder kit, nowhere else.
 test('the page is staged, and installs only into the builder kit', () => {
   // The Node install stages the paths its core's isStaged names (#153, S3, step 7).
-  assert.ok(isStaged('pact/rules.md') && isStaged('gates/seam-a.mjs') && isStaged(PAGE_REL), 'the install stages pact/, gates/ and the builder');
+  assert.ok(isStaged('pact/rules.md') && isStaged('gates/seam-a.mts') && isStaged(PAGE_REL), 'the install stages pact/, gates/ and the builder');
   // With no harness in, nothing installs, so both cases are read with Claude Code in.
   const claude = [{ id: 'claude', rules: { path: '.claude/CLAUDE.md' }, agents: { dir: '.claude/agents', format: 'claude-md' }, commands: { dir: '.claude/commands' } }];
   assert.deepEqual(expectedCopySet([PAGE_REL], ['scriptorium'], [], false, claude), [[PAGE_REL, `.pact/builder/${PAGE_REL}`]]);
@@ -421,11 +422,11 @@ test('the page is staged, and installs only into the builder kit', () => {
 
 // ------------------------------------------------------------ the carried pact text
 
-test('the page carries what builder/build.mjs builds from the repo now: the parts, the fixed clause and the settings', () => {
-  assert.equal(buildPage(REPO, PAGE), PAGE, 'the page is out of date: run node builder/build.mjs');
+test('the page carries what builder/build.mts builds from the repo now: the parts, the fixed clause and the settings', () => {
+  assert.equal(buildPage(REPO, PAGE), PAGE, 'the page is out of date: run node builder/build.mts');
 });
 
-/** A throwaway root holding the files builder/build.mjs reads, with `mutate` applied. */
+/** A throwaway root holding the files builder/build.mts reads, with `mutate` applied. */
 function buildRoot(t, mutate) {
   const root = tempDir(t, 'pact-builder-root-');
   for (const d of ['pact', 'examples', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(root, d), { recursive: true });
@@ -458,10 +459,10 @@ test('bad case: the example builder file changed makes the committed page out of
 // PACT-320 C3: the page script takes only the kit's folders, and says nothing of a file outside the root.
 test("bad case: a gate module the page imports that loads a node: built-in is refused, naming where", t => {
   const root = buildRoot(t, r => {
-    const p = join(r, 'gates', 'shared.mjs');
+    const p = join(r, 'gates', 'shared.mts');
     writeFileSync(p, `import { readFileSync } from 'node:fs';\nexport const planted = readFileSync;\n${readFileSync(p, 'utf8')}`);
   });
-  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle: .*node:fs.* at gates\/shared\.mjs:1$/.test(e.message));
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle: .*node:fs.* at gates\/shared\.mts:1$/.test(e.message));
 });
 
 test("bad case: an input from outside the kit's folders is refused, naming it", t => {
@@ -479,7 +480,7 @@ test("bad case: a package from gates/node_modules in the page's script is refuse
   const root = buildRoot(t, r => {
     mkdirSync(join(r, 'gates', 'node_modules', 'planted'), { recursive: true });
     writeFileSync(join(r, 'gates', 'node_modules', 'planted', 'index.js'), 'export const x = globalThis.y;\n');
-    const p = join(r, 'gates', 'shared.mjs');
+    const p = join(r, 'gates', 'shared.mts');
     writeFileSync(p, `import { x } from 'planted';\nglobalThis.z = x;\n${readFileSync(p, 'utf8')}`);
   });
   assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /took gates\/node_modules\/planted\/index\.js, which lies outside/.test(e.message));
@@ -506,7 +507,7 @@ test('bad case: a gate module edited between two builds in one process rebuilds 
   const root = buildRoot(t, () => {});
   const before = buildPage(root, PAGE);
   assert.equal(buildPage(root, PAGE), before, 'the same files build the same page');
-  const p = join(root, 'gates', 'harness-render.mjs');
+  const p = join(root, 'gates', 'harness-render.mts');
   const was = readFileSync(p, 'utf8');
   assert.ok(was.includes('allow_implicit_invocation: false'));
   // The same length, so no size or timestamp check alone could tell the edit apart.
@@ -524,7 +525,7 @@ test('bad case: a planted node in the working folder and first on PATH does not 
   // and the child would exit non-zero, so the exit status is the check there.
   if (WIN) writeFileSync(join(dir, 'node.exe'), 'not a program');
   else writeFileSync(join(dir, 'node'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`, { mode: 0o755 });
-  const build = pathToFileURL(join(REPO, 'builder', 'build.mjs')).href;
+  const build = pathToFileURL(join(REPO, 'builder', 'build.mts')).href;
   const code = `
     import { pageCode } from ${JSON.stringify(build)};
     import { readFileSync } from 'node:fs';
@@ -1789,7 +1790,7 @@ test('each shipped command but banish and augur is one only the owner can start'
 test('--texts prints each part a builder file changes, as the page saves it, and nothing for a file that changes none', t => {
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env });
+  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env });
   const tiers = copyParts(DEFAULT_PARTS.tiers);
   tiers[0].fits = 'Tiny work';
   const f = builderFile(t, { schema: 1, tiers });
@@ -1823,7 +1824,7 @@ test('the command line writes a page from a builder file, and refuses to write o
   const f = builderFile(t, GOOD, GOOD_BLOCKS);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env });
+  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env });
   const out = join(tempDir(t, 'pact-builder-page-'), 'mine.html');
   const ok = cli(['--builder', f, '--out', out]);
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
@@ -2171,7 +2172,7 @@ test('no shipped preset carries tools, and a builder file holding tools is refus
   assert.match(L.presetFromText(JSON.stringify(doc)).refuse, /a builder file never turns a tool on/);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env });
+  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env });
   const r = cli(['--builder', builderFile(t, doc), '--check']);
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /^REFUSE a top-level key that is not schema, title, yours, /m);
@@ -2596,7 +2597,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(claudeHome);
   const kit = join(home, '.pact', 'builder');
   // The gate's own kit list, the agents and presets by their folders, so the test runs the kit that installs.
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) copyInstalled(rel, join(kit, rel));
   installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   const env = { ...process.env };
@@ -2647,7 +2648,7 @@ test('with no --out the page lands at .pact/scriptorium.html in the home folder,
   // CLAUDE_CONFIG_DIR is set, and moves nothing of the page's.
   const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claudeHome };
   delete env.NODE_OPTIONS;
-  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env });
+  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env });
   const page = join(home, '.pact', 'scriptorium.html');
   const first = cli(['--builder', builderFile(t, { ...GOOD, title: 'First title' }, GOOD_BLOCKS)]);
   assert.equal(first.status, 0, first.stdout + first.stderr);
@@ -2847,7 +2848,7 @@ function installDeps(home) {
 function kitHome(t) {
   const home = join(tempDir(t, 'pact-own-'), 'user-home');
   const kit = join(home, '.pact', 'builder');
-  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) cpSync(join(REPO, rel), join(kit, rel), { recursive: true });
+  for (const rel of [...BUILDER_KIT.filter(r => r !== KIT_RULES_REL), 'pact/agents', 'pact/commands', 'pact/workflows', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets', 'builder/default-config']) copyInstalled(rel, join(kit, rel));
   installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.

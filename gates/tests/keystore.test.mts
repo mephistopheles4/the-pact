@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../../pact/tools/keystore.mjs';
+import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../../pact/tools/keystore.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -322,13 +322,13 @@ for (const platform of ['linux']) {
 test('--store file works with the package missing, and a platform store refuses store', t => {
   const dir = tempDir(t);
   mkdirSync(join(dir, 'pact', 'tools'), { recursive: true });
-  copyFileSync(join(REPO, 'pact', 'tools', 'keystore.mjs'), join(dir, 'pact', 'tools', 'keystore.mjs'));
-  copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(dir, 'pact', 'deps-load.mjs'));
+  copyFileSync(join(REPO, 'pact', 'tools', 'keystore.mts'), join(dir, 'pact', 'tools', 'keystore.mts'));
+  copyFileSync(join(REPO, 'pact', 'deps-load.mts'), join(dir, 'pact', 'deps-load.mts'));
   const home = join(dir, 'home');
   mkdirSync(join(home, '.local', 'share', 'the-pact-signet'), { recursive: true });
   const code = `
     import * as fs from 'node:fs';
-    const { makeStore, Refusal } = await import(${JSON.stringify(pathToFileURL(join(dir, 'pact', 'tools', 'keystore.mjs')).href)});
+    const { makeStore, Refusal } = await import(${JSON.stringify(pathToFileURL(join(dir, 'pact', 'tools', 'keystore.mts')).href)});
     const io = { platform: 'linux', env: {}, home: ${JSON.stringify(home)}, tmp: ${JSON.stringify(dir)}, fs, spawn: () => { throw new Error('no spawn'); } };
     const file = makeStore(io, { namespace: 'signet', file: true });
     file.write('${T}', Buffer.from('v'));
@@ -402,7 +402,7 @@ test('PACT-293 C3: a key store step past 60 s is stopped and refuses store/slow'
 // C2: the module does nothing on import or when run.
 test('importing or running the key store writes nothing and prints nothing', t => {
   const dir = tempDir(t);
-  const file = join(REPO, 'pact', 'tools', 'keystore.mjs');
+  const file = join(REPO, 'pact', 'tools', 'keystore.mts');
   // The home and temp folders point into the run's own folder, so a write to either shows up there.
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, TMPDIR: dir, TEMP: dir, TMP: dir };
   const runs = [
@@ -472,7 +472,7 @@ test('real store: an item stored at the base reads back unchanged, migrates, and
   try {
     baseWrite(t, data);
     if (process.platform === 'darwin') {
-      const ks = pathToFileURL(join(REPO, 'pact', 'tools', 'keystore.mjs')).href;
+      const ks = pathToFileURL(join(REPO, 'pact', 'tools', 'keystore.mts')).href;
       const code = `import * as fs from 'node:fs'; import { spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; const { makeStore } = await import(${JSON.stringify(ks)}); const v = makeStore({ platform: 'darwin', env: process.env, home: process.env.HOME, tmp: tmpdir(), fs, spawn: spawnSync }, { namespace: 'signet' }).read(process.argv[1]); process.stdout.write(v ? v.toString('base64') : 'none');`;
       const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, t], { encoding: 'utf8', timeout: 60_000 });
       assert.equal(r.error, undefined, 'the read answered within 60 s, with no access prompt');

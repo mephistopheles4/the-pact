@@ -10,10 +10,11 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, s
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { renderHarnesses } from '../harness-render.mjs';
-import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
-import * as core from '../install-core.mjs';
-import { check } from '../seam-a-core.mjs';
+import { renderHarnesses } from '../harness-render.mts';
+import { parseKnown, resolveHarnesses } from '../harnesses.mts';
+import * as core from '../install-core.mts';
+import { check } from '../seam-a-core.mts';
+import { installedBytes } from './gate-files.mts';
 import { runCore } from './gate-run.mts';
 import { REPO, assertPasses, moduleResult } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
@@ -21,7 +22,7 @@ import { ratioToLinear } from './wait.mts';
 import { countWork } from './work.mts';
 
 const WIN = process.platform === 'win32';
-const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mjs')).href);
+const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mts')).href);
 const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href);
 const ALL = core.guardRules(['cleaner']);
 
@@ -218,7 +219,7 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
   assert.deepEqual(denies(setup), { claude: false, guard: true });
   assert.deepEqual(denies(reason), { claude: false, guard: false });
   // The installed key store is under .pact; this repo's own copy is not.
-  assert.deepEqual(denies('node pact/tools/keystore.mjs'), { claude: false, guard: false });
+  assert.deepEqual(denies('node pact/tools/keystore.mts'), { claude: false, guard: false });
   // Off: the guard's table and Claude Code's plan hold none of signet's rules.
   const others = ['cleaner', 'agent-identity'];
   assert.ok(!core.guardRules(others).some(r => r.switch === 'signet'));
@@ -318,7 +319,7 @@ const NAME_MENTIONED = [
   'gh pr create -t x -b "the owner runs node signet.mjs setup once"',
   'gh app-auth exec --repo github.com/o/r "--" gh pr create -t x -b "moves ~/.local/share/the-pact-signet/a"',
   'ls -l ~/.pact/tools/keystore.mjs',
-  'diff pact/tools/keystore.mjs ~/.pact/tools/keystore.mjs',
+  'diff pact/tools/keystore.mts ~/.pact/tools/keystore.mjs',
   'node report.mjs --note "loads .pact/deps/node_modules/@napi-rs/keyring"',
 ];
 test('PACT-427: a row on a name refuses each command that uses it and passes one that only mentions it, for every harness and whichever switch holds the row', t => {
@@ -403,7 +404,7 @@ function installed(t, rules = ALL, name = 'a (b) hom\u00e9') {
   const home = join(tempDir(t, 'pact-guard-'), name);
   const dir = join(home, '.pact', 'guard');
   mkdirSync(dir, { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
+  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
   writeFileSync(join(dir, 'rules.json'), core.guardTableText(rules));
   if (WIN) for (const format of core.GUARD_FORMATS) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   const cwd = join(home, 'work');
@@ -1385,8 +1386,8 @@ test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with D
   // The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs.
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(bare, 'guard', `${name}.mjs`));
-  copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(bare, 'deps-load.mjs'));
+  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
+  writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   const lone = await import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
   for (const provider of ['claude', 'antigravity']) {
@@ -1571,10 +1572,10 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
 function identityInstalled(t, opts?) {
   const at = identityHome(t, opts);
   const dir = dirname(at.tableFile);
-  for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
+  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
   if (WIN) for (const format of ['claude', ...core.GUARD_FORMATS]) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   // The pact's loader and packages beside the guard folder, as the install leaves them, for Codex's TOML parser (PACT-315).
-  copyFileSync(join(REPO, 'pact', 'deps-load.mjs'), join(at.pactDir, 'deps-load.mjs'));
+  writeFileSync(join(at.pactDir, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   symlinkSync(join(REPO, 'pact', 'deps'), join(at.pactDir, 'deps'), 'junction');
   return { ...at, dir, cwd: at.work };
 }

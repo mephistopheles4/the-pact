@@ -11,10 +11,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { nextForBuilder } from './install-core.mjs';
-import { installPackages } from './install-io.mjs';
-import { NODE_FLOOR, nodeTooOld } from './shared.mjs';
 
+const FLOOR = '24.15'; // equal to gates/shared.mts's NODE_FLOOR, which a Node too old to run TypeScript can't load
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const { values } = parseArgs({ options: { fetch: { type: 'boolean', default: false }, home: { type: 'string' } } });
@@ -23,10 +21,20 @@ const say = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
 
 const dir = join(ROOT, 'pact', 'deps');
 // A Node below the floor stops here, before npm runs. An earlier run's packages: npm ci replaces them anyway, and a run that was stopped may have left half of them.
+const [major, minor] = process.versions.node.split('.').map(Number);
+const [least, leastMinor] = FLOOR.split('.').map(Number);
+if (major < least || (major === least && minor < leastMinor)) {
+  say(`REFUSED: the builder needs Node ${FLOOR} or later; this is Node ${process.versions.node}. [node-old]`);
+  say(`NEXT: update Node to ${FLOOR} or later, then run the same command again.`);
+  say('RESULT: refused');
+  process.exit(1);
+}
+// Loaded only now: an older Node can't run these.
+const { nextForBuilder } = await import('./install-core.mts');
+const { installPackages } = await import('./install-io.mts');
 /** @type {any} */
 let packages;
-if (nodeTooOld(process.versions.node)) packages = { rule: 'node-old', why: `the builder needs Node ${NODE_FLOOR} or later; this is Node ${process.versions.node}.`, next: `NEXT: update Node to ${NODE_FLOOR} or later, then run the same command again.` };
-else try {
+try {
   rmSync(join(dir, 'node_modules'), { recursive: true, force: true });
 } catch {
   packages = { rule: 'deps-busy', why: "the packages an earlier run left in the launcher's clone could not be deleted: a program holds a file there open." };
@@ -35,12 +43,12 @@ else try {
 packages ??= installPackages({ dir, env: process.env, fetch: values.fetch, execPath: process.execPath, say });
 if ('rule' in packages) {
   say(`REFUSED: ${packages.why} [${packages.rule}]`);
-  say(packages.next ?? nextForBuilder(packages.rule));
+  say(nextForBuilder(packages.rule));
   say('RESULT: refused');
   process.exitCode = 1;
 } else {
   const own = join(home, '.pact', 'builder.json');
   const file = existsSync(own) ? own : join(ROOT, 'examples', 'pact-config', 'builder.json');
-  const built = spawnSync(process.execPath, [join(ROOT, 'builder', 'build.mjs'), '--builder', file], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'inherit', windowsHide: true, shell: false });
+  const built = spawnSync(process.execPath, [join(ROOT, 'builder', 'build.mts'), '--builder', file], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'inherit', windowsHide: true, shell: false });
   process.exitCode = built.status ?? 1;
 }

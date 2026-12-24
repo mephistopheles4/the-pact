@@ -15,7 +15,7 @@
 # macOS arm64 image and fails unless its skipped tests match
 # gates/tests/macos-skips.txt exactly; its dry-run step plants a real Claude
 # folder as gate-windows's does, and a last step runs the pinned server once
-# (.github/scripts/clef-smoke.mjs: fetch, check, unpack, `--device none --version`, only when the change touches clef.mjs or the script). A
+# (.github/scripts/clef-smoke.mts: fetch, check, unpack, `--device none --version`, only when the change touches clef.mts or the script). A
 # newer push to a pull request cancels its older run of every job; each push
 # to main is grouped by its own commit, so no run of this workflow cancels
 # another on main. The group is repo-wide, so a run of another workflow naming
@@ -59,7 +59,7 @@
 # fake their results, as docs/threat-model.md records.
 #
 # The audit job (PACT-290, the owner's ask) runs npm audit over every lockfile
-# in the repo at high and above (gates/audit.mjs), with
+# in the repo at high and above (gates/audit.mts), with
 # pact/deps/audit-ignore.json the one home for exceptions. It is a job of its
 # own, so an advisory is reported once. It is the one check whose result can
 # change without the code changing: an advisory published tomorrow turns
@@ -114,7 +114,7 @@ jobs:
         with:
           node-version: '24'
       - name: Audit every lockfile
-        run: env -u NODE_OPTIONS node gates/audit.mjs
+        run: env -u NODE_OPTIONS node gates/audit.mts
   gate:
     name: gate
     runs-on: ubuntu-24.04
@@ -149,11 +149,11 @@ jobs:
       - name: Fetch the checks' packages
         run: env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check
-        run: env -u NODE_OPTIONS node gates/typecheck/check.mjs
+        run: env -u NODE_OPTIONS node gates/typecheck/check.mts
       - name: Markdown lint
-        run: env -u NODE_OPTIONS node gates/mdlint/check.mjs
+        run: env -u NODE_OPTIONS node gates/mdlint/check.mts
       - name: Test-hygiene lint
-        run: env -u NODE_OPTIONS node gates/eslint/check.mjs
+        run: env -u NODE_OPTIONS node gates/eslint/check.mts
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-macos:
@@ -180,7 +180,7 @@ jobs:
           PACT_KEYRING_TESTS: '1'
         run: env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/macos-skips.txt
       - name: Pinned macOS server smoke run
-        run: env -u NODE_OPTIONS node .github/scripts/clef-smoke.mjs
+        run: env -u NODE_OPTIONS node .github/scripts/clef-smoke.mts
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-windows:

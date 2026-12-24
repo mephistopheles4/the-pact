@@ -13,17 +13,17 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as clef from '../../pact/tools/clef.mjs';
-import * as cleaner from '../../pact/tools/cleaner.mjs';
-import * as poster from '../../pact/tools/poster.mjs';
-import * as searchMcp from '../../pact/tools/search-mcp.mjs';
-import * as signet from '../../pact/tools/signet.mjs';
-import * as linearApp from '../../pact/tools/linear-app.mjs';
-import * as builder from '../../builder/build.mjs';
+import * as clef from '../../pact/tools/clef.mts';
+import * as cleaner from '../../pact/tools/cleaner.mts';
+import * as poster from '../../pact/tools/poster.mts';
+import * as searchMcp from '../../pact/tools/search-mcp.mts';
+import * as signet from '../../pact/tools/signet.mts';
+import * as linearApp from '../../pact/tools/linear-app.mts';
+import * as builder from '../../builder/build.mts';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
-import * as core from '../install-core.mjs';
+import * as core from '../install-core.mts';
 import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mts';
 import { gateCode } from './gate-files.mts';
@@ -71,7 +71,7 @@ test('PACT-209: a refusal with no NEXT line is caught, before its RESULT line or
 });
 
 test('PACT-209: every poster refusal rule has a NEXT line, and a usage refusal prints it', () => {
-  const text = source('pact/tools/poster.mjs');
+  const text = source('pact/tools/poster.mts');
   const scan = /^const RULE = Object\.freeze\(\{([^}]*)\}\);$/m.exec(text);
   assert.ok(scan, 'the scan rule map');
   const all = [...words(text, RULE_RE), ...words(scan[1], /'([a-z]+\/[a-z-]+)'/g)];
@@ -83,15 +83,15 @@ test('PACT-209: every poster refusal rule has a NEXT line, and a usage refusal p
 });
 
 test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal prints it', () => {
-  assert.deepEqual(unmapped(source('pact/tools/cleaner.mjs'), RULE_RE, r => Object.hasOwn(cleaner.NEXT_FOR, r)), []);
+  assert.deepEqual(unmapped(source('pact/tools/cleaner.mts'), RULE_RE, r => Object.hasOwn(cleaner.NEXT_FOR, r)), []);
   const r = cleaner.clean(['tidy'], { env: {}, home: REPO, cwd: REPO });
   assert.equal(r.code, 2, r.lines.join('\n'));
   assert.deepEqual(missingNext(r.lines), [], r.lines.join('\n'));
 });
 
 for (const [name, mod, files] of ([
-  ['signet', signet, ['pact/tools/signet.mjs', 'pact/tools/keystore.mjs']],
-  ['linear-app', linearApp, ['pact/tools/linear-app.mjs', 'pact/tools/keystore.mjs']],
+  ['signet', signet, ['pact/tools/signet.mts', 'pact/tools/keystore.mts']],
+  ['linear-app', linearApp, ['pact/tools/linear-app.mts', 'pact/tools/keystore.mts']],
 ] as [string, any, string[]][])) {
   test(`PACT-209: every ${name} refusal id has a NEXT line, printed straight after its reason`, async () => {
     // Every id the code refuses with is in REASONS, so none falls back to the bare `refused` line.
@@ -115,7 +115,7 @@ for (const [name, mod, files] of ([
 }
 
 test('PACT-209: every clef refusal word has a NEXT line, and a usage refusal prints it', async () => {
-  assert.deepEqual(unmapped(source('pact/tools/clef.mjs'), /'(clef-[a-z-]+)'/g, w => Object.hasOwn(clef.NEXT_FOR, w)), []);
+  assert.deepEqual(unmapped(source('pact/tools/clef.mts'), /'(clef-[a-z-]+)'/g, w => Object.hasOwn(clef.NEXT_FOR, w)), []);
   const out = [];
   const code = await clef.main(['bogus'], { out: l => out.push(l), err: () => {}, env: {} });
   assert.equal(code, 2, out.join('\n'));
@@ -123,7 +123,7 @@ test('PACT-209: every clef refusal word has a NEXT line, and a usage refusal pri
 });
 
 test('PACT-368: every search server refusal has a NEXT line, and a usage refusal prints it on standard error', async () => {
-  assert.deepEqual(unmapped(source('pact/tools/search-mcp.mjs'), /'(search\/[a-z-]+)'/g, w => Object.hasOwn(searchMcp.NEXT_FOR, w)), []);
+  assert.deepEqual(unmapped(source('pact/tools/search-mcp.mts'), /'(search\/[a-z-]+)'/g, w => Object.hasOwn(searchMcp.NEXT_FOR, w)), []);
   const err = [];
   const code = await searchMcp.main(['bogus'], { err: s => err.push(s) });
   assert.equal(code, 2, err.join(''));
@@ -133,9 +133,9 @@ test('PACT-368: every search server refusal has a NEXT line, and a usage refusal
 test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one after its refusal', t => {
   const re = /\b(?:refuse|Refusal|refusal)\(\s*'([a-z0-9-]+)'/g;
   // The identity step also refuses through helpers that take the rule, so every identity-… word in it counts.
-  const rules = [...words(source('gates/install-identity.mjs'), /'(identity-[a-z0-9-]+)'/g), ...words(source('gates/install-core.mjs'), re), ...words(source('gates/install-run.mjs'), re), ...words(source('gates/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...['gates/harnesses.mjs', 'gates/harness-render.mjs'].flatMap(f => words(source(f), re)), ...['gates/install-core.mjs', 'gates/install-io.mjs'].flatMap(f => words(source(f), /\brule: '([a-z0-9-]+)'/g))];
+  const rules = [...words(source('gates/install-identity.mts'), /'(identity-[a-z0-9-]+)'/g), ...words(source('gates/install-core.mts'), re), ...words(source('gates/install-run.mts'), re), ...words(source('gates/install-identity.mts'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...['gates/harnesses.mts', 'gates/harness-render.mts'].flatMap(f => words(source(f), re)), ...['gates/install-core.mts', 'gates/install-io.mts'].flatMap(f => words(source(f), /\brule: '([a-z0-9-]+)'/g))];
   // The identity step's refusals (PACT-287) are held to the same table.
-  assert.ok(words(source('gates/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g).length > 10);
+  assert.ok(words(source('gates/install-identity.mts'), /\bstop\(\s*'([a-z0-9-]+)'/g).length > 10);
   assert.ok(rules.length > 100, String(rules.length));
   assert.deepEqual(rules.filter(r => core.nextFor(r) === null), []);
   for (const r of rules) assert.match(core.nextFor(r) as string, /^NEXT: \S/, r);
@@ -172,7 +172,7 @@ test("PACT-209: the builder's check and the test runner print a NEXT line after 
   const cwd = tempDir(t, 'pact-refusal-next-');
   const page = join(cwd, 'page.html');
   writeFileSync(page, 'x');
-  const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), '--overview', page], { cwd, env: childEnv(), encoding: 'utf8' });
+  const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), '--overview', page], { cwd, env: childEnv(), encoding: 'utf8' });
   assert.equal(built.status, 1, built.stdout + built.stderr);
   assert.deepEqual(missingNext(lines(built.stdout), l => l.startsWith('REFUSE ')), [], built.stdout);
   assert.ok(lines(built.stdout).includes(builder.NEXT_FOR.path), built.stdout);
@@ -189,7 +189,7 @@ test("PACT-320: the builder's bundling refusal and its missing-package refusal e
   const deps = join('pact', 'deps', 'node_modules');
   for (const d of ['builder', 'harnesses', 'pact', 'examples', join('docs', 'brand')]) cpSync(join(REPO, d), join(root, d), { recursive: true });
   cpSync(join(REPO, 'gates'), join(root, 'gates'), { recursive: true, filter: gateCode });
-  const run = () => spawnSync(process.execPath, [join(root, 'builder', 'build.mjs'), '--check'], { cwd: root, env: childEnv(), encoding: 'utf8' });
+  const run = () => spawnSync(process.execPath, [join(root, 'builder', 'build.mts'), '--check'], { cwd: root, env: childEnv(), encoding: 'utf8' });
   const mod = join(root, 'builder', 'scriptorium.mjs');
   writeFileSync(mod, readFileSync(mod, 'utf8').replace("\n'use strict';\n", "\n'use strict';\nexport const x = 1;\n"));
   const bundled = run();

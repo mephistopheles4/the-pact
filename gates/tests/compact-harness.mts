@@ -3,8 +3,8 @@
 // install leaves. They install nothing themselves.
 import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { installNode } from '../install-core.mjs';
-import { isFile } from '../install-io.mjs';
+import { installNode } from '../install-core.mts';
+import { isFile } from '../install-io.mts';
 import { nodeEnv } from './install-harness.mts';
 
 export const EVENTS = ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart'];

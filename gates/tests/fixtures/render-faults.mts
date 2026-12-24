@@ -1,5 +1,5 @@
 // Test-only fault injection for the renderer (#93). Loaded with
-// `node --import <this file> gates/render.mjs ...`, never by the install, so no
+// `node --import <this file> gates/render.mts ...`, never by the install, so no
 // switch ships. It wraps node:fs functions and re-syncs the ESM exports, so
 // the renderer's named imports see the wrappers. PACT_FAULT names one fault;
 // PACT_FAULT_LOG, when set, receives one line per call it observes.
@@ -16,14 +16,14 @@
 //   realpath-home-eacces realpath of the home folder fails with EACCES
 //   count              no fault: log each open and read of the configuration file
 //   lstat-blocks-eacces lstat of the blocks folder fails with EACCES
-//   review-plant       (gates/review.mjs) just before rendered-rules.txt is
+//   review-plant       (gates/review.mts) just before rendered-rules.txt is
 //                      created, plant a file at that name
-//   review-fail-diff   (gates/review.mjs) the create of config.diff fails
-//   review-extra       (gates/review.mjs) a file appears in the review folder
+//   review-fail-diff   (gates/review.mts) the create of config.diff fails
+//   review-extra       (gates/review.mts) a file appears in the review folder
 //                      after both files are written, before the last check
-//   review-moved       (gates/review.mjs) the review folder's real path reads
+//   review-moved       (gates/review.mts) the review folder's real path reads
 //                      differently the second time it is looked up
-//   review-link        (gates/review.mjs) rendered-rules.txt gains a second
+//   review-link        (gates/review.mts) rendered-rules.txt gains a second
 //                      name (a hard link, in PACT_FAULT_DIR) just after it is
 //                      opened
 //
@@ -56,7 +56,7 @@ const configFds = new Set();
 let reviewReals = 0;
 
 fs.openSync = function (p, ...rest) {
-  // gates/review.mjs: a file planted at the review file's name just before its
+  // gates/review.mts: a file planted at the review file's name just before its
   // exclusive create, past the empty-folder check (#94).
   if (fault === 'review-plant' && typeof p === 'string' && /[\\/]rendered-rules\.txt$/.test(p)) writeFileSync(p, 'planted\n');
   if (fault === 'review-fail-diff' && typeof p === 'string' && /[\\/]config\.diff$/.test(p) && !/pact-review-in-/.test(p)) {

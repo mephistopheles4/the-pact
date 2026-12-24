@@ -1,4 +1,4 @@
-// render-core.mjs (#155): the check itself, for the renderer. render.mjs is its
+// render-core.mjs (#155): the check itself, for the renderer. render.mts is its
 // command line: it calls check() with its arguments, prints the lines and sets
 // the exit code. Importing this file does nothing: no file, process,
 // environment or OS user read until check() is called, and check() never prints
@@ -8,8 +8,8 @@
 // the install writes. The install script runs it from the stage, before seam A,
 // so seam A checks the bytes that get installed.
 //
-//   node render.mjs <source rules file> <output folder> <home folder> [<default folder>]
-//   node render.mjs project <output folder> <home folder> <project folder>
+//   node render.mts <source rules file> <output folder> <home folder> [<default folder>]
+//   node render.mts project <output folder> <home folder> <project folder>
 //
 // The second form is the project mode, described at the end of this header.
 //
@@ -67,7 +67,7 @@
 // A setting fills its open part from a fixed template with the checked number.
 // The sensitive key (PACT-155) reaches no rules text but the notice. Its labels and tier fill the
 // sensitive work paragraph of every workflow with a Sensitive route column (PACT-374, fillSensitive in
-// shared.mjs): the shipped ones, read from the workflows/ folder beside the source, the configuration's,
+// shared.mts): the shipped ones, read from the workflows/ folder beside the source, the configuration's,
 // and a stage table a workflow edit puts inline. Software Delivery's stage table shows its models and stage. An edit of
 // `sensitive` applies to that paragraph; one that replaces or removes it beside the key is refused.
 // Any other edit applies to an open part only: the notice slot, a setting's part and a tool's part are refused by name.
@@ -226,9 +226,9 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mjs';
-import { readStrictJson } from './strict-json.mjs';
-import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mts';
+import { readStrictJson } from './strict-json.mts';
+import { DepsMissing, depsRequire } from '../pact/deps-load.mts';
 import { GH_FORM } from '../pact/guard/github-commands.mjs';
 
 // The open marks this version knows. Hard-coded, so no file can add one.
@@ -423,8 +423,8 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
 ]));
 
 // The agent-identity switch's part (PACT-287 S3.D13): how a session reaches GitHub as its provider's app. Filled while
-// the switch is on, as a tool's part is while the tool is; harness-render.mjs gives Antigravity its own forms.
-// builder/build.mjs reads the template as text and fills GH_FORM itself, so it stays one string.
+// the switch is on, as a tool's part is while the tool is; harness-render.mts gives Antigravity its own forms.
+// builder/build.mts reads the template as text and fills GH_FORM itself, so it stays one string.
 const IDENTITY_PART = Object.freeze({
   mark: 'tool-agent-identity',
   template: Object.freeze([`- **Use your pinned GitHub App:** GitHub reads and PR work run as \`${GH_FORM}\`, and git to github.com just works, as the app. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).`]),
@@ -1796,7 +1796,7 @@ function sameAsDefault(defaultDir, edits, source) {
 }
 
 function run(argv, report) {
-  const usage = 'usage: node render.mjs <source rules file> <output folder> <home folder> [<default configuration folder>], or node render.mjs project <output folder> <home folder> <project folder>';
+  const usage = 'usage: node render.mts <source rules file> <output folder> <home folder> [<default configuration folder>], or node render.mts project <output folder> <home folder> <project folder>';
   if (argv.some(a => a === '' || a.startsWith('-'))) {
     report.fail('usage', null, null, usage);
     return;

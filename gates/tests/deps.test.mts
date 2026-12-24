@@ -6,9 +6,10 @@ import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, KEYRING_PLATFORMS, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
-import * as core from '../install-core.mjs';
-import * as io from '../install-io.mjs';
+import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, KEYRING_PLATFORMS, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mts';
+import * as core from '../install-core.mts';
+import * as io from '../install-io.mts';
+import { installedBytes } from './gate-files.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -277,7 +278,7 @@ test('bad case: the install finds a file in pact/deps npm would read beside the 
 
 // PACT-297: the one package loader takes a bare package name only, so the premise check's exemption for it can't load a file by path.
 test('bad case: depsRequire refuses a relative, absolute or drive path, and loads a bare name', async () => {
-  const { depsRequire, DepsMissing } = await import('../../pact/deps-load.mjs');
+  const { depsRequire, DepsMissing } = await import('../../pact/deps-load.mts');
   for (const bad of ['./x', '../deps/x', '/etc/x', 'C:/x', 'c:x', 'a\\b', 'yaml/../x', '', '.bin']) assert.throws(() => depsRequire(bad), TypeError, bad);
   assert.equal(typeof depsRequire('yaml').parseDocument, 'function');
   assert.throws(() => depsRequire('no-such-package-pact'), e => e instanceof DepsMissing && e.next.startsWith('NEXT: ') && !/[\\/]/.test(e.message.replace("pact's npm", '')));
@@ -289,7 +290,7 @@ test('bad case: the loader in the builder kit layout loads from ~/.pact/deps, an
   const home = tempDir(t);
   const kit = join(home, '.pact', 'builder', 'pact');
   mkdirSync(kit, { recursive: true });
-  writeFileSync(join(kit, 'deps-load.mjs'), readFileSync(join(REPO, 'pact', 'deps-load.mjs')));
+  writeFileSync(join(kit, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   const bare = await import(pathToFileURL(join(kit, 'deps-load.mjs')).href);
   assert.throws(() => bare.depsRequire('yaml'), e => e instanceof bare.DepsMissing && !/[\\/]/.test(e.message.replace("pact's npm", '')));
   symlinkSync(join(REPO, 'pact', 'deps'), join(home, '.pact', 'deps'), 'junction');

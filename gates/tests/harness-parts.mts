@@ -5,7 +5,7 @@
 // list contains, so an ordinary edit leaves it as it was.
 //
 // Pure decisions over files handed in: importing this file touches nothing.
-import { depsRequire } from '../../pact/deps-load.mjs';
+import { depsRequire } from '../../pact/deps-load.mts';
 
 const RECORD_FILE = 'harnesses/verified.json';
 const TABLE = 'gates/tests/harness-parts.mts';

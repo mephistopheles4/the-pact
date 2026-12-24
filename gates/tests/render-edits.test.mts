@@ -14,7 +14,7 @@ import { stage } from './payload.mts';
 import { GATE, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withoutOpenMarks } from './text.mts';
 import { read, tempDir, writeTree } from './tree.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
-import { fillSensitive } from '../shared.mjs';
+import { fillSensitive } from '../shared.mts';
 
 const WIN = process.platform === 'win32';
 const SOURCE = join(REPO, 'pact', 'rules.md');

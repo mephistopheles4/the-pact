@@ -1,10 +1,10 @@
 // The Markdown lint (PACT-316): which rules CI's gate job holds the repo's
-// Markdown to. gates/mdlint/check.mjs runs it after the suite; it never fixes.
+// Markdown to. gates/mdlint/check.mts runs it after the suite; it never fixes.
 //
 // An allowlist: "default": false turns every rule off, and only the ten named
 // "true" below run. With defaults on, rules nobody measured stay live; the
 // stacks repo found a default --fix pass turning issue references into H1s
-// and changing code spans with every test green. gates/mdlint/check.mjs pins this
+// and changing code spans with every test green. gates/mdlint/check.mts pins this
 // file key for key (RULES and TOP_KEYS there), so change both together.
 //
 // Each rule, on or off, carries its count over this tree's 482 tracked .md
@@ -38,7 +38,7 @@
     "MD047": true,
     // 0 findings. Nothing else checks an in-file #anchor link.
     "MD051": true,
-    // 0 findings. gates/harness-render.mjs reads the rules' tables and
+    // 0 findings. gates/harness-render.mts reads the rules' tables and
     // refuses no malformed one.
     "MD056": true,
 

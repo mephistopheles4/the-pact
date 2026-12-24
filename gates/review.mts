@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// The command line for the review output (#155): runs the check in
+// review-core.mts on this process's arguments, prints its lines and sets the
+// exit code. Nothing else lives here; review-core.mts says what the check does.
+import { check } from './review-core.mts';
+
+const report = check(process.argv.slice(2));
+process.stdout.write(`${report.lines.join('\n')}\n`);
+process.exitCode = report.failed ? 1 : 0;

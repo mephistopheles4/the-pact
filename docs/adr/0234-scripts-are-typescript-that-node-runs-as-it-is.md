@@ -20,7 +20,7 @@ The owner asked for a way to make sure that the files the pact changes move to T
 - **Two endings until the move is done.** The runner, the lint and the type check take both.
 - **The list can grow in a pull request.** Only review catches an added line, so the list is read closely.
 - **`stripTypeScriptTypes` is experimental in Node.** The install and the test lint use it. The lint prints Node's warning; the install doesn't show it.
-- **The install finds loads by their text.** It can miss a load whose path is worked out as it runs. A gate test loads every installed tool, so CI catches one that fails as the tool loads; one that runs later it doesn't.
+- **The install finds loads by their text.** It can miss a load whose path is worked out as it runs, or one through a function under another name. A gate test loads every installed tool, so CI catches one that fails as the tool loads. It doesn't catch one that runs later, or one in the guard, a hook or the builder kit.
 
 ## Not taken
 

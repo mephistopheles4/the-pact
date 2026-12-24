@@ -148,12 +148,12 @@ test('node: --apply with a commit other than HEAD refuses', async t => {
 });
 
 test('node: a runner that exits 0 with any other last line is refused by the bootstrap', t => {
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mjs', "    say('RESULT: pass');\n    return;\n  }\n  core.checkApply({ configApplies,", "    say('RESULT: pass');\n    say('one more line');\n    return;\n  }\n  core.checkApply({ configApplies,"));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "    say('RESULT: pass');\n    return;\n  }\n  core.checkApply({ configApplies,", "    say('RESULT: pass');\n    say('one more line');\n    return;\n  }\n  core.checkApply({ configApplies,"));
   refused(install(repo, home(t)), /^REFUSED: the install runner did not end with a pass\./m);
 });
 
 test('node: a runner past its time limit is killed with its tree, the run refused, and the work folder removed', t => {
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mjs', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  await new Promise(() => {});'));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  await new Promise(() => {});'));
   edit(repo, 'gates/install.mjs', 'const LIMIT_MS = 300000;', 'const LIMIT_MS = 3000;');
   const tmp = tempDir(t, 'pact-tmp-');
   const r = install(repo, home(t), { env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
@@ -165,7 +165,7 @@ test('node: a runner past its time limit is killed with its tree, the run refuse
 // relays that line; the bootstrap set its signal handlers before it started the runner.
 test('node: a signal stops the runner and removes the work folder', async t => {
   if (WIN) return t.skip('a console signal cannot be sent to one process on Windows');
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mjs', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  process.stdout.write("RUNNER WAITING\\n");\n  await new Promise(() => {});'));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', 'async function main() {', 'async function main() {\n  setInterval(() => {}, 1000);\n  process.stdout.write("RUNNER WAITING\\n");\n  await new Promise(() => {});'));
   const tmp = tempDir(t, 'pact-tmp-');
   const p = spawnNodeInstallAsync([join(repo, 'gates', 'install.mjs'), '--home', home(t)], { cwd: repo, env: nodeEnv({ TEMP: tmp, TMP: tmp, TMPDIR: tmp }) });
   let out = '';
@@ -175,7 +175,7 @@ test('node: a signal stops the runner and removes the work folder', async t => {
   });
   const exited = new Promise(r => p.on('exit', r));
   await until(() => out.includes('RUNNER WAITING\n'), 'the bootstrap relays the runner\'s waiting line');
-  assert.ok(workFolders(tmp).some(n => existsSync(join(tmp, n, 'stage', 'gates', 'install-run.mjs'))), 'the install staged its runner before the signal');
+  assert.ok(workFolders(tmp).some(n => existsSync(join(tmp, n, 'stage', 'gates', 'install-run.mts'))), 'the install staged its runner before the signal');
   p.kill('SIGTERM');
   await exited;
   assert.deepEqual(workFolders(tmp), []);
@@ -227,7 +227,7 @@ test('node: a bootstrap that writes no reachable list is refused by the runner',
 
 test('node: the runner started from the working tree refuses', t => {
   const repo = sharedRepo();
-  const runner = join(repo, 'gates', 'install-run.mjs');
+  const runner = join(repo, 'gates', 'install-run.mts');
   for (const args of [[], [join(repo, 'pact-install-x'), 'a'.repeat(40), '0', '--']]) {
     const r = spawnNodeInstall([runner, ...args], { cwd: repo, encoding: 'utf8', env: nodeEnv() });
     assert.equal(r.status, 1, r.stdout);
@@ -267,7 +267,7 @@ test('node: a configuration blocks folder that cannot be read refuses', t => {
 
 test('node: a commit with no runner refuses', t => {
   const repo = makeRepo(t);
-  git(repo, 'rm', '-q', 'gates/install-run.mjs');
+  git(repo, 'rm', '-q', 'gates/install-run.mts');
   commitAll(repo, 'no runner');
   refused(install(repo, home(t)), /^REFUSED: the commit holds no install runner/m);
 });

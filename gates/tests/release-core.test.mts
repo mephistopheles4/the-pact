@@ -3,7 +3,7 @@
 // warning that it is behind the last install, and the fixed Prompt: line. Decisions only; no install runs.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as core from '../install-core.mjs';
+import * as core from '../install-core.mts';
 
 const ID = c => c.repeat(40);
 const refusal = fn => {

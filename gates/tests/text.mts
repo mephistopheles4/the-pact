@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 export const GATE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const REPO = resolve(GATE, '..');
-export const SEAM_A = join(GATE, 'seam-a.mjs');
-export const RENDER = join(GATE, 'render.mjs');
+export const SEAM_A = join(GATE, 'seam-a.mts');
+export const RENDER = join(GATE, 'render.mts');
 
 // The open marks the pact source carries (#53), written out here rather than
-// read from gates/render.mjs, so the tests' expected render is their own.
+// read from gates/render.mts, so the tests' expected render is their own.
 export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPEN_MARK_LINE_RE = new RegExp(`^ *<!-- pact:(?:begin|end) (?:${OPEN_MARKS.join('|')}) -->$`);
 

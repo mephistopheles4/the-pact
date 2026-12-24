@@ -237,7 +237,7 @@ The server should not outlive its supervisor. What ends it depends on the platfo
 
 ## Changing the pins
 
-For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) run lists a newer llama.cpp release in its summary. The pin table is in [`pact/tools/clef.mjs`](../pact/tools/clef.mjs). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mts`](../gates/tests/clef.test.mts) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
+For a maintainer. The weekly [`clef-pins`](../.github/workflows/clef-pins.yml) run lists a newer llama.cpp release in its summary. The pin table is in [`pact/tools/clef.mts`](../pact/tools/clef.mts). In the tool, a pin pull request changes only that table and its file lists. It also updates the pinned names in [`clef.test.mts`](../gates/tests/clef.test.mts) and the versions on this page, and the security pair reads it ([ADR 0166](adr/0166-a-pinned-download-is-at-least-14-days-old.md) says what its record cites and how old a file must be).
 
 1. **Write the pin** by hand. For the server, set `SERVER.tag`, then each platform's `asset`, `size`, `sha256` and `kind`. For a model, set `commit`, `file`, `size` and `sha256`, and skip to step 4.
 

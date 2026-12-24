@@ -8,8 +8,9 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PACT_HOOKS as seamPactHooks } from '../seam-a-core.mjs';
+import { PACT_HOOKS as seamPactHooks } from '../seam-a-core.mts';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
+import { installedBytes } from './gate-files.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -21,9 +22,9 @@ function setup(t, used = 0, { deps = true, loader = true } = {}) {
   const h = tempDir(t, 'pact-hook-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'compact-handoff.mjs');
-  cpSync(SOURCE, script);
+  writeFileSync(script, installedBytes('pact/hooks/compact-handoff.mjs'));
   // PACT-297: the hook reads headings with the pact's packages, through the loader and the deps folder beside hooks/.
-  if (loader) cpSync(join(REPO, 'pact', 'deps-load.mjs'), join(h, '.pact', 'deps-load.mjs'));
+  if (loader) writeFileSync(join(h, '.pact', 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   if (deps) symlinkSync(join(REPO, 'pact', 'deps'), join(h, '.pact', 'deps'), 'junction');
   const transcript = join(h, 'transcript.jsonl');
   const entry = (type, u) => JSON.stringify({ type, message: { usage: u } });
@@ -315,7 +316,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
 
 // #482 C4: the install's own checks, each row seen to refuse, with a base before and after.
 {
-  const core = await import('../install-core.mjs');
+  const core = await import('../install-core.mts');
   const { createHash } = await import('node:crypto');
   const overlay = core.readSettings(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   const home = join('/', 'tmp', 'claude-home');
@@ -360,7 +361,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
 
 // The parity test for the default and the hook names (#482): the installer's and the renderer's copies agree.
 test('#482: the default window is one number in the renderer and the install, and the hook names agree', async () => {
-  const core = await import('../install-core.mjs');
+  const core = await import('../install-core.mts');
   const { min, max, step, off, def } = RENDER_SETTINGS.get('auto-compact-window');
   assert.deepEqual([min, max, step, off, def], [100000, 1000000, 10000, 0, 400000]);
   assert.equal(core.AUTO_COMPACT_DEFAULT, def);

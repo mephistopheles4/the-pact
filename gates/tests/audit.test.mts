@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { LOCK_DIRS, auditProblems } from '../audit.mjs';
+import { LOCK_DIRS, auditProblems } from '../audit.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -56,17 +56,17 @@ test('the audit gate as CI runs it: a failure exits 1 with a NEXT line and a las
   const dir = tempDir(t);
   writeFileSync(join(dir, 'report.json'), JSON.stringify(REPORT));
   writeFileSync(join(dir, 'ignore.json'), JSON.stringify({ exceptions: [] }));
-  const r = spawnSync(process.execPath, [join(REPO, 'gates', 'audit.mjs'), '--from', join(dir, 'report.json'), '--ignore', join(dir, 'ignore.json'), '--today', TODAY], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(REPO, 'gates', 'audit.mts'), '--from', join(dir, 'report.json'), '--ignore', join(dir, 'ignore.json'), '--today', TODAY], { encoding: 'utf8' });
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, new RegExp(`FAIL advisory: ${GHSA} \\(high\\) in yaml`));
   assert.match(r.stdout, /^NEXT: /m);
   assert.match(r.stdout, /\nRESULT: fail\n$/);
   writeFileSync(join(dir, 'ignore.json'), JSON.stringify({ exceptions: [entry()] }));
-  const ok = spawnSync(process.execPath, [join(REPO, 'gates', 'audit.mjs'), '--from', join(dir, 'report.json'), '--ignore', join(dir, 'ignore.json'), '--today', TODAY], { encoding: 'utf8' });
+  const ok = spawnSync(process.execPath, [join(REPO, 'gates', 'audit.mts'), '--from', join(dir, 'report.json'), '--ignore', join(dir, 'ignore.json'), '--today', TODAY], { encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /(?:^|\n)RESULT: pass\n$/);
   // The repo's own file parses and holds only well-formed exceptions.
-  const own = spawnSync(process.execPath, [join(REPO, 'gates', 'audit.mjs'), '--from', join(dir, 'report.json'), '--today', TODAY], { encoding: 'utf8' });
+  const own = spawnSync(process.execPath, [join(REPO, 'gates', 'audit.mts'), '--from', join(dir, 'report.json'), '--today', TODAY], { encoding: 'utf8' });
   assert.equal(own.status, 1, own.stdout + own.stderr);
   assert.match(own.stdout, /\nRESULT: fail\n$/);
   assert.doesNotMatch(own.stdout, /FAIL (shape|too-long)/);

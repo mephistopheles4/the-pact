@@ -51,7 +51,7 @@ test('run() twice in one process prints what one spawned runner prints (C2)', as
   const repo = sharedRepo();
   const h = home(t);
   const { work, commit } = stageOf(t, repo);
-  const runner = join(work, 'stage', 'gates', 'install-run.mjs');
+  const runner = join(work, 'stage', 'gates', 'install-run.mts');
   const argv = [work, commit, '0', '--', '--home', h];
   const spawned = spawnNodeInstall([runner, ...argv], { cwd: join(work, 'stage'), encoding: 'utf8', env: allowed(nodeEnv()), timeout: 180_000 });
   assert.equal(spawned.status, 0, spawned.stdout + spawned.stderr);
@@ -74,7 +74,7 @@ test('run() twice in one process prints what one spawned runner prints (C2)', as
 
 test('run() from the repo\'s own copy refuses with its next step (C3)', async t => {
   const h = home(t);
-  const r = await call(join(REPO, 'gates', 'install-run.mjs'), [join(tmpdir(), 'pact-install-none'), '0'.repeat(40), '0', '--', '--home', h], h);
+  const r = await call(join(REPO, 'gates', 'install-run.mts'), [join(tmpdir(), 'pact-install-none'), '0'.repeat(40), '0', '--', '--home', h], h);
   assert.equal(r.code, 1);
   assert.match(r.out, /^REFUSED: the install runner was not started by the install bootstrap.+\nNEXT: .+\nRESULT: refused\n$/);
 });

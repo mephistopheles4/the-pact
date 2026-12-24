@@ -10,8 +10,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { gzipSync } from 'node:zlib';
-import { SERVER } from '../../pact/tools/clef.mjs';
-import { KEY, changedFiles, smoke, smokeNeeded } from '../../.github/scripts/clef-smoke.mjs';
+import { SERVER } from '../../pact/tools/clef.mts';
+import { KEY, changedFiles, smoke, smokeNeeded } from '../../.github/scripts/clef-smoke.mts';
 import { tempDir } from './tree.mts';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -98,8 +98,8 @@ test('smokeNeeded: null runs, an empty list or other files skip, either named pa
   assert.equal(smokeNeeded(null), true);
   assert.equal(smokeNeeded([]), false);
   assert.equal(smokeNeeded(['README.md', 'gates/tests/x.mjs']), false);
-  assert.equal(smokeNeeded(['pact/tools/clef.mjs']), true);
-  assert.equal(smokeNeeded(['a', '.github/scripts/clef-smoke.mjs']), true);
+  assert.equal(smokeNeeded(['pact/tools/clef.mts']), true);
+  assert.equal(smokeNeeded(['a', '.github/scripts/clef-smoke.mts']), true);
 });
 
 test('changedFiles: a pull_request event uses base.sha and a push uses before, with a fixed git argument list', () => {
@@ -135,7 +135,7 @@ test('the script run as a child with git out of reach falls back to running the 
   const empty = join(dir, 'nobin');
   mkdirSync(empty);
   writeFileSync(event, JSON.stringify({ before: SHA }));
-  const script = fileURLToPath(new URL('../../.github/scripts/clef-smoke.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('../../.github/scripts/clef-smoke.mts', import.meta.url));
   const r = spawnSync(process.execPath, [script], { env: { PATH: empty, GITHUB_EVENT_PATH: event, RUNNER_TEMP: dir }, encoding: 'utf8', shell: false, timeout: 60_000 });
   assert.equal(r.status, 1);
   assert.match(r.stdout, /smoke: fail: this smoke run needs an Apple Silicon Mac/);

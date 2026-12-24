@@ -10,12 +10,13 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NEXT_FOR, SCHEMA, appConfigFile, ghConfigDir, hasHeard, identityFile, pinFile, post, postAsApp, readText, realApp } from '../../pact/tools/poster.mjs';
+import { NEXT_FOR, SCHEMA, appConfigFile, ghConfigDir, hasHeard, identityFile, pinFile, post, postAsApp, readText, realApp } from '../../pact/tools/poster.mts';
+import { installedBytes } from './gate-files.mts';
 import { childEnv } from './gate-run.mts';
 import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
-const POSTER = join(REPO, 'pact', 'tools', 'poster.mjs');
+const POSTER = join(REPO, 'pact', 'tools', 'poster.mts');
 // The pinned owner's login as GitHub writes it, and as the exec form and the config's pattern name it.
 const OWNER = 'Example-Owner';
 const LOWER = 'example-owner';
@@ -559,9 +560,9 @@ function child(t, { own, named, as = null } = {}) {
   const doc = { repo: TARGET, kind: 'note', issue: 5, signer: LABEL, body_file: 'body.md', ...(as ? { as } : {}) };
   writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'named/.keep': '' });
   // The install puts the argument reader beside the poster.
-  writeTree(home, { '.pact/tools/poster.mjs': readFileSync(POSTER, 'utf8'), '.pact/tools/args.mts': readFileSync(join(REPO, 'pact', 'tools', 'args.mts'), 'utf8') });
+  writeTree(home, { '.pact/tools/poster.mjs': installedBytes('pact/tools/poster.mts'), '.pact/tools/args.mjs': installedBytes('pact/tools/args.mts') });
   // And the pact's packages in ~/.pact/deps, which the poster loads before it reads the post (PACT-294).
-  writeTree(home, { '.pact/deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  writeTree(home, { '.pact/deps-load.mjs': installedBytes('pact/deps-load.mts') });
   for (const f of ['package.json', 'package-lock.json', 'node_modules']) cpSync(join(REPO, 'pact', 'deps', f), join(home, '.pact', 'deps', f), { recursive: true });
   if (own !== undefined) writeTree(home, { '.pact/github.json': own });
   if (named !== undefined) writeTree(other, { '.pact/github.json': named });

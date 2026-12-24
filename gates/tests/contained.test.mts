@@ -1,9 +1,9 @@
-// The project install's write function (#95) and its read: gates/contained.mjs.
+// The project install's write function (#95) and its read: gates/contained.mts.
 import assert from 'node:assert/strict';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { readContained, writeContained } from '../contained.mjs';
+import { readContained, writeContained } from '../contained.mts';
 import { tempDir } from './tree.mts';
 
 /** A folder to write into and a folder outside it, each new. */

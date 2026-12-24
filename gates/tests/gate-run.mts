@@ -15,10 +15,10 @@ import { spawnSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { check as project } from '../project-core.mjs';
+import { check as project } from '../project-core.mts';
 import { check as render } from '../render-core.mjs';
-import { check as review } from '../review-core.mjs';
-import { check as seamA } from '../seam-a-core.mjs';
+import { check as review } from '../review-core.mts';
+import { check as seamA } from '../seam-a-core.mts';
 import { SEAM_A, lastLine } from './text.mts';
 
 const CORES = Object.freeze({ project, render, review, 'seam-a': seamA });

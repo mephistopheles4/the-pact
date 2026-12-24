@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import vm from 'node:vm';
-import { PAGE_REL } from '../../builder/build.mjs';
+import { PAGE_REL } from '../../builder/build.mts';
 import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
@@ -51,7 +51,7 @@ function reopened(t: TestContext, folder: Record<string, string>): any {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.NODE_OPTIONS;
   delete env.CLAUDE_CONFIG_DIR;
-  const r = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mjs'), '--builder', join(home, '.pact', 'builder.json')], { encoding: 'utf8', env, cwd: dirname(home) });
+  const r = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), '--builder', join(home, '.pact', 'builder.json')], { encoding: 'utf8', env, cwd: dirname(home) });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   return logic(readFileSync(join(home, '.pact', 'scriptorium.html'), 'utf8'));
 }

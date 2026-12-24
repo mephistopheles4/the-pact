@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_PARTS, acrossRows, compileParts, compilePlaybook, copyParts, dropFromCells, partsProblems, unknownInCells } from '../../builder/parts.mjs';
-import { renderHarnesses, tierRows } from '../harness-render.mjs';
-import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
+import { renderHarnesses, tierRows } from '../harness-render.mts';
+import { parseKnown, resolveHarnesses } from '../harnesses.mts';
 import { REPO } from './text.mts';
 
 const KNOWN = parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8'));

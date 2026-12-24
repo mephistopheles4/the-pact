@@ -1,16 +1,17 @@
 // The Node install's decisions (#153, T2), in-process: every refusal in
-// gates/install-core.mjs is a row seen to fail with its rule id, beside a
+// gates/install-core.mts is a row seen to fail with its rule id, beside a
 // base that passes. The rest are plain cases over the pure functions. Nothing
 // here installs; install-node.test.mts runs the whole script.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import * as core from '../install-core.mjs';
+import * as core from '../install-core.mts';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
+import { copyInstalled } from './gate-files.mts';
 import { GATE, REPO, assertFails, assertPasses } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -132,7 +133,7 @@ test('the apply line quotes each path and carries --project-folder, the commit a
 // ------------------------------------------------------------ the commit's tree (G7, G9)
 
 const rec = (mode, type, id, rel) => `${mode} ${type} ${id}\t${rel}\0`;
-const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec('100644', 'blob', ID('2'), 'pact/rules.md'), rec('100644', 'blob', ID('3'), 'gates/seam-a.mjs'), rec('100755', 'blob', ID('4'), 'scripts/run.sh'), rec('100644', 'blob', ID('5'), 'gates/tests/x.test.mjs')].join('') });
+const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec('100644', 'blob', ID('2'), 'pact/rules.md'), rec('100644', 'blob', ID('3'), 'gates/seam-a.mts'), rec('100755', 'blob', ID('4'), 'scripts/run.sh'), rec('100644', 'blob', ID('5'), 'gates/tests/x.test.mjs')].join('') });
 {
   const base = treeBase;
   const run = t => decided(() => core.parseTree(Buffer.from(t.in)));
@@ -143,7 +144,7 @@ const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec(
     { id: 'gitlink', plant: t => ({ in: `${t.in}${rec('160000', 'commit', ID('6'), 'pact/sub')}` }), fails: ['tree-mode'], why: 'a submodule in a staged folder' },
     { id: 'space-in-path', plant: rep('pact/rules.md', 'pact/CLAU DE.md'), fails: ['tree-segment'], why: 'a character outside the safe set' },
     { id: 'non-ascii-path', plant: rep('pact/rules.md', 'pact/CL\u00c4UDE.md'), fails: ['tree-segment'], why: 'a non-ASCII name' },
-    { id: 'dot-dot-segment', plant: rep('gates/seam-a.mjs', 'gates/../seam-a.mjs'), fails: ['tree-segment'], why: 'a parent segment' },
+    { id: 'dot-dot-segment', plant: rep('gates/seam-a.mts', 'gates/../seam-a.mjs'), fails: ['tree-segment'], why: 'a parent segment' },
     { id: 'case-collision', plant: t => ({ in: `${t.in}${rec('100644', 'blob', ID('7'), 'pact/Rules.md')}` }), fails: ['tree-case'], why: 'two paths one folding file system writes as one' },
   ];
   test('commit tree: base passes', async t => assertPasses(await run(base(), t)));
@@ -154,8 +155,8 @@ const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec(
 // #280 C2, #PACT-147 C2: the poster stages with the rest of the payload; legacy and unmapped folders stage nothing.
 test('the commit tree: only the staged set is checked, and gates/tests is dropped', () => {
   const staged = core.parseTree(Buffer.from(treeBase().in));
-  assert.deepEqual([...staged.keys()], ['AGENTS.md', 'pact/rules.md', 'gates/seam-a.mjs']);
-  assert.ok(core.isStaged('pact/tools/poster.mjs') && !core.isStaged('claude/CLAUDE.md') && !core.isStaged('claude/tools/poster.mjs') && !core.isStaged('tools/poster.mjs') && !core.isStaged('docs/x.mjs') && !core.isStaged('gates/tests/a.mjs') && core.isStaged('gates/seam-a.mjs'));
+  assert.deepEqual([...staged.keys()], ['AGENTS.md', 'pact/rules.md', 'gates/seam-a.mts']);
+  assert.ok(core.isStaged('pact/tools/poster.mts') && !core.isStaged('claude/CLAUDE.md') && !core.isStaged('claude/tools/poster.mjs') && !core.isStaged('tools/poster.mjs') && !core.isStaged('docs/x.mjs') && !core.isStaged('gates/tests/a.mjs') && core.isStaged('gates/seam-a.mts'));
 });
 
 // PACT-395: over the real tree, so a new folder in gates/ fails here until someone decides whether it ships.
@@ -1671,8 +1672,7 @@ test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers an
   // The builder kit's code as the install copies it, beside no deps folder.
   const root = join(tempDir(t, 'pact-nodeps-'), 'p');
   for (const rel of core.BUILDER_KIT.filter(r => r.endsWith('.mjs'))) {
-    mkdirSync(dirname(join(root, rel)), { recursive: true });
-    copyFileSync(join(REPO, rel), join(root, rel));
+    copyInstalled(rel, join(root, rel));
   }
   const builder = await import(pathToFileURL(join(root, 'builder', 'build.mjs')).href);
   assert.ok(Object.keys(builder).length > 0, 'the builder loads');
@@ -1814,7 +1814,7 @@ test('apply: no configuration needs no hash', () => {
 
 // ------------------------------------------------------------ the runner's start and its review (S3, V1)
 
-const workBase = () => ({ in: json({ parentReal: 'C:\\T', tmpReal: 'c:\\t', name: 'pact-install-Ab12', hasGit: false, runnerReal: 'C:\\T\\pact-install-Ab12\\stage\\gates\\install-run.mjs', expectedRunnerReal: 'c:\\t\\pact-install-ab12\\stage\\gates\\install-run.mjs', fold: true }) });
+const workBase = () => ({ in: json({ parentReal: 'C:\\T', tmpReal: 'c:\\t', name: 'pact-install-Ab12', hasGit: false, runnerReal: 'C:\\T\\pact-install-Ab12\\stage\\gates\\install-run.mts', expectedRunnerReal: 'c:\\t\\pact-install-ab12\\stage\\gates\\install-run.mts', fold: true }) });
 {
   const base = workBase;
   const run = t => decided(() => core.checkWorkFolder(JSON.parse(t.in)));
@@ -1874,7 +1874,7 @@ test('the configurable agents and the banned settings are the renderer\'s and se
     return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
   };
   assert.deepEqual([...core.AGENT_NAMES], list('render-core.mjs', 'CONFIGURABLE_AGENTS'));
-  assert.deepEqual([...core.BANNED_SETTINGS], list('seam-a-core.mjs', 'BANNED_SETTINGS'));
+  assert.deepEqual([...core.BANNED_SETTINGS], list('seam-a-core.mts', 'BANNED_SETTINGS'));
 });
 
 test('the configuration block: a removed configuration, changed and new files, and warnings, a security-set lens\'s as plain as any (#262)', () => {

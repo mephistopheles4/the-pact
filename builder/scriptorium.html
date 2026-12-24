@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-XVXs2anLf4jz2z4loFQ2A3atxYgRLN96t6F+HRd+OH4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-IjCVhede08E+TyfFEJlv5CgdZMDSPbm+cdnupRsMj3k='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3342,7 +3342,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// gates/shared.mjs
+// gates/shared.mts
 var MAX_BYTES = 1024 * 1024;
 var DEFAULT_COMMANDS = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "scry", "finis", "decipher", "trace", "banish", "chronicle", "inscribe", "winnow", "augur"]);
 var PACT_COMMANDS = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS, "make-it-so"]);
@@ -4325,7 +4325,7 @@ function acrossRows(columns, names) {
   ];
 }
 
-// gates/harnesses.mjs
+// gates/harnesses.mts
 var harnesses_exports = {};
 __export(harnesses_exports, {
   AGENT_FORMATS: () => AGENT_FORMATS,
@@ -4362,7 +4362,7 @@ var GH_REPO_RE = new RegExp(`^${reEscape(REPO_PREFIX)}${REPO_PATTERN}$`);
 var GH_GRANT_START = `${reEscape(`${GH_EXEC.join(" ")} ${REPO_PREFIX}`)}${REPO_PATTERN} (?:${DASHES}|"${DASHES}") gh `;
 var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${REPO_PREFIX}owner/repo ${DASHES} gh pr view 1`;
 
-// gates/install-core.mjs
+// gates/install-core.mts
 var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var DEFAULT_COMMANDS2 = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "scry", "finis", "decipher", "trace", "banish", "chronicle", "inscribe", "winnow", "augur"]);
 var PACT_COMMANDS2 = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS2, "make-it-so"]);
@@ -4423,7 +4423,7 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes. Either ending, as above.
   named("signet-setup", "code", "signet", ["signet.mjs setup"], WHY_SIGNET_SETUP),
   named("signet-setup-mts", "code", "signet", ["signet.mts setup"], WHY_SIGNET_SETUP),
-  // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
+  // The installed key store, under .pact; this repo's own pact/tools/keystore.mts is left alone.
   named(
     "signet-keystore",
     "code",
@@ -4695,7 +4695,7 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
   "deps-npm-old": "NEXT: update the npm that came with this Node to 10 or later (or install a newer Node), then run the dry run again.",
   "deps-npm-failed": `NEXT: npm failed with the code the line names; fix what it names (a proxy, the cache folder, disk space), ${DRY_AGAIN}`,
   "deps-link": `NEXT: put a plain folder in place of the link the line names under ~/.pact/deps, or delete it, ${DRY_AGAIN}`,
-  "deps-native": `NEXT: the install takes a native binary only from an @napi-rs/keyring platform package on gates/deps.mjs's KEYRING_PLATFORMS list, at node_modules' top level; take the package the line names out of pact/deps, or add it to that list in a reviewed change, ${DRY_AGAIN}`,
+  "deps-native": `NEXT: the install takes a native binary only from an @napi-rs/keyring platform package on gates/deps.mts's KEYRING_PLATFORMS list, at node_modules' top level; take the package the line names out of pact/deps, or add it to that list in a reviewed change, ${DRY_AGAIN}`,
   "deps-busy": "NEXT: close every session or program that runs a pact tool or hook (they hold ~/.pact/deps open), then run the dry run again and apply with the exact command it prints.",
   "args-fetch-apply": "NEXT: give --fetch to the dry run only; the apply installs from the cache the dry run filled, offline.",
   "unlisted-live": MOVE_NEXT,
@@ -4775,7 +4775,7 @@ var CODEX_HANDOFFS_KEY = `${CODEX_HANDOFFS_TABLE}.writable_roots`;
 var CODEX_HANDOFFS_TABLE_KEY = `${CODEX_HANDOFFS_TABLE}.created`;
 var MANIFEST_CAP = 1024 * 1024;
 
-// gates/harnesses.mjs
+// gates/harnesses.mts
 var KNOWN_REL = "harnesses/known.json";
 var AGENT_FORMATS = /* @__PURE__ */ Object.freeze(["claude-md", "codex-toml", "antigravity-md"]);
 var HOOK_FORMATS = /* @__PURE__ */ Object.freeze(["claude", "codex", "antigravity"]);
@@ -4973,7 +4973,7 @@ function chooseHarnesses({ harnesses, install, detected, recorded }) {
   return { rows, warnings };
 }
 
-// gates/harness-render.mjs
+// gates/harness-render.mts
 var harness_render_exports = {};
 __export(harness_render_exports, {
   ROLES: () => ROLES,

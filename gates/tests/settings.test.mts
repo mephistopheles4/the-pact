@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mjs';
+import * as core from '../install-core.mts';
 import { gateCode, moduleMatch } from './gate-files.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { realHook, realOverlay, stage } from './payload.mts';
@@ -57,9 +57,9 @@ function gateCopy(t, edit) {
   // PACT-290: seam A loads yaml from pact/deps beside the gate.
   cpSync(join(GATE, '..', 'pact', 'deps'), join(root, 'pact', 'deps'), { recursive: true });
   // PACT-297: through the one loader beside pact/deps.
-  cpSync(join(GATE, '..', 'pact', 'deps-load.mjs'), join(root, 'pact', 'deps-load.mjs'));
+  cpSync(join(GATE, '..', 'pact', 'deps-load.mts'), join(root, 'pact', 'deps-load.mts'));
   edit(g);
-  return join(g, 'seam-a.mjs');
+  return join(g, 'seam-a.mts');
 }
 
 function editSettingsAllowlist(g, edit) {

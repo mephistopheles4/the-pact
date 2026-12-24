@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
-import * as clef from '../../pact/tools/clef.mjs';
+import * as clef from '../../pact/tools/clef.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 

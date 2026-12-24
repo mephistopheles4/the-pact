@@ -842,7 +842,7 @@ It installs these files in your home folder:
   `agent-identity` setting is on; the identity step also installs gh-app-auth
   through gh, outside `~/.pact` ([agent-identity](agent-identity.md));
 - `.pact/builder/`, the builder kit `/pact:scriptorium` (`pact-scriptorium`) runs: the builder
-  (`builder/build.mjs` and its parts module), the shipped page and presets,
+  (`builder/build.mts` and its parts module), the shipped page and presets,
   the pact's agents, the renderer it checks parts with, the brand mark, the
   example builder file, the pact's default configuration
   (`builder/default-config/`, which the install renders from its stage, and

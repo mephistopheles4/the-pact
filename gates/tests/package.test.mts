@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NODE_FLOOR, nodeTooOld } from '../shared.mjs';
+import { NODE_FLOOR, nodeTooOld } from '../shared.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -83,7 +83,7 @@ function runAs(t, version, script, args, extra = {}) {
 }
 
 test('bad case (PACT-440): the install and the builder refuse a Node 24 below the floor and say to update Node, and the install takes 24.15', t => {
-  for (const [script, args] of [['gates/install.mjs', []], ['builder/build.mjs', ['--check']]]) {
+  for (const [script, args] of [['gates/install.mjs', []], ['builder/build.mts', ['--check']]]) {
     for (const version of ['24.9.0', '24.14.0']) {
       const r = runAs(t, version, script, args);
       assert.equal(r.status, 1, r.out);

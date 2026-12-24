@@ -131,7 +131,7 @@ test('bad case: a record link the install may not act on is warned about and ski
 
 /** A repo whose installer function opening with `head` runs `first` before its own body. */
 const planted = (t, head, first) => makeRepo(t, root => {
-  const p = join(root, 'gates', 'install-io.mjs');
+  const p = join(root, 'gates', 'install-io.mts');
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(head).length, 2);
   writeFileSync(p, s.replace(head, `${head}\n  ${first}`));

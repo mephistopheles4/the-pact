@@ -65,7 +65,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   and opens a draft PR before Test. The Test record names each run's commit as
   GitHub shows it, which must be the head it cites. No local `full` at Test is
   kept as evidence, and a `changed` run never is.
-- **The macOS smoke step.** `gate-macos` ends by starting the pinned macOS Clef server once with `--version`, through [`.github/scripts/clef-smoke.mjs`](../../.github/scripts/clef-smoke.mjs). It downloads the real archive with clef's own fetch and loads no model. It runs only when the change touches `pact/tools/clef.mjs` or that script, or when the changed files can't be told.
+- **The macOS smoke step.** `gate-macos` ends by starting the pinned macOS Clef server once with `--version`, through [`.github/scripts/clef-smoke.mts`](../../.github/scripts/clef-smoke.mts). It downloads the real archive with clef's own fetch and loads no model. It runs only when the change touches `pact/tools/clef.mts` or that script, or when the changed files can't be told.
 - **Waiting on CI:** find the `gate` run on the commit you pushed, by its full
   hash, with `gh run list --commit <sha>`, then watch it with
   `gh run watch <id> --exit-status --interval 60`, never the default interval.
@@ -226,7 +226,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The type check
 
-`gates/typecheck/check.mjs` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `gates/typecheck/tsconfig.page.json`, and compares its complaints with `gates/typecheck/baseline.json`, which holds how many each file has of each error code. The baseline is empty, `{}`, so any complaint fails the check. It writes nothing, and no script is built.
+`gates/typecheck/check.mts` runs TypeScript over the repo's scripts as they are, from the root `tsconfig.json` and, for Scriptorium's page script, `gates/typecheck/tsconfig.page.json`, and compares its complaints with `gates/typecheck/baseline.json`, which holds how many each file has of each error code. The baseline is empty, `{}`, so any complaint fails the check. It writes nothing, and no script is built.
 
 - **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `gates/typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
 
@@ -234,12 +234,12 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/typecheck/check.mjs
+  node gates/typecheck/check.mts
   ```
 
   The first line is needed once in a worktree, and fetches the packages of all three checks, listed in `gates/package.json`. It passes when it exits 0 and its last line is `typecheck: pass`.
 - **A complaint:** fix it, with a JSDoc type where TypeScript can't tell, or a cast, `/** @type {T} */ (value)`, where it reads a value wrongly. It prints every complaint of that kind in the file. Raising a count by hand, `@ts-ignore` and `@ts-nocheck` loosen the check: name each in the pull request, with why.
-- **The page script's types** that name another module, as `import('./build.mjs')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
+- **The page script's types** that name another module, as `import('./build.mts')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
 - **Tests:** one in TypeScript (`.mts`) is checked like any script, and one still in `.mjs` is not. `gates/typecheck/unchecked-tests.txt` names the tests that moved with complaints they had all along. A new test never goes on it, and the check fails on a file there that has no complaint left, so take its line off.
 - **What it doesn't see:** those tests, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
 - **A move to TypeScript changes no code.** `node gates/typecheck/same-code.mts [<base>]` compares each committed script a branch renamed to `.mts`, or changed in place, with its version at the merge base with `origin/main`, leaving out types, comments and the endings of loads. It needs `pact/deps` installed. It exits 0 when every one is the same code. Otherwise it prints the lines that differ, and names each script that is gone or became a link with nothing to compare it with: undo each, or list it with its reason in the pull request.
@@ -250,31 +250,31 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 ## The Markdown lint
 
-CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/mdlint/check.mjs`](../../gates/mdlint/check.mjs). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
+CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/mdlint/check.mts`](../../gates/mdlint/check.mts). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
 
 - **Run it** from the repo root, on the host, as with the type check:
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/mdlint/check.mjs
+  node gates/mdlint/check.mts
   node docs/toc.mjs --check
   ```
 
   The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
 - **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
 - **The canary.** Each run first lints `gates/mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
-- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/mdlint/check.mjs` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
+- **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/mdlint/check.mts` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.
 - **A new linter version** is a pull request of its own, as for the type checker: change the pin by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>` so every version in the lock is at least 14 days old, and fix what the new version reports. `dependabot.yml` doesn't cover `gates/package.json`.
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mts` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
+CI's `gate` job runs [`gates/eslint/check.mts`](../../gates/eslint/check.mts) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mts` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
 
 - **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/eslint/check.mjs
+  node gates/eslint/check.mts
   ```
 
   The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `eslint: pass`.
@@ -284,12 +284,12 @@ CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) af
 
 ## The audit gate
 
-CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gates/audit.mts`](../../gates/audit.mts): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.
 - **It also runs once a week on `main`,** and by hand, as [`audit-weekly.yml`](../../.github/workflows/audit-weekly.yml). When that run ends as anything but a success, it opens a GitHub issue assigned to the owner that links the run and names no package or advisory, unless one it opened is still open. Close the issue once the audit passes, or a later failure opens none.
-- **Run it** with `node gates/audit.mjs`; it ends with `RESULT: pass` or `RESULT: fail`.
+- **Run it** with `node gates/audit.mts`; it ends with `RESULT: pass` or `RESULT: fail`.
 
 ## Writing a gate test
 
@@ -335,7 +335,7 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   or for a happy path.
 - **Each test file holds one layer:** install cases, or cases that never
   install. A test that only reads the script's code belongs in a file that
-  never installs, and imports `install-core.mjs` or reads the file.
+  never installs, and imports `install-core.mts` or reads the file.
 - **Share the install where a test only reads it.** The harness's
   `sharedRepo()` is the file's one unmodified repo, and `sharedInstall()` its
   one passing apply of that repo into an empty home, `{ repo, home, r }`, each
@@ -386,7 +386,7 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
 - **Cutting an install case.** Cut an end-to-end install case only when an
   in-process row already checks its decision, and name that row on the issue.
   Keep at least one end-to-end case that drives each of the
-  install runner's checks (in `gates/install-run.mjs`) to refuse.
+  install runner's checks (in `gates/install-run.mts`) to refuse.
 - **A test names what it backs.** The rules in this bullet and the three below
   apply to a test a change adds or edits; they are not a sweep of
   the tests already there. Each such test names one of:

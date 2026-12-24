@@ -13,7 +13,7 @@ import { GATE, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
-const REVIEW = join(GATE, 'review.mjs');
+const REVIEW = join(GATE, 'review.mts');
 const FAULTS = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mts')).href;
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 

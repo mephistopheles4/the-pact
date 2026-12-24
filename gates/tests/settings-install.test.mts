@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { plantModule } from './gate-files.mts';
 import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, listTree, makeRepo, refused, sharedRepo } from './install-harness.mts';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mts';
-import { TERMINAL_ASK } from '../install-core.mjs';
+import { TERMINAL_ASK } from '../install-core.mts';
 
 // ------------------------------------------------------------ install: the merge
 
@@ -177,7 +177,7 @@ test('bad case: a banned key in the committed overlay refuses, and -Apply change
 test('bad case: an -Apply whose written settings lack the guard reports a mismatch and exits non-zero', async t => {
   // The merge writes what settingsText returns (#153, S8); planted to write an empty object.
   const repo = makeRepo(t, root => {
-    const p = join(root, 'gates', 'install-core.mjs');
+    const p = join(root, 'gates', 'install-core.mts');
     const s = readFileSync(p, 'utf8');
     const from = 'export const settingsText = m => `${JSON.stringify(toJsonValue(m), null, 2)}\\n`;';
     assert.equal(s.split(from).length, 2);

@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as h from '../harnesses.mjs';
-import { Refusal } from '../install-core.mjs';
+import * as h from '../harnesses.mts';
+import { Refusal } from '../install-core.mts';
 import { REPO } from './text.mts';
 
 const KNOWN_TEXT = readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8');

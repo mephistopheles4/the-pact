@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'no
 import { createHash } from 'node:crypto';
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SERVER, archiveUrl, fetchFile, makeTransport, readArchive } from '../../pact/tools/clef.mjs';
+import { SERVER, archiveUrl, fetchFile, makeTransport, readArchive } from '../../pact/tools/clef.mts';
 import { binaryFlags } from './clef-binary.mts';
 import { machoFlags } from './clef-macho.mts';
 

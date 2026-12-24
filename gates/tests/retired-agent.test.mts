@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { AGENT_NAMES, RETIRED_AGENTS } from '../install-core.mjs';
+import { AGENT_NAMES, RETIRED_AGENTS } from '../install-core.mts';
 import { RETIRED_AGENTS as RENDER_RETIRED } from '../render-core.mjs';
 import { RENDER, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';

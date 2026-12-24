@@ -1,6 +1,6 @@
 # The gate's tests in TypeScript that the type check leaves out (PACT-210), one
 # path per line. A test goes on when it moves from .mjs with complaints it had
-# all along, and comes off once it has none: check.mjs fails on a clean file
+# all along, and comes off once it has none: check.mts fails on a clean file
 # here. A new test never goes on, and nothing outside gates/tests/ may.
 gates/tests/agent-settings-install.test.mts
 gates/tests/agent-settings.test.mts

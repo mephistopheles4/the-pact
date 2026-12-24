@@ -1,6 +1,6 @@
 # The dependency audit once a week on main (PACT-363), so an advisory
 # published in a quiet week is seen without a push. It runs the audit job's
-# own steps from gate.yml (gates/audit.mjs) and nothing else of the gate; a
+# own steps from gate.yml (gates/audit.mts) and nothing else of the gate; a
 # high or critical advisory fails the run. It runs only on its schedule and
 # by hand, so it never blocks a pull request.
 #
@@ -39,7 +39,7 @@ jobs:
         with:
           node-version: '24'
       - name: Audit every lockfile
-        run: env -u NODE_OPTIONS node gates/audit.mjs
+        run: env -u NODE_OPTIONS node gates/audit.mts
   tell-owner:
     name: tell-owner
     needs: audit-weekly

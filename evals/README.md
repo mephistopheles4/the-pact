@@ -11,7 +11,7 @@ tests gone, it is what shows whether a rule's behaviour survives a cut or a
 reword. No change waits on a round, a pass never stands in for the review at
 Test, and CI stays the Test evidence. An eval run is not a probe (see Probes, below).
 
-`gen.mjs` writes each case in `cases/` twice, as a plugin folder
+`gen.mts` writes each case in `cases/` twice, as a plugin folder
 `claude plugin eval` can read: `<case>-with` carries the rules text as its
 appended system prompt, with any files the case's `with.txt` names, and
 `<case>-without` is the case as it is. It prints the commands to run, and runs
@@ -45,13 +45,13 @@ none of them.
 From the repo root, with `NODE_OPTIONS` cleared. In PowerShell:
 
 ```powershell
-$env:NODE_OPTIONS = $null; node evals/gen.mjs <output folder> [--rules <file>] [--canary]
+$env:NODE_OPTIONS = $null; node evals/gen.mts <output folder> [--rules <file>] [--canary]
 ```
 
 In a POSIX shell:
 
 ```bash
-env -u NODE_OPTIONS node evals/gen.mjs <output folder> [--rules <file>] [--canary]
+env -u NODE_OPTIONS node evals/gen.mts <output folder> [--rules <file>] [--canary]
 ```
 
 - The output folder must be new or empty, and outside the repo.
@@ -70,7 +70,7 @@ It prints four steps, numbered as it prints them:
   refuses a folder it hasn't been told to trust.
 - **Step 2:** check that run. The printed line names the script by its full
   path, so it runs from the output folder; its form is
-  `node "<repo>/evals/gen.mjs" check "<run JSON>" "<output folder>"`.
+  `node "<repo>/evals/gen.mts" check "<run JSON>" "<output folder>"`.
 - **Step 3:** run every case. Only after step 2 passes.
 
 `check` passes a run only when each case kept its own `max_turns`, its prompt

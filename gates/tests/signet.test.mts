@@ -10,13 +10,14 @@ import { pathToFileURL } from 'node:url';
 import { join, parse } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, realIo, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
-import { Refusal } from '../../pact/tools/keystore.mjs';
+import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, realIo, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mts';
+import { Refusal } from '../../pact/tools/keystore.mts';
+import { installedBytes } from './gate-files.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir, writeTree } from './tree.mts';
 import { afterImmediates, alive } from './wait.mts';
 
-const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
+const SIGNET = join(REPO, 'pact', 'tools', 'signet.mts');
 const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
 const REF = 'pass://Work/Database/password';
 const REASON = 'PACT-9: migrate the test database';
@@ -485,7 +486,7 @@ test('setup loads the prompt package before it prints a line, and refuses with t
   assert.ok(!w.err.some(l => l.includes('paste the')), 'no prompt is printed');
   // A signet with no packages beside it refuses so, for real.
   const tools = join(tempDir(t, 'pact-signet-deps-'), 'tools');
-  writeTree(tools, { ...Object.fromEntries(['signet.mjs', 'args.mts', 'keystore.mjs', 'program.mts'].map(f => [f, readFileSync(join(REPO, 'pact', 'tools', f), 'utf8')])), '../deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
+  writeTree(tools, { ...Object.fromEntries(['signet', 'args', 'keystore', 'program'].map(f => [`${f}.mjs`, installedBytes(`pact/tools/${f}.mts`)])), '../deps-load.mjs': installedBytes('pact/deps-load.mts') });
   const copy = await import(pathToFileURL(join(tools, 'signet.mjs')).href);
   assert.throws(() => copy.loadPrompt(), e => e.id === 'deps');
   // Control: with the package there, setup's own prompt is still the one on stderr, after the load.

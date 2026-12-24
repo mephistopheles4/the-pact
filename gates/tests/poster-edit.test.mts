@@ -6,7 +6,7 @@
 // else after it (PACT-115).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXAMPLES, SURFACES } from '../../pact/tools/poster.mjs';
+import { EXAMPLES, SURFACES } from '../../pact/tools/poster.mts';
 import { postDoc } from './poster-post.mts';
 import { tempDir, writeTree } from './tree.mts';
 
