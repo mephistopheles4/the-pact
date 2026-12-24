@@ -30,6 +30,11 @@ PACT-166, PACT-232 and PACT-242. This gathers the reasons and the rejected optio
 - **An env file.** Not taken: references go in the run call's environment, so no parser limits a Proton Pass name.
 - **One rule for both managers.** Not taken: it would refuse valid Proton Pass names, or pass 1Password names `op` can't resolve. `op://` takes no `$`, since `op` would expand it and the reference used could differ from the one logged.
 
+**The manager's program**
+
+- **Comparing the program with a hash saved at setup.** Not taken: every update changes the hash, and a swap on the machine is the machine's to guard ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). The cost: a swapped program gets the token with no warning.
+- **Searching `PATH` at each call.** Not taken: it could find a project's own copy, and nobody sees the path at a `run`. Each call runs what is at the path setup saved.
+
 **Managers and providers**
 
 - **A map of providers in the configuration, or the setting read on every run.** Not taken: a session can edit it, and so switch managers.
