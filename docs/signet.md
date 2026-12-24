@@ -16,6 +16,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 - [Providers and their managers](#providers-and-their-managers)
 - [Turning it on with Proton Pass](#turning-it-on-with-proton-pass)
 - [Turning it on with 1Password](#turning-it-on-with-1password)
+- [After an update](#after-an-update)
 - [Using it](#using-it)
 - [What a session can and can't do](#what-a-session-can-and-cant-do)
 - [The records](#the-records)
@@ -33,7 +34,7 @@ A provider is the name signet keeps an agent identity under: a harness's name (`
 
 Each provider uses Proton Pass or 1Password, and keeps the manager it was set up with until you `forget` it. Two providers on different managers run side by side. `setup --manager proton-pass` or `setup --manager 1password` picks a provider's manager. With no `--manager`, setup uses the `password-manager` setting in `~/.pact/config.json`'s `settings`: `proton-pass`, the default, or `1password`. The setting is setup's default and nothing more. `run`, `list` and `status` take the provider's manager from the store, from whichever manager's token the provider holds. A project file that sets the setting is refused, and the builder's Settings shows it under signet.
 
-Each manager has its own token for each provider, its own store items and its own pin, so one manager's token never goes to the other's program. A provider holds one manager's token at a time: while it holds the other's, or that manager's session or config folder is still there, `setup` refuses `manager/other`. To move a provider to the other manager, run `forget` for it, then `setup` with the new `--manager`. `status --provider <p>` prints `manager: <id>` first, or `manager: none` when the provider holds no token. `status` with no `--provider` prints one line per provider that may hold a token, custom ones included: `proton-pass`, `1password`, `none`, `unknown` when the store didn't answer, or `both`. A provider that holds both managers' tokens refuses `manager/other` in every mode but `forget` and `help`: run `forget`, then setup again. When the store doesn't answer, `run` and `list` refuse `store`.
+Each manager has its own token for each provider, its own store item and its own saved program path, so one manager's token never goes to the other's program. A provider holds one manager's token at a time: while it holds the other's, or that manager's session or config folder is still there, `setup` refuses `manager/other`. To move a provider to the other manager, run `forget` for it, then `setup` with the new `--manager`. `status --provider <p>` prints `manager: <id>` first, or `manager: none` when the provider holds no token. `status` with no `--provider` prints one line per provider that may hold a token, custom ones included: `proton-pass`, `1password`, `none`, `unknown` when the store didn't answer, or `both`. A provider that holds both managers' tokens refuses `manager/other` in every mode but `forget` and `help`: run `forget`, then setup again. When the store doesn't answer, `run` and `list` refuse `store`.
 
 Every provider you set up joins what any session can reach: a session can name any provider. So give a custom provider's agent or service account a test-only vault and an expiry, and once its use is done, `forget` it and revoke the agent or service account.
 
@@ -41,14 +42,14 @@ Every provider you set up joins what any session can reach: a session can name a
 
 1. **Make the agent identity** for one provider in your own Proton Pass account: `pass-cli agent create <name> --expiration <period> --vault <vault>`, or in the app. Grant it only the vaults or items it needs, as `viewer`, and never a vault one provider's model must not see. Any session can name any provider, so what a session can reach is every provider's grant together. Make one provider's now, and each of the others when you first use it.
 2. **Add `signet` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), then apply the install. It installs `~/.pact/tools/signet.mjs` and the key store beside it. The agent-identity switch doesn't turn it on.
-3. **Run setup yourself, in your own terminal,** never through a session: `node ~/.pact/tools/signet.mjs setup --provider claude`. It finds `pass-cli` on `PATH`, passing over any `PATH` folder inside the folder you run it from, unless you run it from your home folder or a drive's root. Run from there, the path it prints is your check. To name it yourself, pass `--program <full path>` (`--pass-cli` still works with Proton Pass); on Windows, give the drive and point it at `pass-cli.exe`. It prints the path and version it found before it asks for the token: if that is not the `pass-cli` you installed, press Ctrl+C. Then it pins the path and its SHA-256, reads the access token with echo off, keeps it in your platform's secret store and logs in once. On Linux with no Secret Service, add `--store file` to keep the token in `~/.local/share/the-pact-signet/`. That folder holds the token in clear text, readable by you alone, so any program running as you can read it, and so can your backups. Use it only where your home is on a local disk, not a network or synced folder or a Windows drive under `/mnt/`, and never with `HOME` inside a repository.
-4. **Check it:** `node ~/.pact/tools/signet.mjs status --provider claude`. Make sure the `pass-cli` path it pinned is the one you installed.
+3. **Run setup yourself, in your own terminal,** never through a session: `node ~/.pact/tools/signet.mjs setup --provider claude`. It finds `pass-cli` on `PATH`, passing over any `PATH` folder inside the folder you run it from, unless you run it from your home folder or a drive's root. Run from there, the path it prints is your check. To name it yourself, pass `--program <full path>` (`--pass-cli` still works with Proton Pass); on Windows, give the drive and point it at `pass-cli.exe`. It prints the path and version it found before it asks for the token: if that is not the `pass-cli` you installed, or is a version manager's shim ([why](#after-an-update)), press Ctrl+C and name the real program with `--program`. Then it saves the path, which every later call runs, reads the access token with echo off, keeps it in your platform's secret store and logs in once. On Linux with no Secret Service, add `--store file` to keep the token in `~/.local/share/the-pact-signet/`. That folder holds the token in clear text, readable by you alone, so any program running as you can read it, and so can your backups. Use it only where your home is on a local disk, not a network or synced folder or a Windows drive under `/mnt/`, and never with `HOME` inside a repository.
+4. **Check it:** `node ~/.pact/tools/signet.mjs status --provider claude`. Make sure the `pass-cli` path it prints is the one you installed. The version beside it is the one setup saw; an update doesn't renew it.
 
 On Windows the store keeps the token with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies it off the machine, and setup and `status` say so in a `NOTE:` line. A token set up before this change moves there on its next write (for linear-app, its next mint). If one of those applies, keep the agent's grants narrow and rotate the token when you leave the domain.
 
 If a call refuses `store-migrate`, the key store could not copy a Secret Service item to its new name. The old item is untouched and still read, so keep using signet; if it repeats, run `status` and tell the owner.
 
-A `pass-cli` upgrade changes its SHA-256, so run setup again after one. If signet says `pass-cli` changed and you didn't upgrade it, something may have swapped it: reinstall it from Proton before you run setup. An OS keyring that doesn't answer (headless Linux, WSL without one) makes the login fail; signet has no fallback that keeps the session key beside the session.
+An OS keyring that doesn't answer (headless Linux, WSL without one) makes the login fail; signet has no fallback that keeps the session key beside the session.
 
 **When setup's login fails,** the provider is left with no token, an earlier working one included: setup writes the new token over the old one, and deletes it when the login (`pass-cli`) or `whoami` (`op`) then fails. Run setup again with a good token. A refusal before that, such as `program/old` or a token of the wrong shape, leaves the earlier token as it was.
 
@@ -57,12 +58,30 @@ A `pass-cli` upgrade changes its SHA-256, so run setup again after one. If signe
 1. **Install `op` 2.18.0 or later,** the first version with service accounts: the `.zip` from 1Password, checked against its `op.sig`, or a package manager. An older `op` refuses `program/old`.
 2. **Make one service account per provider,** in the 1Password web app or with `op service-account create`. Give it `read_items` only, on the vault or vaults kept for agents, and an expiry (`--expires-in`). Any command run through signet can read the token (see below), so an expiry bounds how long a leaked one works. 1Password fixes a service account's vaults and permissions when you make it: to change them, make a new service account, then run `setup` again with its token.
 3. **Add `signet` to `tools`,** then apply the install.
-4. **Run setup yourself, in your own terminal,** as for Proton Pass, naming the manager: `node ~/.pact/tools/signet.mjs setup --provider claude --manager 1password` (or set `password-manager` to `1password` and leave `--manager` out), with `--program <full path>` to name `op` yourself (`op.exe` on Windows). It finds and pins `op` the same way, reads the service account's token (it starts `ops_`) with echo off, keeps it in your platform's secret store, and runs `op whoami` with it. There is no login and no session: setup again only replaces the token.
+4. **Run setup yourself, in your own terminal,** as for Proton Pass, naming the manager: `node ~/.pact/tools/signet.mjs setup --provider claude --manager 1password` (or set `password-manager` to `1password` and leave `--manager` out), with `--program <full path>` to name `op` yourself (`op.exe` on Windows). It finds `op` and saves its path the same way, reads the service account's token (it starts `ops_`) with echo off, keeps it in your platform's secret store, and runs `op whoami` with it. There is no login and no session: setup again only replaces the token.
 5. **Check it** with `status`, as above.
 
-An `op` upgrade changes its SHA-256 as `pass-cli`'s does: run setup again after one, and reinstall it from 1Password first if you didn't upgrade it. signet checks the pin before every `op` call that gets the token.
-
 **Rate limits.** Each `run` and `list` makes one `op whoami` call and the reads of `op run`. Those count against the service account's hourly read limit and your account-wide daily one, which your other service accounts share. A session that loops can use them up. A throttled call looks like any failed `whoami`, so it refuses `login`. `op service-account ratelimit`, run by you, shows what is left.
+
+## After an update
+
+Update `pass-cli` or `op` as you like: each call runs whatever program is at the path setup saved, so an update that keeps the path needs no setup. signet doesn't check that it is the program setup saw, so a swapped one gets the token with no warning. It never searches `PATH` for another one, where a project's own copy could be found.
+
+| Installed with | The path setup saves | After an update |
+| --- | --- | --- |
+| Proton's install script, macOS and Linux | `~/.local/bin/pass-cli`, or `/usr/local/bin/pass-cli` | The same |
+| Proton's install script, Windows | `%LOCALAPPDATA%\Programs\ProtonPass\pass-cli.exe` | The same |
+| Homebrew, either manager | The link in `$(brew --prefix)/bin` | The same: Homebrew points the link at the new version |
+| 1Password's `.pkg` or `.zip` | Where you put it: `/usr/local/bin/op`, or your own folder on Windows | The same, if you put the new one there |
+| `winget`, for `op` | The link in `%LOCALAPPDATA%\Microsoft\WinGet\Links`, or the package's folder where Windows can't make the link | The same |
+| Scoop, for `op` | `op.exe` in the app's `current` folder | The same, unless you set Scoop's `NO_JUNCTION` |
+| `apt`, `dnf` or `apk`, for `op` | The package's own path | The same |
+
+Three of these are inferred, since no page of theirs says so outright: that `pass-cli update` writes to the same file, that Homebrew's link keeps its path, and that `apt`, `dnf` and `apk` do.
+
+With a version manager such as mise, point `--program` at the real program, not at the manager's shim. A shim picks the program at each call and may take one from `PATH`, a project's own copy included, which would then get the token. Each version sits in a folder of its own, so run setup once more when a new version lands in a new folder.
+
+When nothing is at the saved path, signet refuses `pass-cli/moved`. Run setup again for one provider, with `--manager` naming its manager and `--program` naming the program where it is now, or the installer's link from the table. Setup asks for that provider's token again. Every provider on that manager then uses the new path.
 
 ## Using it
 
@@ -118,11 +137,11 @@ Grant agents no vault other users write to: `list` brings those names into a ses
 `forget --provider <p>` clears that provider's state for both managers, whatever the setting.
 
 - **Proton Pass:** it logs out, deletes the session folder, deletes `pass-cli`'s own keyring entry for it on Windows, and deletes the token. On macOS and Linux that `pass-cli` entry stays: its name there is not yet known. Revoking the agent is yours, in Proton Pass.
-- **1Password:** it deletes the provider's `op` config folder and the token, and the `op` pin once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
+- **1Password:** it deletes the provider's `op` config folder and the token, and `op`'s saved path once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
 
 It goes through every step, says which failed, and a second `forget` clears what the first left.
 
-**Use `forget`, never delete a provider's folder by hand.** signet finds custom providers by the folders in its data folder and keeps no list. With the folder gone, `status` no longer lists the provider while its token stays in the store, and forgetting the last listed 1Password provider drops the `op` pin they share. The unlisted provider then refuses until setup runs again.
+**Use `forget`, never delete a provider's folder by hand.** signet finds custom providers by the folders in its data folder and keeps no list. With the folder gone, `status` no longer lists the provider while its token stays in the store, and forgetting the last listed 1Password provider drops the saved `op` path they share. The unlisted provider then refuses until setup runs again.
 
 ## A leaked token
 
@@ -134,11 +153,11 @@ If you used a wrapper of your own before signet, the wrapper, its skill and the 
 
 ## Turning it off
 
-Run `forget` for each provider, custom ones included (`status` with no `--provider` lists them), take `signet` out of `tools`, and apply the install. Anything `forget` missed stays in the store under `the-pact/signet/`: on Windows in Credential Manager, on macOS in the Keychain, and on Linux `secret-tool clear pact-store the-pact-signet` removes the Secret Service items. The data folder, with `uses.jsonl` and the pins, stays until you delete it. Before you install a pact older than the `password-manager` setting, take the setting out: an older pact refuses it.
+Run `forget` for each provider, custom ones included (`status` with no `--provider` lists them), take `signet` out of `tools`, and apply the install. Anything `forget` missed stays in the store under `the-pact/signet/`: on Windows in Credential Manager, on macOS in the Keychain, and on Linux `secret-tool clear pact-store the-pact-signet` removes the Secret Service items. The data folder, with `uses.jsonl` and the saved program paths, stays until you delete it. Before you install a pact older than the `password-manager` setting, take the setting out: an older pact refuses it.
 
 ## Changing signet
 
-- **Each manager is one row of `BACKENDS`** in `signet.mjs`, and the modes reach it only through that row. Each has its own token target, pin, pin file and folder.
+- **Each manager is one row of `BACKENDS`** in `signet.mjs`, and the modes reach it only through that row. Each has its own token target, program path file and folder.
 - **linear-app imports nothing from signet.** It keeps its own copy of the reference rules in `MANAGERS`, and [a test](../gates/tests/linear-app.test.mjs) holds the two to the same cases.
 - **A new manager needs** a row in both, its refusal words, its deny rows in `GUARD_RULES` (`gates/install-core.mjs`) and the setting's choice.
-- **The ids `pass-cli/missing`, `pass-cli/name`, `pass-cli/here` and `pass-cli/changed`** are 1Password's too. Their printed words name `op`.
+- **The ids `pass-cli/missing`, `pass-cli/name`, `pass-cli/here` and `pass-cli/moved`** are 1Password's too. Their printed words name `op`.

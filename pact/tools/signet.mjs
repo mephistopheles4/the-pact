@@ -46,7 +46,7 @@ export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 // A provider's name: lower case only, so two names never share a folder on a file system that ignores
 // case, and no `.`, `/` or `\`, so a name is one folder and one store target part, never a path.
 const PROVIDER_RE = /^[a-z](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
-// The pin targets' last parts, and Windows device names, since the name becomes a folder.
+// The managers' program names, and Windows device names, since the name becomes a folder.
 const RESERVED = new Set(['pass-cli', 'op', 'con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap(n => [`com${n}`, `lpt${n}`])]);
 /** Whether a name is a provider's: the rule's, and not reserved. @param {unknown} p */
 export const providerName = p => typeof p === 'string' && PROVIDER_RE.test(p) && !RESERVED.has(p);
@@ -84,10 +84,10 @@ export const REASONS = Object.freeze({
   deps: "setup's prompt package, @inquirer/password, would not load from the pact's npm packages",
   'token/shape': 'that is not a Proton Pass access token (pst_<token>::<key>)',
   'token/missing': 'this provider has no token: run setup in your own terminal',
-  'pass-cli/missing': 'pass-cli is not where setup found it, or setup has not run: run setup again',
+  'pass-cli/missing': 'pass-cli was not found, or setup has not run',
+  'pass-cli/moved': 'pass-cli is no longer at the path setup saved: an update or a reinstall moved it',
   'pass-cli/name': 'that program is not pass-cli (on Windows, pass-cli.exe)',
   'pass-cli/here': 'the pass-cli found is inside the working folder: run setup from another folder, or give --pass-cli with the full path of the one you installed',
-  'pass-cli/changed': 'pass-cli changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from Proton first',
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
   'login/slow': 'the login and its checks ran past their 80 s under the login lock, so they were stopped',
   'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
@@ -128,9 +128,9 @@ export const NEXT = Object.freeze({
   'token/shape': "NEXT: copy the agent identity's access token from Proton Pass again, whole, and paste it at setup's prompt.",
   'token/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> in their own terminal; then run again.`,
   'pass-cli/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> again, with --pass-cli <path> if pass-cli is not on PATH.`,
+  'pass-cli/moved': `NEXT: the owner runs ${SIGNET} setup --provider <p> --manager proton-pass --program <path> in their own terminal, naming the program where it is now, or its installer's link; docs/signet.md lists them.`,
   'pass-cli/name': 'NEXT: give --pass-cli the full path of pass-cli itself (pass-cli.exe on Windows), not a wrapper or another program.',
   'pass-cli/here': 'NEXT: run setup from a folder outside every repo, or give --pass-cli with the full path of the pass-cli you installed.',
-  'pass-cli/changed': 'NEXT: if the owner upgraded pass-cli, they run setup again; if not, they reinstall it from Proton before anything runs.',
   login: 'NEXT: the owner renews the agent identity\'s token in Proton Pass and runs setup again in their own terminal.',
   'login/slow': 'NEXT: run the same command again; if the password manager or the key store is slow to answer, wait for it first.',
   'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
@@ -329,10 +329,8 @@ const lockPath = (io, p) => join(providerDir(io, p), 'login.lease');
 export const pinFile = io => join(dataDir(io), 'pass-cli.json');
 export const logFile = io => join(dataDir(io), 'uses.jsonl');
 export const tokenTarget = p => `the-pact/signet/${p}/token`;
-export const PIN_TARGET = 'the-pact/signet/pass-cli';
-// 1Password's own token, pin and folder, so one manager's token never goes to the other's program.
+// 1Password's own token, saved path and folder, so one manager's token never goes to the other's program.
 export const opTokenTarget = p => `the-pact/signet/${p}/1password-token`;
-export const OP_PIN_TARGET = 'the-pact/signet/op';
 export const opPinFile = io => join(dataDir(io), 'op.json');
 export const opConfigDir = (io, p) => join(providerDir(io, p), 'op-config');
 
@@ -348,7 +346,7 @@ const removeTree = (io, path) => {
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 /** A path's last part, by either separator, so a Windows path reads the same on any host. */
 const baseOf = p => p.split(/[\\/]/).at(-1);
-// The pin's own name: on Windows only pass-cli.exe, since a spawn of an extensionless path runs another file than the one hashed.
+// The program's own name: on Windows only pass-cli.exe, since a spawn of an extensionless path runs another file than the one named.
 const pinName = (io, p) => (io.platform === 'win32' ? baseOf(p).toLowerCase() === 'pass-cli.exe' : baseOf(p) === 'pass-cli');
 const opPinName = (io, p) => (io.platform === 'win32' ? baseOf(p).toLowerCase() === 'op.exe' : baseOf(p) === 'op');
 
@@ -453,7 +451,7 @@ function opCall(io, pin, args, env, { keepOut = false } = {}) {
 }
 
 /**
- * The program by its pinned path, in a fresh empty folder with no shell and standard input closed, for 60 seconds,
+ * The program by the path setup saved, in a fresh empty folder with no shell and standard input closed, for 60 seconds,
  * or the time left under the login lease when that is less; with none left, or run out, it refuses `login/slow`.
  */
 function spawnIn(io, pin, args, env, keepOut) {
@@ -470,7 +468,9 @@ function spawnIn(io, pin, args, env, keepOut) {
 }
 
 /**
- * The pinned pass-cli from pass-cli.json, or refused `pass-cli/missing`.
+ * The program at the path setup saved (pass-cli.json or op.json), which the owner saw before pasting the token.
+ * No saved path refuses `pass-cli/missing`, and nothing at it `pass-cli/moved`. PATH is never searched here: a
+ * project's own copy could be found there.
  * @param {Backend} [b]
  */
 function loadPin(io, b = PROTON) {
@@ -480,29 +480,9 @@ function loadPin(io, b = PROTON) {
   } catch {
     return refuse('pass-cli/missing');
   }
-  if (!isObject(v) || typeof v.path !== 'string' || !fullPath(io, v.path) || typeof v.version !== 'string' || !io.fs.existsSync(v.path)) refuse('pass-cli/missing');
+  if (!isObject(v) || typeof v.path !== 'string' || !fullPath(io, v.path) || typeof v.version !== 'string') refuse('pass-cli/missing');
+  if (!io.fs.existsSync(v.path)) refuse('pass-cli/moved');
   return { path: v.path, version: v.version };
-}
-
-/**
- * Right before a login: the pinned path, its name and its bytes must be setup's.
- * @param {Backend} [b]
- */
-function checkPin(io, pin, b = PROTON) {
-  let stored;
-  try {
-    const bytes = io.credStore.read(b.targets.pin);
-    stored = bytes ? JSON.parse(bytes.toString('utf8')) : null;
-  } catch {
-    stored = null;
-  }
-  let bytes = null;
-  try {
-    bytes = io.fs.readFileSync(pin.path);
-  } catch {
-    // compared below as missing
-  }
-  if (!isObject(stored) || stored.path !== pin.path || !b.pinName(io, pin.path) || !bytes || sha256(bytes) !== stored.sha256) refuse('pass-cli/changed');
 }
 
 /**
@@ -521,7 +501,6 @@ function readToken(io, p, b = PROTON) {
 function login(io, p, pin, reason) {
   const token = readToken(io, p);
   if (!token) refuse('token/missing');
-  checkPin(io, pin);
   pass(io, pin, ['login'], { ...allowEnv(io, p, reason), PROTON_PASS_PERSONAL_ACCESS_TOKEN: token });
 }
 
@@ -537,7 +516,7 @@ const lockFs = io => {
 /**
  * One login under the provider's lease (proper-lockfile, PACT-293), taken by trying every 250 ms for up to
  * LIMIT_MS. A lease not refreshed for STALE_MS is abandoned. Everything done under it (the session check, the token
- * and pin reads, the login) shares one LEASE_WORK_MS deadline from the take, refusing `login/slow` past it: these
+ * read, the login) shares one LEASE_WORK_MS deadline from the take, refusing `login/slow` past it: these
  * calls block the refresh, so the lease is never older than that while its signet lives, and is never taken. Under the lease the session is checked
  * first: a signet that waited behind another's login logs in only if the session is still closed. A lease still
  * held by another after the wait returns, and the caller checks the session again.
@@ -641,7 +620,7 @@ const protonRef = ref => {
  */
 const managerProgram = /** @param {any} io @param {string} path */ (io, path) => ['pass-cli', 'pass-cli.exe', 'op', 'op.exe'].includes(io.platform === 'linux' ? baseOf(path) : baseOf(path).toLowerCase());
 
-/** A full path: absolute, and on Windows with its drive or share, so the file hashed is the file run. */
+/** A full path: absolute, and on Windows with its drive or share, so the file named is the file run. */
 const fullPath = (io, p) => isAbsolute(p) && (io.platform !== 'win32' || /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/.test(p));
 
 /** A path's real form, links and case resolved where the file system can; the path itself where it can't. */
@@ -768,12 +747,11 @@ async function setup(io, p, b, { store, passCli }) {
     }
   }
   makeDir(io, b.targets.folder(io, p));
-  // The pin is shared by every provider: a failed setup puts back the one it found.
-  const pinBefore = { file: readOptionalText(io, b.targets.pinFile(io)), record: readPinRecord(io, b) };
+  // The saved path is shared by every provider: a failed setup puts back the one it found.
+  const pinBefore = readOptionalText(io, b.targets.pinFile(io));
   let ok = false;
   try {
     writeText(io, b.targets.pinFile(io), `${JSON.stringify({ path, version }, null, 2)}\n`);
-    io.credStore.write(b.targets.pin, Buffer.from(JSON.stringify({ path, sha256: sha256(io.fs.readFileSync(path)) })));
     io.credStore.write(b.targets.token(p), Buffer.from(token));
     ok = b.activate(io, p, pin);
   } catch {
@@ -802,25 +780,11 @@ function readOptionalText(io, path) {
   }
 }
 
-function readPinRecord(io, b) {
-  try {
-    return io.credStore.read(b.targets.pin);
-  } catch {
-    return null;
-  }
-}
-
-/** Puts back the pin file and record a failed setup found, or removes those it made. */
+/** Puts back the saved path file a failed setup found, or removes the one it made. */
 function restorePin(io, before, b) {
   try {
-    if (before.file === null) io.fs.rmSync(b.targets.pinFile(io), { force: true });
-    else writeText(io, b.targets.pinFile(io), before.file);
-  } catch {
-    // said by the refusal that follows
-  }
-  try {
-    if (before.record) io.credStore.write(b.targets.pin, before.record);
-    else io.credStore.delete(b.targets.pin);
+    if (before === null) io.fs.rmSync(b.targets.pinFile(io), { force: true });
+    else writeText(io, b.targets.pinFile(io), before);
   } catch {
     // said by the refusal that follows
   }
@@ -846,7 +810,7 @@ async function run(io, p, b, { reason, secrets, command }) {
   try {
     const args = b.runArgs([io.execPath, io.script, '--child', io.cwd, '--', program, ...command.slice(1)]);
     b.checkArgs(args);
-    return await io.runThrough(pin.path, args, { cwd: work, env: { ...runEnv(io, p, reason, refs, b), ...b.tokenEnv(io, p, pin) }, onSignal: tidy });
+    return await io.runThrough(pin.path, args, { cwd: work, env: { ...runEnv(io, p, reason, refs, b), ...b.tokenEnv(io, p) }, onSignal: tidy });
   } finally {
     tidy();
   }
@@ -858,7 +822,7 @@ async function list(io, p, b, { reason, vault }) {
   const pin = loadPin(io, b);
   logUse(io, { provider: p, manager: b.id, mode: 'list', reason, ...(vault === undefined ? {} : { vault }) });
   await b.ready(io, p, pin, reason);
-  const r = b.call(io, pin, b.listArgs(vault), { ...allowEnv(io, p, reason, b), ...b.tokenEnv(io, p, pin) }, { keepOut: true });
+  const r = b.call(io, pin, b.listArgs(vault), { ...allowEnv(io, p, reason, b), ...b.tokenEnv(io, p) }, { keepOut: true });
   if (!r.ok) refuse('list');
   let v;
   try {
@@ -911,7 +875,7 @@ function providerManager(io, p) {
   return /** @type {Backend} */ (m.row);
 }
 
-/** A row's pin line: its path and version, or missing. @param {any} io @param {Backend} b */
+/** A row's program line: the saved path and the version setup saw, or missing. @param {any} io @param {Backend} b */
 function pinLine(io, b) {
   let pin = null;
   try {
@@ -919,7 +883,7 @@ function pinLine(io, b) {
   } catch {
     pin = null;
   }
-  return { pin, line: `${b.program}: ${pin ? `${pin.path} ${pin.version}` : 'missing'}` };
+  return { pin, line: `${b.program}: ${pin ? `${pin.path} (${pin.version} at setup)` : 'missing'}` };
 }
 
 /**
@@ -953,7 +917,7 @@ function status(io, p) {
   const m = managerFor(io, p);
   if (m.state === 'both') refuse('manager/other');
   if (m.state !== 'one') {
-    // No manager, or a store that doesn't answer: both managers' pins, and no session to ask about.
+    // No manager, or a store that doesn't answer: both managers' programs, and no session to ask about.
     say(io, `manager: ${m.state}`);
     say(io, `token: ${m.state === 'none' ? 'absent' : 'unknown'}`);
     say(io, `store: ${io.credStore.kind ?? 'none'}${m.state === 'none' ? '' : ' (not answering)'}`);
@@ -1002,7 +966,7 @@ export function passCliKeyName(io, p) {
 function protonForget(io, p) {
   const failed = [];
   const key = passCliKeyName(io, p);
-  // Only the logout needs Proton's pin: with none there is no pass-cli to log out with, and with no
+  // Only the logout needs pass-cli's saved path: with none there is no pass-cli to log out with, and with no
   // session folder there is no session to log out of, so it is skipped; the folder, key and token steps still run.
   let pin = null;
   try {
@@ -1045,7 +1009,7 @@ function hasState(io, p, row) {
 
 /**
  * forget, whatever the setting: the steps of each manager that holds state for the provider, or a
- * leftover a part-failed forget may have left (Proton's keyring key, the op pin), then the key folder tidied; names
+ * leftover a part-failed forget may have left (Proton's keyring key, op's saved path), then the key folder tidied; names
  * each failed step. Its closing line names each manager that held a token or folder, or the setting's.
  */
 function forget(io, p, b) {
@@ -1063,7 +1027,7 @@ function forget(io, p, b) {
 }
 
 /**
- * 1Password's forget steps: the config folder, the token, and the op pin once no provider has a
+ * 1Password's forget steps: the config folder, the token, and op's saved path once no provider has a
  * 1Password token left. No logout: a service account has no session. Each step runs whatever the one before did.
  * @returns {string[]} the steps that failed
  */
@@ -1077,11 +1041,10 @@ function opForget(io, p) {
   }
   try {
     if (candidates(io).every(q => !io.credStore.read(opTokenTarget(q)))) {
-      io.credStore.delete(OP_PIN_TARGET);
       io.fs.rmSync(opPinFile(io), { force: true });
     }
   } catch {
-    failed.push('op pin');
+    failed.push('op.json');
   }
   return failed;
 }
@@ -1193,7 +1156,7 @@ const PROTON = Object.freeze({
   // pass-cli's keyring key for the session (Windows) may outlive the token and folder after a part-failed forget; its delete succeeds when nothing is there.
   leftover: /** @param {any} io @param {string} p */ (io, p) => passCliKeyName(io, p) !== null,
   revoke: 'revoking the agent itself is yours, in Proton Pass',
-  targets: Object.freeze({ token: tokenTarget, pin: PIN_TARGET, pinFile, folder: sessionDir }),
+  targets: Object.freeze({ token: tokenTarget, pinFile, folder: sessionDir }),
   words: Object.freeze({}),
 });
 
@@ -1213,29 +1176,25 @@ const opRef = ref => {
 /** What every op call gets: its own config folder, and no cache daemon shared with the owner's op. */
 const opBaseEnv = (io, p) => ({ OP_CONFIG_DIR: opConfigDir(io, p), OP_CACHE: 'false' });
 
-/**
- * The token for one op call that needs it: read from the store just before the call, after the pin is checked, so a
- * changed op never gets it. Never on a command line.
- */
-function opTokenEnv(io, p, pin) {
+/** The token for one op call that needs it: read from the store just before the call. Never on a command line. */
+function opTokenEnv(io, p) {
   const token = readToken(io, p, ONEPASS);
   if (!token) refuse('token/missing');
-  checkPin(io, pin, ONEPASS);
   return { OP_SERVICE_ACCOUNT_TOKEN: token };
 }
 
-/** Whether the op pin is still there with no provider holding a 1Password token; a store that doesn't answer counts. */
+/** Whether op.json is still there with no provider holding a 1Password token; a store that doesn't answer counts. */
 function opPinLeft(io) {
   try {
     if (candidates(io).some(q => io.credStore.read(opTokenTarget(q)))) return false;
-    return io.fs.existsSync(opPinFile(io)) || Boolean(io.credStore.read(OP_PIN_TARGET));
+    return io.fs.existsSync(opPinFile(io));
   } catch {
     return true;
   }
 }
 
 /** `op whoami` with the token: whether the service account answers. Its output is discarded. */
-const opWhoami = (io, p, pin) => opCall(io, pin, ['whoami'], { ...allowEnv(io, p, undefined, ONEPASS), ...opTokenEnv(io, p, pin) }).ok;
+const opWhoami = (io, p, pin) => opCall(io, pin, ['whoami'], { ...allowEnv(io, p, undefined, ONEPASS), ...opTokenEnv(io, p) }).ok;
 
 /** op's list JSON as printed lines: vault names, or item titles with their ids; null for any other shape. */
 function opRows(v, vault) {
@@ -1264,10 +1223,10 @@ const OP_WORDS = Object.freeze({
   reasons: Object.freeze({
     cloud: 'a cloud session keeps no 1Password token',
     'token/shape': 'that is not a 1Password service account token (ops_<token>)',
-    'pass-cli/missing': 'op is not where setup found it, did not print a bare version (such as 2.30.0), or setup has not run: run setup again',
+    'pass-cli/missing': 'op was not found, did not print a bare version (such as 2.30.0), or setup has not run',
+    'pass-cli/moved': 'op is no longer at the path setup saved: an update or a reinstall moved it',
     'pass-cli/name': 'that program is not op (on Windows, op.exe)',
     'pass-cli/here': 'the op found is inside the working folder: run setup from another folder, or give --program with the full path of the one you installed',
-    'pass-cli/changed': 'op changed since setup: if you upgraded it, run setup again; if you did not, reinstall it from 1Password first',
     login: "the service account doesn't answer: its token may have expired or been revoked, or its rate limit is used up",
     reason: 'a reason is required: one line, 1 to 300 printable characters, with no op:// or pass:// in it',
     secret: 'each --secret is NAME=op://<vault>/<item>/[<section>/]<field>, each part letters, digits, spaces, dots, underscores or dashes, not starting with a dash, with a name in capitals and digits not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_ and not one signet sets or strips, each name once',
@@ -1281,9 +1240,9 @@ const OP_WORDS = Object.freeze({
     'token/shape': "NEXT: copy the service account's token from 1Password again, whole, and paste it at setup's prompt.",
     'token/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> in their own terminal with the service account's token; then run again.`,
     'pass-cli/missing': `NEXT: the owner runs ${SIGNET} setup --provider <p> again, with --program <path> if op is not on PATH.`,
+    'pass-cli/moved': `NEXT: the owner runs ${SIGNET} setup --provider <p> --manager 1password --program <path> in their own terminal, naming the program where it is now, or its installer's link; docs/signet.md lists them.`,
     'pass-cli/name': 'NEXT: give --program the full path of op itself (op.exe on Windows), not a wrapper or another program.',
     'pass-cli/here': 'NEXT: run setup from a folder outside every repo, or give --program with the full path of the op you installed.',
-    'pass-cli/changed': 'NEXT: if the owner upgraded op, they run setup again; if not, they reinstall it from 1Password before anything runs.',
     login: 'NEXT: the owner checks the service account in 1Password, or waits out its rate limit (op service-account ratelimit), and runs setup again if its token changed.',
     reason: 'NEXT: give --reason one line saying why the secret is needed, 1 to 300 printable characters with no op:// or pass://, and run again.',
     secret: 'NEXT: write each --secret as NAME=op://<vault>/<item>/[<section>/]<field>; give a vault, item, section or field whose name has other characters by its ID, which list prints for items. The name in capitals and digits, not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_, not PATH, HOME or another name signet sets or strips, each name once.',
@@ -1323,10 +1282,10 @@ const ONEPASS = Object.freeze({
   listRows: opRows,
   forget: opForget,
   tokenEnv: opTokenEnv,
-  // The op pin once no provider holds a 1Password token: a part-failed forget may have left it.
+  // op.json once no provider holds a 1Password token: a part-failed forget may have left it.
   leftover: opPinLeft,
   revoke: 'revoking the service account is yours, in 1Password',
-  targets: Object.freeze({ token: opTokenTarget, pin: OP_PIN_TARGET, pinFile: opPinFile, folder: opConfigDir }),
+  targets: Object.freeze({ token: opTokenTarget, pinFile: opPinFile, folder: opConfigDir }),
   words: OP_WORDS,
 });
 

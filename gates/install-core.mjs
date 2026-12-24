@@ -116,7 +116,7 @@ export const GUARD_RULES = Object.freeze([
   deny('op-exe', 'signet', 'op.exe', WHY_OP),
   rule('signet-op-token', 'deny', 'signet', 'contains', ['OP_SERVICE_ACCOUNT_TOKEN'], WHY_OP),
   rule('signet-folder', 'deny', 'signet', 'contains', ['the-pact-signet'], WHY_SIGNET_STORE),
-  // The store's own item names, the-pact/signet/<p>/token and the pin: the Keychain and Credential Manager hold no folder.
+  // The store's own item names, the-pact/signet/<p>/token and what an older signet saved: the Keychain and Credential Manager hold no folder.
   rule('signet-store', 'deny', 'signet', 'contains', ['the-pact/signet'], WHY_SIGNET_STORE),
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
   rule('signet-setup', 'deny', 'signet', 'contains', ['signet.mjs setup'],
