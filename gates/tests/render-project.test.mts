@@ -212,7 +212,7 @@ for (const [label, content, rule, reason] of [
   ['a key given twice', '{"schema": 1, "settings": {"usage-pause": 60, "Usage-Pause": 10}}\n', 'project-json'],
   ['a list, not an object', '[1]\n', 'project-json'],
   ['a byte-order mark', '\ufeff{"schema": 1, "settings": {"usage-pause": 60}}\n', 'bom'],
-  ['a carriage return', '{"schema": 1,\r\n "settings": {"usage-pause": 60}}\n', 'characters'],
+  ['a lone carriage return', '{"schema": 1,\r "settings": {"usage-pause": 60}}\n', 'characters'],
 ]) {
   test(`bad case: a project file with ${label} refuses`, t => {
     refusedWith(render(t, userHome(t), project(t, content)), rule, reason);

@@ -311,9 +311,18 @@ function fillSensitive(text, setting = null, edit = null) {
   return { text: lines.join('\n'), kept: false };
 }
 
+/**
+ * A file's bytes with each CRLF read as LF. A git clone can convert the line
+ * endings of a file the pact wrote (core.autocrlf), and that is no edit
+ * (PACT-446): the install takes a file for unedited when these bytes have the
+ * recorded hash. A carriage return anywhere else still counts.
+ */
+const lineFeeds = bytes => Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
+
 export {
   NODE_FLOOR,
   nodeTooOld,
+  lineFeeds,
   parseChoice,
   choiceText,
   SENSITIVE_OWN,

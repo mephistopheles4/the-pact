@@ -46,7 +46,8 @@
 //      once each as regular files that are not links (gates/contained.mjs). The record must be one the pact wrote, naming
 //      RULES_NAME. An existing rules file with no record, or whose hash is not
 //      the record's, refuses: the install never replaces a file it did not
-//      write. First-install mode never applies in a project.
+//      write. A file that has the record's hash once each CRLF is read as LF
+//      passes, since a clone can convert line endings (PACT-446). First-install mode never applies in a project.
 // The install script also runs its reparse-attribute test on these paths,
 // rooted at the real path this prints, since Node's lstat reads some reparse
 // points as plain files.
@@ -73,7 +74,7 @@ import { homedir, userInfo } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { readContained, writeContained } from './contained.mjs';
 import { fold, realOrResolved, within } from './paths.mjs';
-import { Refused, Report } from './shared.mjs';
+import { lineFeeds, Refused, Report } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 
 const RULES_NAME = 'pact-project.md';
@@ -167,12 +168,11 @@ function inspect(given, home) {
     }
   }
   if (!rules) return { root, rulesDir, rulesExists: true, state: 'STATE new' };
-  const hash = sha256(rules.buf);
   if (!record) refuse('project-unrecorded', `an existing .claude/rules/${RULES_NAME} with no record beside it; the install never replaces a file it has no record of writing`);
-  if (record.sha256 !== hash) {
+  if (record.sha256 !== sha256(rules.buf) && record.sha256 !== sha256(lineFeeds(rules.buf))) {
     refuse('project-unrecorded', `the existing .claude/rules/${RULES_NAME} is not the file its record names: it was edited, or an earlier write stopped partway. If the pact wrote it, delete it and ${RECORD_NAME}, then install again`);
   }
-  return { root, rulesDir, rulesExists: true, state: `STATE update ${hash}` };
+  return { root, rulesDir, rulesExists: true, state: `STATE update ${record.sha256}` };
 }
 
 function write(args, report) {

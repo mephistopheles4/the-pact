@@ -426,6 +426,14 @@ test('a console name a reserved-name check must not catch reads as a normal bloc
   assert.equal(r.code, 0, r.out);
 });
 
+// PACT-446: a home folder kept in git, on a clone that converts line endings.
+test('a configuration and a block with CRLF line endings render as their LF twins do', t => {
+  const config = `${JSON.stringify(cfg([{ mark: 'moves', op: 'add-after', file: 'b.md' }]), null, 2)}\n`;
+  const [lf, crlf] = [s => s, s => s.replaceAll('\n', '\r\n')].map(end => render(t, homeWith(t, end(config), { 'b.md': end('One.\nTwo.\n') })));
+  assert.equal(crlf.code, 0, crlf.out);
+  assert.equal(crlf.stdout, lf.stdout, 'the same hashes and digest');
+});
+
 // ------------------------------------------------------------ the must-refuse table: block text
 
 const TEXT_BAD = [
@@ -434,7 +442,6 @@ const TEXT_BAD = [
   ['a block of one line feed', '\n', 'block-text', /empty/],
   ['a block with no final line feed', 'Text.', 'block-text', /must end with exactly one line feed/],
   ['a block ending in two line feeds', 'Text.\n\n', 'block-text', /must end with exactly one line feed/],
-  ['CRLF line endings', 'One.\r\nTwo.\r\n', 'block-crlf', /CRLF \(Windows\) line endings; save it with LF line endings only/],
   ['a lone carriage return', 'One.\rTwo.\n', 'block-crlf', /a carriage return/],
   ['a byte-order mark', '\ufeffText.\n', 'bom', /a byte-order mark/],
   ['a control character', 'Bell \u0007.\n', 'characters', /a control or line-separator character/],
@@ -614,7 +621,7 @@ test('refusals name only the renderer\'s own names and positions: no mark, op, p
     [cfg([{ mark: 'moves', op: 'replace', file: `${C} x.md` }]), {}],
     [cfg([{ mark: 'moves', op: 'replace', file: `/${C}.md` }]), {}],
     [cfg([{ mark: 'moves', op: 'replace', [C]: 1 }]), {}],
-    [cfg([{ mark: 'moves', op: 'add-after', file: 'b.md' }]), { 'b.md': `${C}\r\n` }],
+    [cfg([{ mark: 'moves', op: 'add-after', file: 'b.md' }]), { 'b.md': `${C}\r` }],
   ];
   for (const [config, blocks] of cases) {
     const r = render(t, homeWith(t, config, blocks));

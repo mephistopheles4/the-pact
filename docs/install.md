@@ -508,7 +508,9 @@ parts:
     read tool it asks for.
 - **`Drift:`.** On a later install, the number of installed files and
   settings entries changed since the last one. If it isn't 0, stop: `--apply` refuses, and you
-  would lose those edits. On a first install it is 0. An entry the apply
+  would lose those edits. On a first install it is 0. A file whose line endings
+  alone changed, as a git clone on Windows can do, isn't drift: the apply
+  writes it back with LF. An entry the apply
   removes anyway, such as the old `gh` shim's `PATH` in `settings.json`,
   isn't drift once you have taken it out.
 - **`Overwrite:`, `Add:` and `Delete:`.** The files `--apply` would replace,

@@ -11,6 +11,7 @@ import { depsRequire } from '../pact/deps-load.mjs';
 import * as deps from './deps.mjs';
 import * as core from './install-core.mjs';
 import { FOLD_CASE, realOrResolved } from './paths.mjs';
+import { lineFeeds } from './shared.mjs';
 
 export const sha256 = b => createHash('sha256').update(b).digest('hex');
 export const blobId = b => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
@@ -146,16 +147,17 @@ export function isFile(p) {
   }
 }
 
-/** A live path's state, as the plan reads it: whether anything is there, whether it is a file, and its hash. */
+/** A live path's state, as the plan reads it: whether anything is there, whether it is a file, its hash, and its hash with CRLF read as LF. */
 export function liveState(p) {
   let st;
   try {
     st = statSync(p);
   } catch {
-    return { exists: false, file: false, sha256: null };
+    return { exists: false, file: false, sha256: null, lfSha256: null };
   }
-  if (!st.isFile()) return { exists: true, file: false, sha256: null };
-  return { exists: true, file: true, sha256: fileSha256(p) };
+  if (!st.isFile()) return { exists: true, file: false, sha256: null, lfSha256: null };
+  const bytes = readFileSync(p);
+  return { exists: true, file: true, sha256: sha256(bytes), lfSha256: sha256(lineFeeds(bytes)) };
 }
 
 /**

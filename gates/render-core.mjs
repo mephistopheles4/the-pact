@@ -225,7 +225,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, parseChoice, routeTableAt, scanText } from './shared.mjs';
+import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 import { GH_FORM } from '../pact/guard/github-commands.mjs';
@@ -727,7 +727,9 @@ const MISSING = Object.freeze({ kind: 'missing' });
  * `segs` are its path segments below the home folder; `names` label each one
  * in messages, the folders first and the file last. Returns MISSING when the
  * home folder or a segment does not exist, { buf } when it was read, or null
- * after recording the refusal (rule `rule`, or `size.rule` for the cap).
+ * after recording the refusal (rule `rule`, or `size.rule` for the cap). The
+ * bytes have each CRLF read as LF, so a clone that converts line endings
+ * renders, and hashes, the same (PACT-446).
  */
 function readUnder(home, segs, names, { cap, shownFile, rule, size, rootLabel = 'the home folder' }, report) {
   const refuse = reason => {
@@ -788,7 +790,7 @@ function readUnder(home, segs, names, { cap, shownFile, rule, size, rootLabel = 
         return null;
       }
     }
-    return { buf: buf.subarray(0, n) };
+    return { buf: lineFeeds(buf.subarray(0, n)) };
   } catch {
     return refuse(`${label} could not be read`);
   } finally {
@@ -1373,13 +1375,13 @@ function renderAgent(source, a, report) {
 }
 
 /**
- * A block file's lines: LF-only text, not empty, ending in one line feed; or
+ * A block file's lines: text with no carriage return, not empty, ending in one line feed; or
  * null after recording the failure. `file` is the block's shown name.
  */
 function checkBlock(buf, file, report) {
   const fail = (line, reason) => report.fail('block-text', file, line, reason);
   if (buf.includes(CR)) {
-    report.fail('block-crlf', file, null, 'a carriage return: the block file has CRLF (Windows) line endings; save it with LF line endings only');
+    report.fail('block-crlf', file, null, 'a carriage return in the middle of a line; take it out');
     return null;
   }
   const text = scanText(buf, file, report);

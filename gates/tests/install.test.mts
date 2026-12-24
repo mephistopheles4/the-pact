@@ -369,6 +369,31 @@ test('bad case: a record whose rules-file hash is not the rendered bytes\' hash 
   assert.deepEqual(readFileSync(join(h, '.claude', 'CLAUDE.md')), rendered);
 });
 
+// PACT-446 C3, C4: a home folder kept in git, on a clone that converts line endings.
+test('installed files whose line endings alone changed are no drift and are written back; a real edit in one is drift', t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  passed(applyBound(repo, h));
+  const rels = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(f => f.path).filter(p => p.endsWith('.md'));
+  assert.ok(rels.includes('.claude/CLAUDE.md') && rels.some(p => p.startsWith('.claude/agents/')), rels.join(', '));
+  const wrote = new Map(rels.map(p => [p, readFileSync(join(h, p), 'latin1')]));
+  for (const [p, text] of wrote) writeFileSync(join(h, p), text.replaceAll('\n', '\r\n'), 'latin1');
+
+  const claudeMd = join(h, '.claude', 'CLAUDE.md');
+  const converted = readFileSync(claudeMd);
+  writeFileSync(claudeMd, Buffer.concat([converted, Buffer.from('mine\r\n')]));
+  const edited = install(repo, h);
+  assert.equal(total(edited, 'Drift'), 1, edited.out);
+  assert.match(edited.stdout, /^ {2}\.claude\/CLAUDE\.md \(changed since the install\)\r?$/m, edited.out);
+  writeFileSync(claudeMd, converted);
+
+  const dry = install(repo, h);
+  assert.equal(total(dry, 'Drift'), 0, dry.out);
+  assert.equal(total(dry, 'Yours, left as is'), 0, dry.out);
+  passed(applyBound(repo, h));
+  for (const [p, text] of wrote) assert.equal(readFileSync(join(h, p), 'latin1'), text, p);
+});
+
 test('bad case: a renderer that reports a hash other than its output\'s refuses', t => {
   const repo = makeRepo(t, root => plantRenderer(root, R_HASH, "`RENDERED ${'0'.repeat(64)}`"));
   const h = home(t);

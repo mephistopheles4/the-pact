@@ -4742,10 +4742,14 @@ export function codexHandoffsPlan(text, { on, recorded, path, createdTable = fal
 /** The old builder agents' paths in Claude Code's agents folder, which a first install deletes (#262). */
 export const retiredPaths = targets => targets.filter(t => t.id === 'claude' && t.agents).flatMap(t => RETIRED.map(r => `${t.agents}/${r.slice('agents/'.length)}`));
 
+/** Whether a live file still holds what `hash` names: the same bytes, or the same once each CRLF is read as LF (PACT-446). */
+const unedited = (s, hash) => s.sha256 === hash || s.lfSha256 === hash;
+
 /**
  * The plan (S6, L2 and L3), from the record, the repo's files and each live
- * path's state ({ exists, file, sha256 }, by `live(rel)`): drift, overwrite,
- * add, delete and unchanged. A first install deletes only the retired agents.
+ * path's state ({ exists, file, sha256, lfSha256 }, by `live(rel)`): drift,
+ * overwrite, add, delete and unchanged. A file whose line endings alone
+ * changed is no drift, and is overwritten with the pact's bytes. A first install deletes only the retired agents.
  * `targets` bounds what a record entry may name, and holds the agents folders.
  */
 export function plan(record, repoFiles, live, throughLink, targets = [], merged = []) {
@@ -4770,9 +4774,9 @@ export function plan(record, repoFiles, live, throughLink, targets = [], merged 
       // A deleted agent file comes back as an add, not as drift.
       if (isAgent(e.path) && !s.exists) continue;
       // A changed regular file is the person's; anything else at the path (a folder, say) is drift, so the install stops.
-      if (isAgent(e.path) && s.file && s.sha256 !== e.sha256.toLowerCase()) yours.push(e.path);
+      if (isAgent(e.path) && s.file && !unedited(s, e.sha256.toLowerCase())) yours.push(e.path);
       else if (!s.file) drift.push(`${e.path} (deleted since the install)`);
-      else if (s.sha256 !== e.sha256.toLowerCase()) drift.push(`${e.path} (changed since the install)`);
+      else if (!unedited(s, e.sha256.toLowerCase())) drift.push(`${e.path} (changed since the install)`);
     }
     del = entries.filter(e => !repoFiles.has(e.path) && live(e.path).exists && !yours.includes(e.path)).map(e => e.path);
   } else del = retiredPaths(targets).filter(r => live(r).exists);
@@ -4780,10 +4784,9 @@ export function plan(record, repoFiles, live, throughLink, targets = [], merged 
   for (const [rel, sha] of repoFiles) {
     const s = live(rel);
     if (yours.includes(rel)) continue;
-    if (isAgent(rel) && s.exists && !listed.has(rel)) {
-      // An agent file of the person's, with a pact agent's name: theirs, unless it is byte for byte the pact's.
-      if (s.file && s.sha256 === sha) same++;
-      else yours.push(rel);
+    // An agent file of the person's, with a pact agent's name: theirs, unless it holds the pact's own text.
+    if (isAgent(rel) && s.exists && !listed.has(rel) && !(s.file && unedited(s, sha))) {
+      yours.push(rel);
       continue;
     }
     if (!s.file) add.push(rel);
