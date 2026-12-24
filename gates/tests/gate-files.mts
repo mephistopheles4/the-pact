@@ -2,7 +2,7 @@
 // a plant into it, and a copy of the gate. They read the gate, never the
 // payload. Importing this file touches nothing.
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { plainFile } from '../plain-copy.mts';
 import { GATE, REPO } from './text.mts';
@@ -23,12 +23,12 @@ export const installedBytes = (rel: string): Buffer => plainFile(rel, readFileSy
 
 /**
  * The files of gate module `name` (`render`, `seam-a`, `project` or `review`)
- * in `gateDir`: `<name>` and, when it exists, `<name>-core`, each .mts or .mjs. A test that
- * reads or plants a module's text looks in both, so moving code between the
- * two can't leave it reading, or planting into, a file that no longer holds it.
+ * in `gateDir`: `<name>` and, when it exists, `<name>-core`, each .mts or .mjs; for `install`, every `install-*` file. A test that
+ * reads or plants a module's text looks in all of them, so moving code between
+ * them can't leave it reading, or planting into, a file that no longer holds it.
  */
 export function moduleFiles(gateDir, name) {
-  const files = [name, `${name}-core`].flatMap(n => ['.mts', '.mjs'].map(end => join(gateDir, `${n}${end}`))).filter(p => existsSync(p));
+  const files = name === 'install' ? readdirSync(gateDir).filter(n => /^install-.*\.m[jt]s$/.test(n)).sort().map(n => join(gateDir, n)) : [name, `${name}-core`].flatMap(n => ['.mts', '.mjs'].map(end => join(gateDir, `${n}${end}`))).filter(p => existsSync(p));
   assert.ok(files.length > 0, `no gate module ${name}`);
   return files;
 }

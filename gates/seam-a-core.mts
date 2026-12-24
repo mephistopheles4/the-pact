@@ -10,7 +10,7 @@
 //
 //   node seam-a.mts <stage root> --commands <none | name,name,...> --tools <none | name,...> --compact <on | off> --usage <on | off> --harness <none | id:parts,...>
 //
-// The stage root holds the files isStaged names (gates/install-core.mts), as the
+// The stage root holds the files isStaged names (gates/install-request.mts), as the
 // commit has them, and the install's renders under rendered/. Seam A checks install mechanics only (#262, the pact is vetted like a
 // skill): it decides what each file is and where it goes, reads each agent's
 // frontmatter so the file still parses with a name that matches its stem, runs

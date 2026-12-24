@@ -1,7 +1,7 @@
 // The install's file system reads and writes (#153, S3), used by the runner
 // (gates/install-run.mts) only: hashing, the stage's tree state, the link test
 // that replaces the reparse-attribute test (S7), live file states and the
-// writes. It makes no decision; gates/install-core.mts does. Nothing here runs
+// writes. It makes no decision; gates/install-core.mts and the modules beside it do. Nothing here runs
 // on import, and no error's text leaves here unhandled by the runner.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -10,6 +10,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { depsRequire } from '../pact/deps-load.mts';
 import * as deps from './deps.mts';
 import * as core from './install-core.mts';
+import * as antigravityPart from './install-antigravity.mts';
+import * as backupPart from './install-backup.mts';
 import { FOLD_CASE, realOrResolved } from './paths.mts';
 import { lineFeeds } from './shared.mts';
 
@@ -392,7 +394,7 @@ function removeTree(ops, home, rel, last?) {
  * Takes the backup (S7): after every check and before CHECKS DONE, a copy of
  * each `was: 'file'` entry and the manifest, built in a staging folder and
  * renamed into place, with the default modes. `entries` come from
- * core.backupEntries; `now` gives the time; `started` runs once the checks
+ * backupPart.backupEntries; `now` gives the time; `started` runs once the checks
  * that create nothing have passed. On any failure it removes only what it
  * made and refuses with "Nothing was changed.", or, when that removal fails,
  * with a line naming the staging folder. Returns the backup's name and how
@@ -401,16 +403,16 @@ function removeTree(ops, home, rel, last?) {
 export function takeBackup(ops, { home, commit, entries, now, started }) {
   const at = rel => join(home, ...rel.split('/'));
   const link = rel => throughHomeLink(home, rel, ops);
-  const B = core.BACKUPS_REL;
-  if (notPlainFolder(ops, home)) core.backupStops.link(B);
+  const B = backupPart.BACKUPS_REL;
+  if (notPlainFolder(ops, home)) backupPart.backupStops.link(B);
   const left = namesIn(ops, at(B)).filter(n => n.startsWith('.staging-'));
-  if (left.length) core.backupStops.stagingLeft(left.length);
-  for (const e of entries) if (e.was === 'file' && link(e.path)) core.backupStops.link(e.path);
+  if (left.length) backupPart.backupStops.stagingLeft(left.length);
+  for (const e of entries) if (e.was === 'file' && link(e.path)) backupPart.backupStops.link(e.path);
   const date = now();
-  const base = core.backupName(date, commit);
+  const base = backupPart.backupName(date, commit);
   const free = n => !presentWith(ops, join(at(B), n)) && !presentWith(ops, join(at(B), `.staging-${n}`));
   const name = [base, ...Array.from({ length: 98 }, (_, i) => `${base}-${String(i + 2).padStart(2, '0')}`)].find(free);
-  if (!name) core.backupStops.nameTaken();
+  if (!name) backupPart.backupStops.nameTaken();
   started();
   const stagingRel = `${B}/.staging-${name}`;
   const staging = at(stagingRel);
@@ -442,7 +444,7 @@ export function takeBackup(ops, { home, commit, entries, now, started }) {
       listed.push({ path: e.path, harness: e.harness, was: 'file', sha256: e.sha256, bytes: bytes.length });
     }
     const manifest = join(staging, 'manifest.json');
-    writeNew(ops, manifest, Buffer.from(core.manifestText({ commit, created: date.toISOString(), entries: listed })));
+    writeNew(ops, manifest, Buffer.from(backupPart.manifestText({ commit, created: date.toISOString(), entries: listed })));
     ops.rename(staging, join(at(B), name));
     return { name, files: listed.filter(e => e.was === 'file').length };
   } catch (e) {
@@ -450,10 +452,10 @@ export function takeBackup(ops, { home, commit, entries, now, started }) {
       if (stagingMade) removeTree(ops, home, stagingRel);
       for (const p of made.reverse()) if (!namesIn(ops, p).length) ops.rmdir(p);
     } catch {
-      core.backupStops.cleanup(stagingRel);
+      backupPart.backupStops.cleanup(stagingRel);
     }
     if (e instanceof core.Refusal) throw e;
-    return core.backupStops.failed();
+    return backupPart.backupStops.failed();
   }
 }
 
@@ -463,9 +465,9 @@ export function takeBackup(ops, { home, commit, entries, now, started }) {
  * and the prune leave it alone.
  */
 function notPlainFolder(ops, home) {
-  if (throughLinkWith(ops, home, core.BACKUPS_REL)) return true;
+  if (throughLinkWith(ops, home, backupPart.BACKUPS_REL)) return true;
   try {
-    return !ops.lstat(join(home, ...core.BACKUPS_REL.split('/'))).isDirectory();
+    return !ops.lstat(join(home, ...backupPart.BACKUPS_REL.split('/'))).isDirectory();
   } catch (e) {
     return !(e && e.code === 'ENOENT');
   }
@@ -473,15 +475,15 @@ function notPlainFolder(ops, home) {
 
 /** A candidate for the prune (S8): a plain folder with a backup's name, holding a plain manifest of at most 1 MiB in this format; otherwise null. */
 function candidateIn(ops, home, name) {
-  if (!core.BACKUP_NAME_RE.test(name)) return null;
-  const rel = `${core.BACKUPS_REL}/${name}`;
+  if (!backupPart.BACKUP_NAME_RE.test(name)) return null;
+  const rel = `${backupPart.BACKUPS_REL}/${name}`;
   try {
     const st = ops.lstat(join(home, ...rel.split('/')));
     if (st.isSymbolicLink() || !st.isDirectory() || throughLinkWith(ops, home, rel)) return null;
     const manifest = join(home, ...rel.split('/'), 'manifest.json');
     const ms = ops.lstat(manifest);
-    if (!ms.isFile() || ms.size > core.MANIFEST_CAP) return null;
-    return core.readManifest(name, ops.read(manifest).toString('utf8'));
+    if (!ms.isFile() || ms.size > backupPart.MANIFEST_CAP) return null;
+    return backupPart.readManifest(name, ops.read(manifest).toString('utf8'));
   } catch {
     return null;
   }
@@ -494,7 +496,7 @@ function candidateIn(ops, home, name) {
  */
 export function scanBackups(home, ops = FS_OPS) {
   if (notPlainFolder(ops, home)) return { link: true, staging: [], candidates: [], others: 0 };
-  const names = namesIn(ops, join(home, ...core.BACKUPS_REL.split('/'))).sort();
+  const names = namesIn(ops, join(home, ...backupPart.BACKUPS_REL.split('/'))).sort();
   const staging = names.filter(n => n.startsWith('.staging-'));
   const candidates = [];
   let others = 0;
@@ -520,10 +522,10 @@ export function pruneBackups(ops, { home, own }) {
     const scan = scanBackups(home, ops);
     if (scan.link) return { ...out, failed: true };
     out.others = scan.others;
-    const { remove, later } = core.pruneSelect(scan.candidates, own);
+    const { remove, later } = backupPart.pruneSelect(scan.candidates, own);
     out.later = later;
     for (const name of remove) {
-      removeTree(ops, home, `${core.BACKUPS_REL}/${name}`, 'manifest.json');
+      removeTree(ops, home, `${backupPart.BACKUPS_REL}/${name}`, 'manifest.json');
       out.pruned.push(name);
     }
   } catch {
@@ -693,6 +695,6 @@ const GRANT_LIMIT_MS = 60000;
 
 /** Grants `*S-1-15-2-1:<grant>` (RX or X only) on `target` via `%SystemRoot%\System32\icacls.exe` without a shell. */
 export function grantWindowsAcl(target: string, grant: string, env: NodeJS.ProcessEnv, limit = GRANT_LIMIT_MS): { ok: boolean, status: number | null, timedOut: boolean } {
-  const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: limit });
+  const r = spawnSync(icaclsExePath(env), [target, '/grant', `${antigravityPart.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: limit });
   return { ok: !r.error && r.status === 0, status: r.status, timedOut: (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT' };
 }

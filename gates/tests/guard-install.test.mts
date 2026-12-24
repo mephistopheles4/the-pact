@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { REPO } from './text.mts';
 

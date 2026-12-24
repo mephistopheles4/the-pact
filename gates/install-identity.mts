@@ -9,7 +9,7 @@
 // all of github.com, and its agent gitconfig, and reads the helpers back under
 // the agent environment. Where the app works is GitHub's to say: a last read
 // of its installation only warns. The pact uses only `exec` and the helper, configured by the
-// install. Every decision is a function in install-core.mts. Each refusal is
+// install. Every decision is a function in install-identity-core.mts. Each refusal is
 // a REFUSED line with its NEXT line; nothing prints a token, a key or a
 // file's content.
 import { spawnSync } from 'node:child_process';
@@ -21,6 +21,10 @@ import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mts';
 import { literalHomePath } from './harness-render.mts';
 import * as core from './install-core.mts';
+import * as antigravityPart from './install-antigravity.mts';
+import * as codexPart from './install-codex.mts';
+import * as hooksPart from './install-hooks.mts';
+import * as identityPart from './install-identity-core.mts';
 import { writeReplacing } from './install-io.mts';
 // Loaded here, not imported: a commit with no pact/tools must reach seam A, which refuses it, not fail to load.
 const program: typeof import('../pact/tools/program.mts') | null = await import('../pact/tools/program.mts').catch(() => null);
@@ -47,13 +51,13 @@ export function findProgram(name, env, platform) {
 /** The owner's environment for gh-app-auth: every GH_APP_* key out, and the provider's config named, but Antigravity's, which is the default. */
 export function appEnv(env, home, provider) {
   const out: Record<string, string> = Object.fromEntries(Object.entries<string>(env).filter(([k]) => !/^GH_APP_/i.test(k)));
-  if (provider !== 'antigravity') out.GH_APP_AUTH_CONFIG = core.ghAppAuthConfigPath(home, provider);
+  if (provider !== 'antigravity') out.GH_APP_AUTH_CONFIG = identityPart.ghAppAuthConfigPath(home, provider);
   return out;
 }
 
 /** Every file under gh-app-auth's data folder but the ones the install expects, each relative to the home folder; a link counts as a file. */
 export function strayDataFiles(home) {
-  const root = at(home, core.GH_APP_AUTH_DATA_REL);
+  const root = at(home, identityPart.GH_APP_AUTH_DATA_REL);
   if (!existsSync(root)) return [];
   const out = [];
   // fdir walks and enters no link; its listings go through `listed`, which keeps every entry but a folder.
@@ -61,7 +65,7 @@ export function strayDataFiles(home) {
     const list = readdirSync(dir, opts);
     for (const e of list) {
       const r = relative(root, join(dir, e.name)).split(sep).join('/');
-      if (!e.isDirectory() && !(!r.includes('/') && core.GH_APP_AUTH_DATA_KNOWN.includes(e.name) && e.isFile())) out.push(`${core.GH_APP_AUTH_DATA_REL}/${r}`);
+      if (!e.isDirectory() && !(!r.includes('/') && identityPart.GH_APP_AUTH_DATA_KNOWN.includes(e.name) && e.isFile())) out.push(`${identityPart.GH_APP_AUTH_DATA_REL}/${r}`);
     }
     return list;
   };
@@ -130,14 +134,14 @@ const realRun = (cmd: string, args: string[], { env, input, cwd }: { env: Record
  * one on PATH; `realpath(path)` resolves a path's links; `out(line)` prints. `clone` is the pact clone the bootstrap runs from, whose origin names the
  * repository the installation read runs against. Returns 0 on a pass, 1 on a refusal (its REFUSED and NEXT lines printed).
  */
-export function identityStep({ home, provider, env, clone = null, platform = process.platform, arch = process.arch, run = realRun, find, realpath = realpathSync, out = l => process.stdout.write(`${l}\n`), digests = core.GH_APP_AUTH_DIGESTS }: { home: string, provider: string, env: Record<string, string | undefined>, clone?: string | null, platform?: string, arch?: string, run?: typeof realRun, find?: (name: string) => string | null, realpath?: (path: string) => string, out?: (line: string) => void, digests?: Readonly<Record<string, string | null>> }) {
+export function identityStep({ home, provider, env, clone = null, platform = process.platform, arch = process.arch, run = realRun, find, realpath = realpathSync, out = l => process.stdout.write(`${l}\n`), digests = identityPart.GH_APP_AUTH_DIGESTS }: { home: string, provider: string, env: Record<string, string | undefined>, clone?: string | null, platform?: string, arch?: string, run?: typeof realRun, find?: (name: string) => string | null, realpath?: (path: string) => string, out?: (line: string) => void, digests?: Readonly<Record<string, string | null>> }) {
   const say = l => out(`agent identity (${provider}): ${l}`);
   find ??= name => findProgram(name, env, platform);
   try {
     if (!['claude', 'codex', 'antigravity'].includes(provider)) stop('identity-gh', 'the identity step was given a provider it does not know.');
     // The owner's own shell: a gh-app-auth key in it reaches Claude Code's and Antigravity's sessions, so it is named, never its value.
     // A session the install set up carries the gh-app-auth config path the install wrote for its harness; that one is the pact's own.
-    const pactConfig = (k: string) => /^GH_APP_AUTH_CONFIG$/i.test(k) && ['claude', 'codex'].some(p => samePath(env[k] ?? '', core.ghAppAuthConfigPath(home, p), platform));
+    const pactConfig = (k: string) => /^GH_APP_AUTH_CONFIG$/i.test(k) && ['claude', 'codex'].some(p => samePath(env[k] ?? '', identityPart.ghAppAuthConfigPath(home, p), platform));
     for (const k of Object.keys(env).filter(k => /^GH_APP_/i.test(k) && !pactConfig(k)).sort()) out(`WARN: your environment sets ${k}; the sessions this shell starts inherit it. Unset it in your shell's profile.`);
     const gh = find('gh') ?? stop('identity-gh-missing', 'agent-identity needs GitHub CLI (gh), and none was found on PATH.');
     const ghRun = (args, e = env) => run(gh, args, { env: e });
@@ -145,37 +149,37 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const owners = { ...env };
 
     // gh-app-auth itself: gh's pinned install of the tag, checked against the digest the pact pins (S3.D4).
-    const ext = join(ghDataDir(env, platform, home), 'extensions', core.GH_APP_AUTH.name);
-    const binary = join(ext, `${core.GH_APP_AUTH.name}${platform === 'win32' ? '.exe' : ''}`);
-    const manifest = () => (existsSync(join(ext, 'manifest.yml')) ? core.ghManifest(readFileSync(join(ext, 'manifest.yml'), 'utf8')) : null);
-    const install = () => ok(ghRun(['extension', 'install', core.GH_APP_AUTH.repo, '--pin', core.GH_APP_AUTH.tag], owners), 'identity-gh', `gh could not install ${core.GH_APP_AUTH.repo} ${core.GH_APP_AUTH.tag}.`);
+    const ext = join(ghDataDir(env, platform, home), 'extensions', identityPart.GH_APP_AUTH.name);
+    const binary = join(ext, `${identityPart.GH_APP_AUTH.name}${platform === 'win32' ? '.exe' : ''}`);
+    const manifest = () => (existsSync(join(ext, 'manifest.yml')) ? identityPart.ghManifest(readFileSync(join(ext, 'manifest.yml'), 'utf8')) : null);
+    const install = () => ok(ghRun(['extension', 'install', identityPart.GH_APP_AUTH.repo, '--pin', identityPart.GH_APP_AUTH.tag], owners), 'identity-gh', `gh could not install ${identityPart.GH_APP_AUTH.repo} ${identityPart.GH_APP_AUTH.tag}.`);
     if (!existsSync(ext)) install();
-    if (!core.ghManifestPinned(manifest())) {
-      ok(ghRun(['extension', 'remove', core.GH_APP_AUTH.command], owners), 'identity-gh', 'gh could not remove the gh-app-auth install that is not the pinned release.');
+    if (!identityPart.ghManifestPinned(manifest())) {
+      ok(ghRun(['extension', 'remove', identityPart.GH_APP_AUTH.command], owners), 'identity-gh', 'gh could not remove the gh-app-auth install that is not the pinned release.');
       install();
-      if (!core.ghManifestPinned(manifest())) stop('identity-manifest', `gh does not record a pinned install of ${core.GH_APP_AUTH.repo} ${core.GH_APP_AUTH.tag}.`);
+      if (!identityPart.ghManifestPinned(manifest())) stop('identity-manifest', `gh does not record a pinned install of ${identityPart.GH_APP_AUTH.repo} ${identityPart.GH_APP_AUTH.tag}.`);
     }
-    const asset = core.ghAppAuthAsset(platform, arch);
+    const asset = identityPart.ghAppAuthAsset(platform, arch);
     const want = asset === null ? null : (digests[asset] ?? null);
-    if (want === null) stop('identity-digest-unpinned', `this commit pins no sha256 for gh-app-auth ${core.GH_APP_AUTH.tag} on ${asset ?? `${platform}-${arch}`}.`);
+    if (want === null) stop('identity-digest-unpinned', `this commit pins no sha256 for gh-app-auth ${identityPart.GH_APP_AUTH.tag} on ${asset ?? `${platform}-${arch}`}.`);
     let have = null;
     try {
       have = createHash('sha256').update(readFileSync(binary)).digest('hex');
     } catch {}
     if (have !== want) {
-      const removed = ghRun(['extension', 'remove', core.GH_APP_AUTH.command], owners);
+      const removed = ghRun(['extension', 'remove', identityPart.GH_APP_AUTH.command], owners);
       // The agent gitconfig must not name a helper that runs this binary.
-      if (provider !== 'antigravity') writeWhole(core.identityGitconfigPath(home, provider), core.IDENTITY_GITCONFIG_PLACEHOLDER);
+      if (provider !== 'antigravity') writeWhole(identityPart.identityGitconfigPath(home, provider), identityPart.IDENTITY_GITCONFIG_PLACEHOLDER);
       if (removed.error || removed.status !== 0) stop('identity-digest-remove', `the gh-app-auth binary gh installed does not match the sha256 pinned for ${asset}, and gh could not remove it.`);
       stop('identity-digest', `the gh-app-auth binary gh installed does not match the sha256 pinned for ${asset}; it was removed.`);
     }
-    say(`gh-app-auth ${core.GH_APP_AUTH.tag}: pinned, sha256 as pinned for ${asset}`);
+    say(`gh-app-auth ${identityPart.GH_APP_AUTH.tag}: pinned, sha256 as pinned for ${asset}`);
 
     // The key, in the keyring only (S3.D5).
     if (platform === 'linux' && !env.DBUS_SESSION_BUS_ADDRESS) stop('identity-keyring-linux', 'this Linux session has no D-Bus session bus, so it has no Secret Service to keep the key in.');
-    const cfgRel = core.ghAppAuthConfigRel(provider);
+    const cfgRel = identityPart.ghAppAuthConfigRel(provider);
     if (!existsSync(at(home, cfgRel))) stop('identity-config-missing', `${provider}'s gh-app-auth config ~/${cfgRel} is missing.`);
-    const listed = core.identityListApp(ok(ghRun(['app-auth', 'list', '--format', 'json'], appEnv(env, home, provider)), 'identity-gh', `gh-app-auth could not list ${provider}'s config.`), provider);
+    const listed = identityPart.identityListApp(ok(ghRun(['app-auth', 'list', '--format', 'json'], appEnv(env, home, provider)), 'identity-gh', `gh-app-auth could not list ${provider}'s config.`), provider);
     if ('refusal' in listed) return stop(listed.refusal.rule, listed.refusal.why);
     const { app, setup } = listed;
     if (app.source !== 'keyring') stop('identity-key-storage', `${provider}'s app keeps its key somewhere other than the keyring.`);
@@ -195,7 +199,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const bot = api(`users/${encodeURIComponent(botLogin)}`, 'identity-read');
     if (bot?.login !== botLogin || !Number.isSafeInteger(bot.id) || bot.id <= 0) stop('identity-config', `${provider}'s app is not named by its slug: GitHub has no ${botLogin}.`);
     const onGitHub = api(`apps/${app.name}`, 'identity-read');
-    const problem = core.identityAppProblem(onGitHub, app.app_id);
+    const problem = identityPart.identityAppProblem(onGitHub, app.app_id);
     if (problem) stop(problem.rule, problem.why);
     const owner = { login: onGitHub.owner.login, id: onGitHub.owner.id };
     say(`${botLogin} (app ${app.app_id}): owned by ${owner.login}, key in the keyring, no events`);
@@ -203,18 +207,18 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     // The pin record and the agent gitconfig, each written whole, then the read-back (S3.D3, S3.D6).
     const pinFile = at(home, '.pact/github.json');
     const pinned = { app_id: app.app_id, slug: app.name, bot_login: botLogin, bot_id: bot.id };
-    const pin = core.identityPinNext(existsSync(pinFile) ? readFileSync(pinFile, 'utf8') : null, owner, provider, pinned);
+    const pin = identityPart.identityPinNext(existsSync(pinFile) ? readFileSync(pinFile, 'utf8') : null, owner, provider, pinned);
     if ('refusal' in pin) stop(pin.refusal.rule, pin.refusal.why);
-    const cfgFile = core.identityGitconfigPath(home, provider);
+    const cfgFile = identityPart.identityGitconfigPath(home, provider);
     let mine = '';
     if (existsSync(cfgFile)) {
       if (lstatSync(cfgFile).isSymbolicLink() || !lstatSync(cfgFile).isFile()) stop('identity-gitconfig', `the agent gitconfig for ${provider} is not a plain file.`);
-      const split = core.identityGitconfigSplit(readFileSync(cfgFile, 'utf8'));
+      const split = identityPart.identityGitconfigSplit(readFileSync(cfgFile, 'utf8'));
       mine = split.owner;
-      const refused = core.identityOwnerLinesRefused(mine);
+      const refused = identityPart.identityOwnerLinesRefused(mine);
       if (refused.length) stop('identity-gitconfig-tail', `the agent gitconfig for ${provider} holds, below its marker, ${refused.join(', ')}.`);
     }
-    const text = core.identityGitconfigText({ userHome: home, binary, app: pinned, xdg: existsSync(at(home, '.config/git/config')) }) + mine;
+    const text = identityPart.identityGitconfigText({ userHome: home, binary, app: pinned, xdg: existsSync(at(home, '.config/git/config')) }) + mine;
     // The gitconfig is read back from its temp file, outside any repository, and goes into place only if it passes;
     // a failing read-back leaves the file before it as it was. The pin follows.
     const tmp = writeTemp(cfgFile, text);
@@ -223,7 +227,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const gitEnv = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !/^GIT_(?:CONFIG|DIR$|WORK_TREE$|CEILING_DIRECTORIES$)/i.test(k))), GIT_CEILING_DIRECTORIES: pactDir };
     const readArgs = ['config', '-z', '--get-regexp', '^credential\\..*helper$'];
     const back = git === null ? null : provider === 'antigravity' ? run(git, ['-c', `include.path=${tmp.replaceAll('\\', '/')}`, ...readArgs], { env: gitEnv, cwd: pactDir }) : run(git, readArgs, { env: { ...gitEnv, GIT_CONFIG_GLOBAL: tmp }, cwd: pactDir });
-    const verdict = back === null ? 'no git was found on PATH to read the helpers back' : back.error || back.status !== 0 ? 'git could not read the helpers back' : core.identityReadBack(back.stdout ?? '', core.identityHelper(binary));
+    const verdict = back === null ? 'no git was found on PATH to read the helpers back' : back.error || back.status !== 0 ? 'git could not read the helpers back' : identityPart.identityReadBack(back.stdout ?? '', identityPart.identityHelper(binary));
     if (verdict !== null) {
       rmSync(tmp, { force: true });
       stop('identity-readback', `under the agent environment, ${verdict}.`);
@@ -232,28 +236,28 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     writeWhole(pinFile, pin.text);
     // The entry setup wrote, kept for going back, then the install's own over it, its bytes recorded for the guard,
     // which refuses a call once they change.
-    if (setup) writeWhole(at(home, core.ghAppAuthSetupRel(provider)), core.ghAppAuthConfigText(app, setup));
-    const config = core.ghAppAuthConfigText(app);
+    if (setup) writeWhole(at(home, identityPart.ghAppAuthSetupRel(provider)), identityPart.ghAppAuthConfigText(app, setup));
+    const config = identityPart.ghAppAuthConfigText(app);
     writeWhole(at(home, cfgRel), config);
     const configSha = createHash('sha256').update(config).digest('hex');
-    const recordFile = at(home, core.IDENTITY_RECORD_REL);
-    const gitconfigSha = createHash('sha256').update(core.identityGitconfigSplit(text).pact).digest('hex');
+    const recordFile = at(home, identityPart.IDENTITY_RECORD_REL);
+    const gitconfigSha = createHash('sha256').update(identityPart.identityGitconfigSplit(text).pact).digest('hex');
     // The poster runs gh and gh-app-auth by these paths, never by name, and only as regular files: gh is recorded as
     // the file its links lead to (PACT-287 S3.D9).
-    writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh: realpath(gh), 'gh-app-auth': binary }));
-    say(`wrote ~/.pact/github.json, ~/${cfgRel}, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
+    writeWhole(recordFile, identityPart.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh: realpath(gh), 'gh-app-auth': binary }));
+    say(`wrote ~/.pact/github.json, ~/${cfgRel}, ~/${identityPart.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
     // Each harness runs the app's forms with no prompt, Codex outside its sandbox (PACT-287 decision 253).
     if (provider === 'codex') {
-      writeWhole(at(home, core.CODEX_IDENTITY_RULES_REL), core.codexIdentityRulesText());
-      say(`wrote ~/${core.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's push, fetch and pull outside its sandbox, and every Codex rule on git or gh, yours included, matches the plain name only`);
+      writeWhole(at(home, codexPart.CODEX_IDENTITY_RULES_REL), codexPart.codexIdentityRulesText());
+      say(`wrote ~/${codexPart.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's push, fetch and pull outside its sandbox, and every Codex rule on git or gh, yours included, matches the plain name only`);
     }
     if (provider === 'antigravity') {
       const agFile = at(home, core.ANTIGRAVITY_CONFIG_REL);
       const there = existsSync(agFile);
       if (there && (lstatSync(agFile).isSymbolicLink() || !lstatSync(agFile).isFile())) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain file.`);
       const literal = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
-      const wanted = core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null);
-      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', wanted);
+      const wanted = antigravityPart.antigravityIdentityGrants(literal.isLiteral ? literal.text : null);
+      const next = antigravityPart.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', wanted);
       if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
       if (next.changed) writeWhole(agFile, next.text);
       const retired = next.removed.filter((g: unknown) => typeof g === 'string' && /gh-app\\?\.mjs/.test(g));
@@ -261,7 +265,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
       // PACT-370: agy acp reads permissions.allow in ~/.gemini/antigravity-cli/settings.json.
       // Only write there when ~/.gemini/antigravity-cli already exists (matching install-run.mts).
       // Invalid JSON, a dangling symlink, or a non-file target leaves it untouched with a warning.
-      const agCliFile = at(home, core.AG_CLI_SETTINGS);
+      const agCliFile = at(home, hooksPart.AG_CLI_SETTINGS);
       let cliNote = '';
       if (existsSync(dirname(agCliFile))) {
         let cliExists = false;
@@ -280,14 +284,14 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
           }
         }
         if (!cliPlain) {
-          say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
+          say(`WARN: ~/${hooksPart.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
         } else {
           const cliText = cliExists ? readFileSync(agCliFile, 'utf8') : '{}\n';
-          const cliNext = core.antigravitySettingsAllowNext(cliText, wanted, core.isIdentityGrant);
-          if (cliNext === null) say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
+          const cliNext = antigravityPart.antigravitySettingsAllowNext(cliText, wanted, antigravityPart.isIdentityGrant);
+          if (cliNext === null) say(`WARN: ~/${hooksPart.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
           else {
             if (cliNext.changed) writeReplacing(agCliFile, Buffer.from(cliNext.text, 'utf8'));
-            cliNote = ` and ~/${core.AG_CLI_SETTINGS}`;
+            cliNote = ` and ~/${hooksPart.AG_CLI_SETTINGS}`;
           }
         }
       }
@@ -295,9 +299,9 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     }
     // One read as the app, with gh finding no login of its own, to try the key and the entry. Where the app works is
     // GitHub's to say, so a failure warns.
-    const asApp = { ...appEnv(env, home, provider), GH_CONFIG_DIR: core.ghConfigDir(home), GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '' };
+    const asApp = { ...appEnv(env, home, provider), GH_CONFIG_DIR: identityPart.ghConfigDir(home), GH_TOKEN: '', GITHUB_TOKEN: '', GH_ENTERPRISE_TOKEN: '', GITHUB_ENTERPRISE_TOKEN: '' };
     const originRead = clone === null || git === null ? null : run(git, ['-C', clone, 'config', '--get', 'remote.origin.url'], { env: owners });
-    const repo = `${owner.login}/${core.identityCheckRepo(originRead && !originRead.error && originRead.status === 0 ? originRead.stdout ?? '' : null, owner.login)}`;
+    const repo = `${owner.login}/${identityPart.identityCheckRepo(originRead && !originRead.error && originRead.status === 0 ? originRead.stdout ?? '' : null, owner.login)}`;
     const tried = ghRun(['app-auth', 'exec', '--repo', `github.com/${repo}`, '--', 'gh', 'api', 'installation/repositories?per_page=1'], asApp);
     if (!tried.error && tried.status === 0) say(`read GitHub as ${botLogin} on ${repo}${/"repository_selection":\s*"all"/.test(tried.stdout ?? '') ? '; the app is installed on all repositories there' : ''}`);
     else {

@@ -5,7 +5,7 @@
 // their own. So do the lists the installer and the builder share with them (PACT-450).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import * as shared from '../shared.mts';
 import * as strictJson from '../strict-json.mts';
@@ -87,7 +87,7 @@ const RENDERER_LISTS = ['OPEN_MARKS', 'EDITABLE', 'MARK_ALIASES', 'SETTINGS', 'M
 // The names looked for in the scripts below. SEGMENT_RE is left out, since harnesses.mts has its own.
 const SHARER_NAMES = [...LISTS, 'JSON_DEPTH_MAX', 'PINNED', 'SENSITIVE_OWN'];
 // The other scripts that use the lists.
-const SHARERS = ['gates/install-core.mts', 'gates/install-run.mts', 'gates/harnesses.mts', 'gates/harness-render.mts', 'builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.mjs'];
+const SHARERS = [...moduleFiles(GATE, 'install').map(p => `gates/${basename(p)}`), 'gates/harnesses.mts', 'gates/harness-render.mts', 'builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.mjs'];
 
 /** The names among `names` that `text` declares at its top level: its own copies. */
 function ownCopies(text, names = MOVED) {

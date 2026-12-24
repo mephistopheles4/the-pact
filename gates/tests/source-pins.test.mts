@@ -8,7 +8,7 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mts';
 import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, bootStaged } from './install-harness.mts';
-import { IDENTITY_STEP_RE } from '../install-core.mts';
+import { IDENTITY_STEP_RE } from '../install-identity-core.mts';
 import { NPM_ENV_KEYS } from '../deps.mts';
 import { PUBLIC_WAITS, REPO, WAIT_RULE, waitProblems } from './text.mts';
 import { read } from './tree.mts';
@@ -111,7 +111,7 @@ function publicProblems(texts) {
 // #PACT-386 C3
 test('source pin: no public text words a checkpoint as a wait', () => {
   const texts = publicTexts();
-  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gates/install-core.mts', 'pact/hooks/usage-pause.mts', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
+  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gates/install-renders.mts', 'pact/hooks/usage-pause.mts', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
   assert.deepEqual(publicProblems(texts), []);
 });
 
@@ -119,7 +119,7 @@ test('source pin: no public text words a checkpoint as a wait', () => {
 test('bad case: each old sentence put back in its public text is named, with the rule to match', () => {
   const old = [
     ['site/src/pages/moves.astro', 'No checkpoint waits for you; Claude Code’s own permission prompts and blocks are what stop a session.', 'checkpoint waits'],
-    ['gates/install-core.mts', "NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).", 'checkpoints never wait'],
+    ['gates/install-renders.mts', "NOTE: checkpoints never wait; each is the session's own logged pick (ADR 0157).", 'checkpoints never wait'],
     ['README.md', 'the human decides at every seam', 'decides at every seam'],
     ['README.md', 'past that another pair waits as a trade-off for me', 'waits as'],
     ['README.md', '<img alt="Sensitive work, when I choose it">', 'when I choose it'],

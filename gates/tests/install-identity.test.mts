@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { literalHomePath } from '../harness-render.mts';
 import { findProgram, identityStep, parseStepArgs, strayDataFiles } from '../install-identity.mts';
 import { tempDir } from './tree.mts';

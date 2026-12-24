@@ -2063,7 +2063,7 @@ const antigravityGitReason = (gitconfig: string) => `The pact's guard blocks thi
 /** Each provider's harness by the name its owner knows it by, for a refusal's next step. */
 const HARNESS_NAMES = Object.freeze({ claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' });
 
-/** The placeholder login the install writes as the gh config folder's hosts.yml: install-core's GH_PLACEHOLDER_HOSTS, held equal by a test. */
+/** The placeholder login the install writes as the gh config folder's hosts.yml: install-identity-core's GH_PLACEHOLDER_HOSTS, held equal by a test. */
 export const GH_PLACEHOLDER_HOSTS = 'github.com:\n    user: pact-no-login\n    oauth_token: pact-no-login\n    git_protocol: https\n';
 const GH_HOSTS_MAX = 4096;
 
@@ -2097,10 +2097,10 @@ function ghConfigHoldsHostsOnly(ghConfig: string) {
   }
 }
 
-/** The agent gitconfig's marker line: install-core's IDENTITY_OWNER_MARKER, held equal by a test. */
+/** The agent gitconfig's marker line: install-identity-core's IDENTITY_OWNER_MARKER, held equal by a test. */
 export const IDENTITY_OWNER_MARKER = '# pact: the lines below are yours; setup and refresh keep them';
 
-/** The agent gitconfig split at its marker: install-core's identityGitconfigSplit, held equal by a test. */
+/** The agent gitconfig split at its marker: install-identity-core's identityGitconfigSplit, held equal by a test. */
 export function identityGitconfigSplit(text) {
   const whole = text.replaceAll('\r\n', '\n');
   const end = `\n${IDENTITY_OWNER_MARKER}\n`;
@@ -2109,7 +2109,7 @@ export function identityGitconfigSplit(text) {
 }
 
 /**
- * The sections in the owner's lines below the marker that the install refuses: install-core's
+ * The sections in the owner's lines below the marker that the install refuses: install-identity-core's
  * identityOwnerLinesRefused, held equal by a test. Section names only, never a subsection or a value.
  */
 export function identityOwnerLinesRefused(owner) {
@@ -2144,11 +2144,11 @@ const otherHttpsHost = u => {
   return host !== 'github.com' && !host.endsWith('.github.com');
 };
 
-/** The record of what the identity step wrote, in the pact folder: install-core's IDENTITY_RECORD_REL. */
+/** The record of what the identity step wrote, in the pact folder: install-identity-core's IDENTITY_RECORD_REL. */
 const IDENTITY_RECORD = 'identity.json';
 const RECORD_MAX = 64 * 1024;
 const APP_CONFIG_MAX = 64 * 1024;
-/** gh-app-auth's own folder under the home folder, where Antigravity's config is its default: install-core's GH_APP_AUTH_DATA_REL. */
+/** gh-app-auth's own folder under the home folder, where Antigravity's config is its default: install-identity-core's GH_APP_AUTH_DATA_REL. */
 const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
 const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 

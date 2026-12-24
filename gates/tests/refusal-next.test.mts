@@ -23,10 +23,10 @@ import * as builder from '../../builder/build.mts';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import * as runner from './run.mjs';
 import { childEnv } from './gate-run.mts';
-import { gateCode } from './gate-files.mts';
+import { gateCode, moduleFiles } from './gate-files.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -132,8 +132,9 @@ test('PACT-368: every search server refusal has a NEXT line, and a usage refusal
 
 test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one after its refusal', t => {
   const re = /\b(?:refuse|Refusal|refusal)\(\s*'([a-z0-9-]+)'/g;
+  const install = moduleFiles(join(REPO, 'gates'), 'install').map(p => readFileSync(p, 'utf8')).join('\n');
   // The identity step also refuses through helpers that take the rule, so every identity-… word in it counts.
-  const rules = [...words(source('gates/install-identity.mts'), /'(identity-[a-z0-9-]+)'/g), ...words(source('gates/install-core.mts'), re), ...words(source('gates/install-run.mts'), re), ...words(source('gates/install-identity.mts'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...['gates/harnesses.mts', 'gates/harness-render.mts'].flatMap(f => words(source(f), re)), ...['gates/install-core.mts', 'gates/install-io.mts'].flatMap(f => words(source(f), /\brule: '([a-z0-9-]+)'/g))];
+  const rules = [...words(source('gates/install-identity.mts'), /'(identity-[a-z0-9-]+)'/g), ...words(install, re), ...words(source('gates/install-identity.mts'), /\bstop\(\s*'([a-z0-9-]+)'/g), ...['gates/harnesses.mts', 'gates/harness-render.mts'].flatMap(f => words(source(f), re)), ...words(install, /\brule: '([a-z0-9-]+)'/g)];
   // The identity step's refusals (PACT-287) are held to the same table.
   assert.ok(words(source('gates/install-identity.mts'), /\bstop\(\s*'([a-z0-9-]+)'/g).length > 10);
   assert.ok(rules.length > 100, String(rules.length));

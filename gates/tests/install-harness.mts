@@ -177,8 +177,8 @@ function plantNpm(root) {
 // repo but one built with { acl: 'real' } answers that each folder there already has its grant, and that a grant
 // worked. antigravity-sandbox.test.mts runs the real program.
 const ACL_CALLS = [
-  ["const r = spawnSync(icaclsExePath(env), [target], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });", "const r = { error: undefined, status: 0, stdout: `${core.APP_CONTAINER_SID}:(OI)(CI)(RX)` };"],
-  ["const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: limit });", 'const r = { error: undefined, status: 0 };'],
+  ["const r = spawnSync(icaclsExePath(env), [target], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });", "const r = { error: undefined, status: 0, stdout: `${antigravityPart.APP_CONTAINER_SID}:(OI)(CI)(RX)` };"],
+  ["const r = spawnSync(icaclsExePath(env), [target, '/grant', `${antigravityPart.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: limit });", 'const r = { error: undefined, status: 0 };'],
 ];
 function plantAcl(root) {
   const p = join(root, 'gates', 'install-io.mts');

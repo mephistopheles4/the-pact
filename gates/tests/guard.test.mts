@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { renderHarnesses } from '../harness-render.mts';
 import { parseKnown, resolveHarnesses } from '../harnesses.mts';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { check } from '../seam-a-core.mts';
 import { GUARD_SCRIPTS } from '../shared.mts';
 import { installedBytes } from './gate-files.mts';

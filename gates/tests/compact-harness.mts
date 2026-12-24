@@ -3,7 +3,7 @@
 // install leaves. They install nothing themselves.
 import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { installNode } from '../install-core.mts';
+import { installNode } from '../install-hooks.mts';
 import { isFile } from '../install-io.mts';
 import { nodeEnv } from './install-harness.mts';
 
