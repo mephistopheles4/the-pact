@@ -13,6 +13,8 @@ The offers paragraph sits in the work file's Lenses section, outside every part 
 - a repo's own required lenses hold;
 - a skill the owner typed in the session may run its own lenses unasked. That never lifts the sensitive flag, the Guards or the read before posting.
 
+The pact's text names no permission mode: leading work on autopilot is a skill's job.
+
 Which lenses are offered at which stage is in each playbook's stage table. The review procedure says how a lens runs, not whether.
 
 ## The sensitive route
@@ -22,7 +24,7 @@ Which lenses are offered at which stage is in each playbook's stage table. The r
 - **The route** is the thorough tier, with the security pair on the spec and on the diff.
 - **One later offer.** When the work matches and the route wasn't taken, the security pair is offered once more, at Test in Software Delivery. That also catches a match the session missed in the tier proposal.
 - **A high security finding is an offer to reopen the stage** ([ADR 0147](0147-review-rounds-stop-at-two-a-stage.md)).
-- **What a session never settles as `auto`:** a high or medium security finding, a change to a boundary or a control, and any pick that leaves a path open. Each is marked for the owner's call.
+- **What a session never settles as `auto`:** a high or medium security finding, a change to a boundary or a control, and any pick that leaves a path open. A pick that leaves a path open is marked for the owner's call.
 
 ## Why
 

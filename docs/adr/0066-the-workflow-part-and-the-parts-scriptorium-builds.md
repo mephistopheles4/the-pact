@@ -4,11 +4,11 @@ A person changes the pact's text through named parts, and Scriptorium builds eac
 
 ## The parts
 
-- **Only a home configuration edits a part.** A project configuration edits none.
+- **Only a home configuration edits a part.** A project configuration edits none, though its own qualities and cost limits take the place of the person's in that repo, behind a security-defaults line of their own.
 - **The offers paragraph sits outside every part,** so no edit of a part reaches it.
 - **The security-defaults line.** An edit to any part but `moves` gets one dry-run line, before every other warning. It names the parts and says whether the configuration changed since the last install. Nothing refuses an edit, since a person may narrow a part of their own configuration. An edit to the moves shows as an ordinary warning.
 - **`builder/parts.mjs` is the one source** for the default data, the compiler and the builder's checks. `build.mjs` and the page both use it, so the page and the check compile the same way. The default data compiles byte for byte to the pact's own text, and `build.mjs` refuses to build when it doesn't.
-- **The builder's checks.** It refuses a stage with two default ways on, and default ways on that go in a circle. It caps the length of every text field, and takes each as one line. One lens of a pair alone on an offer is a warning.
+- **The builder's checks.** It refuses a stage with two default ways on, and default ways on that go in a circle. It takes every text field as one line, and caps the length of each but a move's text. One lens of a pair alone on an offer is a warning, except in a `general` playbook that isn't the default ([ADR 0101](0101-every-lens-runs-in-a-pair-and-a-cost-can-limit-the-review.md)).
 - **The page** edits the workflow on a canvas, with a run-through and a tour. It draws the links on a 2D canvas, because the page's content check refuses the address an SVG element needs. A part is saved as an edit only when its text differs from the default's.
 - **The moves** are edited as text, whole.
 - **A skill or command** can stand at a stage, offered or used, with its own condition. The stage table has a Skills column only when one does.

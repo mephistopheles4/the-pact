@@ -1,6 +1,6 @@
 # Each lens is its question and report shape
 
-A lens file holds its question, its red step, its own method and what it adds to the report, and the rules it carries. It is short: 275 to 441 words on 2026-12-23, with `scout` under 200. What every lens shares, such as severities, states, the verdict and the cost limits, is in `pact/review.md` and the rows the session hands over. The agent's file is its own record, with no separate contract.
+A lens file holds its question, its red step, its own method and what it adds to the report, and the rules it carries. It is short. What every lens shares, such as severities, states, the verdict and the cost limits, is in `pact/review.md` and the rows the session hands over. The agent's file is its own record, with no separate contract.
 
 ## Why
 
@@ -20,10 +20,11 @@ A lens's own file names its tools, and a lens gets only what its question needs.
 - A lens with nothing to review has no written stop, `conventions-lens` apart. It relies on the template's `inconclusive` verdict, which covers only something it was handed.
 - A change that makes an accepted path easier, with no control removed or weakened, draws no finding.
 - No lens says its report may be public. The read before posting covers that. The owner declined adding it back (decision 602).
+- `conventions-lens` doesn't rule out a person's own rules, and its rule on links covers only one that leads outside the working folder. The owner declined adding more back (decision 602).
 - The contracts' history is in git only.
 
 ## How this was decided
 
 - **2026-11-03.** #464 T5 cut each lens to at most 300 words and `scout` to 200, and retired the nine contracts.
 - **2026-11-26.** PACT-114 cut the tests that held the word limits (decision 197), so length is now a matter for review.
-- **2026-12-23.** PACT-402 moved what a lens may use here from ADR 0046, which is deleted. PACT-394 removed the empty `familiars/` folder ([ADR 0230](0230-the-familiars-folder-goes.md)). PACT-405 rewrote the page to say what holds.
+- **2026-12-23.** PACT-402 moved what a lens may use here from ADR 0046, which is deleted. PACT-394 removed the empty `familiars/` folder ([ADR 0230](0230-the-familiars-folder-goes.md)). PACT-405 rewrote the page to say what holds; that day a lens was 275 to 441 words, and `scout` 192.

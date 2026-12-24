@@ -14,11 +14,13 @@ A change to an agent or a rule is proved by review and by use. It never needs a 
 
 ## The risk
 
-A lens's behaviour is reviewed but not tested: a lens that reads well and behaves badly shows up only in use. The test runner is ordinary test code, with no probe of its own. The threat model accepts both under [Review rests on rules](../threat-model.md#accepted-threat-classes).
+A lens's behaviour is reviewed but not tested: a lens that reads well and behaves badly shows up only in use or in an eval round. The test runner is ordinary test code, with no probe of its own. The threat model accepts both under [Review rests on rules](../threat-model.md#accepted-threat-classes).
 
 ## What went
 
 The practice cases, the script that scored them and the container they ran in are deleted. So are the rules for running and scoring them, which ADRs 0015, 0018, 0022 and 0023 held.
+
+One thing stays: the practice sandbox's Docker volume, `pact-sandbox-home`, which kept a Claude sign-in between practice runs. It is on the owner's machine, outside the repo, and the owner chose to keep it (2026-10-10, in chat).
 
 ## How this was decided
 

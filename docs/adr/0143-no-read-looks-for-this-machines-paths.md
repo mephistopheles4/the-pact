@@ -1,6 +1,6 @@
 # No read looks for this machine's paths
 
-The read before a post, and the read of commits before a push, look for a secret and a personal detail. Neither looks for a path on this machine. A user or host name, inside a path or on its own, and a home path are not personal details there. [`pact/posting.md`](../../pact/posting.md) says so to every session, and [ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md) has what the read does look for.
+The read before a post, and the read of commits before a push, look for a secret and a personal detail. Neither looks for a path on this machine. A user or host name, inside a path or on its own, and a home path are not personal details there. [`pact/posting.md`](../../pact/posting.md) tells a session that posts or pushes so, and [ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md) has what the read does look for.
 
 ## Why
 
