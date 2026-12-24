@@ -9,6 +9,7 @@
 // in install-io.mts. No error's own text is ever printed.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -426,7 +427,7 @@ async function main() {
       else destinations.push([wf.rel, { dest: destRel, sha256: wf.sha256, harness: core.PACT_ID }]);
     }
   }
-  // rules.json, and on Windows each wrapper's launcher, are the install's own, made here after seam A, which refuses a commit that holds one.
+  // rules.json, the guard's copy of the TOML parser, and on Windows each wrapper's launcher, are the install's own, made here after seam A, which refuses a commit that holds one.
   if (guardOn) {
     const make = (rel: string, dest: string, content: string | Buffer) => {
       const bytes = Buffer.from(content);
@@ -436,6 +437,8 @@ async function main() {
     };
     const identity = identitySwitch ? { enabled: true, posterOn: toolsOn.includes('poster') } : null;
     make(core.GUARD_TABLE_REL, core.GUARD_TABLE_DEST, core.guardTableText(rules, identity && { ...identity, providers: Object.fromEntries(ghProviders.map(p => [p, true])) }));
+    // The package's one file, from the packages this run installed in its stage and checked against the lockfile.
+    if (ghProviders.includes('codex')) make(core.GUARD_TOML_REL, core.GUARD_TOML_DEST, readFileSync(createRequire(join(stageDeps, 'package.json')).resolve('smol-toml')));
     // The trial's table names no provider: with one named, the guard reads the identity files, which this run hasn't written yet.
     const trialTable = join(work, 'guard-trial.json');
     writeFileSync(trialTable, core.guardTableText(rules, identity));

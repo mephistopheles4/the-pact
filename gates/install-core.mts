@@ -242,6 +242,9 @@ export const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-command
 const GUARD_DEST = '.pact/guard/';
 export const GUARD_TABLE_REL = 'pact/guard/rules.json';
 export const GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
+/** The guard's own copy of the TOML parser, for a Codex call while ~/.pact/deps/node_modules is missing (PACT-456); made by the install as rules.json is. */
+export const GUARD_TOML_REL = 'pact/guard/toml.cjs';
+export const GUARD_TOML_DEST = `${GUARD_DEST}toml.cjs`;
 export const guardScriptRel = format => `${GUARD_DEST}${format}.mjs`;
 // The builder kit (#203 S6; #262), the install's own copy of seam A's list in
 // gates/shared.mts: installed under pact/builder/ in the repo's own layout

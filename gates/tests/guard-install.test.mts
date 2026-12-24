@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
@@ -377,7 +377,7 @@ const APP_PINS = {
     antigravity: { app_id: 2000003, slug: 'example-owner-antigravity', bot_login: 'example-owner-antigravity[bot]', bot_id: 3000003 },
   },
 };
-const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json'].sort();
+const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json', 'toml.cjs'].sort();
 
 const asClaude = (hook, input, opts = {}) => spawnSync(hook.command, hook.args, {
   input: typeof input === 'string' ? input : JSON.stringify(input),
@@ -534,6 +534,13 @@ test('C8, C9, C12: three-harness identity apply installs all launchers and rules
   });
   assert.equal(codexOverride.status, 2, `${codexOverride.stdout}${codexOverride.stderr}`);
   assert.match(codexOverride.stderr, /cleaner-override/, codexOverride.stderr);
+
+  // #PACT-456: with the packages folder gone, the same hook still answers a Codex call, by the parser file beside it.
+  renameSync(at(h, '.pact/deps/node_modules'), at(h, '.pact/deps/aside'));
+  const [bareOk, bareToken] = [codexRun('node gates/install.mjs'), codexRun('git credential fill')];
+  assert.deepEqual([bareOk.status, bareOk.stderr], [0, '']);
+  assert.deepEqual([bareToken.status, bareToken.stderr], [codexToken.status, codexToken.stderr]);
+  renameSync(at(h, '.pact/deps/aside'), at(h, '.pact/deps/node_modules'));
 
   // Re-running dry run is clean once the sibling gitconfigs are as the identity step writes them; gh-app's helper line would be replaced.
   for (const p of ['codex', 'antigravity']) put(h, `.pact/gh-app-${p}.gitconfig`, core.identityGitconfigText({ userHome: h, binary: at(h, 'gh-app-auth'), app: APP_PINS.apps[p], xdg: false }));

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { renderHarnesses } from '../harness-render.mts';
@@ -1384,14 +1385,45 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
   assert.equal(at.ask('ls', 'codex'), null, 'the names in a value or a comment are not keys');
 });
 
-test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with DEPS_NEXT, never allowed, and Claude Code and Antigravity answer as before', async t => {
-  const at = identityHome(t);
-  // The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs.
+/** The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs, with `toml` as the guard's own parser file when given. */
+async function guardAlone(t, toml?: Buffer | string) {
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
   for (const name of core.GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
-  const lone = await import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
+  if (toml !== undefined) writeFileSync(join(bare, 'guard', 'toml.cjs'), toml);
+  return import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
+}
+
+// #PACT-456: the parser's one file, taken from the package the lockfile pins, works with nothing beside it.
+test('with no pact packages, the guard reads Codex\'s settings with its own parser file: each answer is the one the packages give', async t => {
+  const at = identityHome(t);
+  const lone = await guardAlone(t, readFileSync(createRequire(join(REPO, 'pact', 'deps', 'package.json')).resolve('smol-toml')));
+  const project = join(at.work, '.codex', 'config.toml');
+  mkdirSync(dirname(project));
+  const good = at.toml();
+  for (const [what, command, config, projectText, id] of [
+    ['the install\'s dry run', 'node gates/install.mjs', good, '', null],
+    ['the install\'s apply', `node gates/install.mjs --apply --commit ${'a'.repeat(40)} --rendered-hash ${'b'.repeat(64)}`, good, '', null],
+    ['a push', 'git push', good, '', null],
+    ['a token read', 'gh app-auth token', good, '', 'identity-app-auth'],
+    ['a table row', 'git -c credential.helper=x push', good, '', 'identity-git-config'],
+    ['a lost setting', 'ls', at.toml(new Map([...at.codexSet].slice(1))), '', 'identity-state'],
+    ['a login shell', 'ls', at.toml(at.codexSet, 'allow_login_shell = true\n'), '', 'identity-state'],
+    ['a config file that is not TOML', 'ls', `${good}x = = 1\n`, '', 'identity-state'],
+    ['a project that sets the environment', 'ls', good, '[profiles.p.shell_environment_policy]\ninherit = "all"\n', 'identity-state'],
+  ] as [string, string, string, string, string | null][]) {
+    writeFileSync(at.codexConfig, config);
+    writeFileSync(project, projectText);
+    const r = at.ask(command, 'codex', { answer: lone.answerCall });
+    assert.deepEqual(r, at.ask(command, 'codex'), what);
+    assert.equal(r?.id ?? null, id, what);
+  }
+});
+
+for (const [what, toml] of [['no parser file', undefined], ['a parser file that will not load', 'exports.parse = (']] as [string, string | undefined][]) test(`PACT-315 claims 3, 4: with no pact packages and ${what}, a Codex call is denied with DEPS_NEXT, never allowed, and Claude Code and Antigravity answer as before`, async t => {
+  const at = identityHome(t);
+  const lone = await guardAlone(t, toml);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
   for (const provider of ['claude', 'antigravity']) {
     for (const command of ['ls', 'git push', 'git worktree remove w']) assert.deepEqual(call(lone, provider, command), call(guard, provider, command), `${provider}: ${command}`);

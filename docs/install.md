@@ -1381,8 +1381,11 @@ format, get the active rules from a `pact-guard` hook the install adds.
   modules it imports (`env-glob.mjs`, `github-commands.mjs`),
   `rules.json` (adding `"identity": { "enabled": true, "posterOn": <boolean>, "providers": { ... } }`
   when `agent-identity` is on, `providers` naming each provider the install
-  set up), and the wrappers (`claude.mjs`, `codex.mjs`,
-  `antigravity.mjs`). In Codex and Antigravity (and matching `harnesses.own`
+  set up), the wrappers (`claude.mjs`, `codex.mjs`,
+  `antigravity.mjs`), and, with Codex's agent identity set up, `toml.cjs`, a copy
+  of the TOML parser from the pact's packages. The guard reads Codex's settings
+  with it while `~/.pact/deps/node_modules` is missing, so a Codex session can
+  still run the install that puts the packages back. In Codex and Antigravity (and matching `harnesses.own`
   entries), the install adds one `pact-guard` hook in each harness's hooks file
   (`~/.codex/hooks.json`, `~/.gemini/config/hooks.json`, run before shell
   commands and in Antigravity also before input typed into a running program). In
