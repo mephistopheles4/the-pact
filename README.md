@@ -106,7 +106,7 @@ Their reports go into the work's record word for word. The agent sorts the findi
 
 **It is one person's working configuration, shared as a reference.** Read it, borrow from it, or install it, but adopt it with your own judgement. It is written for my setup (PowerShell on Windows, auto mode, the Concise output style), and a configuration file can change some of it.
 
-**It reaches beyond your machine.** It keeps the work's record where your project keeps it, and posts review reports there word for word, security findings included. This repo keeps its own record in GitHub issues; that is how this repo is run, not part of what the pact installs. Read [Before you install](docs/install.md#before-you-install) and [the threat model](docs/threat-model.md) first.
+**It reaches beyond your machine.** It keeps the work's record where your project keeps it, and posts review reports there word for word, security findings included. This repo keeps its own record on a private Linear tracker; that is how this repo is run, not part of what the pact installs. Read [Before you install](docs/install.md#before-you-install) and [the threat model](docs/threat-model.md) first.
 
 ## What's here
 
@@ -154,4 +154,4 @@ The full how-to, with the command for each shell, is in [docs/install.md](docs/i
 - **The models Opus and Haiku,** and Fable for a second opinion when reviewers disagree.
 - **[grimoire](https://github.com/mephistopheles4/grimoire).** Its skills are optional.
 - **[Matt Pocock's skills](https://github.com/mattpocock/skills),** optional: one of the builder's presets puts them on the workflow's stages.
-- **For this repo's own work,** optional: the GitHub CLI (`gh`) for its tracker, and Docker for the Linux test run, with [athanor](https://github.com/mephistopheles4/athanor) 0.2.0 or later to run it through `athanor.json`.
+- **For this repo's own work,** optional: the GitHub CLI (`gh`) for its pull requests, and Docker for the Linux test run, with [athanor](https://github.com/mephistopheles4/athanor) 0.2.0 or later to run it through `athanor.json`.

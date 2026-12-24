@@ -6,7 +6,7 @@
 
 Linear is the owner's private record, as `claude/tracker.md` and `review.md`'s Posting say, on the owner's words that Linear is a trusted private record, that they invite people in by hand, and that "everything on linear counts, no checks on linear". So Posting's "a record anyone but me can read counts as public" gains "except my Linear workspace, the one `~/.claude/tracker.md` pins", and an open security reason may sit on Linear under the private-record rules Posting already has: the line `Owner's call: security` with its why. Others' weaknesses, secrets and withheld items stay out, as of any record.
 
-The threat model says one thing, without naming Linear: text on the owner's private issue tracker, in the workspace `claude/tracker.md` pins and in a local session, is inside the root of trust and doesn't cross, and a cloud session reads it as data; GitHub issue text is outside text once the repo's lock ticket closes its issues. So whose-text-counts is named for pull request text, and for issue text until then; the private issue tracker's account joins the root of trust, and so do whoever and whatever the owner admits to that tracker, including an app or sync that writes into it; and the Posts are public class excepts that tracker.
+The threat model says one thing, without naming Linear: text on the owner's private issue tracker, in the workspace `claude/tracker.md` pins and in a local session, is inside the root of trust and doesn't cross, and a cloud session reads it as data. So whose-text-counts is named for pull request text; the private issue tracker's account joins the root of trust, and so do whoever and whatever the owner admits to that tracker, including an app or sync that writes into it; and the Posts are public class excepts that tracker.
 
 ## Note (PACT-44, 2026-11-22)
 
@@ -29,4 +29,5 @@ Before, an open security reason sat only in chat, in `~/.claude/pact/private/` o
 
 ## How this was decided
 
+- **2026-12-23.** PACT-413: the owner chose to say that Linear is the private tracker and to say nothing about GitHub issues, so the line on them is gone.
 - **2026-12-23.** PACT-402: why no author check runs moved here from ADR 0159, which is deleted.

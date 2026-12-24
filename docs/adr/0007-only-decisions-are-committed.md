@@ -1,6 +1,6 @@
 # Plans and reviews are process; only decisions are committed
 
-A plan, its review rounds, its check reports and its probe records are process, not a record to keep in the tree. They live on the GitHub issue, as its body and comments. When the work finishes, each lasting decision becomes one ADR in `docs/adr/`, and the work itself becomes one dated narrative in `docs/log/`. Each log entry ends with a **Record** list naming the issue comment that holds each verbatim plan, review and probe record. Log entries for work that finished before #52 name commits instead, because those records were committed and then deleted from the tree; git history keeps them.
+A plan, its review rounds, its check reports and its probe records are process, not a record to keep in the tree. They live on the work's issue, as its body and comments. When the work finishes, each lasting decision becomes one ADR in `docs/adr/`, and the work itself becomes one dated narrative in `docs/log/`. Each log entry ends with a **Record** list naming the issue comment that holds each verbatim plan, review and probe record. Log entries for work that finished before #52 name commits instead, because those records were committed and then deleted from the tree; git history keeps them.
 
 ## Why
 
@@ -18,4 +18,5 @@ A plan, its review rounds, its check reports and its probe records are process, 
 - **2026-11-21** — Amended by #581: a spec in force is committed too, in `docs/spec/` behind an index. Plans, reviews and probe records stay on the issue.
 - **2026-12-11** — Amended by PACT-269: a new spec is a Linear document on its item, not a file in the tree. The owner, relayed by a lead session: "i want a linear document on the issue". The spec files already in `docs/spec/` stay until the owner decides.
 - **2026-12-11** — PACT-269: the owner decided, and the spec files are folded into the docs and the ADRs. `docs/spec/` is gone; git history keeps the files.
+- **2026-12-23** — PACT-413: the live records are on the work's issue, which is on Linear.
 - **Foreshadowed:** the root `AGENTS.md` already said, from `804e25a`, that once the GitHub repo exists only the lasting decision is committed, as one ADR.
