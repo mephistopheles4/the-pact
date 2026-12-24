@@ -12,7 +12,7 @@ PACT-443. A project install writes one file, `.claude/rules/pact-project.md`, wi
 ## What it costs
 
 - **A session has to follow the line.** No app but Claude Code loads the file for it. Nobody has seen a Codex or Antigravity session follow it.
-- **A cloned repository can carry such a file,** and the person's own rules now send Codex and Antigravity to it. It can lower the usage lines, drop or weaken the quality checks, or put its own text in front of a session. The session says what changes, and skips a file that is a link, which an install never writes; nothing enforces either. The owner accepted this by approving PACT-443's pull request; the [threat model](../threat-model.md) holds it under "The pact gets loosened".
+- **A cloned repository can carry such a file,** and the person's own rules now send Codex and Antigravity to it. It can lower the usage lines, drop or weaken the quality checks, or put its own text in front of a session. The session says what changes and, where the harness doesn't load the file by itself, skips one that is a link, which an install never writes; nothing enforces either. The owner accepted this by approving PACT-443's pull request; the [threat model](../threat-model.md) holds it under "The pact gets loosened".
 - **The usage hook reads only the home figure,** in every harness, so it says nothing at a project's lower line.
 
 ## Considered options
