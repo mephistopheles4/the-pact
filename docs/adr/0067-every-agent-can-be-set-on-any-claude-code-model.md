@@ -19,7 +19,7 @@ A configuration's `agents` key may set the model and effort of every agent the p
 ## What was weighed
 
 - **Free text for any ecosystem.** Rejected: the install writes Claude Code agent files, so another ecosystem needs its own installer. The shape takes every value Claude Code accepts.
-- **A floor for the shell and web lenses, or a mark on their reports.** Rejected: the dry run lists the setting, and nothing more.
+- **A floor for the shell and web lenses, or a mark on their reports.** Rejected: the dry run lists the setting, and nothing more. The same goes for `integrity-lens`, which reads the gate's own bad cases: a cheaper model reads them less well, and may refuse security work partway. The owner accepted that.
 - **A seal that leaves out the model and effort lines.** Rejected for now: it is a grimoire change and changes what every familiar's seal promises. Moving `scout` beside the lenses needs neither.
 - **A token-shape scan on the model value** (data-lens F2). Dismissed: the scan lives in `cross/`, which the install never stages. With the notice fix, a key-shaped model reaches only the person's own files and the dry run, which is shared by verdict and counts only.
 

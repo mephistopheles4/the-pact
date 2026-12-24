@@ -37,4 +37,4 @@ Every lens run is now handed the base, the state before the work began, and each
 - **A clause per withheld channel.** Not taken: three review rounds each found a new place a withheld finding's state leaked (the Finding cell, then reason text, `noted` and placement, then a continuing report and the verdict line). One coarse rule closes the class.
 - **An automatic full pass after two follow-ups.** Not taken: the Guards' stop and ADR 0008 already handle that point.
 
-Amends [ADR 0061](0061-the-thin-gate-two-pinned-blocks-and-the-review-file.md) and [ADR 0076](0076-the-poster-checks-the-lens-dispositions-table.md).
+Amends [ADR 0061](0061-the-thin-gate-two-pinned-blocks-and-the-review-file.md) and ADR 0076, since replaced by [ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md).

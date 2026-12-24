@@ -42,7 +42,7 @@ ADR 0020's miss (d), a splat after another separator, is closed: no rule looks a
 
 ## Supersedes
 
-[ADR 0020](0020-the-apply-guard-catches-what-text-can.md). Its reasoning on what text matching can and can't do still holds.
+ADR 0020. What text matching can and can't do is in [ADR 0063](0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md).
 
 ## How this was decided
 

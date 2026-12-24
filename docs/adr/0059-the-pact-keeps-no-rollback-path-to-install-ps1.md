@@ -22,7 +22,7 @@ Before checking out a commit to roll back to, a session checks it with no checko
 ## What still holds
 
 - **#217's risk acceptance stands (threat model R22).** Commits from before the Node install's cutover stay in history, the #166 build commits that still hold the old installer included. A fooled session can still check one out in any clone and run its installer's apply with no prompt. This change removes the supported route and the code for it, not the attack path. The stop above is text a session reads, not a control.
-- **ADR and log bodies stay as written.** ADRs 0048 and 0052 gain a one-line pointer to this ADR, as the repo's convention does for a decision superseded in part.
+- **Log bodies stay as written.** An ADR is edited to say what holds ([ADR 0232](0232-an-adr-says-only-what-holds-now.md)).
 - **`familiars/scout.contract.md` stays as written.** Its samples are a dated record of the owner's pick, and editing them would break scout's seal.
 
 ## Why
@@ -34,3 +34,4 @@ Before checking out a commit to roll back to, a session checks it with no checko
 ## How this was decided
 
 - **2026-10-11** in mephistopheles4/the-pact#242: the owner chose to clean the live layer and keep the history (option A, from chat). Spec revision 3 and its correction 1 were read by the security pair, the spec pair and `unstated-lens`. The owner said "proceed, confirm all" through the head chef, and chose to merge #242 before #238's tickets, with the cloud copy regenerated in #242's own PR. The ancestor check replaced correction 1's file check at build time, as an auto-take the head chef confirmed. Move 4's reviews added the main bound, the full ids and the check-first order, and moved the threat model's boundary to the cutover.
+- **2026-12-23.** PACT-401: an older ADR no longer stays as written; [ADR 0232](0232-an-adr-says-only-what-holds-now.md) has it edited.

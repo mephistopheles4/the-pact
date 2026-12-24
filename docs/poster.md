@@ -573,17 +573,19 @@ control characters stripped, with each link folded to its text and the marks
 `*`, `` ` ``, `~`, `[` and `]` removed. A normalised copy has invisible
 characters, markdown escapes and inline tags removed, character references
 decoded and NFKC applied, again until nothing changes, at most five rounds. It
-decodes a number of at most seven decimal or six hex digits, and a name only
-with its semicolon and only from a short list in the poster's source.
+decodes a number of at most seven decimal or six hex digits, not counting
+leading zeros when a semicolon ends it. It decodes a name only with its
+semicolon, `&shy` aside, and only from a short list in the poster's source or,
+in two of the readings below, when its value is a hidden character. The
+`entities` package supplies the hidden-character names.
 
 There are three readings, and each makes two copies, one with HTML comments
 removed and one with only their markers removed:
 
-- control characters stripped, and every name on the short list decoded, which
-  includes every name whose value is a hidden character;
-- control characters kept, and every name on the short list decoded;
-- control characters kept, and only the names the list held before those were
-  added, as the scan before #394 read
+- control characters stripped, with the short list and the hidden-character
+  names decoded;
+- control characters kept, with the same names decoded;
+- control characters kept, and only the short list decoded
   ([ADR 0177](adr/0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)).
 
 No reading replaces another. Stripping a control character can join the halves
@@ -593,8 +595,8 @@ copy then removes. The lists of names below are kept by hand from the poster's
 source; no test holds them.
 
 - **No token-shape, URL-password or email rule.** The scan refuses no
-  credential shape, password in a link or email address: the pact has
-  no rule on a secret or a personal detail in a session's own text.
+  credential shape, password in a link or email address: the session's own
+  read before posting looks for those.
 - **`secret/env`:** the value, 8 characters or more, of any environment
   variable whose name has a part ending in `TOKEN`, `SECRET`, `KEY`,
   `PASSWORD`, `PASSWD`, `PWD`, `PAT`, `AUTH`, `CREDENTIAL`, `CREDENTIALS` or
@@ -623,8 +625,8 @@ source; no test holds them.
   (threat model, Posts are public): a look-alike letter from another script, a
   renderer other than GitHub's comments, two tricks at once that no single copy
   reads together, or a form only a page-faithful reading would catch:
-  - a character reference past the digit cap, or a name off the short list or
-    written without its semicolon;
+  - a character reference past the digit cap, or a name that isn't decoded or
+    is written without its semicolon;
   - a tag shape the page shows as text and the copies remove: one made by
     decoding, in a fence or code span, escaped, with a tag name GitHub filters,
     with a no-break space, or one HTML's grammar rejects;

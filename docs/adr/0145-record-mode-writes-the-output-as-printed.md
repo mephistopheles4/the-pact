@@ -6,7 +6,7 @@
 
 - **The owner asked** (in chat, 2026-11-08): "delete the rules about local paths, it's inevitable and it just creates friction", and, on the user and host names: "we are overcomplicating this, id drop it too".
 - **The scrub cost more than it caught.** A passing run that printed a drive path or the host name exited 3 with no record, so the friction landed on the runs that had nothing wrong. [0143](0143-no-read-looks-for-this-machines-paths.md) took the path look out of the reads and left this one, "a spec change of its own". This is that change.
-- **A user or host name is no longer a personal detail,** inside a path or on its own, so the read before posting does not hold back every record of this machine. [0126](0126-the-pact-has-no-secret-or-personal-data-rules.md) left the runner's record scrub to #449, and 0143 left a name inside a path there too; with the scrub gone, nothing checks a posted record for a path or a name. `claude/review.md` says "a secret or a personal detail" and is not edited. #449 no longer covers record mode.
+- **A user or host name is no longer a personal detail,** inside a path or on its own, so the read before posting does not hold back every record of this machine. The runner's record scrub had been left to #449, and 0143 left a name inside a path there too; with the scrub gone, nothing checks a posted record for a path or a name. `claude/review.md` says "a secret or a personal detail" and is not edited. #449 no longer covers record mode.
 
 ## What changes
 

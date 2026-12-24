@@ -33,4 +33,4 @@ A user configuration's `agents` key may set the `model` and `effort` of every le
   - Revision 1 (comment 6051960947) folds their findings in. The owner approved it with "looks good".
   - The Lens dispositions are in comment 6051960683.
 
-Supersedes [ADR 0025](0025-a-configuration-sets-only-non-security-lenses.md).
+Replaces ADR 0025, which let a configuration set only the lenses outside the security set.

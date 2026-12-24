@@ -71,7 +71,7 @@ A sentence stays as a **rule** only when it names a failure that all three of th
 - **Across projects:** the harness can't know which names are private.
 - **Hand me the trigger:** the owner's checkpoint for commands only they start.
 - **The hand-off:** a decision in a hand-off counts only where it points to a comment that counts and carries the "Owner decision, from chat" mark, so an unmarked approval can't ride into the next session.
-- **Needs a human:** without it a spec hides the owner's steps until the build stalls on them.
+- **Needs a human:** without it a spec hides the owner's steps until the build stalls on them. The four signs in `executability-lens` are the whole list, because a check that fires on routine work teaches the owner to wave it through.
 - **Parallel sessions:** one ticket was claimed by two sessions (recorded), because every session signs in as the same user.
 
 ## The owner's acceptance (the spec's S4)
