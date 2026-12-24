@@ -236,7 +236,8 @@ test('PACT-211: every docs/toc.mjs refusal and finding has a NEXT line, and a ru
   writeFileSync(config, '{}');
   writeFileSync(doc, `# Long\n\n## One\n${'\nline\n'.repeat(60)}`);
   writeFileSync(join(root, 'open.md'), `# Open\n\n${toc.TOC_OPEN}\n\n## One\n`);
-  git('add', '.');
+  // By name: on Windows, git would follow the link into the real packages, and the write below would edit them.
+  git('add', 'long.md', 'open.md');
   says(['--check'], 1, 'long.md: no table of contents', 'toc/off', 'toc/unclosed');
   // The write mode does what toc/off says, and still names the doc it can't write.
   says([], 1, 'wrote long.md', 'toc/unclosed');

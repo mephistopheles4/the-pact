@@ -63,7 +63,7 @@ export const SOURCE_LINE = /^\/\/ Source: the-pact [0-9a-f]{7,40}$/;
 /** What to do after each refusal and each kind of finding, printed on the line after it. */
 export const NEXT_FOR = Object.freeze({
   'toc/deps': 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, with the script\'s folder directly under the root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.',
-  'toc/git': 'NEXT: check that git --version works and that the script sits in a git work tree, then run again.',
+  'toc/git': 'NEXT: run git rev-parse --show-toplevel in the script\'s folder, fix what it reports, then run again.',
   'toc/config-missing': `NEXT: put a ${CONFIG_FILE} beside the script, {} for the pact's defaults or this repo's own maxUncoveredLines and exclude, then run again.`,
   'toc/config': `NEXT: correct ${CONFIG_FILE}, beside the script: one JSON object that may hold maxUncoveredLines (an integer of at least 1) and exclude (an array of path strings), and nothing else. Then run again.`,
   'toc/config-read': `NEXT: make ${CONFIG_FILE}, beside the script, a file this account can read, then run again.`,
