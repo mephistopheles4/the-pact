@@ -1654,9 +1654,13 @@ const SELECT_STRING_FLAGS = {
 };
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The index of the program a mention is read by: past what programAt passes, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
+/** The index of the program a mention is read by: past leading shell keywords and what programAt passes, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
 function mentionProgramAt(tokens) {
-  const at = programAt(tokens);
+  // A step of its own, over every shell keyword, so these rows refuse all they did before programAt had one. programAt can't
+  // take this wider step: the word after `for` is a name, which a program row would refuse wrongly.
+  let k = 0;
+  while (k < tokens.length && (tokens[k] === '!' || CONTROL_KEYWORDS.has(tokens[k]))) k++;
+  const at = k + programAt(tokens.slice(k));
   if (at < tokens.length && programName(tokens[at]) === 'gh' && tokens[at + 1] === 'app-auth' && tokens[at + 2] === 'exec') {
     const dashes = tokens.indexOf('--', at);
     return dashes === -1 ? tokens.length : dashes + 1;

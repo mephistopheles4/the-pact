@@ -157,7 +157,7 @@ test('a command behind quotes, wrappers, separators, paths or either shell\'s co
 test('PACT-433: a command\'s program is read after a shell keyword that a command follows, and not after one that a name follows', () => {
   const rules = core.guardRules(['cleaner', 'signet']);
   const byProgram = rules.filter(r => r.words);
-  for (const keyword of ['if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc', '!', 'if !', 'do time', 'then A=1']) {
+  for (const keyword of ['if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc', '!', 'if !', 'do time', 'time if', 'then A=1']) {
     for (const r of byProgram) assert.equal(guard.judge(`${keyword} ${ONE[r.id]}`, rules)?.id, MET_BY[r.id] ?? r.id, `${keyword} ${ONE[r.id]}`);
   }
   for (const command of ['for op in a b; do echo $op; done', 'case op in op) ls;; esac', 'select op in a b; do ls; done', 'if grep op x; then echo op; fi']) assert.equal(guard.judge(command, rules), null, command);
@@ -356,7 +356,7 @@ test('bad case: the check fails a judge whose time grows with the square of its 
   assert.throws(() => assertNearLinear(t, 'square', ratioToLinear(square, 'ab'.repeat(32000), LINEAR_LIMIT, 1)), /at or past 150×/);
 });
 
-const JUDGE_UNITS = ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && '];
+const JUDGE_UNITS = ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ', 'if '];
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
   for (const unit of JUDGE_UNITS) assertNearLinear(t, unit, ratioToLinear(c => guard.judge(c, ALL), fill(unit), LINEAR_LIMIT));
 });
@@ -1690,6 +1690,8 @@ test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push inclu
     `cd /tmp/scratch && ${gitForm} fetch origin`,
     `cd /tmp/scratch && ${gitForm} pull --ff-only`,
     `cd /tmp/scratch && ${gitForm} push origin main`,
+    `for r in a b; do ${ghForm}; done`,
+    `if ${gitForm} push origin main; then ls; fi`,
     `${gitForm} 2>/dev/null fetch origin; echo done`,
   ]) {
     const res = ask(chained, { shell: 'bash', platform: 'linux' });
