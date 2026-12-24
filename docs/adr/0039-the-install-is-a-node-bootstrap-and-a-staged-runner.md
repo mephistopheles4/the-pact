@@ -11,15 +11,15 @@
     - It never reads a remote address, and refuses a partial clone, which could fetch.
     - It refuses unless it is the file at `gates/install.mjs` in its clone, by real path, so a copy elsewhere in the clone never runs.
     - After an apply with `agent-identity` on, it runs the identity step from the stage, with the owner's own environment less gh's token, host and config keys.
-  - **The runner, `gates/install-run.mjs`,** runs from the stage only, so every line of it is committed code. It does everything after staging but the identity step: the checks, the plan, the backup, apply, record and verify.
+  - **The runner, `gates/install-run.mts`,** runs from the stage only, so every line of it is committed code. It does everything after staging but the identity step: the checks, the plan, the backup, apply, record and verify.
 - **The checks run in-process.** The runner calls the render, seam A, project and review cores through their `check()`, keeping [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md)'s five controls. The one time limit covers the checks, and stops at `CHECKS DONE`, before the apply's writes to the install. The review output and the backup are written before it.
-- **The decisions are apart from the reads and writes.** `gates/install-core.mjs` holds the decisions, each refusal a `Refusal` with one rule id, and `gates/install-io.mjs` the reads and writes. `install-core.test.mjs` tests the decisions in-process.
+- **The decisions are apart from the reads and writes.** `gates/install-core.mts` and the modules beside it, one for each job ([ADR 0239](0239-the-installers-decisions-are-cut-by-job.md)), hold the decisions, each refusal a `Refusal` with one rule id, and `gates/install-io.mts` the reads and writes. `install-core.test.mts` tests the decisions in-process.
 - **The command line is strict.** Options are spelled exactly, with no prefix matching and no `--name=value` form, and nothing is read from the environment to set one.
   - Every `--apply` is bound to the commit its dry run printed.
   - A folder option accepts only a full path in safe characters, never a network or device path.
 - **The record of an install is `~/.pact/install.json`.** A run can also install a release instead of HEAD, and fetch the packages it needs.
 - **The dry run prints the apply command,** runnable as typed.
-- **The Node floor is the current LTS, 24.** Node 24 has `context.source` and `JSON.rawJSON`, which the settings merge uses to keep an owner's numbers exact.
+- **The Node floor is 24.15,** in the current LTS line. Node 24 has `context.source` and `JSON.rawJSON`, which the settings merge uses to keep an owner's numbers exact.
 
 ## Why
 
@@ -41,3 +41,4 @@
 - **2026-10-09.** #153's spec revision 6, signed off by the owner. Built in #166 (PR #201, then the PR that folded in #167's cutover), replacing `scripts/install.ps1`.
 - **2026-11-26.** The install stopped refusing `NODE_OPTIONS`, and dropped its checks against other accounts on the machine ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
 - **2026-12-23.** PACT-408 rewrote the page to say what holds. It now names the install record, releases and package fetches. CI runs the install on macOS, which the page had called untested. The test that held the bootstrap under 250 lines is gone.
+- **2026-12-24.** PACT-451: the decisions are cut into one module for each job. The page also names the files as they are now, and the floor the bootstrap checks.
