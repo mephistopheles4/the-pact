@@ -4,7 +4,8 @@ PACT-450. The installer, seam A, the renderer and the builder each kept their ow
 
 ## Decision
 
-- **A list, value or pattern that two of the gate's scripts use is declared once,** in `gates/shared.mts`, and each script imports it from there. No script exports another's list again, and a test fails when one of them declares its own copy or passes one on. The cleaner's deny and ask rules live in `gates/install-core.mts`, with the other rules the install writes.
+- **A list, value or pattern that two of the gate's scripts use is declared once,** in `gates/shared.mts`, and each script imports it from there. No script exports another's list again, and a test fails when one of them declares its own copy or passes one on. The settings, marks and templates only the renderer and the page's build use stay in `gates/render-core.mjs`, which exports them. The cleaner's deny and ask rules live in `gates/install-core.mts`, with the other rules the install writes.
+- **The page's build imports what it shows.** `builder/build.mts` no longer reads the renderer's code as text and picks lists out of it. The page's own script still never imports the renderer.
 - **The two readings stay apart.** Seam A's `classify` and the install's `expectedCopySet` each still work out where a file goes, and `matchCopySet` still refuses when they disagree. They now read the same names.
 - **Three places keep their own copies.** `gates/install.mjs` runs before anything is staged, the shared guard runs on its own once installed, and `WINDOWS_RESERVED_RE` differs between its users on purpose.
 - **A merged value keeps a check that can fail.** Each was changed once on purpose, and the test that failed is named in PACT-450's Test record. A value no test caught has its expected value written out in a test.

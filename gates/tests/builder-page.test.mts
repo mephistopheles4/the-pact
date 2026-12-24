@@ -3103,25 +3103,9 @@ test('the page holds no checkpoint-stops switch: no state, no setting written, n
   assert.deepEqual(L.problems(s).filter(p => p.where === 'checkpoint-stops'), []);
 });
 
-// #564 S5.1a: the build reads the retired name from RETIRED_SETTINGS, and refuses a renderer that declares it another way.
-test('bad case: the page data reads the retired settings from the renderer, and a renderer that declares them another way stops the build', t => {
+// #564 S5.1a: the page is given the retired names.
+test('the page data holds the retired settings', () => {
   assert.deepEqual(pactData(REPO).retiredSettings, ['checkpoint-stops', 'setup-offer']);
-  const root = buildRoot(t, r => {
-    const p = join(r, 'gates', 'render-core.mjs');
-    const was = readFileSync(p, 'utf8');
-    assert.ok(was.includes('const RETIRED_SETTINGS = Object.freeze(['));
-    writeFileSync(p, was.replace('const RETIRED_SETTINGS = Object.freeze([', 'const RETIRED_SETTINGS = Object.freeze([ '));
-  });
-  assert.throws(() => pactData(root), /gates\/render-core\.mjs no longer declares RETIRED_SETTINGS in the expected form/);
-  // The page shows the rules as an install renders them: a template holding a name the page has no fill for stops the
-  // build with a next step, or the page would show the name itself.
-  const unfilled = buildRoot(t, r => {
-    const p = join(r, 'gates', 'render-core.mjs');
-    const was = readFileSync(p, 'utf8');
-    assert.ok(was.includes('${GH_FORM}'));
-    writeFileSync(p, was.replace('${GH_FORM}', () => '${String(1)}'));
-  });
-  assert.throws(() => pactData(unfilled), /holds \$\{String\(1\)\}, which the page can't fill\nNEXT: /);
 });
 
 // #564 C7: the presets and the default configuration hold no settings.

@@ -9,8 +9,8 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, 
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { AGENT_EFFORTS, AGENT_NAMES } from '../install-core.mts';
-import { copyGate, moduleMatch, plantModule } from './gate-files.mts';
+import { AGENT_EFFORTS, AGENT_NAMES } from '../shared.mts';
+import { copyGate, plantModule } from './gate-files.mts';
 import { GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -329,13 +329,7 @@ test('bad case: the fixed security-set list alone marks data-lens and executabil
   assert.equal(classify(t, 'executability-lens', { agent: exBare, renderer }).words, 'plain override local');
 });
 
-test('the install script\'s list of agents equals the renderer\'s configurable list', () => {
-  const r = moduleMatch(GATE, 'render', /const CONFIGURABLE_AGENTS = Object\.freeze\(\[([^\]]*)\]\);/);
-  assert.ok(r);
-  const names = s => s.split(',').map(x => x.trim().replace(/^'|'$/g, ''));
-  // The Node install keeps the list as a constant in its core (#153, S14).
-  assert.deepEqual([...AGENT_NAMES], names(r[1]));
-  assert.deepEqual(names(r[1]), PACT_AGENTS);
-  // #262: the install's copy of the efforts.
-  assert.equal(moduleMatch(GATE, 'render', /const AGENT_EFFORTS = Object\.freeze\((\[.*\])\);/)[1], JSON.stringify(AGENT_EFFORTS).replace(/"/g, "'").replace(/,/g, ', '));
+test('the agents a configuration may set are the pact\'s own, and the efforts are the fixed ones', () => {
+  assert.deepEqual([...AGENT_NAMES], PACT_AGENTS);
+  assert.deepEqual([...AGENT_EFFORTS], ['low', 'medium', 'high', 'xhigh', 'max']);
 });
