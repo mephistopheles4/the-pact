@@ -595,8 +595,8 @@ async function main() {
   const agConfig = live(home, core.ANTIGRAVITY_CONFIG_REL);
   const agConfigPlain = !linkIn(core.ANTIGRAVITY_CONFIG_REL) && (!io.present(agConfig) || io.isFile(agConfig));
   const agConfigBytes = agConfigPlain ? io.readOptional(agConfig) : null;
-  // The pact's identity rules leave with the switch, and with Antigravity itself, whose guard goes then too.
-  const agIdentityOff = turningOff || agRemoving;
+  // The pact's identity rules leave with the switch, and, as the poster's do, on every install without Antigravity, so one an earlier install couldn't take out goes later.
+  const agIdentityOff = turningOff || !agTaken;
   const agOff = agIdentityOff && agConfigBytes !== null ? core.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], core.isIdentityGrant) : null;
   if (agOff?.changed) idLines.push(`  ~/${core.ANTIGRAVITY_CONFIG_REL}: the pact's grants would be removed`);
   // PACT-351 S2: keep Antigravity's terminal sandbox on (Windows AppContainer RX/X ACLs; POSIX scoped read_file grants).
@@ -661,7 +661,7 @@ async function main() {
     ...agAclPending.map(t => `  grant ${t.grant} on ${core.redactHomePath(t.path, home)}${io.present(t.path) ? '' : ' (after install creates it)'}`),
     ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
     ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
-    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
+    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.`] : []),
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
     ...(agPosterRes?.changed ? [`  ~/${core.ANTIGRAVITY_CONFIG_REL}: poster grant would be ${agPosterWanted.length ? 'updated' : 'removed'}`] : []),
     ...(agCliWill ? [`  ~/${core.AG_CLI_SETTINGS}: allow rules would be updated`] : []),

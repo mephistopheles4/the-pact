@@ -162,6 +162,8 @@ test('an entry that is incomplete, not from a probe, or wrong about what is writ
   assert.deepEqual(failures(found, withGuard(good)), []);
   const bad: [any, RegExp][] = [
     [{ ...good, version: '' }, /a checked entry lacks version/],
+    [{ ...good, version: { x: 1 } }, /a checked entry lacks version/],
+    [{ ...good, form: { windows: form, posix: [] } }, /its form by system is not a list for windows and one for posix/],
     [{ ...good, how: 'docs' }, /its how is not probe/],
     [{ ...good, evidence: 'docs/log/none.md' }, /its evidence file does not exist/],
     [{ status: 'unproved', form, claim: 'c' }, /an? unproved entry lacks issue/],

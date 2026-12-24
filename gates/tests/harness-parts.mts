@@ -146,7 +146,7 @@ const formFor = (e: any, system: 'windows' | 'posix'): string[] => (isObject(e.f
 function entryFault(e: any, exists: (rel: string) => boolean): string | null {
   const fields = Object.hasOwn(FIELDS, e.status) ? FIELDS[e.status] : null;
   if (fields === null) return `its status is not ${Object.keys(FIELDS).join(', ')}`;
-  const lacks = fields.filter(f => !(isObject(e[f]) ? Object.keys(e[f]) : e[f])?.length);
+  const lacks = fields.filter(f => !(f === 'form' && isObject(e.form) ? Object.keys(e.form) : e[f])?.length);
   if (lacks.length) return `a ${e.status} entry lacks ${lacks.join(', ')}`;
   if (isObject(e.form) && (Object.keys(e.form).sort().join() !== 'posix,windows' || !e.form.windows.length || !e.form.posix.length)) return 'its form by system is not a list for windows and one for posix';
   if (e.status !== 'checked') return /^PACT-\d+$/.test(e.issue) ? null : 'its issue is not a PACT- id';

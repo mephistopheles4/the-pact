@@ -1067,9 +1067,10 @@ test('PACT-398: taking Antigravity out removes the pact\'s gh and git rules from
   const whole = readFileSync(at(h, core.ANTIGRAVITY_CONFIG_REL), 'utf8');
   config(h, { ...OFF, settings: { 'agent-identity': true, 'auto-compact-window': 0 }, harnesses: { install: ['claude'] } });
   writeFileSync(at(h, core.ANTIGRAVITY_CONFIG_REL), '{ not json');
-  const bad = await installInProcess(repo, h, { env: NO_SESSION });
+  const bad = await applyBoundInProcess(repo, h, { env: NO_SESSION });
   passed(bad);
-  assert.match(bad.stdout, /WARN: ~\/\.gemini\/config\/config\.json is not a plain JSON object the install reads/, bad.out);
+  assert.match(bad.stdout, /WARN: ~\/\.gemini\/config\/config\.json is not a plain JSON object the install reads .*, with any of the pact's allow rules in it\./, bad.out);
+  // Repaired after Antigravity left the record, the file still loses the rules.
   writeFileSync(at(h, core.ANTIGRAVITY_CONFIG_REL), whole);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, ['read_url(github.com)']);

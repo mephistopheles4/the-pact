@@ -43,3 +43,4 @@ The status line was tried in the CLI's normal screen, the rest headless.
 ## Record
 
 - Issues: `PACT-398` and `PACT-423`. The probe list is a comment on `PACT-423`.
+- On `PACT-398`: the spec with its claims, a comment for each of the two Test rounds, and the reviews' reports as attached files.
