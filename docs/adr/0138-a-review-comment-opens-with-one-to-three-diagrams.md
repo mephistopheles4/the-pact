@@ -6,7 +6,7 @@ Each review round's comment opens with a title line, a signal table, 1 to 3 Merm
 - **The sentence first, then the type.** The session writes the one sentence the diagram must explain: what the owner needs to understand to decide, or to trust the result. It is the diagram's heading, and the type follows from a table keyed by the reader's question.
 - **A flowchart is never the default.** A comment holds at most one, used only when no other row answers the sentence.
 - **Pins are on flowcharts only,** and carry one colour meaning, the finding's severity, with a fixed finding green.
-- **The signal table** has one row per lens that ran: its signal (the mark of its most severe open or Owner's-call finding, or a neutral mark) and one line in the session's own words. N in the title line counts the rows that need the owner's decision, not a drafted fix waiting on the owner's word.
+- **The signal table** has one row per lens that ran: its signal (the mark of its most severe open or Owner's-call finding, or a neutral mark) and one line in the session's own words. N in the title line counts the rows that need a decision from whoever leads, not a drafted fix waiting on the owner's word.
 - **Severity marks:** 🔴 high, 🟠 medium, 🟡 low, in the lens's report, the dispositions table and the signal table.
 - **An open security finding is shown by its part and class,** on a flowchart whatever the question, and never as the steps of its path.
 - **A fix not yet decided is labelled "proposed, not yet decided".**
@@ -36,3 +36,4 @@ A session reads the rules before a post. The verbatim report in the same comment
 - **2026-10-29.** #432 made the diagram start from the reader's question. ADR 0123 held this.
 - **2026-11-05.** #478, standard tier, brought the diagrams back after #466 had cut the review procedure to a minimal one, and added the signal table and the severity marks. The owner's words came by relay. The one colour meaning for pins was the lead's pick, which the owner can reverse.
 - **2026-12-23.** PACT-408 took in what still held of ADR 0123 and deleted that page. This page still said the poster checks the diagram fences and the dispositions table, which it stopped doing ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)), had a timeline among the types, and told of withheld lenses, which no longer exist. The comment that corrected a diagram GitHub failed to draw went with #466's cut.
+- **2026-12-24.** PACT-437: the count in the title is for whoever leads the session, not only the owner, because a lead can settle most of those rows.

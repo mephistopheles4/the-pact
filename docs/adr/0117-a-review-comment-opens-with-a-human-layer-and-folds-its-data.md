@@ -1,6 +1,6 @@
 # A review comment opens with a human layer and folds its reports
 
-A posted review round opens with a layer for people: a title line with the verdict and how many rows are for the owner, a signal table with one row per lens, one to three Mermaid diagrams, and a count line. The record sits below it: for a pair, the places both lenses flagged and each lens's own findings, then the Lens dispositions table, then each report verbatim in its own fold. The layout is in `pact/posting.md`, "The review record".
+A posted review round opens with a layer for people: a title line with the verdict and how many rows are for whoever leads, a signal table with one row per lens, one to three Mermaid diagrams, and a count line. The record sits below it: for a pair, the places both lenses flagged and each lens's own findings, then the Lens dispositions table, then each report verbatim in its own fold. The layout is in `pact/posting.md`, "The review record".
 
 ## Why
 
@@ -22,3 +22,4 @@ Posted rounds were walls of crossed tables and reports. The owner read them as d
 
 - **#401,** with the choices above on its spec revisions.
 - **2026-12-23.** PACT-403: the page describes today's layout. The alert boxes, the fold around the table and the fate colours are gone, and so is the poster's check for an open fence ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)). The status comment, once a separate issue (#412), is in.
+- **2026-12-24.** PACT-437: the count in the title is for whoever leads the session, not only the owner, because a lead can settle most of those rows.
