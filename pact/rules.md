@@ -151,8 +151,8 @@ matches nothing sensitive, you may skip lenses; say so. A repo's required
 lenses hold. A skill I typed in this session may run its own lenses unasked;
 that never lifts the sensitive flag, the Guards or the read before posting.
 
-To research a module or trace what a piece of code leads to, use `scout`. Where
-the harness can't hold an agent to its tools, as on Codex, run
+For a wide search, or a trace across many files, use `scout`; do a small lookup
+yourself. Where the harness can't hold an agent to its tools, as on Codex, run
 `~/.pact/tree-check.md` around each pass; where it has no subagents, run each
 lens in its own session.
 
