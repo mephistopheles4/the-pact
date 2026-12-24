@@ -2150,7 +2150,7 @@ test('the identity switch is off by default, and a save writes agent-identity tr
   assert.equal(Object.hasOwn(config(s), 'tools'), false, 'no tool is listed');
 });
 
-// The password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
+// PACT-450 C5: the password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
 // signet's part on the review step is the same whatever it says.
 test('the password manager is Proton Pass by default, a save writes password-manager 1password when chosen, and the rules stay the same', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(L.PACT.managerChoice)), { name: 'password-manager', choices: ['proton-pass', '1password'], def: 'proton-pass', labels: { 'proton-pass': 'Proton Pass', '1password': '1Password' } });
