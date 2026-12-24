@@ -116,7 +116,7 @@ runs only, never a host run of `gates/tests/run.mjs`.
   athanor's default name, which is `full`; `athanor run fast` runs `fast`;
   `athanor run changed` runs `changed`, with its base carried.
   One file or any single command runs too, so iterate there, not on the
-  host: `athanor run -- bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>.test.mts`, which installs the pact's packages first; Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
+  host: `athanor run "--" bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>`, which installs the pact's packages first. PowerShell drops a `--` without its quotes, and Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
   commands.
 - **It needs athanor 0.2.0 or later,** the first to carry a command's
   `base`, which `changed` needs. An older copy stops with exit 125, saying
@@ -143,8 +143,8 @@ runs only, never a host run of `gates/tests/run.mjs`.
 - **The changed tier in athanor:** the `changed` command carries
   `origin/main` as its base, so the container holds the history from the
   merge base onward, and the runner diffs the snapshot against
-  `origin/main`. `athanor run changed -- --list` lists the pick. For another
-  base, name it to both: `athanor run changed --base <ref> -- --base <ref>`
+  `origin/main`. `athanor run changed "--" --list` lists the pick. For another
+  base, name it to both: `athanor run changed --base <ref> "--" --base <ref>`
   (the runner takes the last `--base`). athanor never fetches, so a stale
   `origin/main` picks more tests, never fewer; athanor refuses a shallow or
   partial clone. Untracked files count only with `--untracked`.
@@ -176,7 +176,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **What it passes, silently:** `--list`, which runs nothing; a `fast` or
   `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
   runner rejects the flag there), and a `node --test` run with it as a word
-  after the files; `athanor run -- node --test gates/tests/<file>`; every other
+  after the files; any `athanor run`, one file included; every other
   command; non-typing `manage_task` actions (`list`, `status`, `kill`); and
   everything while athanor is missing, a shim dangles, or the probe fails or
   hangs. A bare `node --test` is out of its reach, as it is out of the runner's
