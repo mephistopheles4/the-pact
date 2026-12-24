@@ -279,6 +279,11 @@ const NAME_USED = {
     'Start-Process node -ArgumentList "signet.mjs setup"',
     'iex "node signet.mjs setup"',
   ],
+  'signet-setup-mts': [
+    'for p in a b; do node pact/tools/signet.mts setup --provider $p; done',
+    'winpty node "First Last/pact/tools/signet.mts" setup',
+    'iex "node signet.mts setup"',
+  ],
   'signet-keystore': [
     'node -e "import(process.env.HOME + \'/.pact/tools/keystore.mjs\')"',
     'node -p "import(process.env.HOME + \'/.pact/tools/keystore.mjs\')"',

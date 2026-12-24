@@ -66,7 +66,7 @@ async function refusedUnchanged(repo, h, says) {
 }
 
 // #280 C2, C4
-test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs byte for byte, and the installed copy refuses with no arguments and starts no gh', async t => {
+test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs as the plain copy holds it, and the installed copy refuses with no arguments and starts no gh', async t => {
   const repo = sharedRepo();
   const h = homeWith(t, ['poster']);
   // The file's one install through the real bootstrap.
@@ -74,7 +74,7 @@ test('the poster on: the dry run warns, it installs at .pact/tools/poster.mjs by
   assert.match(dry.stdout, /^Tools:\r?\n {2}poster: on\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool poster; it installs to \.pact\/tools\/poster\.mjs and posts and edits on GitHub as your gh account\. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee\.\r?$/m, dry.out);
   assert.match(dry.stdout, /^Add: \d+\r?\n(?: {2}.*\r?\n)* {2}\.pact\/tools\/poster\.mjs\r?$/m, dry.out);
-  assert.deepEqual(readFileSync(join(h, ...LIVE)), readFileSync(join(repo, 'pact', 'tools', 'poster.mjs')));
+  assert.deepEqual(readFileSync(join(h, ...LIVE)), plainFile('pact/tools/poster.mjs', readFileSync(join(repo, 'pact', 'tools', 'poster.mjs'))).bytes);
   const record = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
   assert.ok(record.files.some(f => f.path === '.pact/tools/poster.mjs'), 'the record lists the tool');
   assert.match(readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8'), /^- \*\*Post through the poster,\*\*/m, 'the rules file carries its rule');
