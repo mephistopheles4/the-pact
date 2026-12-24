@@ -9,7 +9,81 @@
     "hook-ask": { "claim": "Absent: no hook answer prompts whatever the person allowed before; a guard ask row sends the call to Claude Code's prompt, and its docs don't say whether bypassPermissions skips a hook's ask.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "docs", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
     "hook-trust": { "claim": "Absent: hooks in settings.json and .claude/hooks/ run with no per-hook trust step, from the next shell call.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "docs", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
     "explicit-skills": { "claim": "Absent: the pact gives Claude Code commands, not skill folders, so the skill render's explicit-skills check never applies; disable-model-invocation still holds on commands.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
-    "skill-copies": { "claim": "Absent: Claude Code gets no skill folders from the pact, so nothing is linked or copied for it.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" }
+    "skill-copies": { "claim": "Absent: Claude Code gets no skill folders from the pact, so nothing is linked or copied for it.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
+    "parts": {
+      "rules": { "status": "checked", "claim": "A session had the rules file's text in its context from its first turn.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-every-harness-part-has-a-record.md", "form": [
+        ".claude/CLAUDE.md: text"
+      ] },
+      "agents": { "status": "unproved", "claim": "scout started from its file with only the tools its list names. disallowedTools was read in the docs, not run.", "issue": "PACT-421", "form": [
+        ".claude/agents/<name>.md: description: string",
+        ".claude/agents/<name>.md: disallowedTools: string",
+        ".claude/agents/<name>.md: effort: string",
+        ".claude/agents/<name>.md: model: string",
+        ".claude/agents/<name>.md: name: string",
+        ".claude/agents/<name>.md: tools[]: string"
+      ] },
+      "commands": { "status": "unproved", "claim": "The header keys were read in the docs, not run as a check.", "issue": "PACT-421", "form": [
+        ".claude/commands/pact/<name>.md: argument-hint: string",
+        ".claude/commands/pact/<name>.md: description: string",
+        ".claude/commands/pact/<name>.md: disable-model-invocation: boolean"
+      ] },
+      "guard": { "status": "unproved", "claim": "A hook with onFailure set was seen to block. The entry as a whole, and the deny and ask rules, were not run as a check.", "issue": "PACT-421", "form": [
+        ".claude/settings.json: hooks.PreToolUse[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.PreToolUse[].hooks[].command: string",
+        ".claude/settings.json: hooks.PreToolUse[].hooks[].onFailure: string",
+        ".claude/settings.json: hooks.PreToolUse[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.PreToolUse[].hooks[].type: string",
+        ".claude/settings.json: hooks.PreToolUse[].matcher: string",
+        ".claude/settings.json: permissions.ask[]: string",
+        ".claude/settings.json: permissions.deny[]: string"
+      ] },
+      "usage": { "status": "unproved", "claim": "No logged run of the installed hook on each of its events.", "issue": "PACT-421", "form": [
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].command: string",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].type: string",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].command: string",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].type: string"
+      ] },
+      "hand-off": { "status": "unproved", "claim": "No logged run of the installed hook on each of its events.", "issue": "PACT-421", "form": [
+        ".claude/settings.json: autoCompactWindow: number",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].command: string",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.PostToolUse[].hooks[].type: string",
+        ".claude/settings.json: hooks.PreCompact[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.PreCompact[].hooks[].command: string",
+        ".claude/settings.json: hooks.PreCompact[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.PreCompact[].hooks[].type: string",
+        ".claude/settings.json: hooks.SessionStart[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.SessionStart[].hooks[].command: string",
+        ".claude/settings.json: hooks.SessionStart[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.SessionStart[].hooks[].type: string",
+        ".claude/settings.json: hooks.SessionStart[].matcher: string",
+        ".claude/settings.json: hooks.Stop[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.Stop[].hooks[].command: string",
+        ".claude/settings.json: hooks.Stop[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.Stop[].hooks[].type: string",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].command: string",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].type: string"
+      ] },
+      "status-line": { "status": "unproved", "claim": "No logged run.", "issue": "PACT-421", "form": [
+        ".claude/settings.json: statusLine.command: string",
+        ".claude/settings.json: statusLine.type: string"
+      ] },
+      "allow-rules": { "status": "missing", "claim": "The install writes no allow rule for Claude Code, where auto mode decides.", "issue": "PACT-421" },
+      "github-app": { "status": "unproved", "claim": "The docs say env in settings.json reaches the session. No logged run.", "issue": "PACT-421", "form": [
+        ".claude/settings.json: env.<name>: string"
+      ] },
+      "auto-mode": { "status": "unproved", "claim": "No logged run.", "issue": "PACT-421", "form": [
+        ".claude/settings.json: permissions.defaultMode: string",
+        ".claude/settings.json: skipAutoPermissionPrompt: boolean"
+      ] }
+    }
   },
   "codex": {
     "subagents": { "claim": "Codex can start a lens as an agent from a TOML file in ~/.codex/agents, taking its model and effort from that file; multi_agent is now marked deprecated but still on.", "date": "2026-12-20", "version": "rust-v0.173.0", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
@@ -21,7 +95,79 @@
     "hook-ask": { "claim": "Absent: a hook can't ask; Codex parses an ask as unsupported and lets the call run, so the guard turns an ask rule into a deny.", "date": "2026-12-20", "version": "rust-v0.173.0", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
     "hook-trust": { "claim": "A hook runs only once trusted in /hooks, by its hash, and codex exec skips an untrusted hook without saying so.", "date": "2026-12-20", "version": "rust-v0.173.0", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
     "explicit-skills": { "claim": "A skill with allow_implicit_invocation: false in agents/openai.yaml is kept from the model's list, while $name still loads it.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
-    "skill-copies": { "claim": "Absent: Codex follows a linked skill folder, so the install links each skill in ~/.agents/skills to ~/.pact/skills instead of copying it.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" }
+    "skill-copies": { "claim": "Absent: Codex follows a linked skill folder, so the install links each skill in ~/.agents/skills to ~/.pact/skills instead of copying it.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
+    "parts": {
+      "rules": { "status": "checked", "claim": "codex debug prompt-input showed the global rules file loaded whole.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md", "form": [
+        ".codex/AGENTS.md: text"
+      ] },
+      "agents": { "status": "unproved", "claim": "A lens took its model and effort from its file on 0.159.0. The features keys were read in the source, not run.", "issue": "PACT-422", "form": [
+        ".codex/agents/<name>.toml: description: string",
+        ".codex/agents/<name>.toml: developer_instructions: string",
+        ".codex/agents/<name>.toml: features.apps: boolean",
+        ".codex/agents/<name>.toml: features.memories: boolean",
+        ".codex/agents/<name>.toml: features.plugins: boolean",
+        ".codex/agents/<name>.toml: features.request_permissions_tool: boolean",
+        ".codex/agents/<name>.toml: model: string",
+        ".codex/agents/<name>.toml: model_reasoning_effort: string",
+        ".codex/agents/<name>.toml: name: string"
+      ] },
+      "commands": { "status": "unproved", "claim": "A linked skill was listed, and allow_implicit_invocation: false hid one. disable-model-invocation in SKILL.md was not tried.", "issue": "PACT-422", "form": [
+        ".agents/skills/<name> (link)/SKILL.md: description: string",
+        ".agents/skills/<name> (link)/SKILL.md: disable-model-invocation: boolean",
+        ".agents/skills/<name> (link)/SKILL.md: name: string",
+        ".agents/skills/<name> (link)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
+      ] },
+      "guard": { "status": "unproved", "claim": "The installed entry refused a guarded command on 0.159.0. onFailure, added since, was run on 0.173.0 with a hook whose script is missing, and blocked the call. The entry as it is now was not run whole.", "issue": "PACT-422", "form": [
+        ".codex/hooks.json: hooks.PreToolUse[].hooks[].command: string",
+        ".codex/hooks.json: hooks.PreToolUse[].hooks[].onFailure: string",
+        ".codex/hooks.json: hooks.PreToolUse[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.PreToolUse[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.PreToolUse[].hooks[].type: string",
+        ".codex/hooks.json: hooks.PreToolUse[].matcher: string"
+      ] },
+      "usage": { "status": "unproved", "claim": "No real session has run the installed hook.", "issue": "PACT-422", "form": [
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].command: string",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].type: string",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].command: string",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].type: string"
+      ] },
+      "hand-off": { "status": "unproved", "claim": "The events were probed before the build. The installed hook was not run. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "issue": "PACT-422", "form": [
+        ".codex/config.toml: sandbox_workspace_write.writable_roots[]: string",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].command: string",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.PostToolUse[].hooks[].type: string",
+        ".codex/hooks.json: hooks.SessionStart[].hooks[].command: string",
+        ".codex/hooks.json: hooks.SessionStart[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.SessionStart[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.SessionStart[].hooks[].type: string",
+        ".codex/hooks.json: hooks.SessionStart[].matcher: string",
+        ".codex/hooks.json: hooks.Stop[].hooks[].command: string",
+        ".codex/hooks.json: hooks.Stop[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.Stop[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.Stop[].hooks[].type: string",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].command: string",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].statusMessage: string",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
+        ".codex/hooks.json: hooks.UserPromptSubmit[].hooks[].type: string"
+      ] },
+      "status-line": { "status": "missing", "claim": "Codex's figures come from its session file, so the pact writes no status line.", "issue": "PACT-422" },
+      "allow-rules": { "status": "unproved", "claim": "codex execpolicy check took both files on 0.173.0. No session has loaded them.", "issue": "PACT-422", "form": [
+        ".codex/rules/pact-cleaner.rules: host_executable(name, paths)",
+        ".codex/rules/pact-cleaner.rules: prefix_rule(decision, justification, match, not_match, pattern)",
+        ".codex/rules/pact-identity.rules: host_executable(name, paths)",
+        ".codex/rules/pact-identity.rules: prefix_rule(decision, justification, match, not_match, pattern)"
+      ] },
+      "github-app": { "status": "unproved", "claim": "No logged run on a current version.", "issue": "PACT-422", "form": [
+        ".codex/config.toml: allow_login_shell: boolean",
+        ".codex/config.toml: shell_environment_policy.set.<name>: string"
+      ] },
+      "auto-mode": { "status": "missing", "claim": "The install sets no approval mode for Codex.", "issue": "PACT-422" }
+    }
   },
   "antigravity": {
     "subagents": { "claim": "Antigravity can start a lens as an agent from ~/.gemini/config/agents/<name>.md.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
@@ -33,6 +179,53 @@
     "hook-ask": { "claim": "A PreToolUse hook can ask by answering force_ask; headless agy -p refuses it, and the question a person sees was not observed.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "hook-trust": { "claim": "Absent: a hooks-file hook runs with no trust step from a person.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "explicit-skills": { "claim": "A skill with disable-model-invocation: true is kept from the model, but runs when the owner types it.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
-    "skill-copies": { "claim": "A linked skill folder isn't listed and a real one is, so skills are copied into ~/.gemini/config/skills.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" }
+    "skill-copies": { "claim": "A linked skill folder isn't listed and a real one is, so skills are copied into ~/.gemini/config/skills.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
+    "parts": {
+      "rules": { "status": "checked", "claim": "The global rules file loaded.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
+        ".gemini/AGENTS.md: text"
+      ] },
+      "agents": { "status": "checked", "claim": "An agent started from its file with its tools list, and inheritMcp: false took call_mcp_tool away. Two tool names it takes, find_by_name and grep_search, never arrive (PACT-368).", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md", "form": [
+        ".gemini/config/agents/<name>.md: description: string",
+        ".gemini/config/agents/<name>.md: inheritMcp: boolean",
+        ".gemini/config/agents/<name>.md: name: string",
+        ".gemini/config/agents/<name>.md: tools[]: string"
+      ] },
+      "commands": { "status": "unproved", "claim": "A real skill folder was listed and ran. With disable-model-invocation: true it was kept from the model, and ran when typed. No log says what agents/openai.yaml does there.", "issue": "PACT-423", "form": [
+        ".gemini/config/skills/<name> (folder)/SKILL.md: description: string",
+        ".gemini/config/skills/<name> (folder)/SKILL.md: disable-model-invocation: boolean",
+        ".gemini/config/skills/<name> (folder)/SKILL.md: name: string",
+        ".gemini/config/skills/<name> (folder)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
+      ] },
+      "guard": { "status": "checked", "claim": "The installed entry refused a guarded command.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
+        ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].command: string",
+        ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].timeout: number",
+        ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].type: string",
+        ".gemini/config/hooks.json: pact-guard.PreToolUse[].matcher: string"
+      ] },
+      "usage": { "status": "unproved", "claim": "The flat form comes from the docs. No real session has run the installed hook.", "issue": "PACT-423", "form": [
+        ".gemini/config/hooks.json: pact-hooks.PreInvocation[].command: string",
+        ".gemini/config/hooks.json: pact-hooks.PreInvocation[].timeout: number",
+        ".gemini/config/hooks.json: pact-hooks.PreInvocation[].type: string"
+      ] },
+      "hand-off": { "status": "unproved", "claim": "PreInvocation was seen to fire. The installed hook was not run. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "issue": "PACT-423", "form": [
+        ".gemini/config/hooks.json: pact-hooks.PreInvocation[].command: string",
+        ".gemini/config/hooks.json: pact-hooks.PreInvocation[].timeout: number",
+        ".gemini/config/hooks.json: pact-hooks.PreInvocation[].type: string",
+        ".gemini/config/hooks.json: pact-hooks.Stop[].command: string",
+        ".gemini/config/hooks.json: pact-hooks.Stop[].timeout: number",
+        ".gemini/config/hooks.json: pact-hooks.Stop[].type: string"
+      ] },
+      "status-line": { "status": "unproved", "claim": "Not settled: in a fresh home the CLI ran neither form of the command before it was stopped.", "issue": "PACT-423", "form": [
+        ".gemini/antigravity-cli/settings.json: statusLine.command: string",
+        ".gemini/antigravity-cli/settings.json: statusLine.stack_with_default: boolean",
+        ".gemini/antigravity-cli/settings.json: statusLine.type: string"
+      ] },
+      "allow-rules": { "status": "unproved", "claim": "agy acp reads the CLI's settings.json. Whether config.json honours command(regex:^...$) is unproved, so that file gets the older command(unsandboxed(regex:...)) form.", "issue": "PACT-423", "form": [
+        ".gemini/antigravity-cli/settings.json: permissions.allow[]: string",
+        ".gemini/config/config.json: userSettings.globalPermissionGrants.allow[]: string"
+      ] },
+      "github-app": { "status": "missing", "claim": "No setting gives a command an environment, so gh and git run as the app only in the guard's two literal forms.", "issue": "PACT-265" },
+      "auto-mode": { "status": "missing", "claim": "The install sets no mode for Antigravity.", "issue": "PACT-423" }
+    }
   }
 }
