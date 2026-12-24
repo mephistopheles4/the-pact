@@ -285,7 +285,7 @@ const DEFAULT_BLOCKS_REL = Object.freeze(['blocks']);
 const DEFAULT_BLOCKS_SHOWN = 'builder/default-config/blocks';
 
 // Agent settings: who may be set, to what. Names and efforts are matched
-// exactly against these constants; a model is the user's own text, printed
+// exactly against AGENT_NAMES and AGENT_EFFORTS; a model is the user's own text, printed
 // and written only once agentModel() has passed it.
 /** The retired agents `text` names as whole tokens, in RETIRED_AGENTS order: a longer name that contains one is no match. */
 const retiredIn = text => RETIRED_AGENTS.filter(a => new RegExp(`(?<![A-Za-z0-9_-])${a}(?![A-Za-z0-9_-])`).test(text));
@@ -362,8 +362,6 @@ export const SETTINGS = new Map(/** @type {[string, any][]} */ ([
 // Each password manager's label, for the setting's control on the Scriptorium page. The
 // rules text names no manager: a provider's manager is the one whose token it holds.
 export const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
-// A retired setting (RETIRED_SETTINGS) has no value line, no part and no project
-// line, and the render prints one RETIRED-SETTING line for it.
 
 /** Whether `v` is a value the setting takes: `true` or `false` for a switch; else a whole number in its range (on its step, if it has one), or its off value. */
 function settingOk(v, spec) {
@@ -1082,7 +1080,8 @@ function harnessesOk(v) {
  * The retired settings `settings` names, checked: [[name, true|false], ...] in
  * RETIRED_SETTINGS order, or null after recording a refusal under `rule`. The
  * reason is fixed text and names the setting by its constant, so a bad value
- * is never echoed.
+ * is never echoed. A retired setting has no value line, no part and no project
+ * line; the render prints one RETIRED-SETTING line for it.
  */
 function checkRetired(settings, fail, rule) {
   const out = [];

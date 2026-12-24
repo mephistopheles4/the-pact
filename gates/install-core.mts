@@ -913,7 +913,7 @@ const AGENT_RE = /^AGENT ([a-z-]+) (\S+) (\S+) ([0-9a-f]{64}) (plain|security-se
 const VALUE_RE = /^VALUE (usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)$/;
 // #482: a home render may also report the auto-compact window; a project render never does.
 const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity) (on|off)|(password-manager) (proton-pass|1password))$/;
-// The render reports each one a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
+// The render reports each retired setting a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
 // What the WARN tells a file that set one to true.
 const RETIRED_TAILS = Object.freeze({ 'checkpoint-stops': 'the setting has no effect, and the rules file says what a session waits for', 'setup-offer': 'sessions no longer offer project setup' });
 const RETIRED_SETTING_RE = /^RETIRED-SETTING ([a-z-]+) (true|false)$/;

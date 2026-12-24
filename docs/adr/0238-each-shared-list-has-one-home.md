@@ -8,6 +8,7 @@ PACT-450. The installer, seam A, the renderer and the builder each kept their ow
 - **The page's build imports what it shows.** `builder/build.mts` no longer reads the renderer's code as text and picks lists out of it. The page's own script still never imports the renderer.
 - **The two readings stay apart.** Seam A's `classify` and the install's `expectedCopySet` each still work out where a file goes, and `matchCopySet` still refuses when they disagree. They now read the same names.
 - **Three places keep their own copies.** `gates/install.mjs` runs before anything is staged, the shared guard runs on its own once installed, and `WINDOWS_RESERVED_RE` differs between its users on purpose.
+- **The page's scripts keep three more,** for checks that only help the person typing, since they never import the renderer: the parts' names (`PART_MARKS`, which the build compares with the renderer's `EDITABLE`), the block size limit and the refused characters. The renderer decides at install.
 - **A merged value keeps a check that can fail.** Each was changed once on purpose, and the test that failed is named in PACT-450's Test record. A value no test caught has its expected value written out in a test.
 
 This amends [ADR 0070](0070-the-builder-is-part-of-the-pact.md) and [ADR 0074](0074-pact-tools-are-opt-in.md), which described two copies held equal. It adds to [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md) and [ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md): the install's core and the checks' cores import the same lists.
@@ -19,3 +20,7 @@ An equal copy checked nothing: the test only made a person write each change twi
 ## What it costs
 
 - **A wrong name in the shared list is wrong for both readings.** Before, a mistake in one copy failed the test that compared them. Now a test with the expected value written out catches it, or the review of `gates/shared.mts` does.
+
+## How this was decided
+
+- **2026-12-24.** PACT-450, in two pull requests: first the lists the scripts could import at once, then the ones the page's build read out of the renderer's text, with the renderer's own settings kept where they are.

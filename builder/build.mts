@@ -68,7 +68,6 @@ import { EDITABLE, IDENTITY_PART, MANAGER_LABELS, MARK_ALIASES, OPEN_MARKS, SESS
 import { AGENT_EFFORTS, AGENT_NAMES, DEFAULT_COMMANDS, isInvisible, isRefused, NODE_FLOOR, nodeTooOld, PACT_COMMANDS, PINNED, Refused, Report, RETIRED_AGENTS, RETIRED_SETTINGS, scanText } from '../gates/shared.mts';
 import { readStrictJson } from '../gates/strict-json.mts';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mts';
-import { GH_FORM } from '../pact/guard/github-commands.mts';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
@@ -486,7 +485,7 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
   };
 }
 
-/** The pact's half of the page data, always from the clone at `root`: the parts, locked clauses, the usage setting and the pact's agents. */
+/** The pact's half of the page data: the parts, locked clauses, the usage text and the agents from the clone at `root`; the lists, settings and templates from the scripts this file imports. */
 export function pactData(root) {
   const src = readFileSync(rulesPath(root), 'utf8');
   const open: readonly string[] = OPEN_MARKS;

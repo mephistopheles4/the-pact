@@ -1,8 +1,8 @@
 // The pact's compact hook (#482 C6 to C8): the script run against fixture
 // transcripts and inputs, copied under a temp home as the install puts it, so
 // every file it writes lands under that home. The file also holds the install's
-// own checks for the window and the hook script (C4) and the parity of the
-// copies of the default and the hook names.
+// own checks for the window and the hook script (C4), and the window's numbers
+// and the hook names, written out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';

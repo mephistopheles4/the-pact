@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-X5yZI4rTzk/ietr2fUvA2uCwr9VQ1OIzBK70HoqmQSU='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-aI3cm5qiMgZpVUx5xTTGFqSnBQAwdT8XTqTTGsQZfSE='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3430,13 +3430,12 @@ var TIER_KEYS = /* @__PURE__ */ Object.freeze(["quick", "standard", "thorough"])
 var TIERS_MAX = 6;
 var MODEL_NAMES = /* @__PURE__ */ Object.freeze(["planning model", "executor model", "light model"]);
 var CLAUDE_NAMES = /* @__PURE__ */ Object.freeze(["Opus", "Sonnet", "Haiku", "Fable"]);
-var EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var MODELS_CAP = 32;
 function modelOk(m) {
   return typeof m === "string" && (MODEL_NAMES.includes(m) || AGENT_MODEL_RE.test(m));
 }
 function cellChoice(v) {
-  const c = parseChoice(v, EFFORTS);
+  const c = parseChoice(v, AGENT_EFFORTS);
   return c && modelOk(c.model) ? c : null;
 }
 var modelChoiceOk = (v) => cellChoice(v) !== null;
@@ -10917,7 +10916,7 @@ var COLUMN_ROLE = /* @__PURE__ */ Object.freeze({ plan: "planning", build: "exec
 var COLUMN_MODEL = /* @__PURE__ */ Object.freeze({ plan: MODEL_NAMES[0], build: MODEL_NAMES[1], light: MODEL_NAMES[2] });
 var ROUTE_CELLS = /* @__PURE__ */ Object.freeze(["plan", "build"]);
 var appIds = (state) => describedHarnesses(state).map((h) => h.id);
-var effortsOf = (h) => h.efforts || EFFORTS;
+var effortsOf = (h) => h.efforts || AGENT_EFFORTS;
 function cellEfforts(cell, ids) {
   const c = cellChoice(cell);
   if (!c) return null;

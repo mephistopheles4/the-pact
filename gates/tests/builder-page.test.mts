@@ -2153,6 +2153,7 @@ test('the identity switch is off by default, and a save writes agent-identity tr
 // The password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
 // signet's part on the review step is the same whatever it says.
 test('the password manager is Proton Pass by default, a save writes password-manager 1password when chosen, and the rules stay the same', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(L.PACT.managerChoice)), { name: 'password-manager', choices: ['proton-pass', '1password'], def: 'proton-pass', labels: { 'proton-pass': 'Proton Pass', '1password': '1Password' } });
   const s = L.startState();
   assert.equal(s.manager, 'proton-pass');
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'the default writes nothing');
@@ -3101,11 +3102,6 @@ test('the page holds no checkpoint-stops switch: no state, no setting written, n
   assert.equal(s.checkpointStops, undefined);
   assert.equal(JSON.parse(L.buildFiles(s)[0].text).settings, undefined, 'no setting is written');
   assert.deepEqual(L.problems(s).filter(p => p.where === 'checkpoint-stops'), []);
-});
-
-// #564 S5.1a: the page is given the retired names.
-test('the page data holds the retired settings', () => {
-  assert.deepEqual(pactData(REPO).retiredSettings, ['checkpoint-stops', 'setup-offer']);
 });
 
 // #564 C7: the presets and the default configuration hold no settings.

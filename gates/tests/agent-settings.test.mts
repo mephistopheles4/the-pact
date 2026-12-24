@@ -329,6 +329,7 @@ test('bad case: the fixed security-set list alone marks data-lens and executabil
   assert.equal(classify(t, 'executability-lens', { agent: exBare, renderer }).words, 'plain override local');
 });
 
+// PACT-450 C5: the names and the efforts have one home, so their values are held here.
 test('the agents a configuration may set are the pact\'s own, and the efforts are the fixed ones', () => {
   assert.deepEqual([...AGENT_NAMES], PACT_AGENTS);
   assert.deepEqual([...AGENT_EFFORTS], ['low', 'medium', 'high', 'xhigh', 'max']);

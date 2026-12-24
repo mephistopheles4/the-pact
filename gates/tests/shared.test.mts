@@ -84,8 +84,9 @@ const LISTS = [
 MOVED.push(...LISTS);
 // What the renderer declares and the page's build imports from it.
 const RENDERER_LISTS = ['OPEN_MARKS', 'EDITABLE', 'MARK_ALIASES', 'SETTINGS', 'MANAGER_LABELS', 'TOOL_PARTS', 'IDENTITY_PART', 'USAGE_TEMPLATE', 'SESSION_TEMPLATE'];
-// The other scripts that use the lists. harnesses.mts has a SEGMENT_RE of its own, so it isn't looked for here.
+// The names looked for in the scripts below. SEGMENT_RE is left out, since harnesses.mts has its own.
 const SHARER_NAMES = [...LISTS, 'JSON_DEPTH_MAX', 'PINNED'];
+// The other scripts that use the lists.
 const SHARERS = ['gates/install-core.mts', 'gates/install-run.mts', 'gates/harnesses.mts', 'gates/harness-render.mts', 'builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.mjs'];
 
 /** The names among `names` that `text` declares at its top level: its own copies. */
@@ -111,10 +112,11 @@ for (const file of USERS) {
   });
 }
 
-/** What `text` passes on from another script: each shared name an `export { ... }` lists, and each `export *`, named or not. */
+/** What `text` passes on from another script: each `export ... from`, whatever it names, and each listed name an `export { ... }` holds. */
 function passedOn(text) {
   const names = [...text.matchAll(/^export\s*\{([^}]*)\}/gm)].flatMap(m => m[1].split(',').map(n => n.trim().split(/\s+/)[0]));
-  return [...names.filter(n => MOVED.includes(n) || SHARER_NAMES.includes(n)), ...(text.match(/^export\s*\*/gm) ?? [])];
+  const listed = [...MOVED, ...SHARER_NAMES, ...RENDERER_LISTS];
+  return [...names.filter(n => listed.includes(n)), ...(text.match(/^export\s*(?:\*|\{[^}]*\}\s*from\b)/gm) ?? [])];
 }
 
 test('the installer and the builder hold no copy of a shared list, and no script passes one on', () => {
@@ -125,8 +127,7 @@ test('the installer and the builder hold no copy of a shared list, and no script
   // Bad cases: a copy planted back into the install, and a list passed on.
   const core = read('gates/install-core.mts');
   assert.deepEqual(ownCopies(`${core}\nexport const PACT_TOOLS = Object.freeze(['poster']);\n`, SHARER_NAMES), ['PACT_TOOLS']);
-  for (const line of ["export { PACT_TOOLS } from './shared.mts';", 'export { PACT_TOOLS };', 'export { PACT_TOOLS as tools };']) assert.deepEqual(passedOn(`${core}\n${line}\n`), ['PACT_TOOLS'], line);
-  for (const line of ["export * from './shared.mts';", "export * as shared from './shared.mts';"]) assert.deepEqual(passedOn(`${core}\n${line}\n`), ['export *'], line);
+  for (const line of ['export { PACT_TOOLS };', 'export { PACT_TOOLS as tools };', 'export { SETTINGS };', "export { SETTINGS } from './render-core.mjs';", "export { RETIRED } from './harnesses.mts';", "export * from './shared.mts';", "export * as shared from './shared.mts';"]) assert.notDeepEqual(passedOn(`${core}\n${line}\n`), [], line);
 });
 
 test('bad case: a copy planted back into seam A is caught', () => {
@@ -147,7 +148,7 @@ test('the shared values with no other check are the fixed ones', () => {
   for (const id of ['claude', 'a', 'a-1', 'a'.repeat(32)]) assert.match(id, shared.HARNESS_ID_RE);
   for (const id of ['', '1a', '-a', 'A', 'a.b', 'a/b', 'a_b', 'a'.repeat(33), 'a\n']) assert.doesNotMatch(id, shared.HARNESS_ID_RE);
   for (const rel of ['pact/agents/a.md', 'pact/commands/a.md', 'pact/workflows/a.md', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets/a.json', 'builder/default-config/config.json', 'builder/default-config/blocks/a.md']) assert.ok(shared.inKit(rel), rel);
-  for (const rel of ['pact/agents/a/b.md', 'pact/tree-check.md', 'pact/tools/a.mjs', 'gates/install.mjs', 'builder/default-config/a.json']) assert.ok(!shared.inKit(rel), rel);
+  for (const rel of ['pact/agents/a/b.md', 'pact/commands/a/b.md', 'pact/workflows/a/b.md', 'builder/presets/a/b.json', 'builder/default-config/blocks/a/b.md', 'pact/tree-check.md', 'pact/tools/a.mjs', 'gates/install.mjs', 'builder/default-config/a.json']) assert.ok(!shared.inKit(rel), rel);
 });
 
 const importLines = file => readFileSync(file, 'utf8')

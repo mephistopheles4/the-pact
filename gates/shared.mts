@@ -86,8 +86,8 @@ const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[G
 const SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
 const SKILL_SEGMENT_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 const SKILL_PATHS_MAX = 100;
-// The settings the pact retired (#564). A key naming one, in a user or a project file, is ignored, never refused, unless
-// its value is not true or false. Only these constants are ever printed.
+// The settings the pact retired (#564). A key naming one, in a user or a project file, is ignored when its value is true
+// or false, and refused otherwise. Only these constants are ever printed.
 const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
 // The usage pause's default, a percentage.
 const USAGE_PAUSE_DEFAULT = 75;
