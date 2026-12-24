@@ -25,10 +25,11 @@ file's "Where to go next" says.
   limits rows that hold here, the project's "Review rules" section, if it has
   one, the sensitive-work list of the workflow you run (the paragraph above
   the stage table in `~/.pact/workflows/<id>.md`), and, to the security pair,
-  the threat-model reference as it stood at the base. The rows that hold are
-  the project's own, where it has them, as they stood at the base (a settings
-  file git doesn't track, as it is now), else the work file's; settle the
-  reports by those same rows.
+  the threat-model reference as it stood at the base.
+- **The rows that hold** are the project's own, where its settings file has
+  them, else the work file's. Take the project's as they stood at the base. If
+  git doesn't track that file, take them as they are now, and say so in the
+  lens's inputs and the record. Settle the reports by the same rows.
 - **References.** Copy into the lens's input folder each reference its file
   lists under `References`, from `~/.pact/references/`, and each the project's
   Review rules name for that lens, as it stood at the base. A reference

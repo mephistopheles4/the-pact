@@ -73,7 +73,7 @@ flowchart LR
 
 - tracker text (the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)
 - outside pull requests read as text
-- a cloned repo's files, a `.claude/rules/pact-project.md` that the work file sends a session to among them
+- a cloned repo's files, including the `.claude/rules/pact-project.md` the work file sends a session to
 - fetched pages
 - other sessions' messages and hand-offs
 - a trigger's prompt
@@ -227,7 +227,8 @@ flowchart LR
   - *The tree check (`tree-check.md`):* catches a lens's mistakes, not a hostile lens ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). It detects changes only to the work tree and git's hooks, `info`, `HEAD`, this work tree's refs and branch, the config keys that run programs, index entries, and half-done merges — not git's objects, other branches and tags (reported, not counted, since other work trees change them), cached index trees, writes elsewhere, reads, sends, or later writes by a process the lens left running — and restores nothing. A lens that forges the second run is accepted under `Review rests on rules`.
 
 - **Also accepted under `The pact gets loosened`:**
-  - A project's settings file reaches Claude Code by itself, and every other harness when the session follows the work file's line to it. Nothing ties that file to a project install, so one a cloned repo carries can take the place of the quality and cost lists in any harness, and its cells are text a session and its lenses act on. It can also be a link, whose target's text then reaches the session. The session says which rows it adds, drops or changes; nothing enforces that. The owner accepted this by approving PACT-443's pull request. A hand-made or old copy loads beside the pact until a person removes it.
+  - A project's settings file reaches Claude Code by itself, and every other harness when the session follows the work file's line to it. Nothing ties that file to a project install, so one a cloned repo carries can lower the usage lines and take the place of the quality and cost lists in any harness, and its cells are text a session and its lenses act on. The session says what it changes and skips a file that is a link; nothing enforces either. A link that is followed brings in its target's text, a secret included, and on Windows a link to a network share can offer that host the owner's sign-in. The owner accepted this by approving PACT-443's pull request.
+  - A hand-made or old copy loads beside the pact until a person removes it.
 
 ### What leaves the machine
 
@@ -384,4 +385,4 @@ Each "Also accepted" item above details what the class it names covers; it is no
 - Not yet the owner's: `esbuild-wasm` in the builder kit, as a widening of `Code that runs` (PACT-320, [ADR 0218](adr/0218-the-scriptorium-page-script-is-bundled-with-esbuild-wasm.md)). The kit runs it on every page build. It is prebuilt WebAssembly that no one here reads as source, and the no-`.node` check does not review it. It has full file-system reach in its own `node` process, and its output becomes page code that the policy hashes and trusts. It reads the root's modules and the `package.json` files above them. It writes nothing, sends nothing by design, and never sees the builder file, presets or machine data. The `node` it starts is Node's own: the build puts Node's folder first on PATH and the root as the working folder, and restores both afterwards.
 - Not yet the owner's: the Markdown linter's packages (PACT-316) and the test-hygiene linter's (PACT-319), the same widening.
 - Not yet the owner's: CI's keyring packages, the same widening, taken as the lead's pick (PACT-322, decision 436).
-- Not yet the owner's: PACT-105's other class widenings and placements; treat each as open ([ADR 0173](adr/0173-the-threat-model-covers-every-harness.md)).
+- Not yet the owner's: PACT-105's other class widenings and placement; treat each as open ([ADR 0173](adr/0173-the-threat-model-covers-every-harness.md)).

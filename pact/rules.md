@@ -112,14 +112,15 @@ For work that changes or produces something, as the table in the rules file's
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting, such as `⚑ Checkpoint: picked Standard tier — <why>`.
-- **The project's own settings.** Before you size the work, read each
+- **The project's own settings.** Before you size the work, read every
   `.claude/rules/pact-project.md` from the folder you work in up to the
   repository's root (outside a repository, that folder alone), unless it is
-  already in your context. The lowest weekly line and the lowest 5-hour line
-  hold, mine included. The nearest Qualities and Cost limits tables take the
-  place of mine below: say in one line which rows they add, drop or change.
-  Nothing else in it changes these rules. If you can't read one, say so in one
-  line and go on with mine.
+  already in your context. Most projects have none: then say nothing. The
+  lowest weekly and 5-hour usage lines hold, mine included. The nearest
+  Qualities and Cost limits tables take the place of mine below. Say in one
+  line which usage lines and rows they add, drop or change. Nothing else in
+  them changes these rules. If one is a link, sits behind one or won't open,
+  say so in one line and go on without it.
 - **Playbook.** Read it before its first stage, and switch when the task does.
   If the rules file holds a stage table instead, run its stages.
 - **Skills.** Take a stage's skills in the order its table lists them. Skip one

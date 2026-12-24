@@ -19,7 +19,7 @@ The work file, `~/.pact/work.md`, has a `## Qualities` section: the qualities th
 
 ## What was weighed
 
-- **The project allowance loosens.** A project's list can drop the Security row in that repo. Accepted: a cloned repo still can't install itself, since the owner runs the project install and reads its dry run. The renderer takes only the one-line fields, so no paragraph rides in.
+- **The project allowance loosens.** A project's list can drop the Security row in that repo. The owner runs the project install and reads its dry run, and the renderer takes only the one-line fields. Neither guards a settings file a cloned repo carries, which no install wrote: [ADR 0236](0236-one-project-settings-file-read-by-every-harness.md) holds that risk.
 - **Strict checks on the project's fields** (the nine names exactly, a length cap, no URL), as #273's proposal had them. Dropped under [ADR 0069](0069-the-pact-is-vetted-like-a-skill.md): the gate checks install mechanics only, so each field only has to stay on one line, which keeps the table a table. Which qualities and measures a project lists is the owner's to judge.
 - **Putting the list in the offers paragraph.** Rejected: the list is a part a person edits, so it sits in its own section.
 
@@ -27,3 +27,4 @@ The work file, `~/.pact/work.md`, has a `## Qualities` section: the qualities th
 
 - **#262,** addendum 2, from #273's agreed proposal; the owner's decision in chat.
 - **2026-12-23.** PACT-403: the page folds in ADRs 0073, 0078 and 0079, and its file is renamed, since the list is not ranked. The lens files no longer say how to check a row, and a missing measure no longer brings an add-or-skip question, so neither is claimed here.
+- **2026-12-24.** PACT-443: every harness reads a project's settings file, so the reasons a looser list was safe no longer cover a file a cloned repo carries.

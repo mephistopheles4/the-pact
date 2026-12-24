@@ -274,7 +274,8 @@ how every session in every repo behaves. So:
   than the configuration the dry run showed.
   - **How each harness gets it.** Claude Code loads the file by itself. A
     session in any other harness reads it because `~/.pact/work.md` sends it
-    there, so a home install older than that line needs an update. Nobody has
+    there, so a home install older than that line needs an update. Commit the
+    file, or a new worktree or a teammate's clone won't have it. Nobody has
     seen Codex or Antigravity follow the line yet. The install never touches
     the project's `AGENTS.md`
     ([ADR 0236](../adr/0236-one-project-settings-file-read-by-every-harness.md)).

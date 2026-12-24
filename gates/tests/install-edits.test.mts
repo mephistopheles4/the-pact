@@ -486,7 +486,7 @@ test('a pre-#278 Qualities edit still renders and installs, and its dry run note
   assert.match(readFileSync(join(h, '.pact', 'work.md'), 'utf8'), /\| Functional suitability \| the acceptance claims \| `behaviour-lens` \|\n/);
 });
 
-// PACT-382 C9: the parts a configuration edits that sit below the work line reach the installed work file.
+// PACT-443 C1, and PACT-382 C9: the parts a configuration edits that sit below the work line reach the installed work file.
 test('a configuration editing the tiers, lenses, qualities and cost limits installs them into the work file', async t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -505,6 +505,7 @@ test('a configuration editing the tiers, lenses, qualities and cost limits insta
   const work = readFileSync(join(h, '.pact', 'work.md'), 'utf8');
   const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');
   for (const mark of marks) assert.ok(work.includes(`canary-${mark}`) && !rules.includes(`canary-${mark}`), mark);
-  // PACT-443 C1: the line to a project's settings is in no part a person can edit away.
-  assert.ok(work.includes('`.claude/rules/pact-project.md`'));
+  // The line to a project's settings is in no part a person can replace.
+  assert.ok(work.includes('pact-project.md'));
+  for (const mark of marks) assert.ok(!block(mark).includes('pact-project.md'), mark);
 });
