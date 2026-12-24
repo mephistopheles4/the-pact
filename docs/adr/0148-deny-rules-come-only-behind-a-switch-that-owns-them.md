@@ -2,7 +2,7 @@
 
 The pact adds a deny rule to `permissions.deny` in Claude Code's `settings.json` only behind a switch that owns it. It records each rule it adds, so turning the switch off removes only those.
 
-- **Three switches own deny rules,** each recorded under a key of its own in the install record (`DENY_KEYS` in `gates/install-core.mjs`): the cleaner, signet and the agent identity. The cleaner's are sixteen, on raw git commands that remove a worktree or a branch ([ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands.md)). Signet's are eight, on direct `pass-cli` and `op` calls. The agent identity's list is empty: its rows are the guard hook's alone.
+- **Three switches own deny rules,** each recorded under a key of its own in the install record (`DENY_KEYS` in `gates/install-core.mts`): the cleaner, signet and the agent identity. The cleaner's are sixteen, on raw git commands that remove a worktree or a branch ([ADR 0124](0124-the-cleaner-removes-worktrees-with-fixed-commands.md)). Signet's are eight, on direct `pass-cli` and `op` calls. The agent identity's list is empty: its rows are the guard hook's alone.
 - **On,** the install adds each rule that is missing and records it.
 - **Off,** it removes only a rule that is both recorded and on that switch's fixed list. A rule the owner wrote stays, and one switch never touches another's rules. No two switches share a rule.
 - **A rule the pact drops** stays on a list of retired ones (`RETIRED_DENY`), so the next install takes a recorded copy out ([ADR 0176](0176-the-stop-switch-is-removed.md), [ADR 0188](0188-claude-rm-is-not-denied.md)).

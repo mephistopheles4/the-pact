@@ -1,6 +1,6 @@
 # A session keeps its place through auto-compaction
 
-Every install sets Claude Code's auto-compact window to 400000 tokens and installs a hook, `pact/hooks/compact-handoff.mjs`, in Claude Code, Codex and Antigravity. Near the window the hook asks the session to update its hand-off file, `~/.pact/handoffs/<session id>.md` (the nudge), and after compaction it puts that file back into context. The `auto-compact-window` setting moves the window or, at `0`, turns all of it off. [The install guide](../install.md#the-auto-compact-window-and-its-hooks) says how it works in each harness.
+Every install sets Claude Code's auto-compact window to 400000 tokens and installs a hook, `pact/hooks/compact-handoff.mts`, in Claude Code, Codex and Antigravity. Near the window the hook asks the session to update its hand-off file, `~/.pact/handoffs/<session id>.md` (the nudge), and after compaction it puts that file back into context. The `auto-compact-window` setting moves the window or, at `0`, turns all of it off. [The install guide](../install.md#the-auto-compact-window-and-its-hooks) says how it works in each harness.
 
 What the file holds is in ADRs [0193](0193-the-hand-off-keeps-the-owners-standing-yeses-first.md), [0195](0195-the-hand-off-keeps-the-skills-invoked.md) and [0196](0196-the-hand-off-holds-only-what-is-live.md), and how much of it comes back in [0219](0219-8-kb-is-the-hand-offs-only-cap.md).
 

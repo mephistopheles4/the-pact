@@ -10,7 +10,7 @@ PACT-376. With [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md), it
 - **The default's build cells name all three harnesses,** even where one's effort equals the first. Each harness then gets the sentence below and reads its own entry, and the first effort is left for a harness a person adds. Naming only the ones that differ left Codex with brackets its rules didn't explain.
 - **A harness a table names gets one sentence** after its models line, telling the session to take the effort in the brackets.
 - **An unknown name is refused where the harnesses are known:** in the `sensitive` key, and when the page saves into a folder. The builder warns, because a builder file doesn't say which harnesses the person described. The dry run warns for a table saved as text, which the pact doesn't refuse for its words.
-- **Only tier and route cells take brackets.** An agent file keeps one effort for every harness. The page keeps the brackets a cell has but has no control to edit them; PACT-384 adds one.
+- **Only tier and route cells take brackets.** An agent file keeps one effort for every harness. The page writes the brackets when an effort is changed there ([ADR 0237](0237-one-agents-panel-sets-every-model-and-effort.md)).
 
 ## Why
 
@@ -47,3 +47,4 @@ Thorough and the sensitive route build at `medium` on Claude Code because of the
 ## How this was decided
 
 - **2026-12-23.** PACT-402: why Antigravity builds on Helium moved here from ADR 0220, which is deleted.
+- **2026-12-24.** PACT-409: the page's control for efforts exists, and ADR 0237 holds it.

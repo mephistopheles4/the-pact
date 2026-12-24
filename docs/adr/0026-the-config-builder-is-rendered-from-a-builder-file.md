@@ -5,12 +5,12 @@ The config builder is one self-contained page, rendered from two halves that nev
 - **The pact's half,** always from the clone: the moves, the locked clauses, the setting's range and the pact's agents.
 - **The person's half,** from one builder file: their presets, their workflows, and their own skills, commands and agents.
 
-`node builder/build.mjs --builder <file> --check` checks a builder file:
+`node builder/build.mts --builder <file> --check` checks a builder file:
 
 - It refuses whatever the page or the installer would break. Every preset goes through the installer's own renderer.
 - It reports findings that never refuse.
 
-`--out <page>` renders a page outside the clone. The `scriptorium` skill writes and revises a person's builder file from their own workflow. The shipped page is rendered from `examples/pact-config/builder.json`.
+`--out <page>` renders a page outside the clone. The `/pact:scriptorium` command writes and revises a person's builder file from their own workflow. The shipped page is rendered from `examples/pact-config/builder.json`.
 
 ## Why
 
@@ -23,3 +23,4 @@ The config builder is one self-contained page, rendered from two halves that nev
 ## How this was decided
 
 - **2026-10-07** — Decided in mephistopheles4/the-pact#97, in the build session. The owner's directions are recorded in the scope comments on the issue. The skill's home, a project skill in this repo rather than grimoire or the installed payload, was the owner's choice.
+- **2026-12-24.** PACT-409: the skill is a command now, and the build script is `build.mts`.

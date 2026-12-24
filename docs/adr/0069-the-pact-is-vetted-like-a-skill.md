@@ -15,7 +15,7 @@ The install gate checks install mechanics only. What the pact's files say, and w
   - the project qualities field rules: a row is now a quality, a measure and a list of lenses, each one line of text;
   - the builder page's stub tests on labels and layout, folded into one smoke test.
 - **The fixed block.** `stop-and-escalate` keeps its marker lines, so no configuration edit can target it and the builder shows it as a locked clause. The gate no longer holds its words. The `install-go-ahead` markers in `AGENTS.md` are gone; the rule stays.
-- **Records.** `AGENTS.md`'s protected set drops the pinned blocks, the offers paragraph's gate check and the tool allow-list; the three left hold by review. The threat model's R12, R17 and R22 say what now stands.
+- **Records.** `AGENTS.md` has no protected set. Its "Reviewing a change here" holds the words of the offers paragraph and the sensitive-work default, by review.
 
 ## Why
 
@@ -42,3 +42,4 @@ Supersedes in part [ADR 0067](0067-every-agent-can-be-set-on-any-claude-code-mod
 - **2026-10-12** on #262, phase 2: the owner's decision in chat.
 - **2026-12-23.** PACT-406: the security-set list, the lens procedure's own file and the weighing of the pinned blocks moved here from ADR 0061, which is deleted.
 - **2026-12-24.** PACT-446: a block or configuration file with CRLF line endings no longer refuses, since a git clone on Windows can make one. The scanner's reason stands, and a carriage return with no line feed after it still refuses.
+- **2026-12-24.** PACT-409: the protected set is gone, and the page says what `AGENTS.md` holds in its place.

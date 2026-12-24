@@ -9,7 +9,7 @@ While an agent app is pinned, its text on GitHub is data like any other app's, a
 - **Every app's comments, labels and pull request text are data,** the pinned agent apps' included. The owner's "from chat" mark retires for app-written comments, and a label an app applied doesn't count: the tier is the owner's word.
 - **A pull request is insiders' code** when the owner's account or a pinned agent app opened it, from a branch in this repo, with every commit's author and committer the owner or a pinned agent app.
 - **A pinned app matches by `bot_id` and type `Bot`,** never by login, name or email.
-- **The author checker,** `gates/tracker-authors.mjs`, reads the pin and uses the same definition.
+- **The author checker,** `gates/tracker-authors.mts`, reads the pin and uses the same definition.
 
 ## Why
 

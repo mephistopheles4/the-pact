@@ -14,7 +14,7 @@ A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every 
   - `gate`, `gate-windows` and `pr-title` are required, with GitHub Actions as their expected source, so a status posted through the API under the same name doesn't count. `pr-title` comes from `pr-title.yml`. `gate-macos` is not required yet;
   - a branch need not be up to date with `main` to merge;
   - changes come by pull request only, with code owner review (`.github/CODEOWNERS` names the owner), no deletion, no force-push and no bypass.
-- **Every workflow file is gate code,** and so is `.github/dependabot.yml`: a change to one is read closely. Every workflow file keeps the same lockdown, but for the few that need another permission or a token, each held to an exact list of what it may do. Only `gate.yml` may define a job or check with the name of one of its gate jobs. `gates/tests/workflow.test.mjs` holds the folder to all of it.
+- **Every workflow file is gate code,** and so is `.github/dependabot.yml`: a change to one is read closely. Every workflow file keeps the same lockdown, but for the few that need another permission or a token, each held to an exact list of what it may do. Only `gate.yml` may define a job or check with the name of one of its gate jobs. `gates/tests/workflow.test.mts` holds the folder to all of it.
 
 ## Why
 

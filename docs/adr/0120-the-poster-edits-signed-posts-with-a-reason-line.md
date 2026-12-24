@@ -1,25 +1,31 @@
-# The poster edits signed posts, with a reason line
+# The poster edits signed posts
 
-The poster gains four edit surfaces, `issue-edit`, `pull-request-edit`, `issue-comment-edit` and `review-thread-reply-edit`, so a session that must fix its own post no longer reaches for plain `gh`, which skips the scans and the read-back (#413). Each edit needs `--reason` and `--signed`, replaces only the body with one `PATCH`, and sends the session's body with `Edited: <reason> (<label>)` after it.
+The poster has four edit surfaces, `issue-edit`, `pull-request-edit`, `issue-comment-edit` and `review-thread-reply-edit`, so a session that must fix its own post doesn't reach for plain `gh`, which skips the scan and the read-back (#413). An edit is one JSON post like any other ([ADR 0152](0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md)). It replaces only the body, with one `PATCH`, and adds no line about the change: GitHub's edit history shows what changed.
 
 ## What it refuses
 
-Before it sends, the poster reads the item. It refuses an item the `gh` login didn't write, one that isn't where the options say, one with no `Signed: <label>` or `Posted by <label>.` line for `--signed` or with another label's, a review record, a decision mark, an item holding a leak the content scan finds, and a new body that drops, changes, forges or hides a reason line. The record and decision checks read the item and the new body, on the content scan's normalised views and with emphasis, code-span and link marks folded, as the withheld check reads a table row (#392, #396).
+Before it sends, the poster reads the item, and refuses an edit when:
 
-The author, target, signature, leak and append-only reason checks are the edit's controls. The record and decision checks, and the reason lines' "in plain sight" part, are a best-effort backstop, on the owner's word (q12 (c), relayed): they guess at GitHub's rendering from the source text, two Test rounds showed each new reading opening a gap another closed, and the owner judged more of them not worth the friction. Where a reading regressed, the check keeps the stricter one. Their gaps are named in `docs/poster.md`, and reading GitHub's rendered page instead is #419.
+- the login didn't write the item (`edit/author`), or the item isn't where the post says (`edit/target`);
+- the item and the new body don't each carry exactly one `Signed:` line for the post's signer (`edit/unsigned`);
+- the item changed after the read the edit was drafted from, when the post gives that read's time (`edit/changed`);
+- a body holds the words "owner decision" (`edit/decision`);
+- the owner's quoted words would change (`edit/ask`), or the read-back would move without the owner's decision behind it (`edit/status`, `edit/confirm`).
+
+The author, target and signature checks are the edit's controls. The decision check is a best-effort backstop: it reads the source text and folds no markup, so a disguised mark passes ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)). [The poster's page](../poster.md#edits) has the detail.
 
 ## Why
 
-- **The edit keeps counting.** In this repo the owner's account's text counts only when that account made its last edit (ADR 0062), and the poster edits as that account. So the checks guard, as a best-effort backstop, what must never move: the review record, which later rounds read, and the decision mark. Everything else a session signed stays editable, with the reason lines and GitHub's history as the control: a widening of R2 the owner accepted on 2026-10-25, relayed by the lead. A repo's own rule that a text is never edited still holds over this: here, a probe's expected result and its run records stay as posted after a run (`docs/agents/changing-rules.md`, A probe the owner asks for).
-- **Shapes, not markers.** A record is known by the shapes the review procedure requires: a heading or a fold summary naming a lens, or the dispositions header row. Copying a shape onto a comment only stops its edits, and taking one off a record needs an edit the check refuses.
-- **No bare-label signature.** A bare label line would let a session claim the last word of an owner-typed comment, such as a one-letter pick, as its signature. Only the two prefixed forms count, outside fences and quotes.
-- **Append-only reasons, in plain sight.** A reason line a session could drop, forge or hide under an open comment or fold would be no record of the change.
-- **A leak stays a leak.** An edit never removes text from GitHub's history, so an item holding a secret or a personal detail is refused, and the session tells the owner instead.
+- **The edit keeps counting.** In this repo the owner's account's text counts only when that account made its last edit (ADR 0062), and the poster edits as that account. So the decision mark must never move. Everything else a session signed stays editable, with GitHub's history as the control: a widening the owner accepted on 2026-10-25, relayed by the lead. A repo's own rule that a text is never edited still holds over this, such as a probe's record ([evals](../../evals/README.md#probes)).
+- **No bare-label signature.** A bare label line would let a session claim the last word of an owner-typed comment, such as a one-letter pick, as its signature. Only a prefixed form counts, outside fences and quotes.
 
 ## What was weighed
 
 - **Refusing edits to spec revisions too** (S10 q2 (b) on #413). Not taken: the owner accepted the widening instead.
 - **Only the newest comment on its item** (q5 (b)). Not taken: fixing an older comment would send a session back to plain `gh`.
-- **Checking the edit history after the `PATCH`** (q6 (b)), to catch a change between the read and the write. Not taken: both writers are the owner's account and the window is one round trip; accepted as R60.
-- **An exemption for #412's sticky status comment.** Not built: #412 inherits the same checks, so its comment carries a `Signed:` line and keeps its reason lines. Constrained by [0144](0144-the-status-comment-keeps-only-its-newest-reason-line.md): a status edit now keeps only its newest reason line.
-- **Since #524:** the edit takes one JSON post, an edit of an item that opens with the owner's ask keeps that ask byte for byte, and the poster renders and carries the reason lines. See [0152](0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md), which constrains this decision.
+- **Checking the edit history after the `PATCH`** (q6 (b)), to catch a change between the read and the write. Not taken: both writers are the owner's account and the window is one round trip.
+
+## How this was decided
+
+- **2026-10-25.** #413, on the owner's word, relayed by the lead.
+- **2026-12-24.** PACT-409: the page says what the poster refuses today. The reason, its `Edited:` line, and the checks for a review record and a leak in the old item went with ADR 0177.

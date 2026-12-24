@@ -1,16 +1,12 @@
 # Linear counts as the owner's private record
 
-#579 (T3 of #574). Where it says `claude/tracker.md`, [0161](0161-the-tracker-rule-lives-in-the-repo-not-the-pact.md) moved the rule to the repo's tracker doc. Standard tier, the sensitive route declined by the owner. With 0161 it replaces ADR 0159, which called Linear a public record.
+#579 (T3 of #574). The rule sits in the repo's tracker doc, not the pact ([ADR 0161](0161-the-tracker-rule-lives-in-the-repo-not-the-pact.md)). Standard tier, the sensitive route declined by the owner. With 0161 it replaces ADR 0159, which called Linear a public record.
 
 ## Decision
 
-Linear is the owner's private record, as `claude/tracker.md` and `review.md`'s Posting say, on the owner's words that Linear is a trusted private record, that they invite people in by hand, and that "everything on linear counts, no checks on linear". So Posting's "a record anyone but me can read counts as public" gains "except my Linear workspace, the one `~/.claude/tracker.md` pins", and an open security reason may sit on Linear under the private-record rules Posting already has: the line `Owner's call: security` with its why. Others' weaknesses, secrets and withheld items stay out, as of any record.
+Linear is the owner's private record, as [the issue tracker guide](../agents/issue-tracker.md#linear) says, on the owner's words that Linear is a trusted private record, that they invite people in by hand, and that "everything on linear counts, no checks on linear". So an open security reason may sit there: the line `Owner's call: security` with its why. Others' weaknesses and secrets stay out, as of any record. Every lens report posts in the record word for word, except one that holds a secret or a personal detail, which stays local.
 
-The threat model says one thing, without naming Linear: text on the owner's private issue tracker, in the workspace `claude/tracker.md` pins and in a local session, is inside the root of trust and doesn't cross, and a cloud session reads it as data. So whose-text-counts is named for pull request text; the private issue tracker's account joins the root of trust, and so do whoever and whatever the owner admits to that tracker, including an app or sync that writes into it; and the Posts are public class excepts that tracker.
-
-## Note (PACT-44, 2026-11-22)
-
-The private-note and "see chat" handling is gone from the pact, so "withheld items" is no longer a pact concept: every lens report posts in the record word for word, and an open security pick's line opens "Owner's call: security" and carries the why. The tracker guide's Linear line keeps "secrets and others' weaknesses stay out"; the rest of the decision stands.
+The threat model says one thing, without naming Linear: text on the owner's private issue tracker, as the issue tracker guide says and in a local session, is inside the root of trust and doesn't cross, and a cloud session reads it as data. So whose-text-counts is named for pull request text; the private issue tracker's account joins the root of trust, and so do whoever and whatever the owner admits to that tracker, including an app or sync that writes into it; and the Posts are public class excepts that tracker.
 
 ## Why
 
@@ -25,9 +21,10 @@ Before, an open security reason sat only in chat, in `~/.claude/pact/private/` o
 - The pact still forbids a secret in any post.
 - It takes effect in live sessions only on an install apply; until then they read Linear as public, the safe side.
 - The threat model's class line "Posts are public" gains an exception, and its Text-into-a-session and Root-of-trust entries change: the owner confirms these at the merge, and no new class is added.
-- **Rollback:** revert the merge, rerun `node builder/build.mjs`, `node builder/default-config.mjs` and `node cloud-sessions/gen.mjs`, and reinstall from the dry run after the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version). Then show the owner the Linear items holding an `Owner's call: security` reason, to keep or delete.
+- **Rollback:** revert the merge, rerun `node builder/build.mts` and `node builder/default-config.mts`, and reinstall from the dry run after the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version). Then show the owner the Linear items holding an `Owner's call: security` reason, to keep or delete.
 
 ## How this was decided
 
 - **2026-12-23.** PACT-413: the owner chose to say that Linear is the private tracker and to say nothing about GitHub issues, so the line on them is gone.
 - **2026-12-23.** PACT-402: why no author check runs moved here from ADR 0159, which is deleted.
+- **2026-12-24.** PACT-409: the page points at the issue tracker guide, which holds the rule, and takes in the 2026-11-22 note (PACT-44) that no finding is held back for being an open security path.

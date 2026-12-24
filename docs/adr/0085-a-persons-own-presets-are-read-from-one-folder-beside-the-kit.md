@@ -1,6 +1,6 @@
 # A person's own presets are read from one folder beside the kit
 
-The installed builder kit reads the person's own presets from one fixed folder, `<Claude home>/pact/presets/`, and the page lists them apart under "Your presets". A clone's run reads no such folder, so the committed page never carries them (#283).
+The installed builder kit reads the person's own presets from one fixed folder, `~/.pact/presets/`, and the page lists them apart under "Your presets". A clone's run reads no such folder, so the committed page never carries them (#283).
 
 ## Why
 
@@ -18,4 +18,8 @@ The installed builder kit reads the person's own presets from one fixed folder, 
 ## Also decided
 
 - An own preset's security-default parts start ticked, as a shipped preset's do, so the take view names the file, the checklist shows every part, and the install's dry run says so before any install. The alternative, unticking those six parts, would close an eased path on threat model R30 at the cost of six ticks per use. The owner settled this with the go-ahead on spec revision 2, relayed by the head chef.
-- The session running `/scriptorium` reads each preset's file name and text for secrets before the page is rendered, reports what it finds, and edits a preset only when asked. The render prints one `LISTED` line per preset it carries, so that read can be matched against what was written.
+- The session running `/pact:scriptorium` reads each preset's file name and text for secrets before the page is rendered, reports what it finds, and edits a preset only when asked. The render prints one `LISTED` line per preset it carries, so that read can be matched against what was written.
+
+## How this was decided
+
+- **2026-12-24.** PACT-409: the folder is under `~/.pact` now, and the command has its new name.

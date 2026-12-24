@@ -24,7 +24,7 @@ The owner's words, in chat with the session leading the work: "i think all of th
 - **A change that adds a route for outside text into a session, or carries it into one with more reach, is not in this class.** More reach means a lead, or a session that can merge, post or install. Such a change is reviewed as the change it is.
 - **Five checks stay, and none is a detector of injected wording.** This decision is no ground for removing them, and a gap in one, or its removal, stays under review:
   - the poster's refusal of hidden characters and of a live environment secret's value;
-  - the poster's edit checks, the decision-mark fold included;
+  - the poster's edit checks, the decision-mark check included;
   - the install's text scanner;
   - the builder page's refusal of escaped invisible and direction-changing characters;
   - the tracker's whose-text-counts rule, with its author checker ([ADR 0062](0062-this-repo-keeps-its-own-tracker-rule.md)).
@@ -41,3 +41,4 @@ The owner's words, in chat with the session leading the work: "i think all of th
 - **2026-12-23.** PACT-404: the page listed installs, `mise trust`, merges and removals as steps kept for the owner, and gave them to a goal's holder. They are checkpoints now, except the installs this repo's `AGENTS.md` keeps for the owner.
 - **2026-12-23.** PACT-406: the page named the removed stop switch as a source of deny rules, and left out the ask rules the install adds.
 - **2026-12-23.** PACT-408: the page called publishing a checkpoint a session takes itself, which this repo's release guide does not. It also named a `/scry` merge pin that is gone, and left out code owner review.
+- **2026-12-24.** PACT-409: the page calls the poster's check on decision marks by what it does now.

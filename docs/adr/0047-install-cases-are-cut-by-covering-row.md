@@ -2,12 +2,12 @@
 
 An end-to-end install case is cut only when an in-process row already checks the decision it makes. A row is one bad case in a plain `test()` loop ([ADR 0092](0092-gate-bad-cases-are-plain-test-loops.md)). The cut is proved once, in the change that makes it, by naming the covering row on the issue. No list of cases is kept, and nothing compares the suite before and after.
 
-- **A case may be cut** when a row in `install-core.test.mjs`, or in another file that never installs, checks the same decision by its rule id, or by the same pure function's output. The issue names, for each property, the row and the cases it covers.
-- **A row may be added** where the decision is already a pure function in `gates/install-core.mjs`: one line in its rows, or one assertion. Where it is not, the case stays.
+- **A case may be cut** when a row in `install-core.test.mts`, or in another file that never installs, checks the same decision by its rule id, or by the same pure function's output. The issue names, for each property, the row and the cases it covers.
+- **A row may be added** where the decision is already a pure function in `gates/install-core.mts`: one line in its rows, or one assertion. Where it is not, the case stays.
 - **A case stays** when:
   - only a whole run can decide it: argument handling as the shell hands it over, staging, the bootstrap, the runner's process, apply-time hashing, links, and git or Node kept out of a folder;
   - it is a happy path;
-  - it is the last case that drives one of the install runner's checks to refuse. A row proves the decision, not that `gates/install-run.mjs` still calls it, so each call site keeps one case that shows the call is there.
+  - it is the last case that drives one of the install runner's checks to refuse. A row proves the decision, not that `gates/install-run.mts` still calls it, so each call site keeps one case that shows the call is there.
 - **A case that checks a refused install wrote nothing** has no rule of its own. It is cut like any other, when a row checks its decision.
 
 ## Why

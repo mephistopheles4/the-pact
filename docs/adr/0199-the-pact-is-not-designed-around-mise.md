@@ -5,8 +5,8 @@ How Node gets on a machine is the person's choice. No pact rule rests on mise, a
 ## Decision
 
 - **No rule rests on it,** or names it.
-- **The docs ask for Node 24 or later,** and name no way to install it.
-- **An install's apply is a checkpoint.** The threat model said that an apply and `mise trust` wait for the owner's word, as a pact rule. No such rule exists: the Checkpoints rule adds no stop of its own. The threat model now says what the rules do. This repo's `AGENTS.md` still asks for the owner's go-ahead before an apply here.
+- **The docs ask for Node 24.15 or later,** and name no way to install it.
+- **An install's apply is a checkpoint.** The threat model said that an apply and `mise trust` wait for the owner's word, as a pact rule. No such rule exists: the Checkpoints rule adds no stop of its own. The threat model now says what the rules do. In this repo, `AGENTS.md` takes asking for a pact install as the go-ahead for a clean apply. Drift, a checkout behind the last install, and an install a session decides on by itself wait for the owner.
 
 ## What stays
 
@@ -27,3 +27,4 @@ Older logs and specs that name mise are history and stay as written. An older AD
 ## How this was decided
 
 - **2026-12-23.** PACT-401: an older ADR no longer stays as written; [ADR 0232](0232-an-adr-says-only-what-holds-now.md) has it edited. What rested on the Easy asks rule went too, since [ADR 0221](0221-easy-asks-are-removed-from-the-rules.md) removed that rule.
+- **2026-12-24.** PACT-409: the page gives today's Node floor, and says what `AGENTS.md` asks before an apply here.

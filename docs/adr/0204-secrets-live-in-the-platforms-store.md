@@ -1,6 +1,6 @@
 # A tool's secrets live in the platform's secret store
 
-`signet` and `linear-app` keep their tokens in Credential Manager, the Keychain or a Secret Service, through one module, `pact/tools/keystore.mjs`. Each tool has a namespace, and the module refuses a target outside it. On Linux, a folder of files is used only when the owner asks for one with `setup --store file`. How it works today is in [signet](../signet.md) and [linear-app](../linear-app.md).
+`signet` and `linear-app` keep their tokens in Credential Manager, the Keychain or a Secret Service, through one module, `pact/tools/keystore.mts`. Each tool has a namespace, and the module refuses a target outside it. On Linux, a folder of files is used only when the owner asks for one with `setup --store file`. How it works today is in [signet](../signet.md) and [linear-app](../linear-app.md).
 
 The agent app's key is not in this store: gh-app-auth keeps it in the platform's keyring ([ADR 0216](0216-agent-identity-comes-from-gh-app-auth.md)).
 

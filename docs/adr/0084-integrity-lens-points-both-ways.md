@@ -12,8 +12,12 @@
 
 - A test that backs nothing and a duplicate test are low and never make the verdict blocking alone. A cover that does not catch is high. Only a test the change adds or edits can be a cut finding.
 - A cut finding is a finding, not a trade-off, and spends no cost. The lens file names no cost row and no sensitive list; it stays agnostic of the pact.
-- **Security stays with the sorting session.** The review procedure gains one line: a cut finding on a test that guards an item on the sensitive-work list in force is a security finding, its row is never `auto`, and it comes to the owner. The contract's cries-wolf count leaves out a dismissal whose reason is a project rule the lens was not handed, so this repo's never-cut list does not retire the lens.
+- **Security stays with the sorting session,** which decides by the threat-model guide whether a cut finding is one. The review procedure once had a line of its own: a cut finding on a test that guards a sensitive-work item was a security finding, never `auto`, and came to the owner. It went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02).
 
 ## What stays
 
-The lens roster, model, effort and tools; the Tests added cost row and its limit; the protected set. The minus-one rule is in [ADR 0057](0057-a-gate-test-names-what-it-backs-and-earns-its-place.md): a duplicate is judged by the broken versions a test catches, not by its assertions, and `integrity-lens` probes each named cover.
+The lens roster, model, effort and tools; the Tests added cost row and its limit. The minus-one rule is in [ADR 0057](0057-a-gate-test-names-what-it-backs-and-earns-its-place.md): a duplicate is judged by the broken versions a test catches, not by its assertions, and `integrity-lens` probes each named cover.
+
+## How this was decided
+
+- **2026-12-24.** PACT-409: the review procedure no longer holds the line on cut findings, and the page says so.

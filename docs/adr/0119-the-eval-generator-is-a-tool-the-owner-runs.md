@@ -1,6 +1,6 @@
 # The eval generator is a tool the owner runs
 
-`evals/gen.mjs` writes each case in `evals/cases/` twice, with the pact's rules text as the appended system prompt and without, and prints the `claude plugin eval` commands for the owner to type (#405). It runs nothing, and nothing runs an eval: no CI job, hook or gate check. The gate's tests run the generator and `check` only, with no `claude` call.
+`evals/gen.mts` writes each case in `evals/cases/` twice, with the pact's rules text as the appended system prompt and without, and prints the `claude plugin eval` commands for the owner to type (#405). It runs nothing, and nothing runs an eval: no CI job, hook or gate check. The gate's tests run the generator and `check` only, with no `claude` call.
 
 A round is evidence the owner weighs, never a gate ([ADR 0136](0136-an-eval-round-is-evidence-the-owner-weighs.md)), and never a probe ([ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md)). How to run one is in [the evals' README](../../evals/README.md).
 

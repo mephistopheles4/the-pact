@@ -1,6 +1,6 @@
 # The cleaner removes worktrees with fixed commands
 
-A pact tool, `pact/tools/cleaner.mjs`, off by default as every pact tool is ([ADR 0074](0074-pact-tools-are-opt-in.md)), removes leftover worktrees under `<repo>/.claude/worktrees/` and their local branches. How it works today is in [the cleaner](../cleaner.md).
+A pact tool, `pact/tools/cleaner.mts`, off by default as every pact tool is ([ADR 0074](0074-pact-tools-are-opt-in.md)), removes leftover worktrees under `<repo>/.claude/worktrees/` and their local branches. How it works today is in [the cleaner](../cleaner.md).
 
 - **Fixed commands, and no reading of shell text.** Each removal is one of a few fixed git calls: `git worktree remove` for the folder, `git branch -d` for the branch, and `git update-ref -d` for a branch git refuses but a remote holds ([ADR 0198](0198-the-cleaner-deletes-a-branch-a-remote-holds.md)). git runs by an absolute path, from an empty folder, with an empty hooks folder and fixed flags.
 - **A name-back, then a tag.** `show` names each candidate with what it holds and ends its block with a tag over its full facts. `remove --yes <tags>` reads everything again and takes only a candidate whose fresh tag is named. A removal by `--yes` is a checkpoint the session takes and logs.

@@ -2,9 +2,9 @@
 
 A gate test file holds install cases, or cases that never install, never both. The runner puts a whole file in the install tier when it imports the install harness ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)), so a case that never installs, written in such a file, waits on the installs around it and drops out of `fast`.
 
-- **Where a case goes.** A case that runs the install, or reads the install the harness shares between a file's tests, goes in a file that imports `install-harness.mjs`. Every other case goes in a file that doesn't.
+- **Where a case goes.** A case that runs the install, or reads the install the harness shares between a file's tests, goes in a file that imports `install-harness.mts`. Every other case goes in a file that doesn't.
 - **Building a repo is not an install.** A test that builds a repo without the harness, and never runs the install, belongs in a file that never installs.
-- **Reading the install's code is not running it.** A test of the install's decisions imports `gates/install-core.mjs` from a file that never installs. The test-hygiene lint refuses most tests that match shipped code as text.
+- **Reading the install's code is not running it.** A test of the install's decisions imports `gates/install-core.mts` from a file that never installs. The test-hygiene lint refuses most tests that match shipped code as text.
 - **The harness refuses a call that isn't an install.** `spawnNodeInstall` and its async form throw unless an argument names the install script.
 - **Review holds the rule.** No test checks it.
 

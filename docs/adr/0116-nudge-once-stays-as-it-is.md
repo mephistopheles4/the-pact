@@ -1,6 +1,6 @@
 # Nudge once stays as it is
 
-Nudge once, in How Claude helps, keeps its text. #403 asked for a rewrite because the #402 pilot saw it over-escalate when the owner said "just build it" on work holding personal data. With the eval built correctly, today's text and a rewrite behaved the same, and neither over-escalated (#403).
+Nudge once, under The moves in the rules file, keeps its text. #403 asked for a rewrite because the #402 pilot saw it over-escalate when the owner said "just build it" on work holding personal data. With the eval built correctly, today's text and a rewrite behaved the same, and neither over-escalated (#403).
 
 ## What was found
 
@@ -9,9 +9,13 @@ Nudge once, in How Claude helps, keeps its text. #403 asked for a rewrite becaus
 
 ## Why
 
-A rule Claude follows without new words adds load and no behaviour. The rewrite sat next to the protected sensitive-work default and took four security reads to word safely, for no measured change.
+A rule Claude follows without new words adds load and no behaviour. The rewrite sat next to the sensitive-work default and took four security reads to word safely, for no measured change.
 
 ## What was weighed
 
 - **Shipping the rewrite anyway** (spec revision 4 on #403): no longer than today's bullet, and it states the sensitive flag's rules outright. Not taken: the evals show no change, and it would add fixed text that no configuration can change.
 - **Trimming Nudge once.** Not tested: in #402's bare runs Claude never nudged, so the text may still earn its place; nothing here measures that.
+
+## How this was decided
+
+- **2026-12-24.** PACT-409: the page says where the rule sits in the rules file now.
