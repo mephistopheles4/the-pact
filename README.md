@@ -10,13 +10,6 @@ Your words are the source code. An agent ships exactly what you said.
 
 </div>
 
-```sh
-npx @mephistopheles4/the-pact@latest
-```
-
-It shows what it would install, and in a terminal asks before it changes
-anything. Run it from your home folder, and read [Install](#install) first.
-
 <p align="center">
   <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/hero.jpg" alt="Pencil illustration of an emptied software office. A developer with a coffee stands frozen in the doorway beside his own sticky note: 'pls clean up the repo before standup'. A smiling robot carries the last potted plant toward a dumpster labelled 'ARCHIVED'. A wall screen reads 'CLEANUP COMPLETE: 4,312 FILES, 9 DESKS, 1 INTERN (ARCHIVED, RECOVERABLE)'." width="800">
 </p>
@@ -134,7 +127,7 @@ The quickest way is the latest release, with Node 24 or later and git. Run it fr
 npx @mephistopheles4/the-pact@latest
 ```
 
-It asks which configuration you want, clones the newest release, does a dry run, and in a terminal asks once before applying it. On a first install it may stop and give you the same command with `--fetch`, which lets it download the pact's packages: check the registry it names, then run that. [Install from a release](docs/install.md#install-from-a-release) says when it asks and what you trust.
+It asks which configuration you want, clones the newest release, does a dry run that shows what it would install, and in a terminal asks once before it installs anything. On a first install it may stop and give you the same command with `--fetch`, which lets it download the pact's packages: check the registry it names, then run that. [Install from a release](docs/install.md#install-from-a-release) says when it asks and what you trust.
 
 To install from a clone instead, run the install script from the repo root. With no switch it is a dry run: it shows what it would change, and installs nothing until you pass `--apply`.
 
