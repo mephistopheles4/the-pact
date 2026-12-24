@@ -99,6 +99,8 @@ const OPT = 'opt';
 const BYKIND = 'kind';
 const COMMON_FIELDS = { repo: REQ, as: OPT, signer: REQ, body_file: REQ };
 const CREATE_FIELDS = { kind: REQ, quote: BYKIND, intent: BYKIND, intent_skip: BYKIND, intent_none: BYKIND, start_none: BYKIND, no_block: BYKIND };
+/** The `updated_at` of the read an edit was drafted from: left out, nothing is compared (PACT-5). */
+const EDIT_READ = { read_at: OPT };
 /** An edit's ask, its quote passages or its no-owner-words reasons, with its reading (`intent` or `intent_skip`), or none of them; the item decides which (S6.1). */
 const EDIT_ASK = { quote: OPT, intent: OPT, intent_skip: OPT, intent_none: OPT, start_none: OPT };
 
@@ -113,10 +115,10 @@ export const SURFACES = Object.freeze({
   'issue-comment': { ...CREATE_FIELDS, issue: REQ, answers: OPT },
   'pull-request-review': { ...CREATE_FIELDS, pr: REQ },
   'review-thread-reply': { ...CREATE_FIELDS, pr: REQ, comment: REQ },
-  'issue-edit': { issue: REQ, ...EDIT_ASK },
-  'pull-request-edit': { pr: REQ, ...EDIT_ASK },
-  'issue-comment-edit': { issue: REQ, comment: REQ, ...EDIT_ASK },
-  'review-thread-reply-edit': { pr: REQ, comment: REQ, ...EDIT_ASK },
+  'issue-edit': { issue: REQ, ...EDIT_READ, ...EDIT_ASK },
+  'pull-request-edit': { pr: REQ, ...EDIT_READ, ...EDIT_ASK },
+  'issue-comment-edit': { issue: REQ, comment: REQ, ...EDIT_READ, ...EDIT_ASK },
+  'review-thread-reply-edit': { pr: REQ, comment: REQ, ...EDIT_READ, ...EDIT_ASK },
 });
 
 /** The fields a surface takes: the common ones and its own. */
@@ -256,7 +258,7 @@ export const SCHEMA = Object.freeze({
     'One JSON document per post, strict: an unknown field, a wrong type, a pattern miss or an over-length value is refused. ' +
     'Code beside the schema decides what a schema cannot: which fields each surface takes (post/field, post/missing), ' +
     'the kind table (post/kind, post/signer, post/status), the quote rules (post/tracker, post/when, post/field, post/owned-line on an offer), ' +
-    'the intent rules (post/status, post/owned-line, text/hidden-line), the edit rules once the item is read (edit/ask, edit/status, edit/confirm), ' +
+    'the intent rules (post/status, post/owned-line, text/hidden-line), the edit rules once the item is read (edit/changed, edit/ask, edit/status, edit/confirm), ' +
     'and the body file (file rules, post/owned-line, text/hidden-line). ' +
     'The surfaces: issue, pull-request, issue-comment, pull-request-review, review-thread-reply, and the four edits ' +
     '(issue-edit, pull-request-edit, issue-comment-edit, review-thread-reply-edit).',
@@ -276,6 +278,8 @@ export const SCHEMA = Object.freeze({
     issue: ID,
     pr: ID,
     comment: ID,
+    // GitHub's `updated_at`, as the read an edit was drafted from gave it (PACT-5).
+    read_at: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' },
     signer: { type: 'string', pattern: SIGNED_RE.source },
     quote: {
       type: 'array',
@@ -348,10 +352,10 @@ export const EXAMPLES = Object.freeze({
   'issue-comment': { repo: 'you/your-repo', kind: 'note', issue: 12, as: 'you', signer: 'build-12', body_file: 'comment.md' },
   'pull-request-review': { repo: 'you/your-repo', kind: 'review', pr: 34, signer: 'review-34', body_file: 'review.md' },
   'review-thread-reply': { repo: 'you/your-repo', kind: 'reply', pr: 34, comment: 5678, signer: 'build-34', body_file: 'reply.md' },
-  'issue-edit': { repo: 'you/your-repo', issue: 12, signer: 'build-12', body_file: 'body.md' },
-  'pull-request-edit': { repo: 'you/your-repo', pr: 34, signer: 'pr-34', body_file: 'body.md' },
-  'issue-comment-edit': { repo: 'you/your-repo', issue: 12, comment: 4321, signer: 'build-12', body_file: 'comment.md' },
-  'review-thread-reply-edit': { repo: 'you/your-repo', pr: 34, comment: 8765, signer: 'build-34', body_file: 'reply.md' },
+  'issue-edit': { repo: 'you/your-repo', issue: 12, read_at: '2026-12-24T07:00:00Z', signer: 'build-12', body_file: 'body.md' },
+  'pull-request-edit': { repo: 'you/your-repo', pr: 34, read_at: '2026-12-24T07:00:00Z', signer: 'pr-34', body_file: 'body.md' },
+  'issue-comment-edit': { repo: 'you/your-repo', issue: 12, comment: 4321, read_at: '2026-12-24T07:00:00Z', signer: 'build-12', body_file: 'comment.md' },
+  'review-thread-reply-edit': { repo: 'you/your-repo', pr: 34, comment: 8765, read_at: '2026-12-24T07:00:00Z', signer: 'build-34', body_file: 'reply.md' },
 });
 
 // ---------------------------------------------------------------- the command line
@@ -822,7 +826,7 @@ function askSegments(p, old = false) {
  * What one post will send, built by buildPlan from the post file and its body
  * file: the fields as the post file names them, with `late` the refusals held
  * for the scan, `sessionPart` the body file's text and `body` the rendered body.
- * @typedef {{ surface: string, labels: string[], draft: boolean, dryRun: boolean, heard: any, repo?: { owner: string, name: string }, as?: string, issue?: string, pr?: string, comment?: string, base?: string, head?: { sent: string, branch: string }, title?: string, kind?: string, answers?: any, quote?: any[], intent?: any, intentSkip?: string, intentNone?: string, startNone?: string, noBlock?: boolean, signer?: string, late?: { rule: string, where: string }[], sessionPart?: string, body?: string }} Plan
+ * @typedef {{ surface: string, labels: string[], draft: boolean, dryRun: boolean, heard: any, repo?: { owner: string, name: string }, as?: string, issue?: string, pr?: string, comment?: string, readAt?: string, base?: string, head?: { sent: string, branch: string }, title?: string, kind?: string, answers?: any, quote?: any[], intent?: any, intentSkip?: string, intentNone?: string, startNone?: string, noBlock?: boolean, signer?: string, late?: { rule: string, where: string }[], sessionPart?: string, body?: string }} Plan
  */
 
 /**
@@ -884,6 +888,7 @@ export function buildPlan(parsed, now = new Date(), heard = false) {
   plan.repo = repo;
   if (doc.as !== undefined) plan.as = doc.as;
   for (const name of ['issue', 'pr', 'comment']) if (doc[name] !== undefined) plan[name] = String(doc[name]);
+  if (doc.read_at !== undefined) plan.readAt = doc.read_at;
   if (doc.base !== undefined) plan.base = doc.base;
   if (doc.head !== undefined) {
     const colon = doc.head.indexOf(':');
@@ -1414,6 +1419,7 @@ export function editItemChecks(plan, item, login) {
   if (item === null || typeof item !== 'object' || Array.isArray(item)) return bad;
   if (typeof item.user?.login !== 'string') return bad;
   if (item.body !== null && typeof item.body !== 'string') return bad;
+  if (plan.readAt !== undefined && typeof item.updated_at !== 'string') return bad;
   if (item.in_reply_to_id !== undefined && item.in_reply_to_id !== null && typeof item.in_reply_to_id !== 'number') return bad;
   if (item.pull_request !== undefined && item.pull_request !== null && (typeof item.pull_request !== 'object' || Array.isArray(item.pull_request))) return bad;
   const repo = `/repos/${plan.repo.owner}/${plan.repo.name}`.toLowerCase();
@@ -1433,6 +1439,7 @@ export function editItemChecks(plan, item, login) {
   if (!target) refusals.push({ rule: 'edit/target', where: 'item' });
   // Another account's item is read no further, so its text never reaches the readers (#394 C27); an own item in the wrong place is still read, so a body rule it breaks is still told.
   if (item.user.login !== login) return { unusable: false, refusals };
+  if (plan.readAt !== undefined && item.updated_at !== plan.readAt) refusals.push({ rule: 'edit/changed', where: 'item' });
   const body = item.body ?? '';
   refusals.push(...bodyRules(body, plan.signer, 'item'));
   return { unusable: false, refusals, body };
@@ -1912,6 +1919,7 @@ function trackerChecks(plan, login, io, ctx) {
 export const NEXT_FOR = Object.freeze({
   'edit/author': 'NEXT: the poster edits only an item its own login wrote. Post a new comment instead, or ask the owner to edit the item by hand.',
   'edit/target': "NEXT: the item isn't where the post says. Check the issue, pull request and comment numbers against the item's page and post again with the right ones. An issue number that is a pull request's, or a thread's first comment, can't be edited here.",
+  'edit/changed': "NEXT: the item changed after the read this edit was drafted from, so sending it could undo that change. Read it again, body and `updated_at` in one call, redraft from that body, and post with the new `read_at`.",
   'edit/unsigned': 'NEXT: the item and the new body must each carry exactly one `Signed: <signer>` line for this post\'s signer, outside a fence: a fence your body_file leaves open hides the new one, so close it. Edit only an item you signed with that signer. For an item posted unsigned, post a new comment, or ask the owner to type the fix on GitHub.',
   'edit/decision': 'NEXT: a body holding the words "owner decision" is never edited, even a quote of them. Post a new comment instead.',
   'edit/ask': "NEXT: an ask item's quote and intent must be the item's own, word for word. Rebuild them from the posted item, never from a kept file, or post a new comment instead.",
