@@ -4,7 +4,7 @@
 
 - **Gone:** the `pr-title/config-owner` refusal and its two test cases. One of them was the only test that a renamed file counts as touched, so the version rule now has its own case for that. Two more cases hold parts of the kept rules no test covered: a look-alike release pull request, and an owner's `!` title run by someone else.
 - **Kept:** only the owner may mark a breaking change with `!`, and only a verified release pull request may move the version.
-- **Next, in its own pull request:** a session deletes the `skip-github-release` line. It comes second because `pr-title` runs from the base commit's script.
+- **After it, in its own pull request:** `skip-github-release` left the config, so release-please makes the tag and the GitHub release when a release pull request merges. It came second because `pr-title` runs from the base commit's script.
 
 ## Record
 
