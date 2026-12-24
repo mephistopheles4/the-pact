@@ -1,11 +1,7 @@
-# Periodic release pull requests (PACT-238): opens and updates one release
-# pull request on main without creating a tag or GitHub release on merge
-# (skip-github-release: true in both this workflow and release-please-config.json).
-# When the release pull request merges, the draft job waits for the gate on the
-# merge commit and makes a draft GitHub release, which has no tag (PACT-393).
-# The owner publishes it; that run moves the merged release pull
-# request's label to `autorelease: tagged`, without which release-please opens
-# no next one. queue: max keeps a later merge from cancelling a waiting run.
+# The pact's releases (PACT-238, PACT-412). After each push to main,
+# release-please keeps one release pull request open. Merging that pull request
+# is the release: release-please then makes the vX.Y.Z tag and the GitHub
+# release, and moves the pull request's label to `autorelease: tagged`.
 # Uses only the built-in github.token, with no checkout, no secret and no
 # ruleset bypass. Gate tests hold this file to an exact allow-list.
 name: release-please
@@ -13,8 +9,6 @@ name: release-please
 on:
   push:
     branches: [main]
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions: {}
@@ -22,11 +16,10 @@ permissions: {}
 concurrency:
   group: release-please
   cancel-in-progress: false
-  queue: max
 
 jobs:
   release-please:
-    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -34,72 +27,6 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - name: Mark the published release pull request as tagged
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version=${TAG#v}
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 0
-          numbers=$(gh pr list --state merged --base main --label 'autorelease: pending' --json number,title,headRefName,isCrossRepository --jq ".[] | select(.title == \"chore(main): release $version\" and (.headRefName | startswith(\"release-please--branches--main\")) and (.isCrossRepository | not)) | .number")
-          for n in $numbers; do
-            gh label create 'autorelease: tagged' --force
-            gh pr edit "$n" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
-          done
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           token: ${{ github.token }}
-          skip-github-release: 'true'
-  draft:
-    if: "github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ')"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Draft the release once the gate is green
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-          MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          refuse() { echo "REFUSED: $1"; echo "NEXT: $2"; exit 1; }
-          by_hand='the owner publishes this release by hand (docs/releasing.md, "When no draft appears").'
-          title=${MESSAGE%%$'\n'*}
-          pattern='^chore\(main\): release ([0-9]+\.[0-9]+\.[0-9]+)( \(#[0-9]+\))?$'
-          [[ $title =~ $pattern ]] || refuse 'the merge commit names no release version.' "$by_hand"
-          version=${BASH_REMATCH[1]}
-          tag=v$version
-          packaged=$(gh api "repos/$GH_REPO/contents/package.json?ref=$COMMIT" --jq '.content | @base64d | fromjson | .version') || refuse 'package.json could not be read at the commit.' 're-run this job.'
-          [ "$packaged" = "$version" ] || refuse "package.json at the commit does not hold version $version." "$by_hand"
-
-          gate=
-          asked=
-          until [ "$gate" = 'completed success' ]; do
-            case $gate in completed*) refuse "the gate did not pass on $COMMIT." "re-run the gate on that commit, then this job; if the code is at fault, merge the fix, then the owner publishes by hand on the green fix commit." ;; esac
-            [ "$SECONDS" -lt 2400 ] || refuse "the gate had not passed on $COMMIT after 40 minutes." 'once the gate is green on that commit, re-run this job.'
-            [ -z "$asked" ] || sleep 30
-            asked=yes
-            gate=$(gh run list --workflow gate.yml --commit "$COMMIT" --event push --branch main --limit 1 --json status,conclusion --jq '.[] | "\(.status) \(.conclusion)"') || gate=
-          done
-
-          found=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | [.draft, .target_commitish, .html_url] | @tsv") || refuse 'the releases could not be listed.' 're-run this job.'
-          if [ -n "$found" ]; then
-            if [[ $found != *$'\n'* && $found == "true"$'\t'"$COMMIT"$'\t'* ]]; then
-              echo "The draft is already there: ${found##*$'\t'}"
-              echo "Commit $COMMIT: the owner checks and publishes it."
-              exit 0
-            fi
-            refuse "a release or draft for $tag is already there, and it is not one draft at $COMMIT." 'if it is a draft, the owner deletes every draft for this version and re-runs this job; if the owner has published it, nothing is left to do.'
-          fi
-
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/CHANGELOG.md?ref=$COMMIT" > "$RUNNER_TEMP/changelog.md" || refuse 'CHANGELOG.md could not be read at the commit.' 're-run this job.'
-          awk -v start="## [$version]" 'index($0, start) == 1 { on = 1; print; next } on && /^## / { exit } on' "$RUNNER_TEMP/changelog.md" > "$RUNNER_TEMP/release-notes.md"
-          [ "$(grep -c '[^[:space:]]' "$RUNNER_TEMP/release-notes.md")" -gt 1 ] || refuse "CHANGELOG.md at the commit has no notes for $version." "$by_hand"
-          link=$(gh release create "$tag" --draft --target "$COMMIT" --title "$tag" --notes-file "$RUNNER_TEMP/release-notes.md") || refuse 'GitHub did not make the draft.' "delete any draft for $tag, then $by_hand"
-          echo "Draft made: $link"
-          echo "Commit $COMMIT: the owner checks and publishes it."

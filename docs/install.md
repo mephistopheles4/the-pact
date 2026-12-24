@@ -1077,8 +1077,8 @@ steered into driving a terminal ([threat model](threat-model.md)).
 `--home <path>` installs under another home folder.
 
 **What you trust.** The same as for a clone install: the owner's GitHub
-account, and release tags only the owner can create and nobody can move or
-delete. npm adds the bootstrap, published once and changed rarely; `npx`
+account and whoever can write to the repository, since any of them can make a
+release tag and `npx` takes the highest. Nobody can move or delete one. npm adds the bootstrap, published once and changed rarely; `npx`
 checks no provenance before it runs it. The new release's own code runs during
 the dry run, before the question, so the question does not protect you from a
 bad release.
@@ -1095,8 +1095,7 @@ which may have failed or still be running, and its first line and its question
 say so. It takes the options above, but for `--release`.
 
 **Main's code runs during the dry run,** before the question, so answering no
-does not stop it. What reaches `main` rests on the rules for merging there, and
-not on a tag only the owner can create.
+does not stop it. What reaches `main` rests on the rules for merging there.
 
 It clones main's whole history, so the install can tell that main is ahead of
 your last install. When it asks nothing, or after a no, it names the folder

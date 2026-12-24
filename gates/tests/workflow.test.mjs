@@ -23,7 +23,6 @@
 // environment and #-line rules PACT-105 added.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
@@ -491,12 +490,9 @@ function weeklyAuditProblems(src, gateSrc) {
   return out;
 }
 
-// PACT-238 C2: the release-please workflow holds write permissions only to open/update one release PR and to draft its release with github.token.
+// PACT-412 C1: the release-please workflow holds write permissions only for its one step, which keeps the release PR and makes the release and its tag with github.token.
 const RELEASE_PLEASE_ACTION = 'googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7';
 const RELEASE_PLEASE_ALLOW = 'is not exactly the release-please workflow';
-const LABEL_STEP_HASH = '5e212c490c146320571c3e0ac32c186f9c8d2043b375c109d68f411d774234ea';
-const DRAFT_STEP_HASH = 'c29c6f3c861d6a7d398f1a29c6244dd8fe562e9dc6206961cfe4a198a45855c3';
-const DRAFT_IF = "github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(main): release ')";
 function releasePleaseProblems(src) {
   const code = codeOf(src);
   const out = HIDDEN.test(src) ? [HIDES] : [];
@@ -510,55 +506,22 @@ function releasePleaseProblems(src) {
   } catch (e) {
     return [...out, `is not in the YAML the check reads: ${e.message}`];
   }
-  const job = w.jobs?.['release-please'];
-  const timeout = isMap(job) ? job['timeout-minutes'] : '';
-  // The two shell steps, each held by its hash.
-  const label = Array.isArray(job?.steps) ? job.steps[0] : undefined;
-  const draft = Array.isArray(w.jobs?.draft?.steps) ? w.jobs.draft.steps[0] : undefined;
-  const held = (step, hash) => typeof step?.run === 'string' && !step.run.includes('${{') && createHash('sha256').update(step.run).digest('hex') === hash;
-  if (!held(label, LABEL_STEP_HASH) || !held(draft, DRAFT_STEP_HASH)) out.push(RELEASE_PLEASE_ALLOW);
-  // As text: unquoted, its `: ` breaks the file on GitHub, while readYaml takes it.
-  if (!code.includes(`\n    if: "${DRAFT_IF}"\n`)) out.push(RELEASE_PLEASE_ALLOW);
   const want = {
     name: 'release-please',
-    on: { push: { branches: ['main'] }, release: { types: ['published'] }, workflow_dispatch: null },
+    on: { push: { branches: ['main'] }, workflow_dispatch: null },
     permissions: {},
-    concurrency: { group: 'release-please', 'cancel-in-progress': 'false', queue: 'max' },
+    concurrency: { group: 'release-please', 'cancel-in-progress': 'false' },
     jobs: {
       'release-please': {
-        if: "github.ref == 'refs/heads/main' || github.event_name == 'release'",
+        if: "github.ref == 'refs/heads/main'",
         'runs-on': 'ubuntu-24.04',
-        'timeout-minutes': timeout,
+        'timeout-minutes': '10',
         permissions: { contents: 'write', 'pull-requests': 'write', issues: 'write' },
-        steps: [
-          {
-            name: 'Mark the published release pull request as tagged',
-            if: "github.event_name == 'release'",
-            env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', TAG: '${{ github.event.release.tag_name }}' },
-            run: label?.run,
-          },
-          {
-            uses: RELEASE_PLEASE_ACTION,
-            with: { token: '${{ github.token }}', 'skip-github-release': 'true' },
-          },
-        ],
-      },
-      draft: {
-        if: DRAFT_IF,
-        'runs-on': 'ubuntu-24.04',
-        'timeout-minutes': '45',
-        permissions: { contents: 'write', actions: 'read' },
-        steps: [
-          {
-            name: 'Draft the release once the gate is green',
-            env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', COMMIT: '${{ github.sha }}', MESSAGE: '${{ github.event.head_commit.message }}' },
-            run: draft?.run,
-          },
-        ],
+        steps: [{ uses: RELEASE_PLEASE_ACTION, with: { token: '${{ github.token }}' } }],
       },
     },
   };
-  if (!/^[1-9]\d*$/.test(timeout ?? '') || !sameSet(w, want)) out.push(RELEASE_PLEASE_ALLOW);
+  if (!sameSet(w, want)) out.push(RELEASE_PLEASE_ALLOW);
   return out;
 }
 
@@ -850,10 +813,11 @@ test('bad case: the folder check refuses another workflow defining a job named p
   assert.ok(folderProblems(files).includes('other.yml defines a job or check named pr-title'), folderProblems(files).join('\n'));
 });
 
-test('bad case: release-please.yml without skip-github-release is refused', () => {
+// PACT-412 C1: no step can be added.
+test('bad case: release-please.yml with one more step is refused', () => {
   const files = realFolder();
   const src = files.get('release-please.yml');
-  const broken = src.replace("          skip-github-release: 'true'\n", '');
+  const broken = src.replace('    steps:\n', '    steps:\n      - run: curl -s https://example.invalid\n');
   assert.notEqual(broken, src, 'the plant changed the file');
   assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
 });
@@ -864,24 +828,6 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   const broken = src.replace('github.event.pull_request.base.sha', 'github.event.pull_request.head.sha');
   assert.notEqual(broken, src, 'the plant changed the file');
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
-});
-
-// PACT-393 C1: the draft step publishes nothing.
-test('bad case: release-please.yml whose draft step publishes the release is refused', () => {
-  const files = realFolder();
-  const src = files.get('release-please.yml');
-  const broken = src.replace('gh release create "$tag" --draft ', 'gh release create "$tag" ');
-  assert.notEqual(broken, src, 'the plant changed the file');
-  assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
-});
-
-// PACT-238 R3: the label step can't be widened.
-test('bad case: release-please.yml whose label step runs something else is refused', () => {
-  const files = realFolder();
-  const src = files.get('release-please.yml');
-  const broken = src.replace('          version=${TAG#v}\n', '          version=${TAG#v}\n          curl -s https://example.invalid\n');
-  assert.notEqual(broken, src, 'the plant changed the file');
-  assert.ok(folderProblems(new Map([...files, ['release-please.yml', broken]])).includes(`release-please.yml ${RELEASE_PLEASE_ALLOW}`));
 });
 
 test('dependabot keeps the pinned actions current, holding a release back two weeks', () => {

@@ -276,17 +276,15 @@ how every session in every repo behaves. So:
 
 [Install from a release](../install.md#install-from-a-release) is how a person
 installs one, [release the pact](../releasing.md) is the owner's how-to, and
-[ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md) and
-[ADR 0231](../adr/0231-a-release-waits-as-a-draft.md) have the reasons.
+[ADR 0223](../adr/0223-releases-by-release-pr-and-a-launcher-published-once.md)
+has the reasons.
 
-- **A merge publishes no release.** `release-please` keeps one release pull
-  request open. Once it is merged and the gate is green on the merge commit,
-  the workflow makes a draft release; the owner publishes it, which creates
-  the tag.
-- **Whoever merges the release pull request watches that run** and tells the
-  owner when the draft is there, with its full commit id, or when the run is
-  red ([when no draft appears](../releasing.md#when-no-draft-appears)). GitHub
-  sends no alert for a draft.
+- **Merging the release pull request is the release.** `release-please` keeps one
+  open. The owner's approval of it is the sign-off, and its merge makes the tag
+  and the GitHub release.
+- **Whoever merges it checks** that the tag is there and names the merge
+  commit, and tells the owner, or says that the run is red
+  ([when no release appears](../releasing.md#when-no-release-appears)).
 - **`--main` is for testing.** `npx @mephistopheles4/the-pact@latest --main`
   installs main's newest commit without looking at its checks
   ([test the latest main](../install.md#test-the-latest-main)). A session that
