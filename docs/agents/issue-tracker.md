@@ -300,9 +300,7 @@ Holds for every session that can reach this repo's project on Linear. "That work
   the others say it stays open. CI fails a ready pull request when a ticket in
   its title, or in a commit subject's scope such as `fix(PACT-1): ...`, has
   neither line. A ticket named anywhere else is background and needs none.
-- **A ticket is `Done` when its work merges.** A real try that is left gets its
-  own small ticket, saying who does it and what to look at. Nobody reopens the
-  first ticket for it.
+- **A ticket is `Done` when its work merges.**
 - **A session sets its own Linear app as the delegate of each item it takes,**
   in the same `save_issue` call that assigns the owner: `delegate` is the user
   id the connector's `whoami` gives. Linear then shows which agent holds the
