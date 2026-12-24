@@ -21,7 +21,7 @@ A check the threat model names as a control stays: the threat model relies on it
 | The poster never rewrites a body | A rewrite would post text the session never wrote; what lands is what it wrote and checked |
 | `as/not-app`, `pin/check`, `app/token` | A control with an app |
 | `as/missing`, `as/differs` | With no app, nothing else says which login a post goes out as |
-| `owner/github` | GitHub follows a renamed or transferred repo, so the poster asks it who owns the repo: an old name can't carry a post to a new owner. Who owns the repo is otherwise no reason to refuse; the login's or the app's own access decides |
+| `owner/github` | GitHub follows a renamed or transferred repo, so the poster asks it who owns the repo and refuses one whose owner changed. It misses a repo renamed under the same owner, and an old owner name someone else has taken since. Who owns the repo is otherwise no reason to refuse; the login's or the app's own access decides |
 | The decision mark and owned lines (`edit/decision`, `post/owned-line`), read as plain text and after NFKC | With no app, a forged "Owner decision, from chat." under the owner's login counts as the owner's decision |
 | The `file/` rules and `text/body-length` | Small, and no read of the wrong file |
 | The ask and read-back machinery | It carries out `review.md`'s record rules, which neither the threat model nor an app does |

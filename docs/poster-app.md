@@ -43,9 +43,10 @@ home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
   author are the bot. `post/tracker` compares with the pin's owner, so a tracker
   comment the app wrote is refused when quoted as the owner's.
 - **Whose repo.** The poster refuses no owner; `owner/github` only notices a
-  renamed or moved repo. gh-app-auth has a credential only for the repos its
+  repo whose owner changed. gh-app-auth has a credential only for the repos its
   config's pattern covers, the pin's owner's, so a post to another account's
-  repo fails there, and nothing is posted.
+  repo fails there and nothing is posted. The poster can't tell that failure
+  from an unclear answer, so its `NEXT:` line says the post may have landed.
 - **The token's rights** are the app's: every permission it holds, on every
   repo its installation covers. The poster never sees the token.
 - **A dry run** still checks `as`, reads nothing, and says

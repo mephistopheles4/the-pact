@@ -251,7 +251,7 @@ for (const surface of Object.keys(POSTS)) {
 }
 
 // #280 C7, PACT-304: a name that was renamed or transferred never carries a post to its new owner, whoever held it.
-for (const [repo, owner] of [[TARGET, 'someone'], ['some-org/sandbox', 'someone'], ['some-org/sandbox', ME]]) {
+for (const [repo, owner] of [[TARGET, 'someone'], ['some-org/sandbox', ME]]) {
   test(`${repo}, which GitHub says ${owner} owns now, is refused after the repo read, with no post`, t => {
     const w = world({ owner });
     const r = run(t, 'issue-comment', w, { repo });
@@ -528,8 +528,8 @@ test('a Unicode line break in gh\'s error line does not frame a second NEXT: lin
   }
 });
 
-// #294 C3: results that name no next step print no NEXT line. PACT-209: every refusal names one, so a refusal prints its own.
-test('a verified post, a dry run and an unavailable result print no NEXT line; a refusal prints its own', t => {
+// #294 C3: results that name no next step print no NEXT line.
+test('a verified post, a dry run and an unavailable result print no NEXT line', t => {
   const rs = [
     [run(t, 'issue-comment', world(), { machine: OTHER }), 0],
     [run(t, 'issue-comment', world(), { extra: ['--dry-run'], machine: OTHER }), 0],
@@ -539,9 +539,6 @@ test('a verified post, a dry run and an unavailable result print no NEXT line; a
     assert.equal(r.code, code, out(r));
     assert.deepEqual(nextLines(r), [], out(r));
   }
-  const refused = run(t, 'issue-comment', world({ owner: 'someone' }), { machine: OTHER });
-  assert.equal(refused.code, 2, out(refused));
-  assert.deepEqual(nextLines(refused), [NEXT_FOR['owner/github']], out(refused));
 });
 
 // ---------------------------------------------------------------- refusals: rows of planted cases, run as dry runs

@@ -460,8 +460,8 @@ test('C4: an unclosed comment or fold in the read-back or the body file is refus
 
 // ---------------------------------------------------------------- C4: the tracker read
 
-/** A fake GitHub for a tracker read: the login, the repo, comments by id, and one post with its read-back. */
-function world({ comments = {}, login = ME, fail = {} } = {}) {
+/** A fake GitHub for a tracker read: the login, the repo, comments by id, and one post with its read-back. `repo` is the one repo there is. */
+function world({ repo = TARGET, comments = {}, login = ME, fail = {} } = {}) {
   const calls = [];
   const stored = new Map();
   const gh = (args, input) => {
@@ -470,7 +470,7 @@ function world({ comments = {}, login = ME, fail = {} } = {}) {
     const path = args[args.indexOf('--method') + 2];
     if (fail[path]) return { ok: false, stdout: '', stderr: fail[path] };
     if (method === 'GET' && path === 'user') return { ok: true, stdout: JSON.stringify({ login }), stderr: '' };
-    if (method === 'GET' && path === `repos/${TARGET}`) return { ok: true, stdout: JSON.stringify({ owner: { login } }), stderr: '' };
+    if (method === 'GET' && path === `repos/${repo}`) return { ok: true, stdout: JSON.stringify({ owner: { login: repo.split('/')[0] } }), stderr: '' };
     let m;
     if (method === 'GET' && (m = path.match(/^repos\/[^/]+\/[^/]+\/issues\/comments\/(\d+)$/)) && Object.hasOwn(comments, m[1])) return { ok: true, stdout: JSON.stringify(comments[m[1]]), stderr: '' };
     if (method === 'POST' && /\/issues\/\d+\/comments$/.test(path)) {
@@ -528,6 +528,15 @@ test('C4: a tracker passage whose comment is another author\'s, in another repo,
     refuses(r, 'post/tracker', where, ['zzcommenttext', secretBody]);
     assert.equal(w.calls.filter(c => c.args.includes('POST')).length, 0, what);
   }
+});
+
+// PACT-304: on a repo someone else owns, that owner's comment still never counts as the login's words
+test('PACT-304: a tracker passage from a comment by the repo\'s owner, who is not the login, is refused post/tracker', t => {
+  const repo = 'someone/sandbox';
+  const w = world({ repo, comments: { 7777: { ...comment(undefined, 'someone'), issue_url: `https://api.github.com/repos/${repo}/issues/3` } } });
+  const r = run(t, 'issue', { ...ISSUE, repo, quote: [tracker()] }, { gh: w.gh, dry: false });
+  refuses(r, 'post/tracker', 'quote[0].comment', []);
+  assert.equal(w.calls.filter(c => c.args.includes('POST')).length, 0);
 });
 
 // #524 C4: P27

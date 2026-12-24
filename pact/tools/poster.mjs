@@ -41,8 +41,8 @@
 // text, as written and as normalised copies; it refuses no token shape,
 // email address, path or session id (#326, #364, #366, #441). It runs no table,
 // fence, wrap or link check, and never rewrites the body. Before it posts, it
-// checks that GitHub still gives the repo the owner the post names, so a renamed
-// or moved repo is noticed (owner/github), and reads each tracker comment a
+// checks that GitHub still gives the repo the owner the post names, so a repo
+// that changed owner is noticed (owner/github), and reads each tracker comment a
 // quote cites (post/tracker). Whoever owns the repo, GitHub decides whether the
 // login or the app may write there. The scans are a backstop for
 // accidents, not a guard against a session that sets out to get past them.
@@ -2082,9 +2082,10 @@ function send(s, io, app) {
       who = { post: login, owner: login };
     }
 
-    // The owner GitHub gives for the repo, which follows a rename or a
-    // transfer, so an old name can't carry a post to a new owner. GitHub's
-    // logins ignore capitals, so this does too.
+    // The owner GitHub gives for the repo, which follows a transfer or an
+    // owner's rename. It misses a repo renamed under the same owner, and an
+    // old owner name someone else has taken since. GitHub's logins ignore
+    // capitals, so this does too.
     const repoRead = get(ghArgs('GET', `repos/${plan.repo.owner}/${plan.repo.name}`, false));
     const owner = repoRead.ok ? parseJson(repoRead.stdout)?.owner?.login : undefined;
     if (!isLogin(owner)) return { code: 4, lines: [...(repoRead.ok ? ['the repo read gave no owner'] : [saidLine(repoRead.stderr, ctx)]), 'RESULT: unavailable'] };
