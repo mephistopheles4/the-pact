@@ -1,7 +1,7 @@
 // program.mjs (PACT-293): finding a program on PATH, and running one, for the
 // tools that start other programs. The lookup is the `which` package and the
 // run is `cross-spawn`; this file keeps the one rule neither package keeps:
-// the current folder is never searched. On Windows `which` looks in the
+// the current folder is searched only when PATH names it by an absolute path. On Windows `which` looks in the
 // current folder before PATH, and takes a relative PATH entry as given, so
 // only absolute entries go in and only a match inside one of them comes out.
 // `cross-spawn` is always handed that absolute path, so it does no lookup of
@@ -30,8 +30,8 @@ export function absoluteEntries(env, platform) {
 }
 
 /**
- * `name`'s absolute path from PATH's absolute entries, or null: never the
- * current folder, never a relative entry. `exts` is the Windows extensions to
+ * `name`'s absolute path from PATH's absolute entries, or null.
+ * `exts` is the Windows extensions to
  * try, in order (`.EXE` alone unless the caller takes an npm `.cmd` too); an
  * extension earlier in the list wins over an entry earlier in PATH, and one
  * element holding several (`.COM;.EXE`) searches them as the shell does, entry

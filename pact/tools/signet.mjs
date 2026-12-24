@@ -139,7 +139,7 @@ export const NEXT = Object.freeze({
   'secret/env': 'NEXT: unset the variable that holds pass://, pass the reference with --secret, and run again.',
   command: 'NEXT: name a program on PATH after `--`, not pass-cli, with no pass:// in its arguments; pass references with --secret.',
   'command/shell': 'NEXT: name the shell after `--`, as in pwsh -NoProfile -Command ... or sh -c ..., and run again.',
-  log: "NEXT: check that ~/.pact may be written and has room, then run again; nothing ran.",
+  log: `NEXT: check that signet's data folder, which holds the log ${SIGNET} status --provider <p> names, may be written and has room, then run again; nothing ran.`,
   list: `NEXT: run ${SIGNET} status --provider <p>; if it is ready, run list again, else the owner runs setup.`,
   'list/shape': 'NEXT: pass-cli may have changed its output. Tell the owner; name the secret by its reference with run instead.',
   store: `NEXT: run ${SIGNET} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
@@ -647,8 +647,8 @@ export function insideHere(io, dir) {
 }
 
 /**
- * A program on PATH (with PATHEXT on Windows, in the shell's order), never in the working folder or its tree
- * (program.mjs, then insideHere); a name with a separator is taken as given.
+ * A program on PATH (with PATHEXT on Windows, in the shell's order), passing over the entries insideHere
+ * finds (program.mjs); a name with a separator is taken as given.
  */
 export function findProgram(io, name) {
   if (/[\\/]/.test(name)) {
@@ -717,7 +717,7 @@ async function setup(io, p, b, { store, passCli }) {
     }
     if (hasState(io, p, row)) refuse('manager/other');
   }
-  // The program: an absolute --program (or --pass-cli), or PATH, never the working folder.
+  // The program: an absolute --program (or --pass-cli), taken wherever it is, or PATH.
   if (passCli !== undefined && !fullPath(io, passCli)) refuse('usage');
   const path = passCli ?? findProgram(io, b.program);
   // A PATH entry a project tool put inside the working folder (a clone's bin, a venv) can't supply the program the token goes to:
