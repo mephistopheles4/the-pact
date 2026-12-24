@@ -1,0 +1,179 @@
+// What the install puts into each harness's own files, as parts and forms (PACT-379).
+// A part is named by what it is for, so one harness's gap shows against the others.
+// A form is how the part is written: its file, its structure, its key names and each
+// value's type, one line per key. It never holds a command, a path, a text or what a
+// list contains, so an ordinary edit leaves it as it was.
+//
+// Pure decisions over files handed in: importing this file touches nothing.
+import { depsRequire } from '../../pact/deps-load.mjs';
+
+export const RECORD = 'harnesses/verified.json';
+const TABLE = 'gates/tests/harness-parts.mjs';
+
+/** The parts whose place is a key: [file, key path, part]. The first row whose path starts the key's wins. */
+const KEYS = Object.freeze([
+  ['.claude/settings.json', 'permissions.deny', 'guard'],
+  ['.claude/settings.json', 'permissions.ask', 'guard'],
+  ['.claude/settings.json', 'permissions.allow', 'allow-rules'],
+  ['.claude/settings.json', 'permissions.defaultMode', 'auto-mode'],
+  ['.claude/settings.json', 'skipAutoPermissionPrompt', 'auto-mode'],
+  ['.claude/settings.json', 'autoCompactWindow', 'hand-off'],
+  ['.claude/settings.json', 'statusLine', 'status-line'],
+  ['.claude/settings.json', 'env', 'github-app'],
+  ['.codex/config.toml', 'allow_login_shell', 'github-app'],
+  ['.codex/config.toml', 'shell_environment_policy.set', 'github-app'],
+  ['.codex/config.toml', 'sandbox_workspace_write.writable_roots', 'hand-off'],
+  ['.gemini/antigravity-cli/settings.json', 'statusLine', 'status-line'],
+  ['.gemini/antigravity-cli/settings.json', 'permissions.allow', 'allow-rules'],
+  ['.gemini/config/config.json', 'userSettings.globalPermissionGrants.allow', 'allow-rules'],
+]);
+/** Maps whose keys are names a person or a tool picks, not the harness's own keys. */
+const NAME_MAPS = Object.freeze(['env', 'shell_environment_policy.set']);
+/** run.mjs runs each hook whose arguments it is given. */
+const RUN_ARGS = Object.freeze({ '--handoff': 'hand-off', '--weekly': 'usage', '--session': 'usage' });
+
+/** @typedef {{ text: string, link?: boolean }} File */
+/** @typedef {Record<string, Record<string, string[]>>} Forms harness, then part, then its lines */
+
+const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** One line per leaf of `value`: its key path and its type, list items merged. @param {any} value @param {string} at @returns {string[]} */
+function leaves(value, at) {
+  if (Array.isArray(value)) return value.length ? value.flatMap(v => leaves(v, `${at}[]`)) : [`${at}[]`];
+  if (!isObject(value)) return [`${at}: ${value === null ? 'null' : typeof value}`];
+  return Object.entries(value).flatMap(([k, v]) => leaves(v, `${at ? `${at}.` : ''}${NAME_MAPS.includes(at) ? '<name>' : k}`));
+}
+
+/** A file as a document: JSON, TOML, YAML, or a Markdown file's header; null for one with none. @param {string} rel @param {string} text */
+function documentOf(rel, text) {
+  if (rel.endsWith('.json')) return JSON.parse(text);
+  if (rel.endsWith('.toml')) return depsRequire('smol-toml').parse(text);
+  if (rel.endsWith('.yaml')) return depsRequire('yaml').parse(text);
+  const header = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(text);
+  return header ? depsRequire('yaml').parse(header[1]) : null;
+}
+
+/** The form of a whole file, under the name `shown`. @param {string} shown @param {string} rel @param {string} text */
+function fileForm(shown, rel, text) {
+  const doc = documentOf(rel, text);
+  return doc === null ? [`${shown}: text`] : leaves(doc, '').map(l => `${shown}: ${l}`);
+}
+
+/** The form of a Codex rules file: each call's name and its argument names. The pact writes the text, one argument a line or all on one. */
+const rulesForm = (rel, text) => [...text.matchAll(/^(\w+)\(([\s\S]*?)\)$/gm)].map(([, call, body]) => `${rel}: ${call}(${[...body.matchAll(/(?:^|, )\s*(\w+) = /gm)].map(m => m[1]).sort().join(', ')})`);
+
+/** The parts one hook entry serves, from the scripts it starts. @param {any} entry */
+function hookParts(entry) {
+  const words = (entry.hooks ?? [entry]).flatMap(h => [h.command, ...(h.args ?? [])]).join(' ').replaceAll('\\', '/');
+  const script = /\.pact\/([\w-]+)\/([\w-]+)\.(?:mjs|cmd)/.exec(words);
+  if (!script) return ['a hook that starts no script of the pact'];
+  if (script[1] === 'guard') return ['guard'];
+  if (script[2] !== 'run') return [`hook ${script[2]}`];
+  return [...new Set((words.match(/--[a-z-]+/g) ?? ['with no argument']).map(a => RUN_ARGS[a] ?? `hook run ${a}`))];
+}
+
+/**
+ * The parts found in `files` (path under the home folder, to its text), and what no part covers.
+ * @param {Record<string, File>} files @param {any[]} known harnesses/known.json
+ * @returns {{ forms: Forms, unknown: string[] }}
+ */
+export function partsOf(files, known) {
+  /** @type {Record<string, Record<string, Set<string>>>} */
+  const found = Object.fromEntries(known.map(h => [h.id, {}]));
+  const unknown = new Set();
+  const add = (id, part, lines) => {
+    found[id][part] ??= new Set();
+    for (const l of lines) found[id][part].add(l);
+  };
+  const plain = p => p.replace(/^~\//, '');
+  for (const [rel, { text, link = false }] of Object.entries(files)) {
+    const h = known.find(x => [x.rules.path, x.agents.dir, x.skills?.dir, x.commands?.dir, x.hooks.file].some(p => p && plain(p).split('/')[0] === rel.split('/')[0]));
+    const under = dir => (dir && rel.startsWith(`${plain(dir)}/`) ? rel.slice(plain(dir).length + 1) : null);
+    if (!h) unknown.add(rel);
+    else if (rel === plain(h.rules.path)) add(h.id, 'rules', fileForm(rel, rel, text));
+    else if (under(h.agents.dir)) add(h.id, 'agents', fileForm(rel.replace(/[^/]+(\.\w+)$/, '<name>$1'), rel, text));
+    else if (under(h.commands?.dir)) add(h.id, 'commands', fileForm(rel.replace(/[^/]+(\.\w+)$/, '<name>$1'), rel, text));
+    else if (under(h.skills?.dir)) {
+      const [, ...rest] = under(h.skills.dir).split('/');
+      add(h.id, 'commands', fileForm(`${plain(h.skills.dir)}/<name> (${link ? 'link' : 'folder'})/${rest.join('/')}`, rel, text));
+    } else if (/^\.codex\/rules\/[^/]+\.rules$/.test(rel)) add(h.id, 'allow-rules', rulesForm(rel, text));
+    else if (rel === plain(h.hooks.file) || KEYS.some(([file]) => file === rel)) {
+      const doc = documentOf(rel, text);
+      if (rel === plain(h.hooks.file)) {
+        // Claude Code and Codex keep every event under `hooks`; Antigravity keeps them under a group's name.
+        for (const [group, events] of Object.entries(doc).filter(([k]) => h.hooks.format === 'antigravity' || k === 'hooks')) {
+          for (const [event, entries] of Object.entries(events)) for (const e of entries) for (const part of hookParts(e)) add(h.id, part, leaves([e], `${group}.${event}`).map(l => `${rel}: ${l}`));
+          delete doc[group];
+        }
+      }
+      for (const l of leaves(doc, '')) {
+        const row = KEYS.find(([file, key]) => file === rel && (l === key || [':', '.', '['].some(c => l.startsWith(key + c))));
+        if (row) add(h.id, row[2], [`${rel}: ${l}`]);
+        else unknown.add(`${rel}: ${l}`);
+      }
+    } else unknown.add(rel);
+  }
+  const forms = Object.fromEntries(Object.entries(found).map(([id, parts]) => [id, Object.fromEntries(Object.entries(parts).map(([p, lines]) => [p, [...lines].sort()]))]));
+  return { forms, unknown: [...unknown] };
+}
+
+const FIELDS = Object.freeze({
+  checked: ['form', 'claim', 'date', 'version', 'os', 'how', 'evidence'],
+  unproved: ['form', 'claim', 'issue'],
+  missing: ['claim', 'issue'],
+});
+/** What is wrong with an entry on its own, or null. @param {any} e @param {(rel: string) => boolean} exists */
+function entryFault(e, exists) {
+  const fields = Object.hasOwn(FIELDS, e.status) ? FIELDS[e.status] : null;
+  if (fields === null) return `its status is not ${Object.keys(FIELDS).join(', ')}`;
+  const lacks = fields.filter(f => !e[f]?.length);
+  if (lacks.length) return `a ${e.status} entry lacks ${lacks.join(', ')}`;
+  if (e.status !== 'checked') return /^PACT-\d+$/.test(e.issue) ? null : 'its issue is not a PACT- id';
+  if (e.how !== 'probe') return 'its how is not probe: reading the docs or the source is not a check';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return 'its date is not YYYY-MM-DD';
+  return exists(e.evidence) ? null : 'its evidence file does not exist';
+}
+
+/** The hook events a form's lines name. @param {string[]} lines */
+const eventsOf = lines => new Set(lines.map(l => /: [\w-]+\.([A-Z]\w*)\[\]/.exec(l)?.[1]).filter(Boolean));
+
+/**
+ * Every way the parts found and the record disagree, each as a text that names the part, the harness and the file.
+ * @param {{ forms: Forms, unknown: string[] }} found @param {any} record harnesses/verified.json
+ * @param {(rel: string) => boolean} exists whether a repo path exists
+ * @returns {string[]}
+ */
+export function check({ forms, unknown }, record, exists) {
+  const ids = Object.keys(forms);
+  const out = unknown.map(u => `no part covers ${u}\nNEXT: add it to the table in ${TABLE}, then record its part for every harness in ${RECORD}.`);
+  const parts = new Set(ids.flatMap(id => [...Object.keys(forms[id]), ...Object.keys(record[id]?.parts ?? {})]));
+  for (const part of [...parts].sort()) {
+    for (const id of ids) {
+      const entry = record[id]?.parts?.[part];
+      const now = forms[id][part];
+      const say = (why, more = []) => out.push([
+        `${part} on ${id}: ${why} (${RECORD})`,
+        ...more,
+        ...(now ? [`  its form now: ${JSON.stringify(now)}`] : []),
+        now
+          ? `NEXT: try the part on the real ${id} and record that under ${id}.parts in ${RECORD}, or record it as unproved with the issue that tracks ${id}'s gaps.`
+          : `NEXT: build the part for ${id}, or record it as missing under ${id}.parts in ${RECORD}, with the issue that tracks ${id}'s gaps.`,
+      ].join('\n'));
+      if (!entry) {
+        say(now ? 'it ships with no record' : 'it is not written there, and no record says so');
+        continue;
+      }
+      const fault = entryFault(entry, exists);
+      if (fault) say(fault);
+      else if (entry.status === 'missing' ? now : !now) say(now ? 'the record says it is missing, and it is written' : 'the record has it, and it is no longer written');
+      else if (now) {
+        const [added, gone] = [now.filter(l => !entry.form.includes(l)), entry.form.filter(l => !now.includes(l))];
+        const before = eventsOf(entry.form);
+        const events = [...eventsOf(added)].filter(e => !before.has(e));
+        const asks = events.length ? [`  new hook event: ${events.join(', ')}. Do ${ids.filter(x => x !== id).join(' and ')} need the same?`] : [];
+        if (added.length || gone.length) say('its form is not the one recorded', [...added.map(l => `  + ${l}`), ...gone.map(l => `  - ${l}`), ...asks]);
+      }
+    }
+  }
+  return out;
+}
