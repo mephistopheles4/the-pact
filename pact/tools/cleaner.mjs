@@ -632,7 +632,11 @@ export function sessionCwds(home, platform = process.platform, gone = () => fals
   };
   const claude = join(home, '.claude');
   const top = list(claude);
-  if (!top) return [];
+  if (!top) {
+    // A settings folder that is there and can't be listed stops the run too.
+    if (lstatSync(claude, { throwIfNoEntry: false })) throw fail();
+    return [];
+  }
   let entry = top.find(e => e.name === 'sessions');
   if (!entry && FOLDS(platform)) {
     const same = top.filter(e => e.name.toLowerCase() === 'sessions');
@@ -642,7 +646,8 @@ export function sessionCwds(home, platform = process.platform, gone = () => fals
   if (!entry) return [];
   const dir = join(claude, entry.name);
   const files = list(dir);
-  if (!files) return [];
+  // A sessions folder that can't be listed stops the run.
+  if (!files) throw fail();
   const status = files.filter(e => e.name.endsWith('.json'));
   return status.map(e => {
     let doc;

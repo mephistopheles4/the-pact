@@ -385,15 +385,28 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       rmSync(sessions, { recursive: true, force: true });
       writeFileSync(sessions, 'not a folder');
     }],
+    ['another folder that cannot be listed', () => {
+      rmSync(sessions, { force: true });
+      symlinkSync(join(f.home, 'no-such-folder'), sessions, process.platform === 'win32' ? 'junction' : 'dir');
+    }],
+    ['a settings folder that cannot be listed', () => {
+      rmSync(join(f.home, '.claude'), { recursive: true, force: true });
+      symlinkSync(join(f.home, 'no-such-folder'), join(f.home, '.claude'), process.platform === 'win32' ? 'junction' : 'dir');
+    }],
   ]) {
     plant();
-    const u = f.run(['show'], { cwd: here });
-    assert.equal(u.code, 4, `${why}: ${u.out}`);
-    assert.equal(u.lines.at(-1), 'RESULT: unavailable', why);
-    assert.equal(u.lines.at(-2), 'the cleaner is unavailable: the sessions check failed', why);
-    assert.doesNotMatch(u.out, /BROKEN|SESSIONID|bad\.json|4242/, why);
+    for (const args of [['show'], ['remove', '--yes', '0000000000']]) {
+      const u = f.run(args, { cwd: here });
+      const what = `${args[0]}, ${why}`;
+      assert.equal(u.code, 4, `${what}: ${u.out}`);
+      assert.equal(u.lines.at(-1), 'RESULT: unavailable', what);
+      assert.equal(u.lines.at(-2), 'the cleaner is unavailable: the sessions check failed', what);
+      assert.doesNotMatch(u.out, /BROKEN|SESSIONID|bad\.json|4242/, what);
+    }
   }
-  rmSync(sessions, { force: true });
+  rmSync(join(f.home, '.claude'), { force: true });
+  assert.equal(f.run(['show']).code, 0, 'a missing settings folder runs');
+  mkdirSync(join(f.home, '.claude'));
   assert.equal(f.run(['show']).code, 0, 'a missing sessions folder runs');
 
   // #442: the walk never touches another host. Each claim is its own subtest, so a run on the base shows each failure apart.

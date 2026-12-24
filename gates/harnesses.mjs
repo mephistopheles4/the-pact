@@ -145,6 +145,16 @@ function checkFields(entry, id, ctx) {
   return out;
 }
 
+/** checkFields on an entry of the pact's own known.json: its fault is the commit's, so it refuses as `harness-known`, never as the person's. */
+function knownFields(entry, ctx) {
+  try {
+    return checkFields(entry, entry.id, ctx);
+  } catch (e) {
+    if (e instanceof Refusal) refuse('harness-known', `in the commit's ${KNOWN_REL}, ${e.why}`);
+    throw e;
+  }
+}
+
 const EMPTY = Object.freeze({ rules: null, agents: null, skills: null, commands: null, hooks: null, models: null, agentModels: null, agentModelNames: null, efforts: null, defaultInstall: true, capabilities: [] });
 
 /** The commit's known.json as a list of raw entries; a file the install cannot read refuses. */
@@ -202,7 +212,7 @@ export function resolveHarnesses({ known, own = [], home, platform, inWorkTree }
     mine.set(id, entry);
   }
   const out = known.map(base => {
-    const described = { ...EMPTY, ...checkFields(base, base.id, { home, platform, inWorkTree: null }), id: base.id, own: false, overrides: [] };
+    const described = { ...EMPTY, ...knownFields(base, { home, platform, inWorkTree: null }), id: base.id, own: false, overrides: [] };
     const entry = mine.get(base.id);
     if (!entry) return described;
     mine.delete(base.id);
