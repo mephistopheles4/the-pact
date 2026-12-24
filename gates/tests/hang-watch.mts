@@ -18,14 +18,17 @@ const ticks = new Int32Array(shared, 0, 2);
 const name = new Uint8Array(shared, 8);
 const WINDOWS = process.platform === 'win32';
 
-/** What a system command prints; nothing if it fails or takes too long, since the report and the kill go on without it. */
-const printed = (cmd: string, args: string[]) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 60_000, windowsHide: true }).stdout ?? '';
+/** Runs a system command; its text is empty if it fails or takes too long, since the report and the kill go on without it. */
+function ask(cmd: string, args: string[]) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  return { pid: r.pid, text: r.stdout ?? '' };
+}
 
-/** Every process under `root`, parents first. A process whose parent has ended is not found. */
+/** Every process under `root`, parents first, but the one that lists them. A process whose parent has ended is not found. */
 function descendants(root: number): Row[] {
-  const text = WINDOWS
-    ? printed('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }'])
-    : printed('ps', ['-Ao', 'pid=,ppid=,args=']);
+  const { pid: lister, text } = WINDOWS
+    ? ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }'])
+    : ask('ps', ['-Ao', 'pid=,ppid=,args=']);
   const rows = text.split('\n').flatMap(line => {
     const m = /^\s*(\d+)\s+(\d+)\s*(.*?)\s*$/.exec(line);
     return m ? [{ pid: Number(m[1]), parent: Number(m[2]), command: m[3] }] : [];
@@ -34,7 +37,7 @@ function descendants(root: number): Row[] {
   const parents = [root];
   for (const parent of parents) {
     for (const row of rows) {
-      if (row.parent !== parent || row.pid === root || parents.includes(row.pid)) continue;
+      if (row.parent !== parent || row.pid === root || row.pid === lister || parents.includes(row.pid)) continue;
       found.push(row);
       parents.push(row.pid);
     }
@@ -54,7 +57,7 @@ const lines = [
 ];
 // macOS names the call each thread is stuck in; the other two have no such tool on every machine.
 if (process.platform === 'darwin') {
-  for (const pid of [process.pid, ...children.slice(0, 3).map(c => c.pid)]) lines.push(`stacks of ${pid}:`, ...printed('sample', [String(pid), '1', '-mayDie']).split('\n').slice(0, 60));
+  for (const pid of [process.pid, ...children.slice(0, 3).map(c => c.pid)]) lines.push(`stacks of ${pid}:`, ...ask('sample', [String(pid), '1', '-mayDie']).text.split('\n').slice(0, 60));
 }
 lines.push('NEXT: find what the last test, or the code after it, waits on; a process listed above was still running');
 writeSync(2, `${lines.join('\n')}\n`);

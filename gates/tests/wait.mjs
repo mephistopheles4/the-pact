@@ -4,6 +4,8 @@
 // No wait here for a test takes a time from its caller. HANG_MS only ends a hang, and claims nothing: no test passes or fails by how long a
 // thing took, only by whether it came.
 
+import { readFileSync } from 'node:fs';
+
 // Taken before any test can mock the clock, so that the wait goes on in real time under t.mock.timers.
 const { setTimeout: realSetTimeout } = globalThis;
 
@@ -41,6 +43,21 @@ export async function until(check, what, ...more) {
  * first hands its code the mocked ones. This module is the one place a test names a timer.
  */
 export const timersNow = () => ({ setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout });
+
+/** Whether the process still runs. */
+export const alive = pid => {
+  try {
+    process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+  // A process that was killed and has no parent left to reap it stays as a zombie in a container without an init.
+  try {
+    return !/^\d+ \(.*\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return true;
+  }
+};
 
 /**
  * Resolves after every immediate queued before it has run: an order, not a time. For code that starts on its next immediate,

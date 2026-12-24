@@ -10,6 +10,9 @@
 // Neither limit reaches a file whose process is blocked for good, or stays alive after its tests: the runner prints nothing for
 // it and waits. So each test file also gets a thread that ends it once no test has started or ended for QUIET_MS (hang-watch.mts).
 //
+// One hang is not covered: a process that a test's own child left behind, and that still holds this file's output. The file
+// ends, its thread with it, and the runner waits for that output to close.
+//
 // All three limits only end a hang and claim nothing. Each states beside it what it was measured from (PACT-328).
 
 import { createRequire, syncBuiltinESMExports } from 'node:module';

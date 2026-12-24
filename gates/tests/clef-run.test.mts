@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 import * as clef from '../../pact/tools/clef.mjs';
 import { REPO } from './text.mjs';
 import { longTmp, tempDir } from './tree.mjs';
-import { afterImmediates, until } from './wait.mjs';
+import { afterImmediates, alive, until } from './wait.mjs';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
 const WIN = process.platform === 'win32';
@@ -720,19 +720,6 @@ function sleeperProcess(f) {
   f.stoppers.push(() => child.kill());
   return child;
 }
-const alive = pid => {
-  try {
-    process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-  // A process that was killed and has no parent left to reap it stays as a zombie in a container without an init.
-  try {
-    return !/^\d+ \(.*\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
-  } catch {
-    return true;
-  }
-};
 /** Waits for the process to end; a test fails here, naming `what`, only if it never does. */
 const gone = (pid, what) => until(() => !alive(pid), `${what} (pid ${pid})`);
 
