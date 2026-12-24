@@ -2488,7 +2488,10 @@ const WIN_PATH_UNQUOTED_BAD = /^[^ ]*[();,=][^ ]*$/;
  * cmd and PowerShell: cmd.exe, named by its full path from `systemRoot`, calls
  * the wrapper's launcher, and PowerShell, which would report a hook's exit 2 as
  * 1, passes the code on. cmd hands those last words to the launcher, which
- * ignores them.
+ * ignores them. Antigravity has no setting that blocks a call when its hook
+ * fails (PACT-416), and runs the command through `sh` outside Windows, so
+ * there the command holds the wrapper's answer until it ends well, and
+ * denies when it doesn't or node is missing.
  */
 function checkGuardScriptPath({ script, platform, systemRoot }) {
   if (platform === 'win32') {
@@ -2504,8 +2507,14 @@ function checkGuardScriptPath({ script, platform, systemRoot }) {
 export function guardCommand({ script, platform, systemRoot }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') return `${folder}\\System32\\cmd.exe /d /c call "${script.replace(/\.mjs$/, '.cmd')}" ; exit $LASTEXITCODE`;
-  return `env -u NODE_OPTIONS node '${script.replaceAll("'", `'\\''`)}'`;
+  const quoted = (/** @type {string} */ s) => `'${s.replaceAll("'", `'\\''`)}'`;
+  const run = `env -u NODE_OPTIONS node ${quoted(script)}`;
+  if (!script.endsWith('/antigravity.mjs')) return run;
+  return `if o=$(${run}); then printf '%s' "$o"; else printf '%s' ${quoted(JSON.stringify({ decision: 'deny', reason: AG_HOOK_FAILED }))}; fi`;
 }
+
+/** What Antigravity's hook command answers outside Windows when its wrapper did not end as it should. */
+export const AG_HOOK_FAILED = "The pact's guard could not run, so it blocks every command. NEXT: install Node, or put it on the PATH Antigravity starts with, then restart Antigravity; if node --version works there, run the pact's dry run.";
 
 /** A Node the POSIX hook may name by full path: absolute, a program called node, no control character. */
 const POSIX_HOOK_NODE_RE = /^\/[^\p{Cc}]*\/node$/u;
