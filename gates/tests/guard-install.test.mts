@@ -13,7 +13,10 @@ import { applyBound, applyBoundInProcess, commitAll, home, install, installInPro
 import { REPO } from './text.mts';
 
 /** A grant in the form older installs wrote to config.json. */
-const oldForm = g => g.replace(/^command\((.*)\)$/s, 'command(unsandboxed($1))');
+const oldForm = g => {
+  assert.match(g, /^command\(regex:/);
+  return g.replace(/^command\((.*)\)$/s, 'command(unsandboxed($1))');
+};
 
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
 const CODEX = '.codex/hooks.json';
@@ -1050,6 +1053,27 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   assert.deepEqual(cli.permissions.allow, process.platform === 'win32' ? ['command(regex:^athanor run changed$)'] : ['command(regex:^athanor run changed$)', ...s2.wanted]);
   assert.deepEqual(cli.permissions.deny, ['d']);
   assert.equal(cli.model, 'auto');
+});
+
+// #PACT-398 C7: with Antigravity taken out, its gh and git rules leave both files while agent-identity stays on.
+test('PACT-398: taking Antigravity out removes the pact\'s gh and git rules from both its files, and a config.json it can\'t change is warned about', async t => {
+  const repo = ghRepo(t, { gate: true });
+  const h = await seedIdentityHome(t, { harnesses: { install: ['claude', 'antigravity'] } });
+  mkdirSync(at(h, '.gemini/config'), { recursive: true });
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  const grants = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig');
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grants] } } });
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['read_url(github.com)', ...grants] } });
+  const whole = readFileSync(at(h, core.ANTIGRAVITY_CONFIG_REL), 'utf8');
+  config(h, { ...OFF, settings: { 'agent-identity': true, 'auto-compact-window': 0 }, harnesses: { install: ['claude'] } });
+  writeFileSync(at(h, core.ANTIGRAVITY_CONFIG_REL), '{ not json');
+  const bad = await installInProcess(repo, h, { env: NO_SESSION });
+  passed(bad);
+  assert.match(bad.stdout, /WARN: ~\/\.gemini\/config\/config\.json is not a plain JSON object the install reads/, bad.out);
+  writeFileSync(at(h, core.ANTIGRAVITY_CONFIG_REL), whole);
+  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, ['read_url(github.com)']);
+  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, ['read_url(github.com)']);
 });
 
 // PACT-370: with Antigravity allow rules and the owner's two athanor rules in settings.json,

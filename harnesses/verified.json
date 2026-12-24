@@ -10,6 +10,7 @@
     "hook-trust": { "claim": "Absent: hooks in settings.json and .claude/hooks/ run with no per-hook trust step, from the next shell call.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "docs", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
     "explicit-skills": { "claim": "Absent: the pact gives Claude Code commands, not skill folders, so the skill render's explicit-skills check never applies; disable-model-invocation still holds on commands.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
     "skill-copies": { "claim": "Absent: Claude Code gets no skill folders from the pact, so nothing is linked or copied for it.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
+    "skill-copies-posix": { "claim": "Absent: Claude Code gets no skill folders from the pact, so nothing is linked or copied for it.", "date": "2026-12-20", "version": "Claude Code 2.1.345", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-claude-code-limits-re-verified.md" },
     "parts": {
       "rules": { "status": "checked", "claim": "A session had the rules file's text in its context from its first turn.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-every-harness-part-has-a-record.md", "form": [
         ".claude/CLAUDE.md: text"
@@ -96,6 +97,7 @@
     "hook-trust": { "claim": "A hook runs only once trusted in /hooks, by its hash, and codex exec skips an untrusted hook without saying so.", "date": "2026-12-20", "version": "rust-v0.173.0", "os": "any", "how": "source", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
     "explicit-skills": { "claim": "A skill with allow_implicit_invocation: false in agents/openai.yaml is kept from the model's list, while $name still loads it.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
     "skill-copies": { "claim": "Absent: Codex follows a linked skill folder, so the install links each skill in ~/.agents/skills to ~/.pact/skills instead of copying it.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
+    "skill-copies-posix": { "claim": "Absent: Codex follows a linked skill folder, so the install links each skill in ~/.agents/skills to ~/.pact/skills instead of copying it.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md" },
     "parts": {
       "rules": { "status": "checked", "claim": "codex debug prompt-input showed the global rules file loaded whole.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md", "form": [
         ".codex/AGENTS.md: text"
@@ -179,6 +181,7 @@
     "hook-ask": { "claim": "A PreToolUse hook can ask by answering force_ask; headless agy -p refuses it, and the question a person sees was not observed.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "hook-trust": { "claim": "Absent: a hooks-file hook runs with no trust step from a person.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "explicit-skills": { "claim": "A skill with disable-model-invocation: true is kept from the model, but runs when the owner types it.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
+    "skill-copies": { "claim": "Absent: no harness the pact ships for takes copies on every system; Antigravity's are linked on Windows.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md" },
     "skill-copies-posix": { "claim": "On Windows a skill folder linked by a junction is listed and used, since 1.6.2, so skills are linked there. No one has seen a linked folder listed on macOS or Linux, so they are copied there.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md" },
     "parts": {
       "rules": { "status": "checked", "claim": "The global rules file loaded.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
@@ -193,12 +196,20 @@
         ".gemini/config/agents/<name>.md: name: string",
         ".gemini/config/agents/<name>.md: tools[]: string"
       ] },
-      "commands": { "status": "checked", "claim": "A skill in a linked folder was listed and used. One with disable-model-invocation: true was kept from the model, and ran when typed. agents/openai.yaml alone kept nothing from the model.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": [
-        ".gemini/config/skills/<name> (folder)/SKILL.md: description: string",
-        ".gemini/config/skills/<name> (folder)/SKILL.md: disable-model-invocation: boolean",
-        ".gemini/config/skills/<name> (folder)/SKILL.md: name: string",
-        ".gemini/config/skills/<name> (folder)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
-      ] },
+      "commands": { "status": "checked", "claim": "A skill in a linked folder was listed and used. One with disable-model-invocation: true was kept from the model, and ran when typed. agents/openai.yaml alone kept nothing from the model. macOS and Linux get real folders: agy 1.2.14 listed and ran one on Windows (docs/log/2026-11-25-antigravity.md), and neither system was tried (PACT-459).", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": {
+        "windows": [
+          ".gemini/config/skills/<name> (link)/SKILL.md: description: string",
+          ".gemini/config/skills/<name> (link)/SKILL.md: disable-model-invocation: boolean",
+          ".gemini/config/skills/<name> (link)/SKILL.md: name: string",
+          ".gemini/config/skills/<name> (link)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
+        ],
+        "posix": [
+          ".gemini/config/skills/<name> (folder)/SKILL.md: description: string",
+          ".gemini/config/skills/<name> (folder)/SKILL.md: disable-model-invocation: boolean",
+          ".gemini/config/skills/<name> (folder)/SKILL.md: name: string",
+          ".gemini/config/skills/<name> (folder)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
+        ]
+      } },
       "guard": { "status": "checked", "claim": "The installed entry refused a guarded command.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].command: string",
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].timeout: number",

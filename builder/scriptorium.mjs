@@ -51,11 +51,12 @@
 const PACT = /** @type {PactData} */ (/** @type {any} */ (globalThis).PACT_DATA);
 
 import {
-  COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, RETIRED_AGENTS, STAGE_MODELS, TIERS_MAX, TIER_CELLS,
+  COMMAND_RE, EFFORTS, MODEL_NAMES, PARTS_CAPS, QUALITY_NAMES, STAGE_MODELS, TIERS_MAX, TIER_CELLS,
   acrossColumn, acrossRows, agentModelOf, cellChoice, choiceText, compileParts, compilePlaybook, compilePlaybooks, copyParts, dropFromCells, dropRetired,
   enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, plainLight, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tierCell, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
+import { AGENT_MODEL_RE, RETIRED_AGENTS } from '../gates/shared.mts';
 import * as described from '../gates/harnesses.mts';
 import * as rendered from '../gates/harness-render.mts';
 import { Refusal } from '../gates/install-core.mts';
@@ -764,7 +765,7 @@ function harnessProblems(state) {
     const models = rows.find(r => r.id === id).models;
     for (const role of ROLES) {
       if (role === 'light' && !models[role]) continue;
-      if (!/^\S{1,128}$/.test(models[role])) out.push({ where: id, level: 'error', text: `the ${MODEL_LABELS[role].toLowerCase()} must be one word of at most 128 characters` });
+      if (!AGENT_MODEL_RE.test(models[role])) out.push({ where: id, level: 'error', text: `the ${MODEL_LABELS[role].toLowerCase()} must be one word of at most 128 characters` });
     }
   }
   return out;

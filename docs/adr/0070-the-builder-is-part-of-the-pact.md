@@ -6,7 +6,7 @@ Every install puts in place the `/pact:scriptorium` command and the builder kit 
 
 - **`/pact:scriptorium` always installs,** and no configuration turns it off. It has `disable-model-invocation: true`, so only the owner starts it.
 - **The kit** is what `builder/build.mjs` reads, copied into `~/.pact/builder/` in the repo's own layout: the builder and its parts, the page and its script, the presets, the default configuration, the pact's agents, commands, workflows and procedures, the renderer and the harness code, the brand mark and the example builder file.
-  - `BUILDER_KIT` and its patterns list the kit, in two copies that a test holds equal. The install refuses half a kit, and seam A, the install's check of the files it stages, refuses a builder file the kit doesn't list.
+  - `BUILDER_KIT` and its patterns list the kit, in one place ([ADR 0238](0238-each-shared-list-has-one-home.md)). The install refuses half a kit, and seam A, the install's check of the files it stages, refuses a builder file the kit doesn't list.
   - The rules go in unrendered, as `pact/rules.source.md`, a copy the install makes before the render. A commit that holds one is refused.
   - The kit holds no file named `CLAUDE.md`, so Claude Code never loads it as rules.
 - **Where the builder writes.** With no `--out`, the page goes to one fixed path, `~/.pact/scriptorium.html`, and replaces the last one ([ADR 0171](0171-the-scriptorium-page-has-a-fixed-path.md)). Given `--out`, it writes only a new file, outside the clone, the kit, the Claude home folder, any `.claude` or `.pact` folder and any git work tree, since a page carries the person's lists in plain text.

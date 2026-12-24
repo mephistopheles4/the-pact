@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
 import { SETTINGS } from '../render-core.mjs';
+import { DEFAULT_COMMANDS, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { check, partsOf } from './harness-parts.mts';
 import { applyBoundInProcess, home, passed, sharedRepo } from './install-harness.mts';
 import { REPO } from './text.mts';
@@ -46,7 +47,7 @@ async function files(t) {
     '.pact/github.json': JSON.stringify({ schema: 1, owner: { login: 'example-owner', id: 1000001 }, apps: APPS }),
     '.pact/gh-app-claude.gitconfig': core.identityGitconfigText({ userHome: h, binary: join(h, 'gh-app-auth'), app: APPS.claude, xdg: false }),
     ...Object.fromEntries(core.GH_ENV_PROVIDERS.map(p => [core.ghAppAuthConfigRel(p), 'version: "1"\n'])),
-    '.pact/config.json': JSON.stringify({ schema: 1, tools: core.PACT_TOOLS, commands: core.PACT_COMMANDS.filter(c => !core.DEFAULT_COMMANDS.includes(c)), settings: SETTINGS_ON }),
+    '.pact/config.json': JSON.stringify({ schema: 1, tools: PACT_TOOLS, commands: PACT_COMMANDS.filter(c => !DEFAULT_COMMANDS.includes(c)), settings: SETTINGS_ON }),
   });
   const planted = Object.keys(filesUnder(h));
   passed(await applyBoundInProcess(sharedRepo(), h, { env: { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined } } as any));
@@ -121,6 +122,17 @@ test('an ordinary edit needs no new record: a deny rule, a command\'s folder and
   assert.notEqual(scout.text, described);
   found['.gemini/AGENTS.md'].text += '\nOne more rule.\n';
   assert.deepEqual(failures(found), []);
+});
+
+// #PACT-398 C1, C8: Antigravity's skills are links on Windows and copies elsewhere, so each system is held to its own form.
+test('a form recorded by system is held to the system it was installed on, and needs both', async t => {
+  const found = await files(t);
+  const here = process.platform === 'win32' ? 'windows' : 'posix';
+  assert.deepEqual(check(partsOf(found, KNOWN), RECORD, exists, here), []);
+  assert.match(named(check(partsOf(found, KNOWN), RECORD, exists, here === 'windows' ? 'posix' : 'windows'), [['commands', 'antigravity']])[0], /its form is not the one recorded/);
+  const { commands } = RECORD.antigravity.parts;
+  const oneOnly = { ...RECORD, antigravity: { ...RECORD.antigravity, parts: { ...RECORD.antigravity.parts, commands: { ...commands, form: { [here]: commands.form[here] } } } } };
+  assert.match(named(failures(found, oneOnly), [['commands', 'antigravity']])[0], /its form by system is not a list for windows and one for posix/);
 });
 
 // PACT-379 C5.

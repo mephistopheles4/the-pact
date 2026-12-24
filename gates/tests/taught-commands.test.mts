@@ -10,7 +10,10 @@ import { antigravityIdentityGrants, antigravityPosterGrant, isIdentityGrant, isP
 import { REPO } from './text.mts';
 
 /** A grant in the form older installs wrote to config.json. */
-const oldForm = g => g.replace(/^command\((.*)\)$/s, 'command(unsandboxed($1))');
+const oldForm = g => {
+  assert.match(g, /^command\(regex:/);
+  return g.replace(/^command\((.*)\)$/s, 'command(unsandboxed($1))');
+};
 
 /** The least number of correct copies of each command each document holds. A document that gains or loses one changes its row. */
 const COPIES = {

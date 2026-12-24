@@ -242,7 +242,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     // the file its links lead to (PACT-287 S3.D9).
     writeWhole(recordFile, core.identityRecordNext(existsSync(recordFile) ? readFileSync(recordFile, 'utf8') : null, provider, { gitconfig: gitconfigSha, config: configSha }, { gh: realpath(gh), 'gh-app-auth': binary }));
     say(`wrote ~/.pact/github.json, ~/${cfgRel}, ~/${core.IDENTITY_RECORD_REL} and ~/.pact/gh-app-${provider}.gitconfig; git runs gh-app-auth's helper alone for https://github.com`);
-    // Each harness runs the app's forms outside its own sandbox, with no prompt (PACT-287 decision 253).
+    // Each harness runs the app's forms with no prompt, Codex outside its sandbox (PACT-287 decision 253).
     if (provider === 'codex') {
       writeWhole(at(home, core.CODEX_IDENTITY_RULES_REL), core.codexIdentityRulesText());
       say(`wrote ~/${core.CODEX_IDENTITY_RULES_REL}; Codex runs the app's gh form and git's push, fetch and pull outside its sandbox, and every Codex rule on git or gh, yours included, matches the plain name only`);

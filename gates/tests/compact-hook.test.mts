@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PACT_HOOKS as seamPactHooks } from '../seam-a-core.mts';
+import { PACT_HOOKS } from '../shared.mts';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
 import { installedBytes } from './gate-files.mts';
 import { REPO } from './text.mts';
@@ -359,15 +359,14 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
 }
 
 // The parity test for the default and the hook names (#482): the installer's and the renderer's copies agree.
-test('#482: the default window is one number in the renderer and the install, and the hook names agree', async () => {
+test('#482: the default window is one number in the renderer and the install, and the hook names are the fixed ones', async () => {
   const core = await import('../install-core.mts');
   const { min, max, step, off, def } = RENDER_SETTINGS.get('auto-compact-window');
   assert.deepEqual([min, max, step, off, def], [100000, 1000000, 10000, 0, 400000]);
   assert.equal(core.AUTO_COMPACT_DEFAULT, def);
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
-  assert.deepEqual([...core.PACT_HOOKS], ['compact-handoff', 'usage-pause', 'run']);
-  assert.deepEqual([...seamPactHooks], [...core.PACT_HOOKS], 'the gate checks the same pact hooks the install writes');
+  assert.deepEqual([...PACT_HOOKS], ['compact-handoff', 'usage-pause', 'run']);
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(Object.keys(overlay.hooks), ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
   assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');

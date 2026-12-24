@@ -166,6 +166,25 @@ test('bad case: an apply that leaves a skill link unmade, or a removed one stand
   assert.match(off.stdout, MISMATCHES, off.out);
 });
 
+// #PACT-398 C2: the check of deleted files skips a path behind a new link, and still reports one left standing.
+test('bad case: an apply that leaves a deleted file standing reports a mismatch', async t => {
+  const repo = makeRepo(t, root => {
+    const p = join(root, 'gates', 'install-io.mts');
+    const s = readFileSync(p, 'utf8');
+    const line = 'export const removeFile = p => unlinkSync(p);';
+    assert.equal(s.split(line).length, 2);
+    writeFileSync(p, s.replace(line, "export const removeFile = p => (/pact-finis[\\\\/]SKILL\\.md$/.test(p) ? undefined : unlinkSync(p));"));
+  });
+  const h = codexHome(t);
+  config(h, []);
+  passed(await applyBoundInProcess(repo, h));
+  config(h, ['finis']);
+  const r = await applyBoundInProcess(repo, h);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.stdout, /^MISMATCH \.pact\/skills\/pact-finis\/SKILL\.md \(should be deleted\)\r?$/m, r.out);
+  assert.match(r.stdout, MISMATCHES, r.out);
+});
+
 // #PACT-141 C2
 test('bad case: a link that fails after something came to be at its path is not copied over', async t => {
   const repo = planted(t, MAKE, `if (${OWN}) { mkdirSync(path, { recursive: true }); ${FAIL} }`);
@@ -235,7 +254,7 @@ const bothHome = t => {
   return h;
 };
 
-// PACT-398: agy 1.6.2 fixed linked skill folders on Windows; no one has seen it on macOS or Linux, so those keep copies.
+// #PACT-398 C1: agy 1.6.2 fixed linked skill folders on Windows; no one has seen it on macOS or Linux, so those keep copies.
 test('PACT-398: Antigravity gets links on Windows and copies elsewhere', async t => {
   const h = bothHome(t);
   passed(await applyBoundInProcess(sharedRepo(), h));
@@ -243,6 +262,7 @@ test('PACT-398: Antigravity gets links on Windows and copies elsewhere', async t
   assert.equal(read(h, `${AG_SKILLS}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
 });
 
+// #PACT-398 C2, C3, C5. The older pact here is today's installer with the old capability; the log has a run of the real one.
 test('PACT-398: the next install swaps an unchanged copied skill for a link, keeps the backup of its files, and an older pact keeps the link', async t => {
   const old = makeRepo(t, copying);
   const repo = makeRepo(t, asWindows);
@@ -257,6 +277,7 @@ test('PACT-398: the next install swaps an unchanged copied skill for a link, kee
   passed(r);
   assert.match(r.stdout, /^linked \.gemini\/config\/skills\/pact-finis -> \.pact\/skills\/pact-finis\r?$/m, r.out);
   assert.doesNotMatch(r.stdout, /^MISMATCH/m, r.out);
+  assert.doesNotMatch(r.stdout, /^(?:linked|copied) \.gemini\/config\/skills\/pact-(?:scry|help)\b/m, r.out);
   assert.equal(kind(h, one), 'link');
   pointsAt(h, one, '.pact/skills/pact-finis');
   assert.ok(existsSync(at(h, '.pact/skills/pact-finis/SKILL.md')), 'nothing was deleted through the link');
@@ -279,6 +300,7 @@ test('PACT-398: the next install swaps an unchanged copied skill for a link, kee
   assert.equal(read(h, `${one}/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
 });
 
+// #PACT-398 C3
 test('PACT-398, bad case: a copied skill you changed is drift, and stays as it is', async t => {
   const h = bothHome(t);
   passed(await applyBoundInProcess(makeRepo(t, copying), h, { fresh: true }));
@@ -289,6 +311,7 @@ test('PACT-398, bad case: a copied skill you changed is drift, and stays as it i
   assert.equal(read(h, `${AG_SKILLS}/pact-finis/SKILL.md`), 'mine now\n');
 });
 
+// #PACT-398 C4
 test('PACT-398, bad case: a copied skill whose link fails at its own place is copied again', async t => {
   const h = bothHome(t);
   passed(await applyBoundInProcess(makeRepo(t, copying), h, { fresh: true }));
@@ -304,8 +327,28 @@ test('PACT-398, bad case: a copied skill whose link fails at its own place is co
   passed(r);
   assert.match(r.stdout, /^copied \.gemini\/config\/skills\/pact-finis: a link could not be made\r?$/m, r.out);
   assert.doesNotMatch(r.stdout, /^MISMATCH/m, r.out);
-  assert.equal(read(h, `${AG_SKILLS}/pact-finis/SKILL.md`), read(h, '.pact/skills/pact-finis/SKILL.md'));
+  for (const f of ['SKILL.md', 'agents/openai.yaml']) assert.equal(read(h, `${AG_SKILLS}/pact-finis/${f}`), read(h, `.pact/skills/pact-finis/${f}`), f);
   assert.ok(record(h).files.some(f => f.path === `${AG_SKILLS}/pact-finis/SKILL.md`));
+});
+
+// #PACT-398 C2, C4
+test('PACT-398: where no link can be made, copied skills stay copies and the install settles', async t => {
+  const h = home(t);
+  mkdirSync(at(h, '.gemini/config'), { recursive: true });
+  config(h, [], ['antigravity']);
+  passed(await applyBoundInProcess(makeRepo(t, copying), h, { fresh: true }));
+  const repo = makeRepo(t, root => {
+    asWindows(root);
+    const p = join(root, 'gates', 'install-io.mts');
+    const s = readFileSync(p, 'utf8');
+    assert.equal(s.split(MAKE).length, 2);
+    writeFileSync(p, s.replace(MAKE, `${MAKE}\n  ${FAIL}`));
+  });
+  passed(await applyBoundInProcess(repo, h, { fresh: true }));
+  assert.equal(kind(h, `${AG_SKILLS}/pact-finis`), 'folder');
+  const again = await installInProcess(repo, h);
+  passed(again);
+  assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 });
 
 // A harness may name `skill-copies` itself: it gets copies on every system (#PACT-141 C2).

@@ -15,8 +15,8 @@
 // shared.mts and ../pact/guard/github-commands.mts only.
 
 import { CAPABILITIES, EFFORT_SLOT } from './harnesses.mts';
-import { AGENT_EFFORTS, RENDERED_REL, Refusal, SEARCH_DEST, TOOL_TABLES, WORK_RENDER, builtParts } from './install-core.mts';
-import { parseChoice } from './shared.mts';
+import { AGENT_EFFORTS, RENDERED_REL, Refusal, SEARCH_DEST, TOOL_TABLES, builtParts } from './install-core.mts';
+import { WORK_RENDER, parseChoice } from './shared.mts';
 import { BARE_PATH_RE, GH_FORM, POSTER_SCRIPT, gitForm, posterCommand } from '../pact/guard/github-commands.mts';
 
 export const ROLES = Object.freeze(['planning', 'executor', 'light']);

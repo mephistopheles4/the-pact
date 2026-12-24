@@ -63,60 +63,23 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mts';
-import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, SEARCH_FILES, Refused, Report, inKit, safePath, scanText, shown } from './shared.mts';
+import { BANNED_SETTINGS, BUILDER_KIT, GUARD_SCRIPTS, HARNESS_ID_RE, HOOK_SWITCH, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, TREE_CHECK_DEST, TREE_CHECK_REL, WORK_DEST, WORK_RENDER, Refused, Report, inKit, safePath, scanText, shown } from './shared.mts';
 import { readStrictJson } from './strict-json.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS_ALLOWLIST = join(HERE, 'settings-allowlist.json');
 const OVERLAY = 'pact/settings.overlay.json';
-// The review procedure file (#261): one file, by exact path, to one fixed live path.
-const REVIEW_FILE = 'pact/review.md';
-const REVIEW_DEST = '.pact/review.md';
-const REVIEW_DIAGRAMS_FILE = 'pact/review-diagrams.md';
-const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
-// The posting procedure (PACT-335): one file, by exact path, beside the review file.
-const POSTING_FILE = 'pact/posting.md';
-const POSTING_DEST = '.pact/posting.md';
-const TREE_CHECK_FILE = 'pact/tree-check.md';
-const TREE_CHECK_DEST = '.pact/tree-check.md';
-const WORK_RENDER = 'rendered/work.md';
-const WORK_DEST = '.pact/work.md';
 // Multi-workflow playbooks (PACT-142): pact/workflows/<id>.md installs to .pact/workflows/<id>.md.
 const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 // Lens references (PACT-330).
 const REFERENCES_MAX = 24;
-// The pact's hook scripts (#482): exactly pact/hooks/<name>.mjs, installed to .pact/hooks/<name>.mjs only with one of its HOOK_SWITCH flags on.
-export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
-const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
-// The parts a harness may take, and the form of its id.
+// The parts a harness may take.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'search', 'guard']);
-// The shared guard: exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
-const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
-const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-// Settings that run a command, load code or reach a tool server. Refused by
-// name as an object key at any depth of the overlay, whatever the settings
-// allow-list says. Hard-coded here so an allow-list edit cannot unban one.
-// `hooks` left this list in #482: the overlay carries the pact's own hooks
-// block, which the allow-list holds exactly, tokens included. `statusLine`
-// stays on it, but passes at the overlay's top level when it is exactly
-// PACT_STATUS_LINE: the pact's own snapshot command, its script
-// path a token the install fills. Any other value, or one nested deeper,
-// refuses.
-const BANNED_SETTINGS = Object.freeze([
-  'mcpServers',
-  'statusLine',
-  'fileSuggestion',
-  'apiKeyHelper',
-  'awsAuthRefresh',
-  'awsCredentialExport',
-  'otelHeadersHelper',
-  'enabledPlugins',
-  'extraKnownMarketplaces',
-  'enableAllProjectMcpServers',
-  'enabledMcpjsonServers',
-]);
+// `statusLine` is on the list, but passes at the overlay's top level when it is
+// exactly PACT_STATUS_LINE: the pact's own snapshot command, its script path a
+// token the install fills. Any other value, or one nested deeper, refuses.
 const BANNED_SETTINGS_SET = new Set(BANNED_SETTINGS);
 const PACT_STATUS_LINE = Object.freeze({ type: 'command', command: 'node __PACT_USAGE_SCRIPT__ snapshot claude' });
 // The only permission mode the overlay may set, whatever the allow-list says.
@@ -695,13 +658,13 @@ function classify(root, report) {
       installs.push({ file: rel, part: 'rules', dest: 'rules' });
     } else if (rel === 'pact/rules.source.md') {
       // The unrendered rules, copied by the install for the builder kit only.
-    } else if (rel === REVIEW_FILE) {
+    } else if (rel === REVIEW_REL) {
       installs.push({ file: rel, dest: REVIEW_DEST, review: true });
-    } else if (rel === REVIEW_DIAGRAMS_FILE) {
+    } else if (rel === REVIEW_DIAGRAMS_REL) {
       installs.push({ file: rel, dest: REVIEW_DIAGRAMS_DEST });
-    } else if (rel === POSTING_FILE) {
+    } else if (rel === POSTING_REL) {
       installs.push({ file: rel, dest: POSTING_DEST });
-    } else if (rel === TREE_CHECK_FILE) {
+    } else if (rel === TREE_CHECK_REL) {
       installs.push({ file: rel, dest: TREE_CHECK_DEST });
     } else if (rel === 'pact/deps-load.mjs') {
       // The one loader for the pact's npm packages (PACT-297): beside .pact/deps/, always installed with them.
@@ -756,7 +719,7 @@ function classify(root, report) {
       else if (seg.length !== 3 || !DEPS_KEPT.includes(seg[2])) report.fail('deps-file', rel, null, 'a file in pact/deps other than package.json, package-lock.json and audit-ignore.json');
     } else report.fail('unclassified', rel, null, 'a payload file of no known kind');
   }
-  if (!installs.some(i => i.review)) report.fail('review-file', REVIEW_FILE, null, 'the review procedure file is missing');
+  if (!installs.some(i => i.review)) report.fail('review-file', REVIEW_REL, null, 'the review procedure file is missing');
   if (!installs.some(i => i.workflow === 'software-delivery')) report.fail('workflow-file', WORKFLOW_DEFAULT_FILE, null, 'the default playbook file is missing');
   return { agents, commands, tools, modules, hooks, guards, installs, kit, skills, rendered, overlay };
 }

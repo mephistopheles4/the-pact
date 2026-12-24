@@ -21,6 +21,7 @@ import { findProgram } from './install-identity.mts';
 import * as io from './install-io.mts';
 import { FOLD_CASE } from './paths.mts';
 import { plainFiles } from './plain-copy.mts';
+import { WORK_RENDER } from './shared.mts';
 
 // One run's caller: its arguments, environment, output and home lookup (PACT-305). The script entry at the
 // bottom passes the process's own; the gate's tests call run() in process. The temp folder is never the caller's.
@@ -120,7 +121,7 @@ function writeRenders({ stage, staged, taken, home, ids, workflows, node }) {
     writeFileSync(live(stage, rel), bytes, { flag: 'wx' });
     staged.set(rel, io.sha256(bytes));
   }
-  return { warnings, rules: taken.map(h => ({ id: h.id, sha256: staged.get(`${core.RENDERED_REL}${h.id}/rules.md`) })), work: staged.get(core.WORK_RENDER) };
+  return { warnings, rules: taken.map(h => ({ id: h.id, sha256: staged.get(`${core.RENDERED_REL}${h.id}/rules.md`) })), work: staged.get(WORK_RENDER) };
 }
 
 /** Runs a core in-process: its cleaned lines shown (ROOT lines never), its verdict needing both parts. */
@@ -594,7 +595,9 @@ async function main() {
   const agConfig = live(home, core.ANTIGRAVITY_CONFIG_REL);
   const agConfigPlain = !linkIn(core.ANTIGRAVITY_CONFIG_REL) && (!io.present(agConfig) || io.isFile(agConfig));
   const agConfigBytes = agConfigPlain ? io.readOptional(agConfig) : null;
-  const agOff = turningOff && agConfigBytes !== null ? core.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], core.isIdentityGrant) : null;
+  // The pact's identity rules leave with the switch, and with Antigravity itself, whose guard goes then too.
+  const agIdentityOff = turningOff || agRemoving;
+  const agOff = agIdentityOff && agConfigBytes !== null ? core.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], core.isIdentityGrant) : null;
   if (agOff?.changed) idLines.push(`  ~/${core.ANTIGRAVITY_CONFIG_REL}: the pact's grants would be removed`);
   // PACT-351 S2: keep Antigravity's terminal sandbox on (Windows AppContainer RX/X ACLs; POSIX scoped read_file grants).
   const agRecordedRead = record ? record.antigravityRead : [];
@@ -629,7 +632,7 @@ async function main() {
   }
   const agCliBytes = agCliPlain && agCliExists ? io.readOptional(agCli) : null;
   const agCliSteps: Array<[string[], (g: unknown) => boolean]> = [
-    ...(turningOff ? [[[], core.isIdentityGrant] as [string[], (g: unknown) => boolean]] : []),
+    ...(agIdentityOff ? [[[], core.isIdentityGrant] as [string[], (g: unknown) => boolean]] : []),
     [agPosterWanted, core.isPosterGrant] as [string[], (g: unknown) => boolean],
     ...(agSandboxPlan ? [[agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs] as [string[], (g: unknown) => boolean]] : []),
   ];
@@ -637,11 +640,14 @@ async function main() {
   const agCliWantCreate = agTaken && agCliDirExists && (agPosterWanted.length > 0 || agReadWanted.length > 0);
   const agCliBaseText = agCliBytes !== null ? agCliBytes.toString('utf8') : (agCliWantCreate ? '{}\n' : null);
   const agCliRes = agCliPlain && agCliBaseText !== null ? applyGrantSteps(agCliBaseText, core.antigravitySettingsAllowNext, agCliSteps) : null;
-  const agCliOffChanged = turningOff && agCliBytes !== null && Boolean(core.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], core.isIdentityGrant)?.changed);
+  const agCliOffChanged = agIdentityOff && agCliBytes !== null && Boolean(core.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], core.isIdentityGrant)?.changed);
   if (agCliOffChanged) idLines.push(`  ~/${core.AG_CLI_SETTINGS}: the pact's grants would be removed`);
   const agCliWill = Boolean(agCliRes?.changed);
   const agCliBad = !agCliPlain || (agCliBaseText !== null && agCliRes === null);
   const agCliWarnLines = agCliBad && (agTaken || agRemoving || turningOff || agCliBytes !== null) ? [`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object the install reads; leaving it untouched.`] : [];
+  // A config.json the install can't change keeps the rules it holds; off Windows, the read grants' own warning says so.
+  const agConfigBad = !agConfigPlain || (agBaseText !== null && agPosterRes === null);
+  const agConfigWarnLines = agConfigBad && (agTaken || agIdentityOff) && !(process.platform !== 'win32' && agSandboxPlan !== null) ? [`WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.`] : [];
   const agAclPlan = process.platform === 'win32' && agTaken ? core.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
   const agPlannedRels = [...p.add, ...p.overwrite];
   const agAclPending = agAclPlan ? agAclPlan.targets.filter(t => {
@@ -659,6 +665,7 @@ async function main() {
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
     ...(agPosterRes?.changed ? [`  ~/${core.ANTIGRAVITY_CONFIG_REL}: poster grant would be ${agPosterWanted.length ? 'updated' : 'removed'}`] : []),
     ...(agCliWill ? [`  ~/${core.AG_CLI_SETTINGS}: allow rules would be updated`] : []),
+    ...agConfigWarnLines.map(w => `  ${w}`),
     ...agCliWarnLines.map(w => `  ${w}`),
   ];
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
@@ -916,7 +923,7 @@ async function main() {
   const writeReview = async () => {
     if (opts.reviewFolder === null) return;
     const review = await loadCore('review-core.mts');
-    const report = review([resolve(opts.reviewFolder), home, reviewFile, diffFile, ...(renders.work ? [live(stage, core.WORK_RENDER)] : [])]);
+    const report = review([resolve(opts.reviewFolder), home, reviewFile, diffFile, ...(renders.work ? [live(stage, WORK_RENDER)] : [])]);
     for (const l of core.showLines(core.outputLines(report.lines), 'review')) say(l);
     core.checkReviewLines(report, reviewHash, parsed.diffHash, renders.work);
     say(`Review output: rendered-rules.txt, ${renders.work ? 'rendered-work.txt, ' : ''}config.diff written to the review folder.`);

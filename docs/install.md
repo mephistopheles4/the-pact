@@ -197,7 +197,7 @@ and the dry run warns with each field's name. `agentModels` and
 | `archive` | a session can be archived, which `finis` does |
 | `explicit-skills` | a skill can be kept from the model's own use |
 | `skill-copies` | it finds no linked skill folder, so skills are copied |
-| `skill-copies-posix` | it finds a linked skill folder on Windows, and no one has seen it do so on macOS or Linux, so skills are copied there alone |
+| `skill-copies-posix` | it finds a linked skill folder on Windows, and no one has seen it do so on macOS or Linux, so skills are linked on Windows and copied on macOS and Linux |
 | `native-rules`, `settings-env`, `hook-ask`, `hook-trust` | they describe the harness only; nothing reads them |
 
 ### Skill links and copies

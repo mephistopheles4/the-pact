@@ -248,7 +248,7 @@ test("PACT-361: Claude Code's entry takes the PATH's link, Codex's rules file th
 
 // PACT-152 C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
 const AG_CLI = ['.gemini', 'antigravity-cli', 'settings.json'];
-// The CLI runs a status line through cmd on Windows (PACT-398); elsewhere the line must run however it is split (PACT-264).
+// On Windows the CLI runs a quoted path (PACT-398), and cmd stands in for it here; elsewhere the line must run however it is split (PACT-264).
 const agyRun = (command, input) => {
   if (process.platform === 'win32') return spawnSync(command, { shell: true, input, encoding: 'utf8' });
   const [file, ...args] = command.split(/\s+/);

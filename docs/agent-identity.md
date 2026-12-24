@@ -209,8 +209,7 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   isn't covered. For
   Antigravity it sets two grants, as `command(regex:^...$)`, in
   `~/.gemini/antigravity-cli/settings.json` (`permissions.allow`) and in
-  `~/.gemini/config/config.json`. They take away the prompt, and don't take a
-  command out of the sandbox Antigravity's auto mode uses. They are for its gh form on any one
+  `~/.gemini/config/config.json`. They take away the prompt for its gh form on any one
   repository, whoever owns it, and for push, fetch and pull in its git form
   (plus the anchored `poster.mjs` grant when the poster tool is on, which takes
   the poster's path in straight quotes, or bare where your rules file gives it
