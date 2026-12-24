@@ -1,6 +1,6 @@
 # The threat model holds accepted threat classes
 
-The threat model, `docs/threat-model.md`, keeps its accepted risks as threat classes, one entry each, and not as an entry per attack path. It opens with the boundaries ([ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)), and ends with the scope, the classes and the open gaps. A finding that fits a class needs nothing, though a session may still fix one in passing if it's cheap. A finding that fits none comes to the owner as a checkpoint, and so does a change that removes a control, or changes the scope or a class. The sensitive-list check, the per-entry rules and the periodic revision are gone. This replaces ADR 0130, which kept each risk's own entry under nine classes, and the rule on accepted risks in ADR 0129's table of reasons.
+The threat model, `docs/threat-model.md`, keeps its accepted risks as threat classes, one entry each, and not as an entry per attack path. It opens with the boundaries ([ADR 0154](0154-threat-models-are-boundaries-first.md)), and ends with the scope, the classes and the open gaps. A finding that fits a class needs nothing, though a session may still fix one in passing if it's cheap. A finding that fits none comes to the owner as a checkpoint, and so does a change that removes a control, or changes the scope or a class. The sensitive-list check, the per-entry rules and the periodic revision are gone. This replaces ADR 0130, which kept each risk's own entry under nine classes, and the rule on accepted risks in ADR 0129's table of reasons.
 
 ## Why
 

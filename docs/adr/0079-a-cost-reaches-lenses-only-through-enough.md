@@ -20,4 +20,4 @@ A cost row names no lenses. It holds back the lenses of every quality whose Enou
 
 - **A lens list on each cost row.** Not taken: it would have to match the Qualities table, and a mismatch would hold back the wrong lens in silence.
 
-Follows [ADR 0068](0068-qualities-a-ranked-list-each-lens-checks-against.md).
+Follows [ADR 0068](0068-qualities-a-list-each-lens-checks-against.md).

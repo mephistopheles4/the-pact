@@ -1,6 +1,6 @@
 # The machine is trusted, and its guards catch mistakes
 
-Amends [ADR 0154](0154-threat-models-are-boundaries-first-and-capped.md)'s scope (spec 0007 S2 items 63 to 70, 73 and 75). The programs, processes and agents the owner starts on the machine, sessions and lenses included, are trusted. The pact guards against their mistakes, never against their turning hostile; one steered by outside text stays in scope. The owner, by voice: "Whatever I start running on my machine, whether it's a process or an agent, we shouldn't be fighting it ... when we protect against mistakes, we don't need to be as robust as protecting against attackers."
+Amends [ADR 0154](0154-threat-models-are-boundaries-first.md)'s scope (spec 0007 S2 items 63 to 70, 73 and 75). The programs, processes and agents the owner starts on the machine, sessions and lenses included, are trusted. The pact guards against their mistakes, never against their turning hostile; one steered by outside text stays in scope. The owner, by voice: "Whatever I start running on my machine, whether it's a process or an agent, we shouldn't be fighting it ... when we protect against mistakes, we don't need to be as robust as protecting against attackers."
 
 ## What changed
 

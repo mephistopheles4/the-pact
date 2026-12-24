@@ -3,8 +3,8 @@
 The gate suite's one runner, `gates/tests/run.mjs`, always passes `--test-concurrency=4`, and [gate tests](../agents/gate-tests.md) says to run the tests on Node 24 or later.
 
 - **The cap.** Four test files at once. The default on the owner's PC was about 31 files at once.
-- **The limit.** The cap reaches runs through the runner only ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)). A bare `node --test` still runs at the default. Revisit if a move 4 or a lens run is seen running the suite uncapped.
-- **The Node floor.** The flag needs Node 20.10 or later; older Node 20 rejects it. The install itself refuses anything below Node 24.
+- **The limit.** The cap reaches runs through the runner only ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)). A bare `node --test` still runs at the default. Revisit if a session or a lens is seen running the suite uncapped.
+- **The Node floor.** The install itself refuses anything below Node 24, and CI's `gate`, `gate-macos` and `gate-windows` jobs run on it.
 - **How Node is installed** is the person's choice: the docs ask for Node 24 or later and name no way to get it. See [ADR 0199](0199-the-pact-is-not-designed-around-mise.md).
 
 ## Why
@@ -16,4 +16,4 @@ The gate suite's one runner, `gates/tests/run.mjs`, always passes `--test-concur
 ## How this was decided
 
 - **2026-10-08** in mephistopheles4/the-pact#133. The owner's spec call was "go with recommendations on 133"; the cap of 4 is the spec's default, taken because the owner did not pick 2.
-- **2026-12-23.** PACT-401: the page says where the cap and the Node version sit now, and names no way to install Node.
+- **2026-12-23.** PACT-401: the page says where the cap and the Node version sit now, and names no way to install Node. PACT-403: it names CI's jobs, and drops the flag's own Node floor, which Node 24 is well past.
