@@ -1052,6 +1052,73 @@ test('PACT-287 claim 9: the kept and new rows and checks refuse each bad case in
   for (const [command] of [...IDENTITY_REFUSED.filter(([, id]) => id !== 'identity-keystore' && id !== 'identity-keyring'), ...CHECK_REFUSED]) assert.equal(off.ask(command, 'antigravity'), null, command);
 });
 
+// PACT-441: the harmless forms the identity rows let through, and what stays refused beside each.
+const EVERYWHERE = ['claude', 'codex', 'antigravity'].flatMap(provider => [undefined, 'bash', 'powershell'].map(shell => ({ provider, shell })));
+/** Each command's answer in every harness and shell reading; `form` writes bare git as Antigravity must. */
+const everywhere = (t, commands, want) => {
+  const at = identityHome(t);
+  const form = `git -c "include.path=${at.gitconfig('antigravity')}"`;
+  for (const { provider, shell } of EVERYWHERE) for (const command of commands) {
+    const written = provider === 'antigravity' ? command.replace(/\bgit (?=-C|config)/g, `${form} `) : command;
+    assert.deepEqual(at.ask(written, provider, { shell }), want, `${provider} ${shell}: ${written}`);
+  }
+};
+const FOLDER = '~/.config/gh/extensions/gh-app-auth';
+
+test('PACT-441: one start of agy with the app config variable cleared passes, in each spelling', t => {
+  everywhere(t, [
+    'env -u GH_APP_AUTH_CONFIG agy -p "say hello"', 'env -uGH_APP_AUTH_CONFIG agy', 'env --unset GH_APP_AUTH_CONFIG agy', 'env --unset=GH_APP_AUTH_CONFIG agy.exe',
+    'timeout 300 env -u GH_APP_AUTH_CONFIG "C:/Users/a b/agy.exe" -p x',
+  ], null);
+});
+
+test('PACT-441: the same clear is refused before any other program, behind a launcher, for another name, and as a set or a whole-shell clear', t => {
+  everywhere(t, [
+    'env -u GH_APP_AUTH_CONFIG node x.mjs', 'env -u GH_APP_AUTH_CONFIG agy-other', 'env -u GH_APP_AUTH_CONFIG bash -c agy',
+    'env -u GH_APP_AUTH_CONFIG mise x agy -- git push', 'mise x -- env -u GH_APP_AUTH_CONFIG agy', 'env -u GH_APP_AUTH_CONFIG npx agy',
+    'env -u GH_APP_OTHER agy', 'env -u GH_APP_AUTH_CONFIG -u GH_APP_OTHER agy', 'env -u "GH_APP_*" agy',
+    'GH_APP_AUTH_CONFIG=/tmp/a.yml agy', 'env -u GH_APP_AUTH_CONFIG GH_APP_AUTH_CONFIG=/tmp/a.yml agy', 'unset GH_APP_AUTH_CONFIG; agy',
+  ], rowDeny('identity-app-env'));
+  everywhere(t, ['env -u GH_APP_AUTH_CONFIG -u GIT_CONFIG_GLOBAL agy', 'env -i HOME=/tmp/h agy'], rowDeny('identity-git-env-set'));
+  everywhere(t, ['env -u GH_APP_AUTH_CONFIG -u GH_CONFIG_DIR agy'], rowDeny('identity-gh-env-set'));
+});
+
+test('PACT-441: a plain git config read or write of a remote\'s https address, or a branch\'s remote, merge or description, passes', t => {
+  everywhere(t, [
+    'git config remote.origin.url https://github.com/o/r.git', 'git -C x config --local Remote.origin.URL https://h.example/~a/b-c', 'git config set remote.origin.url https://github.com/o/r',
+    'git config branch.topic-a.remote o', 'git config --local branch.a/b.merge refs/heads/a/b', 'git config branch.a/b.description "what it does: x=1; y"',
+    'git config branch.a.description "$(cat notes/a.md)"; git config branch.a.description | head -3', 'git config branch.a.remote o && ls; (git config branch.a.remote o)',
+    'git config remote.origin.url', 'git config branch.a.remote', 'git config branch.a.merge', 'git config branch.a.description', 'git config --get remote.origin.url',
+  ], null);
+});
+
+test('PACT-441: every other key, value, flag and hidden word of a git config write stays refused', t => {
+  everywhere(t, [
+    ...['pushurl', 'fetch', 'proxy', 'uploadpack', 'receivepack', 'vcs'].map(k => `git config remote.origin.${k} https://github.com/o/r`), 'git config branch.a.pushRemote o', 'git config branch.a.rebase true', 'git config remote.pushDefault o',
+    ...['https://user@h.example/x', 'https://user:pw@h.example/x', 'https://h.example:8443/x', 'http://h.example/x', 'ssh://h.example/x', 'git@h.example:o/r', 'ext::x', '../x', 'https://h.example/$NAME', 'https://$H/x', '"https://h.example/$(cat f)1"', '`echo x`'].map(v => `git config remote.o.url ${v}`),
+    ...['.', '..', '../x', 'https://h.example/x', '"ext::sh -c x"', '`echo x`'].map(v => `git config branch.a.remote ${v}`), 'git config branch.a.merge `echo x`', 'git config branch.a.merge "a b"',
+    ...['--global', '--system', '--worktree', '--file x', '-f x', '--add', '--replace-all'].map(f => `git config ${f} branch.a.remote o`), 'git config --unset branch.a.remote', 'git config unset branch.a.remote', 'git config branch.a.description --unset', 'git config branch.a.description x --global', 'git config branch.a.remote o extra',
+    'git config remote.origin.url ("https://user:token@host/x")', 'git config remote.origin.url ($base + \'.git\')', 'git config remote.origin.url ("https://h/x") --file ~/.gitconfig', 'git config remote.origin.url https://github.com/$(echo x) --global',
+    'git config branch.main.remote ("ext::sh -c x")', 'git config branch.x.remote } --global', 'git config branch.x.remote { --global', 'git config branch.main.description (x) --global',
+    'echo x | xargs git config remote.origin.url', 'nohup git config branch.a.remote o',
+    'git -c remote.origin.url=https://github.com/o/r config remote.origin.url', 'git clone -c branch.a.remote=o https://github.com/o/r', 'git config url.https://h.example/.insteadOf x',
+  ], rowDeny('identity-git-config'));
+});
+
+test('PACT-441: a write, a replace, a delete and a run in gh-app-auth\'s extension folder stay refused', t => {
+  everywhere(t, [`cp x ${FOLDER}/config.yml`, `mv x ${FOLDER}`, `rm -rf ${FOLDER}`, `${FOLDER}/gh-app-auth list`], rowDeny('identity-app-folder'));
+});
+
+test('PACT-441: the refusals name the forms that pass, and the forms pass', t => {
+  const clear = 'env -u GH_APP_AUTH_CONFIG agy';
+  for (const id of ['identity-git-env-set', 'identity-gh-env-set', 'identity-app-env']) assert.ok(whyOf(id).includes(`${clear} <args>`), id);
+  const at = identityHome(t);
+  const inherited = at.ask('ls', 'antigravity', { env: { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: 'x.yml' } });
+  assert.ok(inherited.reason.includes(`${clear} <args>`), inherited.reason);
+  assert.match(whyOf('identity-git-config'), /plain git config <key> <value> passes/);
+  everywhere(t, [`${clear} -p x`], null);
+});
+
 test('PACT-287 claim 9: Antigravity\'s include form passes the git config rows there alone, as one whole token naming the agent gitconfig', t => {
   const at = identityHome(t);
   const form = `git -c "include.path=${at.gitconfig('antigravity')}"`;
