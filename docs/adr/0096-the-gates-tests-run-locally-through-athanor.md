@@ -1,19 +1,27 @@
 # The gate's tests run locally through athanor
 
-Superseded in part by [ADR 0186](0186-the-changed-tier-runs-through-athanor-with-a-carried-base.md) (2026-12-05): `changed` runs through athanor with a carried base, and the rule names athanor 0.2.0.
+athanor, the owner's local Docker test runner in its own repo, runs the gate's tests in a fresh, offline Linux container on any Docker host. It holds its runs on the machine to a few shared slots. It is the default way to run them locally ([ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md)), and a hook holds sessions to it ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)). How to run it is in [gate tests](../agents/gate-tests.md#athanor).
 
-athanor, the owner's local Docker test runner in its own repo, runs the gate's tests in a fresh, offline Linux container on any Docker host, and holds athanor runs on the machine to its shared slots (#361). The repo's `athanor.json` names the Linux run's image, `gate/tests/fixtures/linux/`, and two commands: `test`, athanor's default name, which runs `full`, and `fast`. Running the suite on the host stays the default way; athanor is an option.
+- **The repo's `athanor.json`** names the image and three commands: `test`, athanor's default name, which runs `full`; `fast`; and `changed`, which carries its base with it ([ADR 0186](0186-the-changed-tier-runs-through-athanor-with-a-carried-base.md)). It needs athanor 0.2.0 or later.
+- **A file of its own, not a key in `package.json`.** The root `package.json` belongs to the package that `npx` runs, and says nothing about tests.
+- **One image.** The repo has a Linux container run of its own, which tests a git bundle of one commit. athanor builds the same Dockerfile, in `gates/tests/fixtures/linux/`, and replaces its `CMD`. So one pin serves both, and the other run is unchanged.
+- **It tests the tracked working tree,** as one synthetic commit. A new file needs `git add` before a run, or `athanor run --untracked`.
+- **What a run counts for.** An athanor `full` is the local `full` that is due after a rebase or merge that brought in other work, and after a final change set. An install needs no local run ([ADR 0141](0141-an-install-relies-on-ci-not-a-host-full-run.md)).
+- **Never Test evidence.** The run tests the working tree, not a commit, and no record file comes back from the container. Test evidence is CI's three jobs on the reviewed head ([ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md)), and nothing from an athanor run is posted.
+- **Not the container for outsiders' code.** athanor ships the working tree, not a clone checked against a pull request's head commit, so it does not meet [the tracker rule's one exception](../agents/issue-tracker.md#whose-text-counts) for running such code.
+- **Its limits:** 4 CPUs, to match the runner's cap of four test files ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)), 4 GB of memory and 10 minutes. On the first runs `full` took 52 seconds and `fast` 20, so the limit ends a hung run early, with room to spare.
 
-## Decisions
+## Why
 
-- **`athanor.json`, not a `package.json` key.** The pact has no `package.json`, and adding one would make it look like an npm project to every tool that reads one. athanor reads `athanor.json` from its commit `4121c28` on, and the rule names that commit, since athanor's version, `0.1.0`, doesn't change with it. An older copy asks for a `package.json`; the docs say to update athanor instead.
-- **One image.** athanor builds the Linux run's Dockerfile and replaces its `CMD`, so one pin serves both runs and the bundle run is unchanged.
-- **`full` and `fast` only.** athanor tests the tracked working tree as one synthetic commit, which is its own `main`, so `changed` would find no changed paths and run only `fast`. It leaves untracked files out, so a new file needs `git add` before a run.
-- **What a run counts for** (the owner, in chat, 2026-10-22). An athanor `full` meets the local `full` after a rebase or merge that brought in other work and after a final change set, never before an install: the install runs on the host's system, and the container skips the Windows-only cases.
-- **Never Test evidence.** The run tests the working tree, not a commit, and no record file comes back from the container. Test evidence stays CI's two jobs on the reviewed head (ADR 0095), and nothing from an athanor run is posted.
-- **Not the container for outsiders' code.** athanor ships the working tree, not a clone checked against a PR's head commit, so it does not meet the tracker rule's one exception for running a PR's code; the docs say so (the owner, in chat, 2026-10-22).
-- **4 CPUs, to match the runner's cap of four test files** (ADR 0029), with 4 GB of memory and a 10-minute limit. On the first runs, `full` took 52 seconds and `fast` 20, so the limit ends a hung run early, with room to spare.
+Host runs slow the owner's machine. athanor's slots bound how many run at once, whichever sessions start them.
 
 ## Not done
 
-- No gate test of `athanor.json`: athanor refuses a configuration whose Dockerfile is missing or whose command is unknown, with exit 125, before it runs anything. A valid but wrong command, such as the tiers swapped, shows in the runner's first line, which names the tier.
+No gate test checks the image or the `test` and `fast` commands in `athanor.json`. athanor refuses a file whose Dockerfile is missing or whose command is unknown, with exit 125, before it runs anything. A valid but wrong command, such as the tiers swapped, shows in the runner's result line, which names the tier.
+
+## How this was decided
+
+- **2026-10-22** on #361. The owner said in chat what a run counts for, and that it is not the container for outsiders' code. Running on the host was still the default then.
+- **2026-10-23.** #369 made athanor the default.
+- **2026-12-05.** PACT-171 added `changed` and the 0.2.0 floor.
+- **2026-12-23.** PACT-406 rewrote the page to say what holds.

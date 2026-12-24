@@ -1,6 +1,6 @@
 # The Scriptorium page script is bundled with esbuild-wasm
 
-PACT-320, from the PACT-313 experiment. `builder/build.mjs` used to build the page's own script from text: it cut module headers, imports and `export` words, wrapped the harness code in functions, and pulled declarations out of `gate/install-core.mjs` by regular expression. Now `esbuild-wasm` bundles `builder/scriptorium.mjs` and the modules it imports. This supersedes the text-copy part of [ADR 0190](0190-scriptoriums-page-script-is-a-module-the-type-check-reads.md); its type check part stands.
+PACT-320, from the PACT-313 experiment. `builder/build.mjs` used to build the page's own script from text: it cut module headers, imports and `export` words, wrapped the harness code in functions, and pulled declarations out of `gate/install-core.mjs` by regular expression. Now `esbuild-wasm` bundles `builder/scriptorium.mjs` and the modules it imports. [ADR 0190](0190-scriptoriums-page-script-is-a-module-the-type-check-reads.md) holds the module and how the type check reads it.
 
 ## Decision
 

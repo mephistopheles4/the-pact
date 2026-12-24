@@ -1,6 +1,6 @@
 # The install asks before an agent types into your terminal
 
-Supersedes [ADR 0063](0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md) in part: the pact sets one more ask rule, beside the cleaner's two ([ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md)).
+The pact sets this ask rule beside the cleaner's two ([ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md)), and no others. [ADR 0063](0063-the-pact-defers-to-the-harness-for-prompts.md) says why it sets so few.
 
 ## Decision
 

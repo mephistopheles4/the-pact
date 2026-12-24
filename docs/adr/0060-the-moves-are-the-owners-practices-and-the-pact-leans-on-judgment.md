@@ -16,7 +16,7 @@ The pact, `pact/`, holds only what every project needs. This repo's own rules li
 
 - **Rules were standing in for judgment.** The old file grew a rule for each failure seen, and sessions marched through moves the work didn't need. The owner wants the moves as practices a session follows the owner's lead on, not a process it owes.
 - **The harness and the model carry more each release.**
-- **What can run, and with what power, still gets a boundary.** The gate keeps checking that ([ADR 0061](0061-the-thin-gate-two-pinned-blocks-and-the-review-file.md)). The checks on wording went.
+- **What is installed still gets a boundary.** The gate keeps checking which files go in, where they go, and which settings they set ([ADR 0069](0069-the-pact-is-vetted-like-a-skill.md)). The checks on wording, and on each agent's tools, went.
 
 ## What is accepted
 
@@ -28,3 +28,4 @@ The pact, `pact/`, holds only what every project needs. This repo's own rules li
 
 - **2026-10-11** in mephistopheles4/the-pact#238. The owner stopped patching a 5,247-word rules file and had the whole file written fresh, then cut its guards by name and accepted each as judgment. They also set the separation principle. Built in #261.
 - **2026-12-23.** PACT-404: the page still listed the file's sections of that day, a default set of reviews, and guards that have since come back or gone.
+- **2026-12-23.** PACT-406: the page said the gate checks what can run and with what power. It checks what is installed, where, and with which settings.

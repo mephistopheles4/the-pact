@@ -1,6 +1,6 @@
 # The cloud setup is retired for now
 
-PACT-191. Replaces ADR 0038, the generated cloud copy; ADR 0088, the pinned Node; and ADR 0091, the pinned third-party code. Changes [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) in part: its rule that the cloud setup fetches a configuration's skill sources. [Spec 0029](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0029-retire-cloud-setup.md) has the full list of what changed.
+PACT-191. Replaces ADR 0038, the generated cloud copy; ADR 0088, the pinned Node; and ADR 0091, the pinned third-party code. [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) holds the `skills` list, which the cloud setup was to fetch. [Spec 0029](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0029-retire-cloud-setup.md) has the full list of what changed.
 
 ## Decision
 

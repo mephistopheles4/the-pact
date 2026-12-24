@@ -1,6 +1,6 @@
 # Record mode writes the output as printed
 
-#507. `--record <file>` in `gate/tests/run.mjs` no longer replaces the repo, home and temp folders, the user name or the host name with placeholders, and no longer refuses a record that still holds a path or a name. The record is everything printed, plus the result line, as printed. This amends [0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md) (its record-mode bullet, its "Posted records must not leak local paths" reason, and the probe-floor sentence on the security route), and amends [0143](0143-no-read-looks-for-this-machines-paths.md) and 0098: a user or host name, inside a path or on its own, is no longer a personal detail for the read before posting.
+#507. `--record <file>` in `gate/tests/run.mjs` no longer replaces the repo, home and temp folders, the user name or the host name with placeholders, and no longer refuses a record that still holds a path or a name. The record is everything printed, plus the result line, as printed. [0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md) holds the runner and its record mode. This amends [0143](0143-no-read-looks-for-this-machines-paths.md) and 0098: a user or host name, inside a path or on its own, is no longer a personal detail for the read before posting.
 
 ## Why
 
@@ -12,7 +12,7 @@
 
 - **Gone from `run.mjs`:** `makeScrub`, `pathForms`, `splitSegs`, `wordRe`, `escapeRe`, `localScrub` and `localNames`, the leak check (`LEAK_RES`, `leakedLines`) and the exit 3 with `record: not written, N lines still held a local path or name`, and the imports only they used.
 - **Gone from `run.test.mjs`:** the five tests of the scrub forms, the POSIX scrub and leak check, the host-name scrub, the leak patterns and the host-name record. Two shell tests are rewritten to the new behaviour (a failing run and a passing run, each recorded as printed), and one is new (a record that can't be written).
-- **0030:** the record-mode bullet and its reason now describe the output as printed. Its probe-floor sentence "A change to the tiers, the exit handling, how node is started or record mode takes the security route and needs a bad case seen to fail." is struck, with none of its words kept. [0072](0072-this-repo-has-no-security-route-of-its-own.md) (no security route of this repo's own) and [0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) (the runner is ordinary test code, off the probe floor) had already overtaken it.
+- **The rule that sent a change to the runner through a security route** is struck. [0072](0072-this-repo-has-no-security-route-of-its-own.md) (no security route of this repo's own) and [0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) (the runner is ordinary test code, off the probe floor) had already overtaken it.
 - **The no-loss compare** and the leak patterns it imported are gone ([0047](0047-install-cases-are-cut-by-covering-row.md), this ADR).
 - **0126:** its "gate runner's record scrub" is settled here, no longer left to #449.
 

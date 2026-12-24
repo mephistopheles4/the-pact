@@ -870,7 +870,7 @@ Run the dry run again if you like. It should print `Nothing to do.`
 
 **Removing rules an older pact added.** The install takes out, by itself, the
 56 ask rules it holds as retired: the 52 an older pact set, and the four
-broad rules [ADR 0063](adr/0063-the-pact-sets-no-ask-rules-and-defers-to-the-harness.md) names. Some older pacts
+broad rules [ADR 0063](adr/0063-the-pact-defers-to-the-harness-for-prompts.md) names. Some older pacts
 added rules it doesn't know: two review rules,
 `PowerShell(*install.mjs*--rev*)` and `Bash(*nstall.mjs*--rev*)`, and the rules that guarded the PowerShell
 installer the pact used before the Node install. Do this after the install
