@@ -118,8 +118,8 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest, 6m50s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 11
+    # Budget: 1.5 times its slowest, 9m26s, of its 17 successful runs from the merge of PR 1073 on (main and pull requests, 2026-12-24, from 19:12 UTC), rounded up.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,8 +159,8 @@ jobs:
   gate-macos:
     name: gate-macos
     runs-on: macos-15
-    # Budget: 1.5 times its slowest, 8m17s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 13
+    # Budget: 1.5 times its slowest, 11m58s, of its 15 successful runs from the merge of PR 1073 on (main and pull requests, 2026-12-24, from 19:12 UTC), rounded up.
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,8 +186,8 @@ jobs:
   gate-windows:
     name: gate-windows
     runs-on: windows-2025
-    # Budget: 1.5 times its slowest, 20m28s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 31
+    # Budget: 1.5 times its slowest, 24m06s, of its 11 successful runs from the merge of PR 1073 on (main and pull requests, 2026-12-24, from 19:12 UTC), rounded up.
+    timeout-minutes: 37
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -215,8 +215,9 @@ jobs:
   gate-node26:
     name: gate-node26
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest, 4m33s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 7
+    # Budget: 1.5 times its slowest, 6m56s, of its 14 successful runs from the merge of PR 1073 on (main and pull requests, 2026-12-24, from 19:12 UTC), rounded up.
+    #   Three more runs were cut off at the old 7 min limit and are not counted, so its true slowest is higher.
+    timeout-minutes: 11
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
