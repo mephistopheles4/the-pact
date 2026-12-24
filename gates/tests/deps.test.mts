@@ -297,3 +297,19 @@ test('bad case: the loader in the builder kit layout loads from ~/.pact/deps, an
   const kitLoader = await import(`${pathToFileURL(join(kit, 'deps-load.mjs')).href}?kit`);
   assert.equal(typeof kitLoader.depsRequire('yaml').parseDocument, 'function');
 });
+
+// PACT-453: a leftover's name taken by a link is never followed, and what is not a leftover stays.
+test('bad case: the sweep of old packages deletes the folders swaps leave, follows no link and keeps every other name', t => {
+  const home = tempDir(t);
+  const depsHome = join(home, 'deps');
+  const elsewhere = join(home, 'elsewhere');
+  const link = process.platform === 'win32' ? 'junction' : 'dir';
+  for (const d of ['.deps-old/a', '.deps-old-2', '.deps-next', '.deps-next-10', '.deps-older', 'node_modules']) mkdirSync(join(depsHome, d), { recursive: true });
+  mkdirSync(join(elsewhere, '.deps-old'), { recursive: true });
+  symlinkSync(elsewhere, join(depsHome, '.deps-old-3'), link);
+  assert.deepEqual(io.sweepDeps(depsHome), []);
+  assert.deepEqual(readdirSync(depsHome).sort(), ['.deps-old-3', '.deps-older', 'node_modules']);
+  symlinkSync(elsewhere, join(home, 'linked'), link);
+  assert.deepEqual(io.sweepDeps(join(home, 'linked')), []);
+  assert.deepEqual(readdirSync(elsewhere), ['.deps-old'], 'neither link was followed');
+});

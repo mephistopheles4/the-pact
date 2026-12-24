@@ -1038,8 +1038,11 @@ async function main() {
     writeRecord();
     say(`deleted ${rel}`);
   }
-  for (const rel of core.skillFolders(p.delete, targets)) io.removeIfEmpty(live(home, rel));
-  for (const rel of core.kitFolders(p.delete)) io.removeIfEmpty(live(home, rel));
+  const tidy = rel => {
+    if (!io.removeIfEmpty(live(home, rel))) say(core.folderLeftLine(rel));
+  };
+  for (const rel of core.skillFolders(p.delete, targets)) tidy(rel);
+  for (const rel of core.kitFolders(p.delete)) tidy(rel);
   // PACT-287 S3.D12: what an older gh-app left, and off, what the switch wrote, after the keys that name it.
   for (const rel of removals) {
     io.removeFile(live(home, rel));
@@ -1052,7 +1055,7 @@ async function main() {
     say(agSandboxNext?.changed ? `updated ~/${core.ANTIGRAVITY_CONFIG_REL} (Antigravity sandbox read grants)` : `removed the pact's grants from ~/${core.ANTIGRAVITY_CONFIG_REL}`);
   }
   // The shim folder an older install left goes once empty, and the gh config folder with the gh environment.
-  for (const rel of core.GH_ENV_FOLDERS) if (!ghEnv || rel !== '.pact/gh-config') io.removeIfEmpty(live(home, rel));
+  for (const rel of core.GH_ENV_FOLDERS) if (!ghEnv || rel !== '.pact/gh-config') tidy(rel);
   for (const rel of changed) if (!placed.includes(rel)) put(rel, sourceOf.get(rel), repoFiles.get(rel), owner(rel));
   // PACT-290: the packages, after their manifest and lockfile, from the cache the checks filled, offline.
   if (depsWill) {
@@ -1063,6 +1066,8 @@ async function main() {
   if (liveDeps !== null) {
     depsNow = { lockfile: depsLock, tree: depsTree };
     writeRecord();
+    // On every apply: after a swap whose leftover stayed, the next applies may have no swap to clear it.
+    for (const name of io.sweepDeps(depsHome)) say(core.depsLeftLine(name));
   }
   // PACT-350: after the cleaner's own files, so no rule names a missing one.
   if (cleanerWill && cleanerText !== null) {

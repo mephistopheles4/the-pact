@@ -274,13 +274,14 @@ export function canLink(work) {
   }
 }
 
-/** Removes a folder only when it is empty. */
+/** Removes a folder only when it is empty. False when it could not tell or remove it: Windows keeps one a program runs in. @param {string} p */
 export function removeIfEmpty(p) {
   try {
     rmdirSync(p);
   } catch (e) {
-    if (!e || !['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e.code)) throw e;
+    return ['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(e?.code);
   }
+  return true;
 }
 
 export const removeFile = p => unlinkSync(p);
@@ -576,24 +577,57 @@ export function installPackages({ dir, env, fetch, execPath, say }: { dir: strin
   return { cli: npm.cli, env: forNpm, tree, lock: sha256(lockBytes) };
 }
 
+const DEPS_LEFT_RE = /^\.deps-(?:next|old)(?:-\d+)?$/;
+
+/**
+ * Deletes what swaps leave in ~/.pact/deps, and returns the names it could not: Windows keeps a file a program has
+ * loaded, such as a native module (PACT-453). Never throws, and leaves a link or a file alone.
+ * @param {string} depsHome
+ * @returns {string[]}
+ */
+export function sweepDeps(depsHome) {
+  const left = [];
+  try {
+    if (depsFolderState(depsHome) !== 'folder') return left;
+    for (const d of readdirSync(depsHome, { withFileTypes: true })) {
+      if (!DEPS_LEFT_RE.test(d.name) || !d.isDirectory()) continue;
+      try {
+        rmSync(join(depsHome, d.name), { recursive: true, force: true });
+      } catch {
+        left.push(d.name);
+      }
+    }
+  } catch {
+    // ~/.pact/deps can't be read: the check that follows the writes reads it too, and reports that.
+  }
+  return left.sort();
+}
+
+/** The first of `name`, `name-2`, `name-3` that nothing in `dir` has. @param {string} dir @param {string} name */
+function freeName(dir, name) {
+  const taken = new Set(readdirSync(dir));
+  let free = name;
+  for (let n = 2; taken.has(free); n++) free = `${name}-${n}`;
+  return join(dir, free);
+}
+
 /**
  * The swap (S9 of the spec): npm ci into ~/.pact/deps/.deps-next, then
- * node_modules to .deps-old and .deps-next/node_modules to node_modules; the
- * leftovers go. A link anywhere refuses before any write. When the first rename
- * fails (a file held open on Windows), nothing changed; when the second fails,
+ * node_modules to .deps-old and .deps-next/node_modules to node_modules. An
+ * older leftover that can't be deleted keeps its name, and this swap takes the
+ * next free one; the caller runs sweepDeps after it. A link anywhere refuses
+ * before any write. When the first rename fails (a file held open on Windows), nothing changed; when the second fails,
  * the first is undone. Returns a refusal's rule and words, or null.
  */
 export function swapDeps({ depsHome, stageDeps, want, env, cli }: { depsHome: string, stageDeps: string, want: string, env: Record<string, string | undefined>, cli: string }) {
   const nm = join(depsHome, 'node_modules');
-  const next = join(depsHome, '.deps-next');
-  const old = join(depsHome, '.deps-old');
-  for (const [p, name] of [[depsHome, '~/.pact/deps'], [nm, '~/.pact/deps/node_modules'], [next, '~/.pact/deps/.deps-next'], [old, '~/.pact/deps/.deps-old']]) {
+  for (const [p, name] of [[depsHome, '~/.pact/deps'], [nm, '~/.pact/deps/node_modules'], [join(depsHome, '.deps-next'), '~/.pact/deps/.deps-next'], [join(depsHome, '.deps-old'), '~/.pact/deps/.deps-old']]) {
     if (depsFolderState(p) === 'link') return { rule: 'deps-link', why: `${name} is a link, a junction or a file, not a plain folder.` };
   }
   mkdirSync(depsHome, { recursive: true });
-  // rmSync never follows a link, and none is left after the checks above.
-  rmSync(next, { recursive: true, force: true });
-  rmSync(old, { recursive: true, force: true });
+  sweepDeps(depsHome);
+  const next = freeName(depsHome, '.deps-next');
+  const old = freeName(depsHome, '.deps-old');
   mkdirSync(next);
   for (const f of ['package.json', 'package-lock.json']) copyFileSync(join(stageDeps, f), join(next, f));
   const failed = npmCi({ dir: next, mode: 'offline', env, cli });
@@ -614,8 +648,6 @@ export function swapDeps({ depsHome, stageDeps, want, env, cli }: { depsHome: st
     if (had) renameSync(old, nm);
     return { rule: 'deps-busy', why: 'the new packages could not be moved into ~/.pact/deps/node_modules; the old ones were put back.' };
   }
-  rmSync(old, { recursive: true, force: true });
-  rmSync(next, { recursive: true, force: true });
   return null;
 }
 
