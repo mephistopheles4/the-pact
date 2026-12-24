@@ -444,7 +444,7 @@ test('PACT-220: a record that is not two dates is left out, and the provider sta
   const w = world(t);
   await setUp(w);
   const cfg = JSON.parse(readFileSync(configFile(w.io), 'utf8'));
-  for (const unrevoked of ['x', { on: 'planted words', until: '2027-01-06T12:00:00.000Z' }, { on: '2027-01-04', until: '2099' }, { on: '2027-99-99', until: '2027-01-06T12:00:00.000Z' }, { on: ['2027-01-04'], until: ['2027-01-06T12:00:00.000Z'] }]) {
+  for (const unrevoked of ['x', { on: 'planted words', until: '2027-01-06T12:00:00.000Z' }, { on: '2027-01-04', until: '2099' }, { on: '2027-99-99', until: '2027-01-06T12:00:00.000Z' }, { on: ['2027-01-04'], until: ['2027-01-06T12:00:00.000Z'] }, { on: 'planted words', until: 'unknown' }]) {
     writeFileSync(configFile(w.io), JSON.stringify({ claude: { ...cfg.claude, unrevoked } }));
     clear(w);
     assert.equal(await main(['status'], w.io), 0);
@@ -453,6 +453,8 @@ test('PACT-220: a record that is not two dates is left out, and the provider sta
   }
 });
 
+/** The way out for a refused new token: only a rotation after that day covers it. */
+const ROTATE_FRESH = /^NEXT: unless you have since that day, rotate the client secret in Linear, save the new one in Proton Pass, then run linear-app\.mjs mint --provider claude$/m;
 const savedRecord = w => JSON.parse(readFileSync(configFile(w.io), 'utf8')).claude.unrevoked;
 /** A background mint on 2027-01-04, two days before the stored token expires, with every revoke failing. */
 async function backgroundMint(w, code) {
@@ -476,13 +478,15 @@ test('PACT-425: a refused new token whose revoke failed is recorded by dates onl
     w.state.grant = { status: 200, json };
     await backgroundMint(w, 1);
     assert.equal(refusal(w), id, what);
-    assert.deepEqual(savedRecord(w), { on: '2027-01-04', until }, what);
+    assert.deepEqual(savedRecord(w), { on: '2027-01-04', until, fresh: true }, what);
+    assert.doesNotMatch(all(w) + w.state.childOut, /lin_oauth/, what);
+    assert.doesNotMatch(all(w), /revoked and not kept/, what);
     assert.ok(!readFileSync(configFile(w.io), 'utf8').includes('lin_oauth'), what);
     clear(w);
     assert.equal(await main(['status'], w.io), 0);
-    assert.match(all(w), until === 'unknown' ? /was not revoked on 2027-01-04; Linear gave it no lifetime this tool could read, so when it stops working is not known, unless/ : new RegExp(`was not revoked on 2027-01-04; it can work until ${until.slice(0, 10)}, unless`), what);
+    assert.match(all(w), until === 'unknown' ? /was not revoked on 2027-01-04; Linear gave it no usable lifetime, so when it stops working is not known, unless the client secret was rotated after that$/m : new RegExp(`was not revoked on 2027-01-04; it can work until ${until.slice(0, 10)}, unless the client secret was rotated after that$`, 'm'), what);
     assert.equal(/linear-app\.mjs forget --provider claude and a new setup clear this warning/.test(all(w)), until === 'unknown', what);
-    assert.match(all(w), ROTATE, what);
+    assert.match(all(w), ROTATE_FRESH, what);
   }
 });
 
@@ -494,7 +498,7 @@ test('PACT-425: a new token the key store refused, and whose revoke failed, is r
   };
   await backgroundMint(w, 1);
   assert.equal(refusal(w), 'store');
-  assert.deepEqual(savedRecord(w), { on: '2027-01-04', until: '2027-02-03T12:00:00.000Z' });
+  assert.deepEqual(savedRecord(w), { on: '2027-01-04', until: '2027-02-03T12:00:00.000Z', fresh: true });
 });
 
 test('PACT-425: the one record keeps the longest-lived token, and a revoke that worked records nothing', async t => {
@@ -510,7 +514,16 @@ test('PACT-425: the one record keeps the longest-lived token, and a revoke that 
   w.state.grant = null;
   w.state.clock += DAY;
   assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0, all(w));
-  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-03T12:00:00.000Z' });
+  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-03T12:00:00.000Z', fresh: true });
+  // A longer-lived one extends it, and a new setup keeps the whole record.
+  w.state.grant = refused(30 * 86400);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-04T12:00:00.000Z', fresh: true });
+  w.state.grant = null;
+  w.state.revokeStatus = 200;
+  await setUp(w);
+  assert.deepEqual(savedRecord(w), { on: '2027-01-05', until: '2027-02-04T12:00:00.000Z', fresh: true });
+  w.state.revokeStatus = 503;
   // One with no lifetime outlasts them all, whichever came first.
   w.state.grant = refused(undefined);
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
@@ -550,7 +563,7 @@ test('PACT-425: an old token left to another minter, and a lost lease\'s own tok
     await backgroundMint(w, code);
     t.mock.timers.reset();
     assert.match(w.state.childOut, at === 'write' ? /ok \S+ old=left until=/ : /refused lock\/lost revoke=failed until=/, at);
-    assert.deepEqual(savedRecord(w), { on: '2027-01-04', until }, at);
+    assert.deepEqual(savedRecord(w), { on: '2027-01-04', until, ...(at === 'grant' && { fresh: true }) }, at);
   }
 });
 
@@ -1704,6 +1717,7 @@ test('guide never fills in a field it can\'t tell or a shell could read, and the
     [['Client ID', 'Client Secret', 'Client Secret"'], 'Client ID', '', ['Client Secret"']],
     [['Client?ID', 'client/secret', '$(id)'], '', '', ['Client?ID', 'client/secret', '$(id)']],
     [[], '', '', []],
+    [[], '', '', [], true],
     [['key', 'creds/Client Secret'], '', 'creds/Client Secret', [], true],
   ]) {
     const w = world(t);
@@ -1715,8 +1729,8 @@ test('guide never fills in a field it can\'t tell or a shell could read, and the
     for (const name of fields) assert.equal(r.text.split('\n').find(l => l.startsWith(`      - "${name}"`))?.includes('rename the field'), marked.includes(name), `${what}: ${name}`);
     // An item with no field has no list to add a name from: the next step is to add the two fields (PACT-424).
     assert.equal(/add the field's name from the list, without its quotes, but never one marked "rename the field"/.test(r.text), fields.length > 0, what);
-    assert.equal(/Add "Client ID" and "Client Secret" to the item in Proton Pass, then run this guide again\./.test(r.text), fields.length === 0, what);
-    assert.equal(/where a line ends in \[ \]/.test(r.text), op === true, what);
+    assert.equal(r.text.includes(`Add "Client ID" and "Client Secret" to the item in ${op ? '1Password' : 'Proton Pass'}, then run this guide again.`), fields.length === 0, what);
+    assert.equal(/where a line ends in \[ \]/.test(r.text), op === true && fields.length > 0, what);
     // Pasted unedited, setup refuses before it starts signet, mints or writes.
     clear(w);
     assert.equal(await main(r.args, w.io), 1, what);

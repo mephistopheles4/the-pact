@@ -92,8 +92,8 @@ export const REASONS = Object.freeze({
   'child/env': 'the mint ran without the client id and secret in its environment',
   'grant/refused': 'Linear refused the grant',
   'grant/shape': "Linear's answer to the grant was not the expected shape; the new token, if any, was not kept",
-  'grant/scopes': 'Linear granted other scopes than the ones asked for, so the token was revoked and not kept',
-  'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
+  'grant/scopes': 'Linear granted other scopes than the ones asked for, so the token was not kept',
+  'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was not kept',
   net: 'Linear could not be reached',
   'lock/held': 'another mint for this provider is running',
   'lock/lost': 'this mint lost its lock to another mint, so it kept no token',
@@ -387,22 +387,25 @@ const NO_LIFETIME = 'unknown';
 /** An entry's `unrevoked` record while its token may still work, else null. */
 function unrevokedOf(io, e) {
   const u = e.unrevoked;
-  return isObject(u) && timeOf(u.on, DAY_RE) > 0 && (u.until === NO_LIFETIME || timeOf(u.until, ISO_RE) > io.now()) ? { on: u.on, until: u.until } : null;
+  return isObject(u) && timeOf(u.on, DAY_RE) > 0 && (u.until === NO_LIFETIME || timeOf(u.until, ISO_RE) > io.now()) ? { on: u.on, until: u.until, ...(u.fresh === true && { fresh: true }) } : null;
 }
 
 /**
  * Record that a mint left a token working that nothing uses: the day, and when that token expires. Never the token. The
  * one record covers every such token: it takes the latest day and the latest expiry, and one with no lifetime outlasts any date.
+ * `fresh` says one of them is a new token a mint refused: it was made with the secret in use, so a rotation before that
+ * mint does not cancel it, as it does an old token.
  */
-function noteUnrevoked(io, p, until) {
+function noteUnrevoked(io, p, until, fresh) {
   if (until !== NO_LIFETIME && !(timeOf(until, ISO_RE) > io.now())) return;
   try {
     // The file as it stands, not readConfig's: another provider's entry that readConfig leaves out stays in it.
     const cfg = JSON.parse(io.fs.readFileSync(configFile(io), 'utf8'));
     if (!isObject(cfg?.[p])) return;
-    const was = unrevokedOf(io, cfg[p])?.until;
+    const old = unrevokedOf(io, cfg[p]);
+    const was = old?.until;
     const longest = [until, was].includes(NO_LIFETIME) ? NO_LIFETIME : was && Date.parse(was) > Date.parse(until) ? was : until;
-    cfg[p].unrevoked = { on: new Date(io.now()).toISOString().slice(0, 10), until: longest };
+    cfg[p].unrevoked = { on: new Date(io.now()).toISOString().slice(0, 10), until: longest, ...((fresh || old?.fresh) && { fresh: true }) };
     writeConfig(io, cfg);
   } catch {
     say(io, 'linear-app: the token left working could not be recorded in linear-app.json', 'err');
@@ -413,17 +416,17 @@ function noteUnrevoked(io, p, until) {
  * The way out for a token that still works and nothing uses: another mint would not cancel it, a rotated client secret does. A
  * secret rotated just before the mint has done so already, and Linear may still answer that revoke with a 400.
  */
-const rotateNext = (p, entry) =>
-  `NEXT: unless you already have for this token, rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
+const rotateNext = (p, entry, fresh = false) =>
+  `NEXT: unless you ${fresh ? 'have since that day' : 'already have for this token'}, rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
 
 /** Say that an earlier mint left a token working that nothing uses, while it may still work. */
 function sayUnrevoked(io, p, entry, stream) {
   if (!entry.unrevoked) return;
-  const { on, until } = entry.unrevoked;
-  const works = until === NO_LIFETIME ? 'Linear gave it no lifetime this tool could read, so when it stops working is not known' : `it can work until ${until.slice(0, 10)}`;
-  say(io, `linear-app: ${p}: a token no longer in use was not revoked on ${on}; ${works}, unless the client secret was rotated just before that or since`, stream);
+  const { on, until, fresh } = entry.unrevoked;
+  const works = until === NO_LIFETIME ? 'Linear gave it no usable lifetime, so when it stops working is not known' : `it can work until ${until.slice(0, 10)}`;
+  say(io, `linear-app: ${p}: a token no longer in use was not revoked on ${on}; ${works}, unless the client secret was rotated ${fresh ? 'after that' : 'just before that or since'}`, stream);
   if (until === NO_LIFETIME) say(io, `linear-app: once the secret is rotated, linear-app.mjs forget --provider ${p} and a new setup clear this warning`, stream);
-  say(io, rotateNext(p, entry), stream);
+  say(io, rotateNext(p, entry, fresh), stream);
 }
 
 function writeConfig(io, cfg) {
@@ -754,7 +757,7 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
       say(io, 'linear-app: old token revoke failed', 'err');
       say(io, rotateNext(p, entry), 'err');
     }
-    if (ok[3]) noteUnrevoked(io, p, ok[3]);
+    if (ok[3]) noteUnrevoked(io, p, ok[3], false);
     return true;
   }
   const no = lines.map(l => CHILD_NO_RE.exec(l)).find(Boolean);
@@ -762,7 +765,7 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
     if (no[1] === 'grant/refused' && no[2]) say(io, `linear-app: Linear refused the grant: HTTP ${no[2]}, ${no[3] ?? 'unexpected'}`, 'err');
     if (no[4] === 'failed') {
       say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
-      if (no[5]) noteUnrevoked(io, p, no[5]);
+      if (no[5]) noteUnrevoked(io, p, no[5], true);
     }
     refuse(no[1]);
   }
