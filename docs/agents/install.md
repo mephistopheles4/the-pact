@@ -228,7 +228,7 @@ how every session in every repo behaves. So:
   such a page belongs outside any repo: `build.mjs` refuses to write one
   inside this clone or any git work tree, the kit, `~/.pact`, the Claude home
   folder, any `.claude` or `.pact` folder, or over a file
-  ([ADR 0171](../adr/0171-the-scriptorium-page-has-a-fixed-path-in-the-claude-home.md),
+  ([ADR 0171](../adr/0171-the-scriptorium-page-has-a-fixed-path.md),
   [ADR 0174](../adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md)).
 - **The page's agent-by-harness table** writes one `agentModels` key on the
   harness's own entry, and "as the default says" removes only that key. An agent

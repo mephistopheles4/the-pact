@@ -20,4 +20,4 @@ The security lenses hold an ALARP bar: a security fix is due unless its cost is 
 - **Dropping a matched finding from the report.** Not taken: a planted or undated entry would then hide a finding.
 - **A store for accepted risks outside the threat model.** Not taken: the pact forces no file on a project.
 
-Builds on [ADR 0068](0068-qualities-a-ranked-list-each-lens-checks-against.md).
+Builds on [ADR 0068](0068-qualities-a-list-each-lens-checks-against.md).
