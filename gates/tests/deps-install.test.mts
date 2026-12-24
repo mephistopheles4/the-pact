@@ -49,7 +49,7 @@ test('PACT-453: with a program holding old native modules open, an update of the
   // A folder an older install left, which each apply removes once it is empty.
   const shim = join(h, '.pact', 'gh-shim');
   mkdirSync(shim);
-  const shimState = (out: string) => [existsSync(shim), /^WARN: ~\/\.pact\/gh-shim, .* could not be removed/m.test(out)];
+  const shimState = (out: string) => [existsSync(shim), /^WARN: ~\/\.pact\/gh-shim could not be checked or removed/m.test(out)];
   const child = await holder(shim, [plant('node_modules/held/a.node'), plant('.deps-next/held/b.node')]);
   try {
     const first = await applyBoundInProcess(repo, h);

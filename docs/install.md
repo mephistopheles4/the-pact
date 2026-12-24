@@ -929,9 +929,11 @@ puts them in `~/.pact/deps/node_modules`, beside their manifest and lockfile.
   has loaded one of them, such as a session's Linear connector, keeps the file
   on disk. The apply still finishes, and a `WARN` line names the folder it could
   not delete, `.deps-old` or `.deps-next`, with a number after it when an earlier
-  one is still there. The next apply after the program closes deletes it. If
-  Windows won't let the old packages be moved at all, the apply stops with
-  `deps-busy`: close the sessions, then run the dry run and apply again.
+  one is still there. The next apply after the program closes deletes it.
+- **When the old packages can't be moved at all,** because a program runs inside
+  that folder or has a plain file in it open, the apply stops partway, before
+  the settings and hooks are written, and tells a session to stop and tell you.
+  Close the programs, then run the dry run and apply again: that finishes it.
 - **Drift.** A tree that differs from what the lockfile makes, holds a link, or
   is missing is installed again by the next apply.
 - **No backup.** The backups don't hold the packages: undoing an apply or
