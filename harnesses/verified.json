@@ -79,7 +79,7 @@
       "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, in the default permission mode. No live GitHub call was made.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: env.<name>: string"
       ] },
-      "auto-mode": { "status": "checked", "claim": "A session started in auto mode with no question about it, the other first-start questions being answered beforehand. What skipAutoPermissionPrompt changes was not seen. Auto mode's safety check needs a real sign-in and did not run (PACT-435).", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
+      "auto-mode": { "status": "checked", "claim": "A session started in auto mode with no question about it, the other first-start questions being answered beforehand. What skipAutoPermissionPrompt changes was not seen. Auto mode's safety check needs a real sign-in and did not run.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: permissions.defaultMode: string",
         ".claude/settings.json: skipAutoPermissionPrompt: boolean"
       ] }

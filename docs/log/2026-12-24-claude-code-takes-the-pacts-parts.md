@@ -18,14 +18,14 @@ PACT-421. On 2026-12-24, Claude Code 2.1.354 on Windows ran the parts the pact i
 
 ## Limits
 
-- **Auto mode's safety check did not run** without a real sign-in: Claude Code refused each command that needed it. That check is on PACT-435.
+- **Auto mode's safety check did not run** without a real sign-in: Claude Code refused each command that needed it. So it was not seen.
 - **`skipAutoPermissionPrompt` made no difference here.** With it set to `false`, the session also started in auto mode with no question, but in a home that had already run in auto mode. A first start in a new home was not seen.
 
 ## Not tried
 
 - Real token counts: the nudge and the compaction came from the stand-in's.
 - The deny and ask rules for PowerShell and for the terminal tool, with hooks off.
-- A live GitHub call, which is on PACT-435 for Codex.
+- A live GitHub call.
 - macOS and Linux.
 
 ## Not written
@@ -35,4 +35,3 @@ PACT-421. On 2026-12-24, Claude Code 2.1.354 on Windows ran the parts the pact i
 ## Record
 
 - PACT-421, its comment "What was run in Claude Code".
-- PACT-435: what is left for a real sign-in.
