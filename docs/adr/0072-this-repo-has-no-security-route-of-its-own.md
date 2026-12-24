@@ -9,6 +9,8 @@ What a change here needs beyond that is in `AGENTS.md`, "Reviewing a change here
 - **The QA pair's read** of every change to the gate's tests, at Test. Such a change is never one line.
 - **A close read** of the files on its "Read closely" list.
 
+The owner can still ask for the security pair on any change ([ADR 0139](0139-a-change-to-the-default-takes-no-special-route.md)).
+
 A **security-set lens** still has a meaning in the gate's dry run: either lens of the security pair, or a lens that holds a shell or network tools, or guards the sensitive route or the sensitive-work default.
 
 ## Why

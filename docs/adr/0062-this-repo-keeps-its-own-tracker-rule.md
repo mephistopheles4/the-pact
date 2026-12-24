@@ -13,7 +13,7 @@ The pact doesn't say whose tracker text counts. This repo keeps that rule as its
   - never post a secret or a personal detail, from any text, the owner's included; say where it is instead.
 - **The rest of that section** holds: authors from structured fields only; the edit and label rules; reactions never count; how to quote other accounts' text; what the owner's account's text doesn't prove; and which pull requests are outsiders' code. The reads that show authors follow it, with a checker in code, `gates/tracker-authors.mjs`, for where GraphQL is refused.
 - **The Linear part** of the same doc says whose text counts there ([ADR 0161](0161-the-tracker-rule-lives-in-the-repo-not-the-pact.md)). [Agent apps](../agents/agent-apps.md) says what changes while an agent app is pinned.
-- **The "Owner decision, from chat" mark** is rendered by the poster, and only for a `decision` whose passages are all from the session's chat ([ADR 0152](0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md)).
+- **The "Owner decision, from chat" mark** is rendered by the poster, and only for a `decision` whose passages are all from the session's chat ([ADR 0152](0152-the-poster-takes-a-strict-json-post-with-quote-and-intent.md)). A post made as an agent app never carries it.
 - **The parallel-session claiming rules** sit in [parallel sessions](../agents/parallel-sessions.md).
 
 ## Why

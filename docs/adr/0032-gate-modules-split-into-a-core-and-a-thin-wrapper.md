@@ -2,9 +2,10 @@
 
 Each of four gate modules (the renderer, seam A, the project install and the review output) is two files: `gates/<m>-core.mjs`, which holds the check, and `gates/<m>.mjs`, a thin wrapper that runs it from a command line. The install calls the cores in its own process ([ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md)), and so do the gate's tests.
 
-- **The core** exports one function, `check(argv)`. It returns `{ lines, failed }`: the report's lines with the `RESULT:` line last, and whether it failed. Any throw inside it is an `internal` failure, never a pass.
+- **The core** exports one function, `check(argv)`. It returns `{ lines, failed }`: the report's lines with the `RESULT:` line last, and whether it failed. Any throw inside it is a failure, never a pass.
 - **The wrapper** is four statements: import `check`, call it with `process.argv.slice(2)`, write the lines to stdout, and set the exit code.
 - **A core does nothing when imported.** It touches no file, starts no process, and reads neither the environment nor the OS user until `check()` is called. It never prints or exits. Each core's header says so; no test holds it.
+- **A missing core fails closed.** The install refuses when a core is missing or won't load. A test installs without seam A's core and sees it refuse.
 - **Tests find a module's text in its own files.** A test that reads or plants a module's text looks in `<m>.mjs` and `<m>-core.mjs` and asserts its target occurs exactly once across the two (`moduleFiles`, `moduleMatch` and `plantModule` in `gates/tests/gate-files.mjs`). A test that copies the gate copies every file in it outside the tests.
 - **The tests call the cores in-process.** `gates/tests/gate-run.mjs` runs a core's `check` in the test process and returns what a child run of its wrapper gives. It catches anything written to stdout or stderr while a check runs, as a child run would show it.
 
@@ -13,10 +14,10 @@ Each of four gate modules (the renderer, seam A, the project install and the rev
 A check run in-process loses five controls that a separate child process gave it. An installer that calls a core must keep each one or rebuild it. The code cites them by these numbers. The bootstrap, `gates/install.mjs`, and the runner it starts, `gates/install-run.mjs`, hold them between them:
 
 1. **Committed code only.** The bootstrap stages HEAD's files and starts the runner from that stage, with the stage as the working folder, never from the clone's working tree.
-2. **No inherited preloads.** The bootstrap starts the runner with no Node options and an allow-listed environment, which leaves `NODE_OPTIONS` out, so nothing preloaded in the owner's shell can patch file reads under a check.
+2. **No inherited preloads.** The bootstrap starts the runner with no Node options and an allow-listed environment, which leaves `NODE_OPTIONS` out, so nothing preloaded in the owner's shell can patch file reads under a check. A process can't drop a preload it started with, so a caller with no such parent must refuse to run a check when it was started with one.
 3. **A time limit.** The bootstrap stops a runner that has not finished its checks in 300 seconds, and refuses.
 4. **A two-part verdict.** A check passes only when `failed` is false and its last line is `RESULT: pass`. The bootstrap holds the runner to the same: exit code 0 and that last line.
-5. **Only the check's own lines are shown, and not all of them.** No thrown error's text is printed, since a load error would name the module's full local path. The runner drops the project check's `ROOT` line, the project's real path, before it shows anything, and the bootstrap never shows the runner's stderr.
+5. **Only the check's own lines are shown, and not all of them.** No load error's text is printed, since it would name the module's full local path. The runner drops the project check's `ROOT` line, the project's real path, before it shows anything, and the bootstrap never shows the runner's stderr.
 
 The controls bind an installer, not a test. [ADR 0217](0217-the-install-runner-is-callable-but-only-spawned.md) says what another caller of the runner must keep.
 

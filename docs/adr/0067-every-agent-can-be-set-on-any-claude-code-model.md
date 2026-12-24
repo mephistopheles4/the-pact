@@ -10,7 +10,7 @@ A configuration's `agents` key may set the model and effort of every agent the p
 - **`scout` is an agent like the others,** in `pact/agents/`, with no seal. The renderer refuses to set an agent that carries a seal, and none does.
 - **The model is the person's own text.** The dry run shows it in backticks. The installed rules file, which every session reads and may quote, names a model it doesn't know only as "a custom model"; it knows the three roles, `opus`, `sonnet`, `haiku`, `fable` and `inherit`. A refusal names the agent and the rule broken, never the value.
 - **No setting is marked as untested.** The dry run lists each one plainly, and the security-defaults line covers the configuration's parts, not its agents. The pact does not security-test settings it doesn't ship, and people may run what they want.
-- **The builder's Models list.** Settings holds a list that every model dropdown offers: the tiers, the sensitive route, the stages and the agents.
+- **The builder's Models list.** Settings holds a list that the dropdowns for the tiers, the sensitive route, the stages and the agents offer.
 
 A harness other than Claude Code takes its own models; [Install](../install.md) covers `agentModels`.
 

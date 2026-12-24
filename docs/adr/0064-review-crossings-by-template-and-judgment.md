@@ -5,7 +5,7 @@ No script joins a pair's reports. A session lays out each lens review from the p
 - **The lens's report** follows the template in `pact/review.md`: For the owner, Findings, Trade-offs, Not checked, and Verdict last. It is prose and lists, with no JSON block.
 - **The round's layout** is in `pact/posting.md`, "The review record": one comment per round, opening with a layer for people ([ADR 0117](0117-a-review-comment-opens-with-a-human-layer-and-folds-its-data.md)); then, for a pair, the places both lenses flagged, then each lens's own findings, then the Lens dispositions table, then each report verbatim in its own fold.
 - **The read for secrets and personal details** before a post is a written rule ([ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md)).
-- **The security pair runs at any tier.** The sensitive route adds the pair and doesn't by itself make work thorough.
+- **The security pair can run at any tier.** Nothing refuses it below Thorough.
 
 ## Why
 
@@ -21,7 +21,7 @@ The owner's view: the script made more friction than it helped. In #260's measur
 ## What this leaves to judgment
 
 - **The shape of a report.** A malformed one is read as it is.
-- **The verdict rule** (a high finding that is `new` or `updated`, or a high security finding, makes it blocking) is the report template's. The session doesn't re-derive a lens's verdict.
+- **The verdict rule** (a high finding that is `new` or `updated`, or a high security or `security?` finding, makes it blocking) is the report template's. The session doesn't re-derive a lens's verdict.
 
 ## Not chosen
 

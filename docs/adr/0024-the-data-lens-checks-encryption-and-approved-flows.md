@@ -6,7 +6,7 @@
 - **Encryption.** A secret or personal item stored or sent unencrypted past a boundary is a `high` finding. A secret in source or in a log is `high` even on the machine.
 - **Approved flows.** For each outward flow, the lens names what approves it, or writes `not approved`, which is `high`.
 - **The checklist matches.** Beside LINDDUN, it carries the OWASP ASVS 5.0.0 chapters V11 Cryptography, V12 Secure Communication, V13 Configuration, V14 Data Protection and V16 Security Logging and Error Handling, with their titles.
-- **The word is "unencrypted",** never "in the clear", which reads as a verdict of "clear".
+- **The lens's word is "unencrypted",** not "in the clear".
 
 The text itself is in [`pact/agents/data-lens.md`](../../pact/agents/data-lens.md).
 

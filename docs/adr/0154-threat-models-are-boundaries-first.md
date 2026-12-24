@@ -2,10 +2,10 @@
 
 The pact holds one guide to sorting a finding as security, `pact/references/threat-model.md`. The security pair is always handed it, and a session reads it before it sorts a finding as security, writes a guard, or brings the owner a security ruling.
 
-- **The guide's steps:** read the project's threat model; place the finding on a boundary; name the control that holds that boundary against this path; check what gets past against the accepted classes; and bring the owner what is left: a new boundary, a residual no class covers, a removed or weakened control, or a change to the scope or the classes.
+- **The guide's steps:** read the project's threat model; place the finding on a boundary; name the control that holds that boundary against this path; check what gets past against the accepted classes; and bring the owner what is left: a new boundary, a residual no class covers, a removed or weakened control, or a change to the scope or the classes. Every `high` security or `high` `security?` finding comes too, and any other above `low`, or with an open path, that is security or still unsure after those steps.
 - **The machine is out of scope.** What starts and ends on the machine is the machine's, and no finding, unless the project's threat model holds it in scope or it touches the workflow's sensitive-work list.
 - **Outside input stays outside.** Where input came from decides, not where it sits: a cloned repo's file, an installed plugin, and what anything on the machine makes from outside input are not the machine's.
-- **Each project's threat model lists its boundaries first,** then its accepted classes. A class is one sentence of at most 40 words ([ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md)).
+- **Each project's threat model lists its boundaries first,** then its accepted classes. [ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md) says why it holds classes. A class is one sentence of at most 40 words, as [`CONTEXT.md`](../../CONTEXT.md) defines it.
 - **The security lenses' first step** reads the guide, so its machine exception reaches them.
 
 [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md) says what trusting the machine means for the pact's own guards.
@@ -19,7 +19,7 @@ The owner's words, in chat with the session leading the work: "anything inside t
 ## What was weighed
 
 - **Rewrite the threat models only.** Rejected: the boundaries already existed and sessions still proposed them again, so the gap is how a session works with them.
-- **Put the guide in the rules file.** Rejected: every session loads that file, and only one that sorts a security finding needs the guide.
+- **Put the guide in the rules file.** Rejected at the time to keep that file inside its word budget. The budget is gone; what holds is that every session loads the file, and only one that sorts a security finding needs the guide.
 - **Guard the machine too.** Rejected: nothing on the owner's computer is outside it, and the machine's own controls (account isolation, disk encryption, antivirus) hold it.
 
 No claim measures whether the guide changes behaviour. It is noted, not built.

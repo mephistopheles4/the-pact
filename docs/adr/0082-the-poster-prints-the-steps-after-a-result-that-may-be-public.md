@@ -1,6 +1,6 @@
 # The poster prints the steps after a result that may be public
 
-When a post ends in anything but a clean result, the poster prints a fixed `NEXT:` line above its `RESULT:` line, saying what a session does next.
+On exits 1, 2 and 3, and on exit 4 when a package is missing, the poster prints a fixed `NEXT:` line above its `RESULT:` line, saying what a session does next.
 
 ## Why
 
@@ -12,11 +12,11 @@ When a post ends in anything but a clean result, the poster prints a fixed `NEXT
 - **Exit 1:** the post landed and must not be posted again. It says what the address below it is: the post's link, the page only (the id was never read), or, on a mismatch, the link and the fields named above.
 - **Exit 3, refused:** GitHub refused the post, so nothing landed. Fix it and post again, with no word from the owner.
 - **Exit 3, no clear answer:** the post may have landed. Look at the named page for a post by the named login. If it is there, never post it again. If it isn't, post once more, with no word from the owner. If the session can't tell, or this was that second try, it tells the owner and doesn't post ([ADR 0185](0185-a-refused-post-is-fixed-and-sent-again-without-the-owner.md)).
-- **Exit 2:** nothing was sent. One line for each rule refused ([ADR 0167](0167-exit-2-prints-a-next-line-for-each-rule-it-refused.md)).
+- **Exit 2:** nothing was sent. One line for each rule refused ([ADR 0167](0167-exit-2-prints-a-next-line-for-each-rule-it-refused.md)), the `owner/` and `as/` rules included.
 - **Exit 4:** a line only when an npm package the scan needs would not load.
 - **An edit** has its own lines for exits 1 and 3.
 
-On exits 1 and 3 it holds fixed words, the page the poster knew before it sent, and the login it checked before it sent: never text from `gh`'s answers or error line, the body, a title or a label.
+On exits 1 and 3 it holds fixed words, the page the poster knew before it sent, and the login it checked before it sent: never text from `gh`'s answers or error line, the body, a title or a label. The login is set only after every owner check, so a failure can't print an unchecked value.
 
 ## What stays
 

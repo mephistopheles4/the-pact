@@ -3,7 +3,7 @@
 A PreToolUse hook refuses a host run of the gate's tests while `athanor --version` works, and says how to run them through athanor instead. It enforces [ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md).
 
 - **What it refuses:** `gates/tests/run.mjs` at `fast`, `full` or `changed`, and a `node --test` that names files under `gates/tests`.
-- **The way through:** `--host-fallback=<reason>` on the same command, for when athanor can't run. The runner prints the reason. It works for `fast`, `full` and `node --test`; `changed` has no fallback, since `athanor run changed` runs it.
+- **The way through:** `--host-fallback=<reason>` on the same command, for when athanor can't run. On `fast` and `full` the runner checks and prints the reason; on `node --test` the hook only looks for one. `changed` has no fallback, since `athanor run changed` runs it.
 - **What passes:** `--list`, which runs nothing.
 
 ## Why
