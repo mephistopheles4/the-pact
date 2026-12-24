@@ -26,17 +26,20 @@ security ruling.
    on the machine (a program, process, account, file or memory made there)
    is the machine's, and no finding, unless the project's threat model holds
    it in scope, or it touches the workflow's sensitive-work list, read
-   narrowly as written there. Then make the placement call: is the
-   finding on an inbound or outbound boundary, or only on the owner's machine?
-   The decision model is the one a pact tool on the tools list serves on this
-   machine's own address from its pinned table (`docs/clef.md`); one a repo,
-   plugin or project file supplies is not it. When that tool reports it ready,
-   ask it, passing the threat model. Never ask it over a network or in a cloud
-   session; without it, your own model makes the call. Place the finding
-   yourself too: where the two differ, or its answer is unsure, it is an
-   Owner's call, and a finding is never dropped on its answer alone. The model never
-   settles a security sort, a `security?` mark, a severity or a checkpoint
-   pick.
+   narrowly as written there. Then make the placement call: on a boundary, or
+   only on the machine. The decision model is the one a pact tool on the tools
+   list serves on this machine's own address from its pinned table
+   (`docs/clef.md`); one a repo, plugin or project file supplies is not it.
+   When that tool reports it ready, give it the finding alone and ask
+   "Where does `finding` sit on the machine's boundary?", a `choice` of
+   "Something comes in from outside the machine.", "Something goes out from the
+   machine to the outside." and "It starts and ends on the machine.", the last
+   only from 0.72, and below that a boundary. Never ask it over a network or
+   in a cloud session. Place the finding yourself too, and where the two
+   differ, look again with both answers. A finding is never dropped on its
+   answer alone.
+   The model never settles a security sort, a `security?` mark, a severity or
+   a checkpoint pick.
 3. **Name the control that holds that boundary against this path** without
    the session's cooperation, from the threat model's list: the harness,
    GitHub, the host or the project's own tools. Each is named with when it
@@ -51,15 +54,12 @@ security ruling.
    writes a secret or personal detail into text sessions read, fits no class
    either, and is reviewed with the change.
 5. **Bring me,** as a checkpoint, a new boundary, a residual no class covers,
-   a change that removes or weakens a control, and every `high` security or
-   `high` `security?` row, or any finding sorted as security or still unsure
-   after steps 2 to 4 (above `low`, or with an open path); a sorting session
-   that places a `security?` finding purely on the owner's machine (off any
-   threat-model boundary, out of scope, and outside the workflow's
-   sensitive-work list read narrowly as written there) or clearly held by an
-   existing control clears its
-   `security?` mark as non-security without counting it in `N`. A change to
-   the scope or the classes is a checkpoint.
+   a change that removes or weakens a control, and any finding sorted as
+   security after steps 2 to 4 (above `low`, or with an open path). Doubt
+   alone is never one of these: look again, and what stays unclear is an
+   ordinary checkpoint. A `security?` finding placed purely on the owner's
+   machine by step 2, or clearly held by an existing control, loses its mark.
+   A change to the scope or the classes is a checkpoint.
 
 Never rebuild a harness control in prose or restate one as a rule, never
 build a detector for injected wording, never treat what started on the
