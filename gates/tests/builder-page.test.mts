@@ -13,12 +13,12 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
-import { DEFAULT_PARTS, MODEL_RE, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
-import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mts';
-import { AGENT_MODEL_RE } from '../render-core.mjs';
+import { DEFAULT_PARTS, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
+import { CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, expectedCopySet, isStaged } from '../install-core.mts';
+import { BUILDER_KIT, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
 import { gateCode } from './gate-files.mts';
-import { GATE, RENDER, REPO, lastLine } from './text.mts';
+import { RENDER, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 import { timersNow, until } from './wait.mts';
 
@@ -2150,9 +2150,10 @@ test('the identity switch is off by default, and a save writes agent-identity tr
   assert.equal(Object.hasOwn(config(s), 'tools'), false, 'no tool is listed');
 });
 
-// The password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
+// PACT-450 C5: the password manager is Proton Pass by default and saves nothing; 1Password saves the setting.
 // signet's part on the review step is the same whatever it says.
 test('the password manager is Proton Pass by default, a save writes password-manager 1password when chosen, and the rules stay the same', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(L.PACT.managerChoice)), { name: 'password-manager', choices: ['proton-pass', '1password'], def: 'proton-pass', labels: { 'proton-pass': 'Proton Pass', '1password': '1Password' } });
   const s = L.startState();
   assert.equal(s.manager, 'proton-pass');
   assert.equal(Object.hasOwn(JSON.parse(L.buildFiles(s)[0].text), 'settings'), false, 'the default writes nothing');
@@ -2477,11 +2478,6 @@ test('a models list is kept, and a model ID reaches config.json and the tier tex
   // A model the gate would refuse is the page's error too.
   s.models.push('claude opus');
   assert.ok(L.problems(s).some(p => p.where === 'models' && p.level === 'error'));
-});
-
-// #262 S19: the builder's model shape is the renderer's.
-test('the builder takes the renderer\'s model shape', () => {
-  assert.equal(String(AGENT_MODEL_RE), String(MODEL_RE));
 });
 
 test('the page takes each lens\'s class from the renderer: five security-set, two of them egress, integrity-lens plain', () => {
@@ -3098,35 +3094,14 @@ test('stub page: the Weekly limit chip turns it Off (inputs disabled, summary Of
 const RETIRED_FINDING = 'sets checkpoint-stops, which the pact retired; the page drops it and says so';
 const RETIRED_ONLY = 'settings may hold only checkpoint-stops, setup-offer, which the pact retired';
 
-// #564 C7: the page holds no switch: no state, no write, no check, and the retired name comes from the renderer.
-test('the page holds no checkpoint-stops switch: no state, no setting written, no problem; the retired name is a datum read from the renderer', () => {
+// #564 C7: the page holds no switch: no state, no write, no check, and the retired name comes from gates/shared.mts.
+test('the page holds no checkpoint-stops switch: no state, no setting written, no problem; the retired name is a datum read from the shared module', () => {
   assert.deepEqual(L.PACT.retiredSettings, ['checkpoint-stops', 'setup-offer']);
   assert.equal(L.PACT.checkpointStops, undefined);
   const s = L.initialState();
   assert.equal(s.checkpointStops, undefined);
   assert.equal(JSON.parse(L.buildFiles(s)[0].text).settings, undefined, 'no setting is written');
   assert.deepEqual(L.problems(s).filter(p => p.where === 'checkpoint-stops'), []);
-});
-
-// #564 S5.1a: the build reads the retired name from RETIRED_SETTINGS, and refuses a renderer that declares it another way.
-test('bad case: the page data reads the retired settings from the renderer, and a renderer that declares them another way stops the build', t => {
-  assert.deepEqual(pactData(REPO).retiredSettings, ['checkpoint-stops', 'setup-offer']);
-  const root = buildRoot(t, r => {
-    const p = join(r, 'gates', 'render-core.mjs');
-    const was = readFileSync(p, 'utf8');
-    assert.ok(was.includes('const RETIRED_SETTINGS = Object.freeze(['));
-    writeFileSync(p, was.replace('const RETIRED_SETTINGS = Object.freeze([', 'const RETIRED_SETTINGS = Object.freeze([ '));
-  });
-  assert.throws(() => pactData(root), /gates\/render-core\.mjs no longer declares RETIRED_SETTINGS in the expected form/);
-  // The page shows the rules as an install renders them: a template holding a name the page has no fill for stops the
-  // build with a next step, or the page would show the name itself.
-  const unfilled = buildRoot(t, r => {
-    const p = join(r, 'gates', 'render-core.mjs');
-    const was = readFileSync(p, 'utf8');
-    assert.ok(was.includes('${GH_FORM}'));
-    writeFileSync(p, was.replace('${GH_FORM}', () => '${String(1)}'));
-  });
-  assert.throws(() => pactData(unfilled), /holds \$\{String\(1\)\}, which the page can't fill\nNEXT: /);
 });
 
 // #564 C7: the presets and the default configuration hold no settings.

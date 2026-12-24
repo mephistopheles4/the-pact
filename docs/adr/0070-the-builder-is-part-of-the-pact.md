@@ -6,7 +6,7 @@ Every install puts in place the `/pact:scriptorium` command and the builder kit 
 
 - **`/pact:scriptorium` always installs,** and no configuration turns it off. It has `disable-model-invocation: true`, so only the owner starts it.
 - **The kit** is what `builder/build.mjs` reads, copied into `~/.pact/builder/` in the repo's own layout: the builder and its parts, the page and its script, the presets, the default configuration, the pact's agents, commands, workflows and procedures, the renderer and the harness code, the brand mark and the example builder file.
-  - `BUILDER_KIT` and its patterns list the kit, in two copies that a test holds equal. The install refuses half a kit, and seam A, the install's check of the files it stages, refuses a builder file the kit doesn't list.
+  - `BUILDER_KIT` and its patterns list the kit, in one place ([ADR 0238](0238-each-shared-list-has-one-home.md)). The install refuses half a kit, and seam A, the install's check of the files it stages, refuses a builder file the kit doesn't list.
   - The rules go in unrendered, as `pact/rules.source.md`, a copy the install makes before the render. A commit that holds one is refused.
   - The kit holds no file named `CLAUDE.md`, so Claude Code never loads it as rules.
 - **Where the builder writes.** With no `--out`, the page goes to one fixed path, `~/.pact/scriptorium.html`, and replaces the last one ([ADR 0171](0171-the-scriptorium-page-has-a-fixed-path.md)). Given `--out`, it writes only a new file, outside the clone, the kit, the Claude home folder, any `.claude` or `.pact` folder and any git work tree, since a page carries the person's lists in plain text.
@@ -48,3 +48,4 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **2026-10-12** on #262, phases 2 and 3, with #203's builder kit folded in: the owner's decisions in chat.
 - **2026-11-30.** PACT-141 named the commands `/pact:<name>` and turned the safe ones on by default. Its reasons came from [spec 0015](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0015-pact-commands-help-and-live-visibility.md), which the repo no longer holds.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
+- **2026-12-24.** PACT-450: the list of the kit's files is in one place, not two copies a test held equal.

@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
 import { SETTINGS } from '../render-core.mjs';
+import { DEFAULT_COMMANDS, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { check, partsOf } from './harness-parts.mts';
 import { applyBoundInProcess, home, passed, sharedRepo } from './install-harness.mts';
 import { REPO } from './text.mts';
@@ -46,7 +47,7 @@ async function files(t) {
     '.pact/github.json': JSON.stringify({ schema: 1, owner: { login: 'example-owner', id: 1000001 }, apps: APPS }),
     '.pact/gh-app-claude.gitconfig': core.identityGitconfigText({ userHome: h, binary: join(h, 'gh-app-auth'), app: APPS.claude, xdg: false }),
     ...Object.fromEntries(core.GH_ENV_PROVIDERS.map(p => [core.ghAppAuthConfigRel(p), 'version: "1"\n'])),
-    '.pact/config.json': JSON.stringify({ schema: 1, tools: core.PACT_TOOLS, commands: core.PACT_COMMANDS.filter(c => !core.DEFAULT_COMMANDS.includes(c)), settings: SETTINGS_ON }),
+    '.pact/config.json': JSON.stringify({ schema: 1, tools: PACT_TOOLS, commands: PACT_COMMANDS.filter(c => !DEFAULT_COMMANDS.includes(c)), settings: SETTINGS_ON }),
   });
   const planted = Object.keys(filesUnder(h));
   passed(await applyBoundInProcess(sharedRepo(), h, { env: { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined } } as any));

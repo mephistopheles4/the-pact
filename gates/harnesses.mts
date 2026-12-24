@@ -4,9 +4,10 @@
 // in a git work tree, and which detect folders exist, are the runner's facts,
 // handed in. Each refusal is an install-core Refusal with one rule id.
 //
-// Nothing here runs on import. Imports install-core.mts only.
+// Nothing here runs on import. Imports install-core.mts and shared.mts only.
 
-import { AGENT_EFFORTS, HARNESS_ID_RE as ID_RE, NEUTRAL_REL as NEUTRAL, PACT_ID, Refusal, formatPlain, isSecretStore } from './install-core.mts';
+import { NEUTRAL_REL as NEUTRAL, PACT_ID, Refusal, formatPlain, isSecretStore } from './install-core.mts';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, HARNESS_ID_RE as ID_RE } from './shared.mts';
 
 export const KNOWN_REL = 'harnesses/known.json';
 export const AGENT_FORMATS = Object.freeze(['claude-md', 'codex-toml', 'antigravity-md']);
@@ -14,7 +15,6 @@ export const HOOK_FORMATS = Object.freeze(['claude', 'codex', 'antigravity']);
 export const CAPABILITIES = Object.freeze(['subagents', 'tool-limits', 'cleaner', 'archive', 'native-rules', 'settings-env', 'hook-ask', 'hook-trust', 'explicit-skills', 'skill-copies']);
 // One path segment below the home folder: a plain name, a leading dot allowed, never . or .., none ending in a dot.
 const SEGMENT_RE = /^\.?[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$/;
-const MODEL_RE = /^\S{1,128}$/;
 // A model name in `models` may hold this once: the agent or the tier table gives the effort.
 export const EFFORT_SLOT = '<effort>';
 const NAME_MAX = 64;
@@ -110,20 +110,20 @@ function checkFields(entry, id, ctx): Partial<Record<'name' | 'detect' | 'rules'
   }
   if (Object.hasOwn(entry, 'models')) {
     const m = entry.models;
-    const ok = isObject(m) && Object.keys(m).every(k => ['planning', 'executor', 'light'].includes(k)) && ['planning', 'executor'].every(k => typeof m[k] === 'string') && Object.values(m).every(x => typeof x === 'string' && MODEL_RE.test(x) && x.split(EFFORT_SLOT).length <= 2);
+    const ok = isObject(m) && Object.keys(m).every(k => ['planning', 'executor', 'light'].includes(k)) && ['planning', 'executor'].every(k => typeof m[k] === 'string') && Object.values(m).every(x => typeof x === 'string' && AGENT_MODEL_RE.test(x) && x.split(EFFORT_SLOT).length <= 2);
     if (!ok) refuse('harness-shape', `${shown} models is not planning, executor and an optional light, each one word holding ${EFFORT_SLOT} at most once.`);
     out.models = { planning: m.planning, executor: m.executor, light: m.light ?? null };
   }
   if (Object.hasOwn(entry, 'agentModels')) {
     const a = entry.agentModels;
-    const ok = isObject(a) && Object.entries(a).every(([k, v]) => AGENT_KEY_RE.test(k) && typeof v === 'string' && MODEL_RE.test(v) && !v.includes(EFFORT_SLOT));
+    const ok = isObject(a) && Object.entries(a).every(([k, v]) => AGENT_KEY_RE.test(k) && typeof v === 'string' && AGENT_MODEL_RE.test(v) && !v.includes(EFFORT_SLOT));
     if (!ok) refuse('harness-shape', `${shown} agentModels is not an agent name or * for each model, each one word without ${EFFORT_SLOT}.`);
     out.agentModels = { ...a };
   }
   if (Object.hasOwn(entry, 'agentModelNames')) {
     const n = entry.agentModelNames;
     // A name goes into the rules between backticks, on one line.
-    const ok = isObject(n) && Object.entries(n).every(([k, v]) => MODEL_RE.test(k) && !k.includes(EFFORT_SLOT) && typeof v === 'string' && v.trim() !== '' && v.length <= MODEL_NAME_MAX && formatPlain(v) === v && !v.includes('`'));
+    const ok = isObject(n) && Object.entries(n).every(([k, v]) => AGENT_MODEL_RE.test(k) && !k.includes(EFFORT_SLOT) && typeof v === 'string' && v.trim() !== '' && v.length <= MODEL_NAME_MAX && formatPlain(v) === v && !v.includes('`'));
     if (!ok) refuse('harness-shape', `${shown} agentModelNames is not a name for each model: the model one word without ${EFFORT_SLOT}, the name one line of at most ${MODEL_NAME_MAX} characters with no backtick.`);
     out.agentModelNames = { ...n };
   }

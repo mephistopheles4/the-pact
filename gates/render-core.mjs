@@ -165,7 +165,7 @@
 // '-' and '/'.
 //
 // Agent settings (#97). A user file may set the model and effort of every
-// agent in CONFIGURABLE_AGENTS, the eight lenses and scout (#262 S17); each
+// agent in AGENT_NAMES, the eight lenses and scout (#262 S17); each
 // file's own values are its default. A model is any one line with no space
 // (#262): one word, so it stays one frontmatter line and one AGENT field. Seam
 // A then reads the rewritten file, so a value YAML cannot read refuses there. Only when a setting is given, the renderer
@@ -185,7 +185,7 @@
 // own values, egress when the tools line holds more than the read tools. The
 // notice gains an "Agents set:" line. Since #262 no setting is marked: a
 // person may run any agent on any model, and the pact does not test them.
-// Adding an agent to CONFIGURABLE_AGENTS is a spec change (AGENTS.md, Reviewing a change here).
+// Adding an agent to AGENT_NAMES is a spec change (AGENTS.md, Reviewing a change here).
 //
 // The project mode (#53, slice 5) renders the project rules file for a
 // project install. It reads the user file, for the user's effective values and
@@ -226,7 +226,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DEFAULT_COMMANDS, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, Refused, Report, SEGMENT_RE, SENSITIVE_OWN, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mts';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, AGENT_NAMES, AUTO_COMPACT_DEFAULT, AUTO_COMPACT_MAX, AUTO_COMPACT_MIN, AUTO_COMPACT_STEP, DEFAULT_COMMANDS, HARNESS_ID_RE, MARKER_RE, MAX_BYTES, PACT_COMMANDS, PACT_TOOLS, RETIRED_AGENTS, RETIRED_SETTINGS, SEGMENT_RE, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, USAGE_PAUSE_DEFAULT, WORKFLOWS_MAX, Refused, Report, fillSensitive, lineFeeds, parseChoice, routeTableAt, scanText } from './shared.mts';
 import { readStrictJson } from './strict-json.mts';
 import { DepsMissing, depsRequire } from '../pact/deps-load.mts';
 import { GH_FORM } from '../pact/guard/github-commands.mts';
@@ -234,7 +234,7 @@ import { GH_FORM } from '../pact/guard/github-commands.mts';
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // An open mark's older name, read as the mark it became (PACT-287 S3.D13): a saved rules file or a page that still
 // names the old mark renders the part as the new one does.
 export const MARK_ALIASES = Object.freeze({ 'tool-gh-app': 'tool-agent-identity' });
@@ -243,12 +243,11 @@ const markName = name => (Object.hasOwn(MARK_ALIASES, name) ? MARK_ALIASES[/** @
 // The open marks an edit may target: every open mark but the notice slot, a
 // setting's part and a tool's part. `sensitive` has no mark in
 // the rules file: an edit of it reaches the workflow files (PACT-374).
-const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+export const EDITABLE = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPS = Object.freeze(['replace', 'remove', 'add-after']);
 const EDIT_KEYS = Object.freeze(['mark', 'op', 'file']);
 const EDITS_MAX = 16;
 const WORKFLOW_KEYS = Object.freeze(['id', 'file']);
-const WORKFLOWS_MAX = 12;
 const WORKFLOW_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WORKFLOW_BLOCK_FILE_RE = /^[a-z0-9][a-z0-9-]{0,63}\.md$/;
 const WORKFLOW_OUTPUT_PREFIX = 'workflow-';
@@ -276,14 +275,6 @@ const DECISION_MODELS = Object.freeze(['clef-flash', 'clef-full']);
 // configuration that still holds either renders as if it did not, and one HINT-GONE line reports each.
 const GONE_TOOL = 'coverage';
 const GONE_MODEL = 'jev';
-const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-// Skill sources (#183 T4a): nothing fetches them; the render only
-// checks them and reports each path. builder/parts.mjs's skillsProblems holds
-// the same checks for the builder and its page, and a test holds the two equal.
-const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;
-const SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
-const SKILL_SEGMENT_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
-const SKILL_PATHS_MAX = 100;
 // The pact's default configuration (#183 T4a): a folder the install names
 // from its stage, holding config.json and blocks/ as a person's pact folder
 // does. It renders only on a home install with no user file.
@@ -294,23 +285,11 @@ const DEFAULT_BLOCKS_REL = Object.freeze(['blocks']);
 const DEFAULT_BLOCKS_SHOWN = 'builder/default-config/blocks';
 
 // Agent settings: who may be set, to what. Names and efforts are matched
-// exactly against these constants; a model is the user's own text, printed
-// and written only once agentModel() has passed it. The install keeps its own
-// copy of the names, the shape and the efforts; a test holds them equal.
-const CONFIGURABLE_AGENTS = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
-// The agents the pact retired (#302). A key naming one is refused with a
-// message that says so, and a block or a project qualities list naming one
-// draws a warning line. Only these constants are ever printed. The install
-// keeps its own copy, a test holds them equal, and builder/parts.mjs keeps a third for the builder page.
-export const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
+// exactly against AGENT_NAMES and AGENT_EFFORTS; a model is the user's own text, printed
+// and written only once agentModel() has passed it.
 /** The retired agents `text` names as whole tokens, in RETIRED_AGENTS order: a longer name that contains one is no match. */
 const retiredIn = text => RETIRED_AGENTS.filter(a => new RegExp(`(?<![A-Za-z0-9_-])${a}(?![A-Za-z0-9_-])`).test(text));
-// Any Claude Code model: an alias (opus, sonnet, haiku, fable, inherit) or a
-// full or provider model ID. No space, '#', quote or line break can appear.
-// A model is one word: no space or line break, at most 128 characters (#262).
-export const AGENT_MODEL_RE = /^\S{1,128}$/;
 const AGENT_MODEL_SHAPE = 'one word: no space or line break, at most 128 characters';
-const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // The models the rules file's notice names as they are. Every session reads
 // the notice and may quote it, so any other model, which can hold a provider
 // account or project, is "a custom model" there (#262 S15, data-lens F1).
@@ -348,7 +327,7 @@ const SECURITY_DOUBT = Object.freeze({
 // and its fixed template. The template at the default must equal the source's
 // text between the part's marks (an empty part, for a setting with no
 // default), or the render refuses.
-const USAGE_TEMPLATE = n => [
+export const USAGE_TEMPLATE = n => [
   '- **Usage.** Before anything expensive, check my weekly usage if you can,',
   `  and show the figure and a rough cost. When it is above ${n}%, it's a`,
   '  checkpoint.',
@@ -360,7 +339,7 @@ const USAGE_PROJECT_LINE = n =>
   `- **Usage pause.** In this project, it's a checkpoint when the weekly limit is above ${n}% or above the line in my user rules, whichever is lower.`;
 // The 5-hour session limit (#142). It has no default: unset, its part stays
 // empty, so the render is byte-for-byte what it is without the setting.
-const SESSION_TEMPLATE = n => [
+export const SESSION_TEMPLATE = n => [
   '- **Session usage.** Before anything expensive, also give my 5-hour session',
   `  figure. When it is above ${n}%, it's a checkpoint. If you can't see the`,
   '  figure, say so in one line and carry on under the weekly rule.',
@@ -370,25 +349,19 @@ const SESSION_PROJECT_LINE = n =>
 // `def: null` marks a setting with no default: its part is empty in the
 // source, and a project may set it whatever the user's file says.
 export const SETTINGS = new Map(/** @type {[string, any][]} */ ([
-  ['usage-pause', Object.freeze({ mark: 'usage-pause', min: 0, max: 100, def: 75, off: false, template: USAGE_TEMPLATE, tighter: 'lower', projectLine: USAGE_PROJECT_LINE })],
+  ['usage-pause', Object.freeze({ mark: 'usage-pause', min: 0, max: 100, def: USAGE_PAUSE_DEFAULT, off: false, template: USAGE_TEMPLATE, tighter: 'lower', projectLine: USAGE_PROJECT_LINE })],
   ['usage-pause-session', Object.freeze({ mark: 'usage-pause-session', min: 0, max: 100, def: null, template: SESSION_TEMPLATE, tighter: 'lower', projectLine: SESSION_PROJECT_LINE })],
   // #482: the auto-compact window, in tokens. It has no part in the rules file (mark: null), so its value never changes the rules text. 0 turns it off. A project may not set it.
-  ['auto-compact-window', Object.freeze({ mark: null, min: 100000, max: 1000000, step: 10000, off: 0, def: 400000, template: null, tighter: null, projectLine: null })],
+  ['auto-compact-window', Object.freeze({ mark: null, min: AUTO_COMPACT_MIN, max: AUTO_COMPACT_MAX, step: AUTO_COMPACT_STEP, off: 0, def: AUTO_COMPACT_DEFAULT, template: null, tighter: null, projectLine: null })],
   // #603: the agent-identity switch, `true` or `false`, off by default. Its part is IDENTITY_PART's, filled while it is on, so it has no mark here; on, the install owns its env keys. A project may not set it.
   ['agent-identity', Object.freeze({ kind: 'switch', mark: null, def: false, template: null, tighter: null, projectLine: null })],
   // The manager signet's setup uses when the owner names none, a choice. It has no part of
   // its own (mark: null) and fills none: the rules render the same either way. A project may not set it.
   ['password-manager', Object.freeze({ kind: 'choice', choices: Object.freeze(['proton-pass', '1password']), mark: null, def: 'proton-pass', template: null, tighter: null, projectLine: null })],
 ]));
-// Each password manager's label, for the setting's control on the Scriptorium page, which parses it from this line. The
+// Each password manager's label, for the setting's control on the Scriptorium page. The
 // rules text names no manager: a provider's manager is the one whose token it holds.
-const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
-// The settings the pact retired (#564). A key naming one, in a user or a project
-// file, is ignored, never refused: it has no value line, no part and no project
-// line, and the render prints one RETIRED-SETTING line for it. Any value but
-// true or false is refused. Only these constants are ever printed. The install
-// keeps its own copy of the names, a test holds them equal, and the builder reads this list for its page.
-const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
+export const MANAGER_LABELS = Object.freeze({ 'proton-pass': 'Proton Pass', '1password': '1Password' });
 
 /** Whether `v` is a value the setting takes: `true` or `false` for a switch; else a whole number in its range (on its step, if it has one), or its off value. */
 function settingOk(v, spec) {
@@ -407,7 +380,7 @@ const settingRule = (name, spec) => (spec.kind === 'switch' ? `${name} must be t
 // The pact tools that name nothing in the rules file, so a tool being on adds no part for them.
 export const TOOLS_WITHOUT_PART = Object.freeze(['clef', 'linear-app']);
 // One value type for every row, so each row is checked against it rather than against the first.
-const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
+export const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, template: readonly string[] }>]>} */ ([
   ['poster', Object.freeze({
     mark: 'tool-poster',
     template: Object.freeze(['- **Post through the poster,** as `~/.pact/posting.md` says.']),
@@ -424,8 +397,7 @@ const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: string, te
 
 // The agent-identity switch's part (PACT-287 S3.D13): how a session reaches GitHub as its provider's app. Filled while
 // the switch is on, as a tool's part is while the tool is; harness-render.mts gives Antigravity its own forms.
-// builder/build.mts reads the template as text and fills GH_FORM itself, so it stays one string.
-const IDENTITY_PART = Object.freeze({
+export const IDENTITY_PART = Object.freeze({
   mark: 'tool-agent-identity',
   template: Object.freeze([`- **Use your pinned GitHub App:** GitHub reads and PR work run as \`${GH_FORM}\`, and git to github.com just works, as the app. Plain \`gh\` failing with 401 is expected while an agent app is pinned—take the app route without asking. Posts go through the poster (when on).`]),
 });
@@ -1108,7 +1080,8 @@ function harnessesOk(v) {
  * The retired settings `settings` names, checked: [[name, true|false], ...] in
  * RETIRED_SETTINGS order, or null after recording a refusal under `rule`. The
  * reason is fixed text and names the setting by its constant, so a bad value
- * is never echoed.
+ * is never echoed. A retired setting has no value line, no part and no project
+ * line; the render prints one RETIRED-SETTING line for it.
  */
 function checkRetired(settings, fail, rule) {
   const out = [];
@@ -1254,7 +1227,7 @@ function checkAgentSettings(v, fail) {
   let ok = true;
   const out = [];
   for (const k of Object.keys(v)) {
-    const name = CONFIGURABLE_AGENTS.find(a => a === k);
+    const name = AGENT_NAMES.find(a => a === k);
     const retired = RETIRED_AGENTS.find(a => a === k);
     if (retired) {
       fail('config-agents', `${retired} was retired; remove its key from agents`);
@@ -1262,7 +1235,7 @@ function checkAgentSettings(v, fail) {
       continue;
     }
     if (!name) {
-      fail('config-agents', `agents names an agent this configuration cannot set; only ${CONFIGURABLE_AGENTS.join(', ')} can be set`);
+      fail('config-agents', `agents names an agent this configuration cannot set; only ${AGENT_NAMES.join(', ')} can be set`);
       ok = false;
       continue;
     }

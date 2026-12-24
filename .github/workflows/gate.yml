@@ -20,8 +20,8 @@
 # to main is grouped by its own commit, so no run of this workflow cancels
 # another on main. The group is repo-wide, so a run of another workflow naming
 # it could cancel one; a run on main that was cancelled is re-run before an
-# install or a rollback reads it. A job cancelled at its time budget (below)
-# is a slowdown, filed before that re-run, so a green re-run can't hide it:
+# install or a rollback reads it. A job cancelled at its time limit (below)
+# was stuck, which is filed before that re-run, so a green re-run can't hide it:
 # docs/agents/gate-tests.md says how to tell the two cancels apart.
 #
 # The key store's real-backend tests (PACT-322) run in gate, gate-macos and
@@ -71,14 +71,10 @@
 # jobs keep. It is not a required check, and Test evidence and installs rely
 # on the other three alone.
 #
-# Each job's timeout-minutes is a budget, not a cap (PACT-329): 1.5 times the
-# slowest of the job's sampled runs, main and pull requests alike, rounded up
-# to a whole minute, with its source beside it. Runners vary by about 37%
-# (3cee72bd against f896b98a), so a healthy run that much slower than the
-# slowest sample still fits. A job that slows past its budget is cancelled at
-# the limit, and its check names the job, where a cap several times its run
-# time let a job slow unseen. A change that makes a job slower on purpose
-# measures it on its own pull request and moves the budget with it.
+# Each job's timeout-minutes is a roomy round number that only ends a stuck job
+# (PACT-460): well above any healthy run, so a slow runner never cancels one,
+# and well below GitHub's 6 hours. It doesn't watch for a slowdown. The tests'
+# own limits (gates/tests/run.mjs) end one stuck test or file sooner.
 #
 # Locked down for a public repo: a read-only token, no secrets, no
 # pull_request_target, each action pinned to a full commit SHA, and the
@@ -103,8 +99,7 @@ jobs:
   audit:
     name: audit
     runs-on: ubuntu-24.04
-    # Budget: 2 min, the floor for a job that only sets up and runs one command; its slowest was 17 s
-    #   of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20).
+    # Only ends a stuck job; the comment at the top says how it is set.
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,8 +113,8 @@ jobs:
   gate:
     name: gate
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest, 6m50s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 11
+    # Only ends a stuck job; the comment at the top says how it is set.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,8 +154,8 @@ jobs:
   gate-macos:
     name: gate-macos
     runs-on: macos-15
-    # Budget: 1.5 times its slowest, 8m17s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 13
+    # Only ends a stuck job; the comment at the top says how it is set.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,8 +181,8 @@ jobs:
   gate-windows:
     name: gate-windows
     runs-on: windows-2025
-    # Budget: 1.5 times its slowest, 20m28s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 31
+    # Only ends a stuck job; the comment at the top says how it is set.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -215,8 +210,8 @@ jobs:
   gate-node26:
     name: gate-node26
     runs-on: ubuntu-24.04
-    # Budget: 1.5 times its slowest, 4m33s, of the 15 successful runs of this workflow after PACT-326 merged (main and pull requests, 2026-12-20), rounded up.
-    timeout-minutes: 7
+    # Only ends a stuck job; the comment at the top says how it is set.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

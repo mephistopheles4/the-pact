@@ -7,7 +7,8 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mts';
-import { gateCode, moduleMatch } from './gate-files.mts';
+import { BANNED_SETTINGS } from '../shared.mts';
+import { gateCode } from './gate-files.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { realHook, realOverlay, stage } from './payload.mts';
 import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mts';
@@ -337,12 +338,8 @@ test('canary: seam A never echoes an overlay key or value', t => {
   assert.ok(!r.out.includes(C), r.out);
 });
 
-test("the install's banned names are seam A's", () => {
-  const names = text => [...text.matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]);
-  const seam = moduleMatch(GATE, 'seam-a', /const BANNED_SETTINGS = Object\.freeze\(\[([^\]]*)\]\)/);
-  assert.ok(seam);
-  assert.deepEqual([...core.BANNED_SETTINGS], names(seam[1]));
-  assert.deepEqual(names(seam[1]), BANNED);
+test('the banned settings are the fixed names', () => {
+  assert.deepEqual([...BANNED_SETTINGS], BANNED);
 });
 
 

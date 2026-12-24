@@ -16,9 +16,9 @@
 // That object has two sources, and they never mix:
 //
 //   - The pact itself, always from this clone: its parts and locked clauses
-//     (pact/rules.md), the renderer's lists (gates/render-core.mjs) and the
-//     fixed blocks (gates/shared.mts), both read as text, never run as
-//     modules, and the pact's agents (pact/agents/). A builder file cannot
+//     (pact/rules.md), the renderer's lists, settings and templates
+//     (gates/render-core.mjs) and the shared ones (gates/shared.mts), both
+//     imported, and the pact's agents (pact/agents/). A builder file cannot
 //     change any of it.
 //   - A builder file (schema below): the person's own parts, models, skills,
 //     commands and agents. The /scriptorium command writes one from
@@ -61,14 +61,14 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, PACT_COMMANDS, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mts';
+import { CLEANER_ASK, CLEANER_DENY, CONFIG_REL, DEFAULT_CONFIG_DIR, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mts';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mts';
 import { renderHarnesses, tierRows } from '../gates/harness-render.mts';
-import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, NODE_FLOOR, nodeTooOld, Refused, Report, scanText } from '../gates/shared.mts';
+import { EDITABLE, IDENTITY_PART, MANAGER_LABELS, MARK_ALIASES, OPEN_MARKS, SESSION_TEMPLATE, SETTINGS, TOOL_PARTS, USAGE_TEMPLATE } from '../gates/render-core.mjs';
+import { AGENT_EFFORTS, AGENT_NAMES, DEFAULT_COMMANDS, isInvisible, isRefused, NODE_FLOOR, nodeTooOld, PACT_COMMANDS, PINNED, Refused, Report, RETIRED_AGENTS, RETIRED_SETTINGS, scanText } from '../gates/shared.mts';
 import { readStrictJson } from '../gates/strict-json.mts';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mts';
-import { GH_FORM } from '../pact/guard/github-commands.mts';
-import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, RETIRED_AGENTS, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
+import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
 export const PAGE_REL = 'builder/scriptorium.html';
 export const EXAMPLE_BUILDER_REL = 'examples/pact-config/builder.json';
@@ -287,69 +287,6 @@ const fail = msg => {
   throw new Error(`builder: ${msg}`);
 };
 
-/** A quoted list declared in a gate file's text, such as OPEN_MARKS in gates/render-core.mjs. */
-function listFrom(src, name, file = 'gates/render-core.mjs') {
-  const m = new RegExp(`const ${name} = Object\\.freeze\\(\\[([^\\]]*)\\]\\)`).exec(src);
-  if (!m) fail(`${file} no longer declares ${name} as a frozen list`);
-  return [...m[1].matchAll(/'([^']*)'/g)].map(x => x[1]);
-}
-
-/**
- * An open mark's older names, each to the mark it became, from MARK_ALIASES in gates/render-core.mjs's text (PACT-287
- * S3.D13): a rules file or a fill that names the older mark reads as the newer.
- */
-function aliasesFrom(src): Record<string, string> {
-  const m = /const MARK_ALIASES = Object\.freeze\(\{([^}]*)\}\)/.exec(src);
-  if (!m) fail('gates/render-core.mjs no longer declares MARK_ALIASES as a frozen object');
-  return Object.fromEntries([...m[1].matchAll(/'([^']*)': '([^']*)'/g)].map(x => [x[1], x[2]]));
-}
-
-/** The usage-pause setting's range, default and off value (false, #501), read from gates/render-core.mjs's text. */
-function settingFrom(renderSrc): { name: string, min: number, max: number, def: number, off: boolean, text?: string } {
-  const m = /\['usage-pause', Object\.freeze\(\{ mark: 'usage-pause', min: (\d+), max: (\d+), def: (\d+), off: false,/.exec(renderSrc);
-  if (!m) fail('gates/render-core.mjs no longer declares the usage-pause setting in the expected form');
-  return { name: 'usage-pause', min: Number(m[1]), max: Number(m[2]), def: Number(m[3]), off: false };
-}
-
-/** The session limit's range (#142): a setting with no default, read from gates/render-core.mjs's text. */
-function sessionFrom(renderSrc) {
-  const m = /\['usage-pause-session', Object\.freeze\(\{ mark: 'usage-pause-session', min: (\d+), max: (\d+), def: null,/.exec(renderSrc);
-  if (!m) fail('gates/render-core.mjs no longer declares the usage-pause-session setting in the expected form');
-  return { name: 'usage-pause-session', min: Number(m[1]), max: Number(m[2]) };
-}
-
-/** The auto-compact window's range, step, off value and default (#482), read from gates/render-core.mjs's text. */
-function compactFrom(renderSrc) {
-  const m = /\['auto-compact-window', Object\.freeze\(\{ mark: null, min: (\d+), max: (\d+), step: (\d+), off: (\d+), def: (\d+),/.exec(renderSrc);
-  if (!m) fail('gates/render-core.mjs no longer declares the auto-compact-window setting in the expected form');
-  return { name: 'auto-compact-window', min: Number(m[1]), max: Number(m[2]), step: Number(m[3]), off: Number(m[4]), def: Number(m[5]) };
-}
-
-/** A switch's name and default (agent-identity #603), read from gates/render-core.mjs's text. */
-function switchFrom(renderSrc, name) {
-  const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'switch', mark: null, def: (true|false),`).exec(renderSrc);
-  if (!m) fail(`gates/render-core.mjs no longer declares the ${name} setting in the expected form`);
-  return { name: m[1], def: m[2] === 'true' };
-}
-
-/** The password-manager choice: its name, choices, default and each choice's label, read from gates/render-core.mjs's text. */
-function choiceFrom(renderSrc, name) {
-  const m = new RegExp(`\\['(${name})', Object\\.freeze\\(\\{ kind: 'choice', choices: Object\\.freeze\\(\\[((?:'[a-z0-9-]+'(?:, )?)+)\\]\\), mark: null, def: '([a-z0-9-]+)',`).exec(renderSrc);
-  const l = /const MANAGER_LABELS = Object\.freeze\(\{ ([^}]*) \}\);/.exec(renderSrc);
-  if (!m || !l) fail(`gates/render-core.mjs no longer declares the ${name} setting in the expected form`);
-  const labels = Object.fromEntries([...l[1].matchAll(/'([a-z0-9-]+)': '([^']+)'/g)].map(x => [x[1], x[2]]));
-  const choices = [...m[2].matchAll(/'([a-z0-9-]+)'/g)].map(x => x[1]);
-  if (choices.some(c => !labels[c]) || !choices.includes(m[3])) fail(`gates/render-core.mjs gives the ${name} setting a choice with no label`);
-  return { name: m[1], choices, def: m[3], labels };
-}
-
-/** The settings the pact retired (#564), read from RETIRED_SETTINGS in gates/render-core.mjs's text. */
-function retiredSettingsFrom(renderSrc) {
-  const m = /const RETIRED_SETTINGS = Object\.freeze\(\[((?:'[a-z-]+'(?:, )?)+)\]\);/.exec(renderSrc);
-  if (!m) fail('gates/render-core.mjs no longer declares RETIRED_SETTINGS in the expected form');
-  return [...m[1].matchAll(/'([a-z-]+)'/g)].map(x => x[1]);
-}
-
 /** The source's marked parts (name -> dedented text) and its sequence of lead-ins and marks. */
 function parseSource(src) {
   const parts = new Map();
@@ -381,15 +318,8 @@ function parseSource(src) {
 
 const codeSpans = text => [...text.matchAll(/`([^`\n]+)`/g)].map(m => m[1]);
 
-/** The quoted lines of a template in gates/render-core.mjs's text, a setting's number shown as `number` and the gh form filled in. */
-function templateLines(renderSrc, re, name, number = 'N') {
-  const body = re.exec(renderSrc)?.[1];
-  if (!body) fail(`gates/render-core.mjs no longer declares ${name} in the expected form`);
-  const fills = { n: number, GH_FORM };
-  for (const [, slot] of body.matchAll(/\$\{([^}]*)\}/g)) if (!Object.hasOwn(fills, slot)) fail(`gates/render-core.mjs's ${name} holds \${${slot}}, which the page can't fill\nNEXT: add the name to fills in builder/build.mts's templateLines, or take it out of the template, then run the builder again.`);
-  // A string may hold an escaped quote (signet\'s), which stays in its string and reads as the quote.
-  return [...body.matchAll(/'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g)].map(m => (m[1] ?? m[2]).replace(/\\(.)/g, '$1').replaceAll('${n}', number).replaceAll('${GH_FORM}', GH_FORM));
-}
+/** The line a pact tool or a switch adds to the rules file, by its mark. */
+const partLines = (mark: string) => [...(mark === IDENTITY_PART.mark ? IDENTITY_PART : [...TOOL_PARTS.values()].find(p => p.mark === mark)).template];
 
 /**
  * The rules file as the page shows it: the source without its mark comments.
@@ -397,17 +327,15 @@ function templateLines(renderSrc, re, name, number = 'N') {
  * that renders only when something is on, or only in some harnesses,
  * stands at its place under a label saying what.
  */
-function rulesText(src, renderSrc) {
-  const aliases = aliasesFrom(renderSrc);
-  // Reads a fixed-template part's lines from the renderer: a pact tool's.
-  const toolLines = mark => templateLines(renderSrc, new RegExp(`mark: '${mark}',\\s*template: Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`), mark);
+function rulesText(src) {
+  const aliases: Record<string, string> = MARK_ALIASES;
   const before = {
-    'tool-poster': ['[Only while the poster is on, under Settings:]', ...toolLines('tool-poster')],
-    'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...toolLines('tool-cleaner')],
-    'tool-agent-identity': ['[Only while agent-identity is on, under Settings:]', ...toolLines('tool-agent-identity')],
-    'tool-signet': ['[Only while signet is on, under Settings:]', ...toolLines('tool-signet')],
+    'tool-poster': ['[Only while the poster is on, under Settings:]', ...partLines('tool-poster')],
+    'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...partLines('tool-cleaner')],
+    'tool-agent-identity': ['[Only while agent-identity is on, under Settings:]', ...partLines('tool-agent-identity')],
+    'tool-signet': ['[Only while signet is on, under Settings:]', ...partLines('tool-signet')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
-    'usage-pause-session': ['[Only when you set this line, under Settings:]', ...templateLines(renderSrc, /const SESSION_TEMPLATE = n => \[([\s\S]*?)\];/, 'SESSION_TEMPLATE')],
+    'usage-pause-session': ['[Only when you set this line, under Settings:]', ...SESSION_TEMPLATE('N')],
   };
   for (const m of PART_MARKS) before[m] = [m === 'workflow' ? '[Editable on the canvas; the routing index points to ~/.pact/workflows/<id>.md playbooks:]' : '[Editable on this page, apart from its fixed sentences:]'];
   return src.split('\n').flatMap(line => {
@@ -425,11 +353,11 @@ function rulesText(src, renderSrc) {
 }
 
 /** The pact's own text for the page's read-only dialog (#464 T8), byte for byte from the files under `root`. */
-function pactText(root, src, renderSrc) {
+function pactText(root, src) {
   const read = rel => readFileSync(join(root, ...rel.split('/')), 'utf8');
   const commands = readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort();
   return {
-    rules: rulesText(src, renderSrc),
+    rules: rulesText(src),
     review: read('pact/review.md'),
     posting: read('pact/posting.md'),
     commands: commands.map(f => ({ name: f.slice(0, -3), text: read(`pact/commands/${f}`) })),
@@ -445,21 +373,20 @@ const knownHarnesses = root => parseKnown(readFileSync(join(root, ...KNOWN_REL.s
 /**
  * What the page needs to say what each harness receives: the
  * descriptions, the pact's command files, the rules source and its open marks,
- * and the lines a configuration adds to it, read from gates/render-core.mjs.
+ * and the lines a configuration adds to it.
  */
-function harnessData(root, src, renderSrc) {
-  const tool = mark => templateLines(renderSrc, new RegExp(`mark: '${mark}',\\s*template: Object\\.freeze\\(\\[([\\s\\S]*?)\\]\\)`), mark);
-  // The number's place stays as the template writes it; the page fills it.
-  const setting = name => templateLines(renderSrc, new RegExp(`const ${name} = n => \\[([\\s\\S]*?)\\];`), name, '${n}');
+function harnessData(root, src) {
+  // The number's place, which the page fills.
+  const n = '${n}';
   const read = rel => readFileSync(join(root, ...rel.split('/')), 'utf8');
   return {
     known: knownHarnesses(root),
     commandNames: [...PACT_COMMANDS],
     defaultCommands: [...DEFAULT_COMMANDS],
     rules: src,
-    open: listFrom(renderSrc, 'OPEN_MARKS'),
-    aliases: aliasesFrom(renderSrc),
-    templates: { 'usage-pause': setting('USAGE_TEMPLATE'), 'usage-pause-session': setting('SESSION_TEMPLATE'), 'tool-poster': tool('tool-poster'), 'tool-cleaner': tool('tool-cleaner'), 'tool-agent-identity': tool('tool-agent-identity'), 'tool-signet': tool('tool-signet') },
+    open: [...OPEN_MARKS],
+    aliases: { ...MARK_ALIASES },
+    templates: { 'usage-pause': USAGE_TEMPLATE(n), 'usage-pause-session': SESSION_TEMPLATE(n), 'tool-poster': partLines('tool-poster'), 'tool-cleaner': partLines('tool-cleaner'), 'tool-agent-identity': partLines('tool-agent-identity'), 'tool-signet': partLines('tool-signet') },
     commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }
@@ -558,13 +485,12 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
   };
 }
 
-/** The pact's half of the page data, always from the clone at `root`: the parts, locked clauses, the usage setting and the pact's agents. */
+/** The pact's half of the page data: the parts, locked clauses, the usage text and the agents from the clone at `root`; the lists, settings and templates from the scripts this file imports. */
 export function pactData(root) {
   const src = readFileSync(rulesPath(root), 'utf8');
-  const renderSrc = readFileSync(join(root, 'gates', 'render-core.mjs'), 'utf8');
-  const open = listFrom(renderSrc, 'OPEN_MARKS');
-  const editable = listFrom(renderSrc, 'EDITABLE');
-  const gated = listFrom(readFileSync(gateScript(root, 'shared'), 'utf8'), 'PINNED', 'gates/shared.mts');
+  const open: readonly string[] = OPEN_MARKS;
+  const editable = [...EDITABLE];
+  const gated: readonly string[] = PINNED;
   const agentFiles = readdirSync(join(root, 'pact', 'agents'))
     .filter(f => f.endsWith('.md'))
     .sort();
@@ -596,20 +522,19 @@ export function pactData(root) {
   for (const s of seq) if (s.mark && !open.includes(s.mark) && !gated.includes(s.mark)) fail(`${s.mark} is neither an open nor a fixed mark`);
   const always = seq.filter(s => s.mark && gated.includes(s.mark)).map(s => ({ mark: s.mark, text: parts.get(s.mark) }));
 
-  const setting = settingFrom(renderSrc);
-  const usage = parts.get(setting.name);
-  if (usage === undefined) fail(`pact/rules.md has no ${setting.name} part`);
-  if (usage.split(`above ${setting.def}%`).length !== 2) fail(`the ${setting.name} part does not say "above ${setting.def}%" exactly once`);
-  setting.text = usage;
+  const of = (name: string) => ({ name, ...SETTINGS.get(name) });
+  const { name: usageName, min, max, def, off } = of('usage-pause');
+  const usage = parts.get(usageName);
+  if (usage === undefined) fail(`pact/rules.md has no ${usageName} part`);
+  if (usage.split(`above ${def}%`).length !== 2) fail(`the ${usageName} part does not say "above ${def}%" exactly once`);
+  const setting = { name: usageName, min, max, def, off, text: usage };
 
   // Each installed agent, its model and effort as its file sets them, and
   // every part of the pact that names it: shown, never changed, by the page.
   const named = (text, a) => codeSpans(text).includes(a);
   const workflowTexts = [partText.workflow, ...Object.values(workflows)].join('\n');
-  // The agents a configuration may set, and to what: the renderer's own lists.
-  const configurable = listFrom(renderSrc, 'CONFIGURABLE_AGENTS');
-  // The efforts are the renderer's; a model is any the person's Models list holds (#262 S16, S19).
-  const agentChoices = { efforts: listFrom(renderSrc, 'AGENT_EFFORTS') };
+  // A model is any the person's Models list holds (#262 S16, S19).
+  const agentChoices = { efforts: [...AGENT_EFFORTS] };
   const info = (rel, name) => {
     const file = readFileSync(join(root, rel), 'utf8');
     const head = /^---\n([\s\S]*?)\n---\n/.exec(file);
@@ -621,17 +546,21 @@ export function pactData(root) {
       ...['moves', 'workflow', 'lenses'].filter(m => named(m === 'workflow' ? workflowTexts : partText[m], name)).map(m => ({ mark: m, kind: 'part' })),
     ];
     // #262 addendum 3: the whole file, the default the page's prompt editor starts from.
-    return { name, model: field('model'), effort: field('effort'), runs, configurable: configurable.includes(name), file };
+    return { name, model: field('model'), effort: field('effort'), runs, configurable: AGENT_NAMES.includes(name), file };
   };
   const classes = agentClassesThroughRenderer(root, agentFiles.map(f => info(join('pact', 'agents', f), f.slice(0, -3))).filter(a => a.configurable));
   const agentInfo = agentFiles.map(f => ({ ...info(join('pact', 'agents', f), f.slice(0, -3)), ...(classes[f.slice(0, -3)] ?? { security: null, egress: null }) }));
 
-  const session = sessionFrom(renderSrc);
-  const compact = compactFrom(renderSrc);
-  const identitySwitch = switchFrom(renderSrc, 'agent-identity');
-  const managerChoice = choiceFrom(renderSrc, 'password-manager');
-  const retiredSettings = retiredSettingsFrom(renderSrc);
-  const data = { always, editable, setting, session, compact, identitySwitch, managerChoice, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src, renderSrc), harness: harnessData(root, src, renderSrc) };
+  const fiveHour = of('usage-pause-session');
+  const session = { name: fiveHour.name, min: fiveHour.min, max: fiveHour.max };
+  const window = of('auto-compact-window');
+  const compact = { name: window.name, min: window.min, max: window.max, step: window.step, off: window.off, def: window.def };
+  const identity = of('agent-identity');
+  const identitySwitch = { name: identity.name, def: identity.def };
+  const manager = of('password-manager');
+  const managerChoice = { name: manager.name, choices: manager.choices, def: manager.def, labels: MANAGER_LABELS };
+  const retiredSettings = [...RETIRED_SETTINGS];
+  const data = { always, editable, setting, session, compact, identitySwitch, managerChoice, retiredSettings, workflows, parts: { marks: [...PART_MARKS], text: partText, defaults: DEFAULT_PARTS }, agents: agentInfo, agentChoices, pactText: pactText(root, src), harness: harnessData(root, src) };
   // PACT-169: the page saves against the pact's default configuration, and a builder file with base fills its parts from it.
   return { ...data, defaultConfig: defaultConfigData(root, data) };
 }

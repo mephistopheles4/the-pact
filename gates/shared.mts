@@ -25,40 +25,84 @@ const CHARACTER_HITS_MAX = 20;
 // The pact's own commands (#203, PACT-141), each a file pact/commands/<name>.md
 // that installs under commands/pact/<name>.md (or skills/pact-<name>/).
 // DEFAULT_COMMANDS install on by default (disableable via commandsOff, except
-// scriptorium); make-it-so stays opt-in via commands. Seam A and the renderer
-// read this list; the install keeps an equal copy held by a test.
+// scriptorium); make-it-so stays opt-in via commands.
 // Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
 const DEFAULT_COMMANDS = Object.freeze(['help', 'scriptorium', 'scry', 'finis', 'decipher', 'trace', 'banish', 'chronicle', 'inscribe', 'winnow', 'augur']);
 const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // The pact's own tools (#280), each a file pact/tools/<name>.mjs that
 // installs to pact/tools/<name>.mjs only when the configuration's tools list
-// names it: off by default. Seam A and the renderer read this one list; the
-// install keeps its own copy (install-core.mts), held to this one by a test.
+// names it: off by default.
 // Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
 // linear-app is on the list too, and the tools list turns it on.
 const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
 // The modules that pact tools load, each a file pact/tools/<name>.mjs
 // that is never a tools-list name: it installs to .pact/tools/<name>.mjs
-// whenever a tool named for it installs. The install keeps its own copy
-// (install-core.mts), held to this one by a test.
+// whenever a tool named for it installs.
 const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'signet', 'linear-app']) });
 // The files of Antigravity's search server (PACT-368): they install to .pact/tools/ while a harness takes the search part.
-// The install keeps its own copy (install-core.mts), held to this one by a test.
 const SEARCH_FILES = Object.freeze(['search-mcp', 'program']);
-// The cleaner's deny rules (#438 S2.3), for the builder page to show (#464 T8).
-// The install keeps its own copy (install-core.mts), which it acts on, held to
-// this one by a test.
-const CLEANER_PATTERNS = ['git worktree remove *', 'git * worktree remove *', 'git branch -d *', 'git * branch -d *', 'git branch -D *', 'git * branch -D *', 'git branch --delete *', 'git * branch --delete *'];
-const CLEANER_DENY = Object.freeze([...CLEANER_PATTERNS.map(p => `Bash(${p})`), ...CLEANER_PATTERNS.map(p => `PowerShell(${p})`)]);
-// The cleaner's ask rules (#523 S3b), for the builder page to show: one pattern for each ending the tool can have,
-// with a wildcard on every side, in its Bash and PowerShell forms. The install keeps its own copy (install-core.mts), held to this one by a test.
-const CLEANER_ASK_PATTERNS = ['*cleaner.mjs*remove*--override*', '*cleaner.mts*remove*--override*'];
-const CLEANER_ASK = Object.freeze([...CLEANER_ASK_PATTERNS.map(p => `Bash(${p})`), ...CLEANER_ASK_PATTERNS.map(p => `PowerShell(${p})`)]);
+// The pact's hook scripts (#482): exactly pact/hooks/<name>.mjs, which installs to .pact/hooks/<name>.mjs only while a
+// switch of its own is on: compact-handoff with the auto-compact window, usage-pause with a usage line, and run, the one
+// script the entries start (PACT-361), with either.
+const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
+const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
+// The shared guard's files: exactly pact/guard/<name>.mjs, which installs to .pact/guard/<name>.mjs only when a harness
+// takes the guard part.
+const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
+// The files that install by exact path, each to one fixed live path: the review procedure (#261), the diagram format it
+// points to, the posting procedure and the tree check (PACT-335), and the work file (PACT-382), which the install
+// renders from the rules source below its pact:work line, one for every harness.
+const REVIEW_REL = 'pact/review.md';
+const REVIEW_DEST = '.pact/review.md';
+const REVIEW_DIAGRAMS_REL = 'pact/review-diagrams.md';
+const REVIEW_DIAGRAMS_DEST = '.pact/review-diagrams.md';
+const POSTING_REL = 'pact/posting.md';
+const POSTING_DEST = '.pact/posting.md';
+const TREE_CHECK_REL = 'pact/tree-check.md';
+const TREE_CHECK_DEST = '.pact/tree-check.md';
+const WORK_RENDER = 'rendered/work.md';
+const WORK_DEST = '.pact/work.md';
+// The form of a harness's id.
+const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+// Settings that run a command, load code or reach a tool server. Seam A refuses each by name as an object key at any
+// depth of the overlay, whatever the settings allow-list says. The install leaves one it finds in the live file and
+// warns about it, but for LIVE_OWN_SETTINGS. Hard-coded here so an allow-list edit cannot unban one. `hooks` left this
+// list in #482: the overlay carries the pact's own hooks block, which the allow-list holds exactly, tokens included.
+const BANNED_SETTINGS = Object.freeze(['mcpServers', 'statusLine', 'fileSuggestion', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'otelHeadersHelper', 'enabledPlugins', 'extraKnownMarketplaces', 'enableAllProjectMcpServers', 'enabledMcpjsonServers']);
+// The agents the pact retired (#302). A setting that names one is refused with a message that says so, a block or a
+// project qualities list that names one draws a warning, a live agent file named for one is reported and never deleted,
+// and a saved builder file loses the name when it loads. Not install-core's RETIRED, the old builders a first install
+// deletes. Only these constants are ever printed.
+const RETIRED_AGENTS = Object.freeze(['good-enough-lens']);
+// The agents a configuration may set, the eight lenses and scout (#262 S17), and the efforts it may give one.
+// Adding an agent is a spec change (AGENTS.md, Reviewing a change here).
+const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
+const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
+// Any agent model: a Claude Code alias (opus, sonnet, haiku, fable, inherit) or a full or provider model ID. One word: no
+// space or line break, at most 128 characters (#262).
+const AGENT_MODEL_RE = /^\S{1,128}$/;
+// Skill sources (#183 T4a): the form of a source's repo, commit and path segments, and how many paths a configuration may name.
+const SKILL_REPO_RE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.+$)(?![A-Za-z0-9._-]*\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]+$/;
+const SKILL_COMMIT_RE = /^[0-9a-f]{40}$/;
+const SKILL_SEGMENT_RE = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
+const SKILL_PATHS_MAX = 100;
+// The settings the pact retired (#564). A key naming one, in a user or a project file, is ignored when its value is true
+// or false, and refused otherwise. Only these constants are ever printed.
+const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
+// The usage pause's default, a percentage.
+const USAGE_PAUSE_DEFAULT = 75;
+// The auto-compact window (#482), in tokens: its default, least, most and step.
+const AUTO_COMPACT_DEFAULT = 400000;
+const AUTO_COMPACT_MIN = 100000;
+const AUTO_COMPACT_MAX = 1000000;
+const AUTO_COMPACT_STEP = 10000;
+// How many workflow playbooks a configuration may add.
+const WORKFLOWS_MAX = 12;
 // The builder kit (#203 S6; #262): what the builder reads, installed under
-// pact/builder/ in the repo's own layout whenever /scriptorium installs. Seam
-// A reads this copy; the install keeps its own (install-core.mts), held to
-// this one by a test. The rules source is the staged, unrendered rules file,
-// copied by the install; the agents and the presets go by pattern.
+// pact/builder/ in the repo's own layout whenever /scriptorium installs. Its
+// gate files are the only gate files that ever install. The rules source is the
+// staged, unrendered rules file, copied by the install; the agents and the
+// presets go by pattern.
 const BUILDER_KIT = Object.freeze(['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gates/harness-render.mjs', 'gates/harnesses.mjs', 'gates/install-core.mjs', 'gates/render-core.mjs', 'gates/render.mjs', 'gates/shared.mjs', 'gates/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
 const BUILDER_KIT_PATTERNS = Object.freeze([/^pact\/agents\/[^/]+\.md$/, /^pact\/commands\/[^/]+\.md$/, /^pact\/workflows\/[^/]+\.md$/, /^pact\/review\.md$/, /^pact\/posting\.md$/,/^pact\/settings\.overlay\.json$/, /^builder\/presets\/[^/]+\.json$/, /^builder\/default-config\/config\.json$/, /^builder\/default-config\/blocks\/[^/]+\.md$/]);
 const inKit = rel => BUILDER_KIT.includes(rel) || BUILDER_KIT_PATTERNS.some(re => re.test(rel));
@@ -333,8 +377,36 @@ export {
   PACT_TOOLS,
   PACT_MODULES,
   SEARCH_FILES,
-  CLEANER_ASK,
-  CLEANER_DENY,
+  PACT_HOOKS,
+  HOOK_SWITCH,
+  GUARD_SCRIPTS,
+  REVIEW_REL,
+  REVIEW_DEST,
+  REVIEW_DIAGRAMS_REL,
+  REVIEW_DIAGRAMS_DEST,
+  POSTING_REL,
+  POSTING_DEST,
+  TREE_CHECK_REL,
+  TREE_CHECK_DEST,
+  WORK_RENDER,
+  WORK_DEST,
+  HARNESS_ID_RE,
+  BANNED_SETTINGS,
+  RETIRED_AGENTS,
+  AGENT_NAMES,
+  AGENT_EFFORTS,
+  AGENT_MODEL_RE,
+  RETIRED_SETTINGS,
+  USAGE_PAUSE_DEFAULT,
+  AUTO_COMPACT_DEFAULT,
+  AUTO_COMPACT_MIN,
+  AUTO_COMPACT_MAX,
+  AUTO_COMPACT_STEP,
+  SKILL_REPO_RE,
+  SKILL_COMMIT_RE,
+  SKILL_SEGMENT_RE,
+  SKILL_PATHS_MAX,
+  WORKFLOWS_MAX,
   BUILDER_KIT,
   BUILDER_KIT_PATTERNS,
   inKit,

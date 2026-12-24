@@ -15,6 +15,7 @@ import { renderHarnesses } from '../harness-render.mts';
 import { parseKnown, resolveHarnesses } from '../harnesses.mts';
 import * as core from '../install-core.mts';
 import { check } from '../seam-a-core.mts';
+import { GUARD_SCRIPTS } from '../shared.mts';
 import { installedBytes } from './gate-files.mts';
 import { runCore } from './gate-run.mts';
 import { REPO, assertPasses, moduleResult } from './text.mts';
@@ -408,7 +409,7 @@ function installed(t, rules = ALL, name = 'a (b) hom\u00e9') {
   const home = join(tempDir(t, 'pact-guard-'), name);
   const dir = join(home, '.pact', 'guard');
   mkdirSync(dir, { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
+  for (const name of GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   writeFileSync(join(dir, 'rules.json'), core.guardTableText(rules));
   if (WIN) for (const format of core.GUARD_FORMATS) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   const cwd = join(home, 'work');
@@ -841,7 +842,7 @@ const seam = (t, files, harness) => {
   writeTree(root, files);
   return check([root, '--commands', 'none', '--tools', 'none', '--compact', 'off', '--usage', 'off', '--harness', harness]).lines;
 };
-const GUARD_STAGE = Object.fromEntries(core.GUARD_SCRIPTS.map(n => [`pact/guard/${n}.mjs`, '// x\n']));
+const GUARD_STAGE = Object.fromEntries(GUARD_SCRIPTS.map(n => [`pact/guard/${n}.mjs`, '// x\n']));
 const guardFails = lines => lines.filter(l => /\bguard-(path|file-name|not-in-pact)\b/.test(l)).map(l => /guard-(path|file-name|not-in-pact)/.exec(l)[0]);
 
 test('bad case: seam A refuses a guard file it does not list, one in a subfolder, and a missing one while a harness takes the guard', t => {
@@ -1389,7 +1390,7 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
 async function guardAlone(t, toml?: Buffer | string, loader = true) {
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
+  for (const name of GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   if (loader) writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   if (toml !== undefined) writeFileSync(join(bare, 'guard', 'toml.cjs'), toml);
   return import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
@@ -1583,7 +1584,7 @@ test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inpu
 // #PACT-121 #PACT-119 C7
 test('C7: GUARD_SCRIPTS includes claude while GUARD_FORMATS stays codex/antigravity and claude launcher emits PreToolUse deny', () => {
   assert.deepEqual([...core.GUARD_FORMATS], ['codex', 'antigravity']);
-  assert.deepEqual([...core.GUARD_SCRIPTS], ['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
+  assert.deepEqual([...GUARD_SCRIPTS], ['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
   const launcher = core.guardLauncherText('claude');
   assert.match(launcher, /set "NODE_OPTIONS="/);
   assert.match(launcher, /set "NoDefaultCurrentDirectoryInExePath=1"/);
@@ -1614,7 +1615,7 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
 function identityInstalled(t, opts?) {
   const at = identityHome(t, opts);
   const dir = dirname(at.tableFile);
-  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
+  for (const name of GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   if (WIN) for (const format of ['claude', ...core.GUARD_FORMATS]) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   // The pact's loader and packages beside the guard folder, as the install leaves them, for Codex's TOML parser (PACT-315).
   writeFileSync(join(at.pactDir, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
