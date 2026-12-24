@@ -159,7 +159,7 @@ test('PACT-351 S2: antigravityGrantsNext partitions identity grants and sandbox 
   const home = '/home/alice';
   const ownerGrant = 'read_url(github.com)';
   const ownerRead = 'read_file(/home/alice/notes/)';
-  const idGrants = core.antigravityIdentityGrants('some-owner', '/home/alice/.pact/gh-app-antigravity.gitconfig');
+  const idGrants = core.antigravityIdentityGrants('/home/alice/.pact/gh-app-antigravity.gitconfig');
   const s2 = core.antigravitySandboxReadPlan({ home, nodeDir: '/home/alice/.mise/installs/node/26.15.0/bin', platform: 'linux' });
 
   const start = JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerGrant, ownerRead, ...idGrants] } } }, null, 2);

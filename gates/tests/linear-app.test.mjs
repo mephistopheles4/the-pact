@@ -65,6 +65,9 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
     // The fake Proton Pass, as signet list shows it: each vault's item titles.
     vaults: { Agents: ['linear-app-claude', 'something else'] },
     listCode: 0,
+    // The field names signet list --item prints, one a line, and its exit status.
+    fields: ['Client ID', 'Client Secret'],
+    fieldsCode: 0,
   };
   const spawns = [];
   const fetches = [];
@@ -123,6 +126,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       // The fake signet list: vault names, or one vault's item titles with their ids, as signet prints them.
       if (args[1] === 'list') {
         if (state.listCode !== 0) return { status: state.listCode, stdout: '', stderr: 'signet: pass-cli could not list\nNEXT: x\n' };
+        if (args.includes('--item')) return { status: state.fieldsCode, stdout: state.fieldsCode === 0 ? state.fields.map(l => `${l}\n`).join('') : '', stderr: '' };
         const at = args.indexOf('--vault');
         const lines = at === -1 ? Object.keys(state.vaults) : (state.vaults[args[at + 1]] ?? []).map((title, i) => `${title}  item${i}`);
         return { status: 0, stdout: lines.map(l => `${l}\n`).join(''), stderr: '' };
@@ -807,8 +811,8 @@ test('C3 C5 guide: with the item found it prints the Linear settings, the fields
   assert.equal(flags['--client-secret'], 'pass://Agents/linear-app-claude/Client Secret');
   assert.ok(linearApp.isRef(flags['--client-id']) && linearApp.isRef(flags['--client-secret']));
   // Only signet's status and list ran: no mint, no harness command, no request, nothing stored.
-  assert.deepEqual(signetCalls(w), ['status', 'list', 'list']);
-  assert.equal(w.spawns.length, 3);
+  assert.deepEqual(signetCalls(w), ['status', 'list', 'list', 'list']);
+  assert.equal(w.spawns.length, 4);
   assert.equal(w.fetches.length, 0);
   assert.equal(w.store.size, 0);
   assert.equal(fs.existsSync(configFile(w.io)), false);
@@ -1479,4 +1483,68 @@ test('with 1Password, guide prints op references, naming an item by its ID when 
   text = w.out.join('');
   assert.match(text, /can't be named in a reference: rename the vault or item with only letters, digits, spaces, dots, underscores and dashes/);
   assert.doesNotMatch(text, / setup --provider /);
+});
+
+/** What guide prints for an item whose field names signet lists as `fields`: its text, and the two references in the command. */
+async function guideFields(w, fields) {
+  clear(w);
+  w.state.fields = fields;
+  assert.equal(await main(['guide', '--provider', 'claude'], w.io), 0, all(w));
+  const text = w.out.join('');
+  const args = setupLine(text);
+  const { flags } = parseArgs(args);
+  return { text, args, id: flags['--client-id'], secret: flags['--client-secret'] };
+}
+
+test('guide lists a found item\'s field names and fills the setup command with its own two, for both managers', async t => {
+  const w = world(t);
+  const p = await guideFields(w, ['username', 'client_id', 'oauth.CLIENT-SECRET']);
+  for (const name of ['username', 'client_id', 'oauth.CLIENT-SECRET']) assert.ok(p.text.split('\n').includes(`      - "${name}"`), p.text);
+  assert.deepEqual([p.id, p.secret], ['pass://Agents/linear-app-claude/client_id', 'pass://Agents/linear-app-claude/oauth.CLIENT-SECRET']);
+  assert.ok(isRef(p.id) && isRef(p.secret));
+  assert.deepEqual(w.spawns.at(-1).args.slice(-6), ['--reason', 'linear-app guide: read the field names of the claude Linear client item', '--vault', 'Agents', '--item', 'linear-app-claude']);
+  // With 1Password, a field in a section, and one named by its ID with its label after it.
+  w.state.statusOut = OP_STATUS;
+  const o = await guideFields(w, ['username', 'creds/client_id', 'creds/f2  [creds/Client Secret:]']);
+  assert.ok(o.text.split('\n').includes('      - "creds/f2"  [creds/Client Secret:]'), o.text);
+  assert.deepEqual([o.id, o.secret], ['op://Agents/linear-app-claude/creds/client_id', 'op://Agents/linear-app-claude/creds/f2']);
+  assert.ok(isRef(o.id, MANAGERS['1password']) && isRef(o.secret, MANAGERS['1password']));
+});
+
+test('guide never fills in a field it can\'t tell or a shell could read, and the command as printed changes nothing', async t => {
+  for (const [fields, id, secret, marked, op] of [
+    [['key', 'Client Secret'], '', 'Client Secret', []],
+    [['Client ID', 'client_id', 'Client Secret'], '', 'Client Secret', []],
+    [['Client ID', 'Client ID', 'Client Secret'], '', 'Client Secret', []],
+    [['Client ID`', 'Client Secret'], '', 'Client Secret', ['Client ID`']],
+    // An unsafe name beside a safe one is still two alike.
+    [['Client ID', 'Client Secret', 'Client Secret"'], 'Client ID', '', ['Client Secret"']],
+    [['Client?ID', 'client/secret', '$(id)'], '', '', ['Client?ID', 'client/secret', '$(id)']],
+    [[], '', '', []],
+    [['key', 'creds/Client Secret'], '', 'creds/Client Secret', [], true],
+  ]) {
+    const w = world(t);
+    if (op) w.state.statusOut = OP_STATUS;
+    const base = `${op ? 'op' : 'pass'}://Agents/linear-app-claude/`;
+    const r = await guideFields(w, fields);
+    const what = JSON.stringify(fields);
+    assert.deepEqual([r.id, r.secret], [base + id, base + secret], what);
+    for (const name of fields) assert.equal(r.text.split('\n').find(l => l.startsWith(`      - "${name}"`))?.includes('rename the field'), marked.includes(name), `${what}: ${name}`);
+    assert.match(r.text, /add the field's name from the list, without its quotes, but never one marked "rename the field"/, what);
+    assert.equal(/where a line ends in \[ \]/.test(r.text), op === true, what);
+    // Pasted unedited, setup refuses before it starts signet, mints or writes.
+    clear(w);
+    assert.equal(await main(r.args, w.io), 1, what);
+    assert.equal(op ? opRefusal(w) : refusal(w), 'ref', what);
+    assert.deepEqual([w.spawns.length, w.fetches.length, w.store.size, fs.existsSync(configFile(w.io))], [0, 0, 0, false], what);
+  }
+});
+
+test('guide prints the command with the names it prescribes when signet can\'t read the item\'s', async t => {
+  const w = world(t);
+  w.state.fieldsCode = 1;
+  const r = await guideFields(w, []);
+  assert.deepEqual([r.id, r.secret], ['pass://Agents/linear-app-claude/Client ID', 'pass://Agents/linear-app-claude/Client Secret']);
+  assert.match(r.text, /signet could not read its field names/);
+  assert.deepEqual(w.err, []);
 });

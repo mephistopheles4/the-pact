@@ -53,7 +53,7 @@ test('PACT-378 C4: every document that teaches a GitHub command spells it as the
 // #PACT-378 C5
 test('PACT-378 C5: an install knows every grant it writes, current and legacy, as its own to replace', () => {
   for (const legacy of [false, true]) {
-    const identity = antigravityIdentityGrants('some-owner', '/h/.pact/gh-app-antigravity.gitconfig', { legacy });
+    const identity = antigravityIdentityGrants('/h/.pact/gh-app-antigravity.gitconfig', { legacy });
     const poster = antigravityPosterGrant('/h/.pact/tools/poster.mjs', { legacy });
     assert.deepEqual([identity.length, poster.length], [2, 1]);
     for (const g of identity) assert.deepEqual([isIdentityGrant(g), isPosterGrant(g)], [true, false], g);

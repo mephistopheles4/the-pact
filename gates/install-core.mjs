@@ -10,7 +10,7 @@
 // ../pact/guard/github-commands.mjs only.
 
 import { envGlob } from '../pact/guard/env-glob.mjs';
-import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GIT_NETWORK, ghGrantStart, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mjs';
+import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mjs';
 
 export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
 // Retired lens names (#302), warned about and never deleted: the render warns when a block or a project qualities list names one, and the plan says so when a live agent file is named for one. Not RETIRED below, the old builders a first install does delete. A test holds this equal to the renderer's list; the builder page keeps a third copy in builder/parts.mjs.
@@ -410,14 +410,12 @@ export const NEXT_FOR = Object.freeze({
   'home-work-tree': PATH_NEXT,
   'identity-config-missing': IDENTITY_SETUP,
   'identity-config': IDENTITY_SETUP,
-  'identity-config-pattern': IDENTITY_SETUP,
   'identity-gitconfig': IDENTITY_AGAIN,
   'identity-gitconfig-tail': `NEXT: move the sections the line names out of the agent gitconfig below its marker (only a credential section for another https host may stay), ${DRY_AGAIN}`,
   'identity-env-app-key': `NEXT: take the key the line names out of that harness's environment; the install sets the one gh-app-auth key it uses, ${DRY_AGAIN}`,
   'identity-gh-missing': 'NEXT: install GitHub CLI (gh) and sign in with gh auth login in your own terminal, then run the install again.',
   'identity-gh': IDENTITY_AGAIN,
   'identity-manifest': `NEXT: run gh extension remove app-auth in your own terminal, then run the install again; it installs the pinned release.`,
-  'identity-install-read': "NEXT: the owner installs the app on the repository the line names, then runs the install again.",
   'identity-antigravity-config': "NEXT: make ~/.gemini/config/config.json a plain JSON file, as Antigravity writes it (open and close Antigravity once), then run the install again.",
   'antigravity-acl': "NEXT: grant read-and-execute (RX) or traverse (X) for ALL APPLICATION PACKAGES (*S-1-15-2-1) to the target the line names, or run the install from a shell with permission to update ACLs, then run the dry run again: node gates/install.mjs.",
   'identity-digest-remove': 'NEXT: run gh extension remove app-auth in your own terminal, then stop and tell the owner: the gh-app-auth binary gh installed is not the pinned release.',
@@ -428,7 +426,6 @@ export const NEXT_FOR = Object.freeze({
   'identity-stray-file': 'NEXT: delete the file the line names, rerun setup with the command the dry run printed once the keyring answers, then run the install again.',
   'identity-read': IDENTITY_AGAIN,
   'identity-app-id': IDENTITY_SETUP,
-  'identity-app-owner': 'NEXT: the owner sets up an app they own, with the command the dry run printed, then runs the install again.',
   'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
   'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
   'identity-readback': IDENTITY_AGAIN,
@@ -3282,14 +3279,14 @@ const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*
  * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)` for
  * `~/.gemini/antigravity-cli/settings.json` (`agy acp`), or `{ legacy: true }` for `command(unsandboxed(regex:^...$))`
  * in `~/.gemini/config/config.json` (while whether `config.json` honors `command(regex:^...$)` is unproved).
- * @param {string} owner @param {string | null} gitconfigLiteral @param {{ legacy?: boolean }} [opts]
+ * @param {string | null} gitconfigLiteral @param {{ legacy?: boolean }} [opts]
  */
-export function antigravityIdentityGrants(owner, gitconfigLiteral, { legacy = false } = {}) {
+export function antigravityIdentityGrants(gitconfigLiteral, { legacy = false } = {}) {
   const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
   const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
   const gitTail = legacy ? GRANT_OLD_GIT_TAIL : GRANT_GIT_TAIL;
   return [
-    `${pre}${ghGrantStart(owner)}${tail}`,
+    `${pre}${GH_GRANT_START}${tail}`,
     ...(gitconfigLiteral ? [`${pre}${gitGrantStart(gitconfigLiteral)}${gitTail}`] : []),
   ];
 }
@@ -3643,7 +3640,7 @@ export function identityPin(text) {
  */
 export function identityPinNext(text, owner, provider, app) {
   const was = text === null ? null : identityPin(text);
-  if (was && was.owner.id !== owner.id) return { refusal: { rule: 'identity-pin-owner', why: '.pact/github.json pins another owner than the one this config names.' } };
+  if (was && was.owner.id !== owner.id) return { refusal: { rule: 'identity-pin-owner', why: '.pact/github.json pins another owner than the account that owns this app.' } };
   const apps = { ...(was ? was.apps : {}), [provider]: app };
   const sorted = Object.fromEntries(PIN_PROVIDERS.filter(p => Object.hasOwn(apps, p)).map(p => [p, apps[p]]));
   return { text: `${JSON.stringify({ owner, apps: sorted }, null, 2)}\n` };
@@ -3814,8 +3811,10 @@ export function githubRewritesFromGit(text) {
 
 /**
  * The app `gh app-auth list --format json` reports for one config (PACT-287 S3.D5), or a refusal: exactly one app,
- * no personal access token, a numeric app id, a slug-shaped name, and one pattern.
- * @returns {{ app: { name: string, app_id: number, patterns: string[], source: string } } | { refusal: { rule: string, why: string } }}
+ * no personal access token, a numeric app id and a slug-shaped name. Setup run again adds an entry beside the
+ * install's, so one app may have several. `setup` is the newest entry setup wrote, which names an installation, in
+ * the form an older version reads, or null.
+ * @returns {{ app: { name: string, app_id: number, source: string }, setup: { installation: number, pattern: string } | null } | { refusal: { rule: string, why: string } }}
  */
 export function identityListApp(text, provider) {
   let doc;
@@ -3826,40 +3825,41 @@ export function identityListApp(text, provider) {
   }
   const apps = doc?.github_apps;
   const pats = doc?.pats;
-  if (!Array.isArray(apps) || apps.length !== 1 || (pats !== null && pats !== undefined && (!Array.isArray(pats) || pats.length > 0))) return { refusal: { rule: 'identity-config', why: `${provider}'s gh-app-auth config must hold exactly one app and nothing else.` } };
+  if (!Array.isArray(apps) || apps.length === 0 || apps.some(a => a?.app_id !== apps[0]?.app_id || a?.name !== apps[0]?.name) || (pats !== null && pats !== undefined && (!Array.isArray(pats) || pats.length > 0))) return { refusal: { rule: 'identity-config', why: `${provider}'s gh-app-auth config must hold exactly one app and nothing else.` } };
   const a = apps[0];
-  if (!Number.isSafeInteger(a?.app_id) || a.app_id <= 0 || typeof a.name !== 'string' || !PIN_SLUG_RE.test(a.name) || !Array.isArray(a.patterns) || !a.patterns.every(p => typeof p === 'string')) return { refusal: { rule: 'identity-config', why: `${provider}'s gh-app-auth config must name the app by its slug, with its app id and its pattern.` } };
-  return { app: { name: a.name, app_id: a.app_id, patterns: [...a.patterns], source: typeof a.private_key_source === 'string' ? a.private_key_source : '' } };
-}
-
-/** The owner a config's one pattern names: `github.com/<owner>/` exactly as the setup command prints it, else null. */
-export function identityPatternOwner(patterns) {
-  if (patterns.length !== 1) return null;
-  const m = /^github\.com\/([a-z0-9](?:[a-z0-9-]{0,38}))\/$/.exec(patterns[0]);
-  return m ? m[1] : null;
+  if (!Number.isSafeInteger(a?.app_id) || a.app_id <= 0 || typeof a.name !== 'string' || !PIN_SLUG_RE.test(a.name)) return { refusal: { rule: 'identity-config', why: `${provider}'s gh-app-auth config must name the app by its slug, with its app id.` } };
+  const setup = apps.findLast(e => Number.isSafeInteger(e.installation_id) && e.installation_id > 0 && e.patterns?.length === 1 && /^github\.com\/[a-z0-9-]+\/$/.test(e.patterns[0]));
+  return { app: { name: a.name, app_id: a.app_id, source: apps.every(e => e.private_key_source === 'keyring') ? 'keyring' : '' }, setup: setup ? { installation: setup.installation_id, pattern: setup.patterns[0] } : null };
 }
 
 /**
- * The checks on a public `apps/<slug>` read (PACT-287 S3.D6): its id is the config's app id, its owner the pinned
- * owner, and it takes no webhook event. Its permissions are the owner's to grant, so any pass (ADR 0216). The first
+ * gh-app-auth's config for one app, its key in the keyring. The install's own entry covers github.com and names no
+ * installation (0), so gh-app-auth asks GitHub for the repository's on every call: GitHub alone decides where the app
+ * works. Setup always records one installation, so the install writes this over what setup wrote.
+ * @param {{ name: string, app_id: number }} app @param {{ installation: number, pattern: string }} [entry]
+ */
+export const ghAppAuthConfigText = (app, { installation, pattern } = { installation: 0, pattern: 'github.com/' }) => `version: "1"
+github_apps:
+  - name: "${app.name}"
+    app_id: ${app.app_id}
+    installation_id: ${installation}
+    private_key_source: keyring
+    patterns:
+      - "${pattern}"
+`;
+/** Where the install keeps the entry setup wrote, for going back to a version that reads only that one. */
+export const ghAppAuthSetupRel = (/** @type {string} */ provider) => `.pact/gh-app-auth/setup/${provider}.yml`;
+
+/**
+ * The checks on a public `apps/<slug>` read (PACT-287 S3.D6): its id is the config's app id, it names the
+ * account that owns it, and it takes no webhook event. Its permissions are the owner's to grant, so any pass (ADR 0216). The first
  * that fails, as { rule, why } naming no value, or null.
  */
-export function identityAppProblem(app, { appId, ownerId }) {
-  if (!app || typeof app !== 'object') return { rule: 'identity-read', why: "GitHub's answer for the app is not one the install reads." };
+export function identityAppProblem(app, appId) {
+  if (typeof app?.owner?.login !== 'string' || !Number.isSafeInteger(app.owner.id)) return { rule: 'identity-read', why: "GitHub's answer for the app is not one the install reads." };
   if (app.id !== appId) return { rule: 'identity-app-id', why: "the app GitHub names by this slug has another app id than the config's." };
-  if (app.owner?.id !== ownerId) return { rule: 'identity-app-owner', why: 'the app is owned by another account than the pinned owner.' };
   if (!Array.isArray(app.events) || app.events.length > 0) return { rule: 'identity-app-events', why: 'the app subscribes to webhook events; an agent app takes none.' };
   return null;
-}
-
-/**
- * The check on the installation read (PACT-287 S3.D6): GitHub's answer names the installation's reach, `selected` or
- * `all`. Both pass, since the owner accepts the reach of an installation on all repositories (ADR 0216).
- */
-export function identityInstallProblem(doc) {
-  const sel = doc && typeof doc === 'object' ? doc.repository_selection : undefined;
-  if (sel === 'selected' || sel === 'all') return null;
-  return { rule: 'identity-read', why: "GitHub's answer for the app's installation is not one the install reads." };
 }
 
 /** gh's manifest for a binary extension, its top-level `key: value` lines, or null. */

@@ -20,10 +20,9 @@ home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
   other content refusals, so a dry run shows it).
 - **The app's config is checked on every run,** before anything is sent: the
   provider's gh-app-auth config must exist, and `list` under it must show
-  exactly one app, the pin's by app id, with the one pattern
-  `github.com/<owner>/` for the pin's owner. A check that fails or can't run
-  ends `REFUSED pin/check pin`. The app and its installation are checked
-  against GitHub by the install; the poster doesn't call GitHub for that.
+  exactly one app, the pin's by app id. A check that fails or can't run ends
+  `REFUSED pin/check pin`. The app is checked against GitHub by the install; the
+  poster doesn't call GitHub for that.
 - **The programs are the install's.** The poster runs gh-app-auth and gh by
   the absolute paths the install recorded under `programs` in
   `~/.pact/identity.json`, never by name, and only as regular files. A record
@@ -43,9 +42,9 @@ home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
   author are the bot. `post/tracker` compares with the pin's owner, so a tracker
   comment the app wrote is refused when quoted as the owner's.
 - **Whose repo.** The poster refuses no owner; `owner/github` only notices a
-  repo whose owner changed. gh-app-auth has a credential only for the repos its
-  config's pattern covers, the pin's owner's, so a post to another account's
-  repo fails there and nothing is posted. The poster can't tell that failure
+  repo whose owner changed. GitHub decides where the app works: gh-app-auth asks
+  it for the repo's installation on every call, so a post to a repo the app isn't
+  installed on fails and nothing is posted. The poster can't tell that failure
   from an unclear answer, so its `NEXT:` line says the post may have landed.
 - **The token's rights** are the app's: every permission it holds, on every
   repo its installation covers. The poster never sees the token.

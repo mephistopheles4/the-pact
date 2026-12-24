@@ -12,7 +12,7 @@
 //
 //   node signet.mjs setup  --provider <p> [--manager proton-pass|1password] [--store file] [--program <path>]
 //   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=<pass://... or op://...> [--secret ...] -- <command> [args...]
-//   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
+//   node signet.mjs list   --provider <p> --reason "<text>" [--vault <name> [--item <name>]]
 //   node signet.mjs status [--provider <p>]
 //   node signet.mjs forget --provider <p>
 //   node signet.mjs help
@@ -61,9 +61,9 @@ const STALE_MS = 120 * 1000;
 const LEASE_WORK_MS = 80 * 1000;
 /** @type {readonly NodeJS.Signals[]} */
 const SIGNALS = Object.freeze(['SIGINT', 'SIGTERM', 'SIGHUP']);
-// Words no signet call ever gives pass-cli before a `--`: each could print a value or the token, or change the vault.
+// Words no signet call but readFieldNames's gives pass-cli before a `--`: each could print a value or the token, or change the vault.
 export const FORBIDDEN_ARGS = Object.freeze(['view', 'totp', 'inject', 'export', 'agent', 'personal-access-token', 'create', 'update', 'trash', '--pat', '--show-secrets', '--no-masking']);
-// The words no call of signet's gives op before its first `--`.
+// The words no call of signet's but readFieldNames's gives op before its first `--`.
 export const OP_FORBIDDEN_ARGS = Object.freeze(['read', 'inject', 'get', 'create', 'edit', 'delete', 'share', 'move', 'document', 'service-account', 'connect', 'signin', 'account', 'user', 'group', 'plugin', '--reveal', '--no-masking', '--debug', '--session', '--account', '--config']);
 
 // ---------------------------------------------------------------- reasons
@@ -818,13 +818,18 @@ async function run(io, p, b, { reason, secrets, command }) {
   }
 }
 
-/** list: vault names, or one vault's item titles with their ids, and nothing else from the JSON. */
-async function list(io, p, b, { reason, vault }) {
-  if (vault !== undefined && !b.checkPart(vault)) refuse('usage');
+/** list: vault names, one vault's item titles with their ids, or one item's field names, and nothing else from the JSON. */
+async function list(io, p, b, { reason, vault, item }) {
+  for (const name of [vault, item]) if (name !== undefined && !b.checkPart(name)) refuse('usage');
   const pin = loadPin(io, b);
-  logUse(io, { provider: p, manager: b.id, mode: 'list', reason, ...(vault === undefined ? {} : { vault }) });
+  logUse(io, { provider: p, manager: b.id, mode: 'list', reason, ...(vault === undefined ? {} : { vault }), ...(item === undefined ? {} : { item }) });
   await b.ready(io, p, pin, reason);
-  const r = b.call(io, pin, b.listArgs(vault), { ...allowEnv(io, p, reason, b), ...b.tokenEnv(io, p) }, { keepOut: true });
+  const env = { ...allowEnv(io, p, reason, b), ...b.tokenEnv(io, p) };
+  if (item !== undefined) {
+    for (const name of readFieldNames(io, b, pin, env, vault, item)) say(io, name);
+    return;
+  }
+  const r = b.call(io, pin, b.listArgs(vault), env, { keepOut: true });
   if (!r.ok) refuse('list');
   let v;
   try {
@@ -835,6 +840,68 @@ async function list(io, p, b, { reason, vault }) {
   const lines = b.listRows(v, vault);
   if (lines === null) refuse('list/shape');
   for (const l of lines) say(io, l);
+}
+
+/**
+ * One item's field names. This function alone reads an item, and hands back only the names: never the answer, the
+ * parsed item or a parse error, whose message quotes the text. It goes past checkArgs, whose forbidden words stay for
+ * every other call; its arguments are the row's itemArgs. A failed call refuses before its output is looked at.
+ * @param {any} io @param {Backend} b @param {any} pin @param {any} env @param {string} vault @param {string} item
+ * @returns {string[]}
+ */
+function readFieldNames(io, b, pin, env, vault, item) {
+  const r = spawnIn(io, pin, b.itemArgs(vault, item), env, true);
+  if (!r.ok) refuse('list');
+  /** @type {string[] | null} */
+  let names = null;
+  try {
+    names = b.fieldNames(JSON.parse(r.stdout));
+  } catch {
+    names = null;
+  }
+  // An invisible character plain lets through could hide text in a name, or make one look like another.
+  return names === null ? refuse('list/shape') : names.map(n => plain(n).replace(/\p{Default_Ignorable_Code_Point}/gu, '?'));
+}
+
+// A login's own fields: the name a reference takes, and its key in the JSON.
+const LOGIN_FIELDS = Object.freeze([['username', 'username'], ['email', 'email'], ['password', 'password'], ['totp', 'totp_uri']]);
+
+/**
+ * The field names in Proton Pass's item JSON, each as a reference takes it; null for any other shape. It copies names
+ * only: a built-in field is one of signet's own words, left out when empty, since a reference to it fails.
+ * @param {any} v @returns {string[] | null}
+ */
+function protonFieldNames(v) {
+  const c = v?.item?.content;
+  if (!isObject(c) || !isObject(c.content) || typeof c.note !== 'string') return null;
+  const types = Object.entries(c.content);
+  if (types.length !== 1) return null;
+  const [type, data] = types[0];
+  // A note or an alias has no content of its own.
+  if (data !== null && !isObject(data)) return null;
+  /** @type {string[]} */
+  const names = [];
+  if (type === 'Login') {
+    for (const [name, key] of LOGIN_FIELDS) {
+      if (typeof data?.[key] !== 'string') return null;
+      if (data[key] !== '') names.push(name);
+    }
+  }
+  if (c.note !== '') names.push('note');
+  const lists = [{ prefix: '', fields: c.extra_fields }];
+  for (const key of ['sections', 'extra_sections']) {
+    if (data?.[key] === undefined) continue;
+    if (!Array.isArray(data[key])) return null;
+    for (const s of data[key]) {
+      if (typeof s?.section_name !== 'string') return null;
+      lists.push({ prefix: `${s.section_name}.`, fields: s.section_fields });
+    }
+  }
+  for (const { prefix, fields } of lists) {
+    if (!Array.isArray(fields) || !fields.every(f => typeof f?.name === 'string')) return null;
+    names.push(...fields.map(f => prefix + f.name));
+  }
+  return names;
 }
 
 /** Proton Pass's list JSON as printed lines: vault names, or item titles with their ids; null for any other shape. */
@@ -1056,7 +1123,7 @@ function opForget(io, p) {
 export const HELP = `signet: use a secret from your password manager by reference, as your provider's agent identity
 
   node signet.mjs run    --provider <p> --reason "<text>" --secret NAME=<reference> [--secret ...] -- <command> [args...]
-  node signet.mjs list   --provider <p> --reason "<text>" [--vault <name>]
+  node signet.mjs list   --provider <p> --reason "<text>" [--vault <name> [--item <name>]]   (vaults, a vault's items, or an item's field names)
   node signet.mjs status [--provider <p>]
   node signet.mjs forget --provider <p>
   node signet.mjs setup  --provider <p> [--manager proton-pass|1password] [--store file] [--program <path>]   (the owner's, in their own terminal)
@@ -1154,6 +1221,8 @@ const PROTON = Object.freeze({
   runArgs: /** @param {string[]} shim */ shim => ['run', '--', ...shim],
   listArgs: /** @param {string | undefined} vault */ vault => (vault === undefined ? ['vault', 'list', '--output', 'json'] : ['item', 'list', '--vault-name', vault, '--output', 'json']),
   listRows: protonRows,
+  itemArgs: /** @param {string} vault @param {string} item */ (vault, item) => ['item', 'view', '--vault-name', vault, '--item-title', item, '--output', 'json'],
+  fieldNames: protonFieldNames,
   forget: protonForget,
   // Proton's token goes to the login only, never to run or list.
   tokenEnv: () => ({}),
@@ -1209,6 +1278,26 @@ function opRows(v, vault) {
     return typeof row.title === 'string' && typeof row.id === 'string' ? `${plain(row.title)}  ${plain(row.id)}` : null;
   });
   return lines.some(l => l === null) ? null : lines;
+}
+
+/**
+ * The field names in op's item JSON, each as a reference takes it: [<section>/]<field>, a part by its label, or by its
+ * ID when no reference can hold the label, with the labels then in brackets. Null for any other shape.
+ * @param {any} v @returns {string[] | null}
+ */
+function opFieldNames(v) {
+  if (!Array.isArray(v?.fields)) return null;
+  const named = x => isObject(x) && typeof x.id === 'string' && x.id !== '' && ['string', 'undefined'].includes(typeof x.label);
+  /** @type {string[]} */
+  const names = [];
+  for (const f of v.fields) {
+    const parts = isObject(f) && f.section !== undefined ? [f.section, f] : [f];
+    if (!parts.every(named)) return null;
+    const ref = parts.map(x => (opPart(x.label) ? x.label : x.id)).join('/');
+    const byId = parts.some(x => x.label && !opPart(x.label));
+    names.push(byId ? `${ref}  [${parts.map(x => x.label).filter(Boolean).join('/')}]` : ref);
+  }
+  return names;
 }
 
 /** A bare version, at least 2.18.0: the version, or `program/old`; null when op gave no bare version. */
@@ -1284,6 +1373,8 @@ const ONEPASS = Object.freeze({
   runArgs: /** @param {string[]} shim */ shim => ['run', '--', ...shim],
   listArgs: /** @param {string | undefined} vault */ vault => (vault === undefined ? ['vault', 'list', '--format', 'json'] : ['item', 'list', '--vault', vault, '--format', 'json']),
   listRows: opRows,
+  itemArgs: /** @param {string} vault @param {string} item */ (vault, item) => ['item', 'get', item, '--vault', vault, '--format', 'json'],
+  fieldNames: opFieldNames,
   forget: opForget,
   tokenEnv: opTokenEnv,
   // op.json once no provider holds a 1Password token: a part-failed forget may have left it.
@@ -1337,7 +1428,7 @@ function wordsRow(io) {
 const FLAGS = Object.freeze({
   setup: ['--provider', '--manager', '--store', '--program', '--pass-cli'],
   run: ['--provider', '--reason', '--secret'],
-  list: ['--provider', '--reason', '--vault'],
+  list: ['--provider', '--reason', '--vault', '--item'],
   status: ['--provider'],
   forget: ['--provider'],
   help: [],
@@ -1367,6 +1458,7 @@ export function parseArgs(argv) {
   // A manager is one of BACKENDS' own keys, so `constructor` is no manager.
   if (flags['--manager'] !== undefined && !Object.hasOwn(BACKENDS, flags['--manager'])) return refuse('usage');
   if (mode === 'run' && command === null) return refuse('usage');
+  if (flags['--item'] !== undefined && flags['--vault'] === undefined) return refuse('usage');
   if (flags['--store'] !== undefined && flags['--store'] !== 'file') return refuse('usage');
   // --pass-cli is --program's old name: one of the two, never both.
   if (flags['--program'] !== undefined && flags['--pass-cli'] !== undefined) return refuse('usage');
@@ -1418,7 +1510,7 @@ export async function main(argv, io = realIo()) {
     }
     if (mode === 'run') return await run(io, p, b, { reason: flags['--reason'], secrets, command });
     if (mode === 'list') {
-      await list(io, p, b, { reason: flags['--reason'], vault: flags['--vault'] });
+      await list(io, p, b, { reason: flags['--reason'], vault: flags['--vault'], item: flags['--item'] });
       return 0;
     }
     if (mode === 'forget') {

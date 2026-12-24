@@ -374,7 +374,7 @@ function codeqlProblems(src, gateSrc) {
     }
     if (config) {
       extras('config', config, ['paths-ignore']);
-      if (!same(config['paths-ignore'], ['gates/tests/*.test.mjs'])) out.push('leaves other paths out of the scan than gates/tests/*.test.mjs');
+      if (!same(config['paths-ignore'], ['gates/tests/*.test.mjs', 'gates/tests/*.test.mts'])) out.push('leaves other paths out of the scan than the gate\'s test files');
     }
   } else if (init) out.push('holds no config for init');
   if (analyze && analyze.category !== '/language:${{ matrix.language }}') out.push("uploads under another category than default setup's");
@@ -765,14 +765,14 @@ for (const name of ['claude-code-review.yml', 'Claude-Code-Review.yml', 'claude-
 
 const realSources = () => {
   const listed = execFileSync('git', ['ls-files', '-z'], { cwd: REPO, encoding: 'utf8' }).split('\0');
-  return new Map(listed.filter(rel => /\.(?:mjs|js|cjs)$/.test(rel) && !rel.startsWith('gates/tests/')).map(rel => [rel, readFileSync(join(REPO, rel), 'utf8')]));
+  return new Map(listed.filter(rel => /\.[cm]?[jt]s$/.test(rel) && !rel.startsWith('gates/tests/')).map(rel => [rel, readFileSync(join(REPO, rel), 'utf8')]));
 };
 
 // #244 C3: nothing outside the test folder loads a file inside it, so leaving the test files out of the scan leaves no shipped code unscanned.
 test('nothing outside gates/tests/ loads a file inside it', () => {
   const sources = realSources();
   // A listing that came back empty or cut short would pass everything below.
-  assert.ok(sources.size > 20 && sources.has('gates/install.mjs') && sources.has('pact/tools/poster.mjs'), `the listing holds ${sources.size} files`);
+  assert.ok(sources.size > 20 && sources.has('gates/install.mjs') && sources.has('pact/tools/poster.mjs') && [...sources.keys()].some(p => p.endsWith('.mts')), `the listing holds ${sources.size} files`);
   assert.deepEqual(premiseProblems(sources), []);
 });
 

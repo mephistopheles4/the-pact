@@ -29,7 +29,9 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 3. **Run the guide** and follow it, one provider at a time: `node ~/.pact/tools/linear-app.mjs guide --provider claude`. Run it again after each step: it shows what is done and the next step. It says:
    - how to make the provider's Linear OAuth app: its name, client credentials on, and the scopes the mint asks for;
    - where to save the client id and secret in your password manager: an item titled `linear-app-<p>` (`<p>` is `claude`, `codex` or `antigravity`), with fields `Client ID` and `Client Secret`. Any item and field names work as long as the setup command names them; `--item <title>` points the guide at another item;
-   - the setup command, with the references it found through signet's `list`. With several vaults, give `--vault <name>`.
+   - the field names of the item it found, through signet's `list`, and the setup command with its references. With several vaults, give `--vault <name>`.
+
+   The guide fills in a field whose name reads as client id or client secret in any case, spacing or punctuation (`client_id`, `Client ID`), when only one does and its name can go in the command. Otherwise that reference ends in `/`, and setup refuses it until you add a field's name from the list. A name marked "rename the field" holds a character a shell could act on: rename it, never paste it. If signet can't read the item's field names, the guide says so and prints the command with `Client ID` and `Client Secret`.
 
    The guide prints no value and runs no setup itself.
 4. **Run the setup command the guide printed,** yourself or through a session you ask to. Run it from a new empty folder: setup refuses a folder that holds the Node it runs on.
