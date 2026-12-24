@@ -30,3 +30,4 @@ clef-run.test.mts Linux without setpriv: a sweep leaves a live supervisor's serv
 clef-run.test.mts Linux without setpriv: with the keeper sent SIGKILL, the supervisor ends the server, records run.fail and stops
 clef-run.test.mts Linux without setpriv: with the supervisor and the keeper both killed, ensure under another's lock leaves the orphan, the keyed probe finds it, and the next ensure ends it through the /proc sweep
 signet.test.mts the --child shim passes SIGTERM on to the command
+guard.test.mjs PACT-416: outside Windows Antigravity's hook denies when node is missing or the wrapper ends any other way, and says what to do

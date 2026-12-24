@@ -1442,9 +1442,10 @@ format, get the active rules from a `pact-guard` hook the install adds.
   yours to take, in your own terminal. That holds from Claude Code 2.1.295 and
   Codex 0.173.0; an older Claude Code ignores the field and lets the call
   through. Antigravity has no such field: there a hook
-  that can't start or runs past 15 seconds lets the command through, and so,
-  outside Windows, does a missing `node` or a crash the wrapper doesn't catch;
-  on Windows the launcher denies both.
+  that Antigravity can't start or that runs past 15 seconds lets the command
+  through. A missing `node` or a crash the wrapper doesn't catch blocks every
+  shell call there too: the hook's own command answers for it on macOS and
+  Linux, and the launcher on Windows.
 - **Refusals.** A hooks file that is not strict JSON, holds its hooks in another
   shape, or sits behind a link refuses the dry run, and `settings.json` refuses
   `hooks-shape` if `hooks` is not a map or `hooks.PreToolUse` is not a list. A
@@ -1458,15 +1459,17 @@ format, get the active rules from a `pact-guard` hook the install adds.
 
 ### When the guard blocks every call
 
-A session whose guard hook fails can't repair it, and the message it shows
-doesn't say what to do:
+A session whose guard hook fails can't repair it, and most of the messages
+it shows don't say what to do:
 
 - Claude Code: `failed; blocking because onFailure is "block"`;
 - Codex: `PreToolUse hook failed. This hook is configured to block continuation
   on failure.`;
 - on Windows, with no Node on the app's `PATH`: `The pact's guard could not
   start` in Claude Code, `The pact's guard failed (launch)` in Codex, each with
-  `run the pact's dry run`, which doesn't fix this case.
+  `run the pact's dry run`, which doesn't fix this case;
+- Antigravity, on macOS and Linux: `The pact's guard could not run`, with what
+  to do; on Windows, `The pact's guard failed (launch)`.
 
 Open your own terminal, outside the app, in your home folder:
 
