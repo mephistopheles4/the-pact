@@ -932,8 +932,11 @@ puts them in `~/.pact/deps/node_modules`, beside their manifest and lockfile.
   one is still there. The next apply after the program closes deletes it.
 - **When the old packages can't be moved at all,** because a program runs inside
   that folder or has a plain file in it open, the apply stops partway, before
-  the settings and hooks are written, and tells a session to stop and tell you.
-  Close the programs, then run the dry run and apply again: that finishes it.
+  the settings and hooks are written. It says where the packages are and what to
+  do: close the programs, then run the dry run and apply again. That finishes
+  it, and a session can do it. Only a Codex session with agent identity on can't
+  when `node_modules` is missing: its guard needs those packages, so run it
+  outside Codex.
 - **Drift.** A tree that differs from what the lockfile makes, holds a link, or
   is missing is installed again by the next apply.
 - **No backup.** The backups don't hold the packages: undoing an apply or
