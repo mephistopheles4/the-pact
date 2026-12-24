@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mts';
 import { runCore } from './gate-run.mts';
-import { tempDir } from './tree.mts';
+import { shortName, shortNamedDir, tempDir } from './tree.mts';
 import { claudeCut, forClaude, skipUnlessLinuxCi } from './text.mts';
 import { until } from './wait.mts';
 
@@ -238,7 +238,10 @@ test('node: the runner started from the working tree refuses', t => {
 
 test('node: other pact-install folders in the temp folder are counted, never removed', t => {
   const repo = sharedRepo();
-  const tmp = tempDir(t, 'pact-tmp-');
+  // Windows can hand over a temp folder by its short 8.3 name, as GitHub's runner does (#351), so the install gets one here.
+  const named = WIN ? shortNamedDir(t) : null;
+  if (WIN && process.env.CI) assert.ok(named, 'a drive on the runner gives short names');
+  const tmp = named ? shortName(named) ?? named : tempDir(t, 'pact-tmp-');
   mkdirSync(join(tmp, 'pact-install-left'));
   const r = install(repo, home(t), { env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
   passed(r);

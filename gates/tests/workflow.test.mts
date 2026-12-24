@@ -62,6 +62,8 @@ const DRY_RUN = 'env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP
 const DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\n${DRY_RUN}\n`;
 // The Windows step also plants a real Claude folder with a plain subfolder in the runner's home, as the Linux container's image does, so the installer's real-folder guards run (q11).
 const REAL_DRY_STEP = `mkdir -p "$RUNNER_TEMP/pact-home/.claude"\nmkdir -p "$HOME/.claude/agents"\n${DRY_RUN}\n`;
+// PACT-462: the Windows job's temp folder sits under RUNNER_TEMP, on the checkout's drive, in the dry run and the suite, and each prints it.
+const WINDOWS_TEMP = `mkdir -p "$RUNNER_TEMP/pact-temp"\nexport TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"\nenv -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"\n`;
 // PACT-82: the macOS job also runs the pinned server once (--device none --version) through .github/scripts/clef-smoke.mts, so a Mac run shows the real server starting.
 const SMOKE = 'env -u NODE_OPTIONS node .github/scripts/clef-smoke.mts';
 // PACT-395: one fetch brings the packages of the three checks (the type check, the Markdown lint and the test-hygiene lint), in the one job that was already required and after the suite, so they are not on disk while the dry run and the suite run.
@@ -88,7 +90,7 @@ const GATE_JOBS = [
   ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, CHECKS_FETCH, TYPECHECK, MDLINT, ESLINT, SIGS], KEYRING_ENV],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gates/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE, SIGS], KEYRING_ENV],
-  ['gate-windows', 'windows-2025', '24', `${FULL} --skips gates/tests/windows-skips.txt`, REAL_DRY_STEP, [SIGS], KEYRING_ENV],
+  ['gate-windows', 'windows-2025', '24', `${WINDOWS_TEMP}${FULL} --skips gates/tests/windows-skips.txt\n`, `${WINDOWS_TEMP}${REAL_DRY_STEP}`, [SIGS], KEYRING_ENV],
   // PACT-102: one job on Node 26, on Linux, beside the three on Node 24.
   ['gate-node26', 'ubuntu-24.04', '26', FULL, DRY_STEP, [], null],
 ];
@@ -651,6 +653,7 @@ for (const [label, plant, says] of [
   ["fetches the checks' packages before the suite", s => s.replace(FETCH_STEP, '').replace(SUITE_STEP, FETCH_STEP + SUITE_STEP), "gate's step 6 does not run " + TOC],
   ['drops the package signature check from gate-windows', s => s.replace(/( {6}- name: Package signatures and provenance\n {8}shell: bash\n {8}run: [^\n]*\n)/, ''), 'gate-windows holds other steps than checkout, setup-node, the packages, the dry run, the full tier and the 1 after it'],
   ["runs the suite without the key store's real-backend tests", s => s.replace(/(\n {2}gate-windows:\n[\s\S]*?)\n {8}env:\n {10}PACT_KEYRING_TESTS: '1'/, '$1'), 'gate-windows does not run the full tier'],
+  ["leaves the Windows suite's temp folder on the default drive", s => s.replace(/(name: Gate suite, full tier\n {8}shell: bash\n[\s\S]*?)\n {10}export TEMP=[^\n]*/, '$1'), 'gate-windows does not run the full tier'],
   ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 9 does not run " + MDLINT],
 ]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {

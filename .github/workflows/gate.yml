@@ -10,7 +10,9 @@
 # Windows image, under Git Bash so the same lines run unchanged, and fails
 # unless its skipped tests match gates/tests/windows-skips.txt exactly. Its dry-run
 # step also makes a real Claude folder in the runner's throwaway home, as the
-# Linux container's image does, so the installer's real-folder guards run. A
+# Linux container's image does, so the installer's real-folder guards run. Both
+# steps put the temp folder under RUNNER_TEMP, on the checkout's drive, and
+# print it (PACT-462): the tests and the install write most of their files there. A
 # third job, gate-macos, runs the same two steps on a pinned
 # macOS arm64 image and fails unless its skipped tests match
 # gates/tests/macos-skips.txt exactly; its dry-run step plants a real Claude
@@ -196,6 +198,9 @@ jobs:
       - name: Install dry run against an empty home folder
         shell: bash
         run: |
+          mkdir -p "$RUNNER_TEMP/pact-temp"
+          export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
+          env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           mkdir -p "$HOME/.claude/agents"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
@@ -203,7 +208,11 @@ jobs:
         shell: bash
         env:
           PACT_KEYRING_TESTS: '1'
-        run: env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt
+        run: |
+          mkdir -p "$RUNNER_TEMP/pact-temp"
+          export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
+          env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
+          env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt
       - name: Package signatures and provenance
         shell: bash
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps

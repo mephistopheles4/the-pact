@@ -1,8 +1,9 @@
 // Test helpers for files a test names itself (#151): a temp folder per test,
 // a tree written into it, and a file read as text. Nothing here reads the
 // repo's payload, and importing this file touches nothing.
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /**
@@ -16,6 +17,28 @@ export function tempDir(t, prefix = 'pact-test-') {
   const d = mkdtempSync(join(longTmp(), prefix));
   t.after(() => rmSync(d, { recursive: true, force: true }));
   return d;
+}
+
+/** The 8.3 short name Windows gives `p`, or null when it gives none. */
+export function shortName(p: string): string | null {
+  // Verbatim, so Node does not escape the quotes cmd.exe reads.
+  const r = spawnSync('cmd.exe', ['/d', '/s', '/c', `\"for %I in (\"${p}\") do @echo %~sI\"`], { encoding: 'utf8', windowsVerbatimArguments: true });
+  const s = r.status === 0 ? r.stdout.trim() : '';
+  return s && s.toLowerCase() !== p.toLowerCase() ? s : null;
+}
+
+/**
+ * A temp folder on a drive that gives short names (Windows only), or null: the
+ * temp folder's drive, else the home folder's, since CI's temp folder is on a
+ * drive that may give none (PACT-462).
+ */
+export function shortNamedDir(t): string | null {
+  for (const root of [longTmp(), realpathSync.native(homedir())]) {
+    const d = mkdtempSync(join(root, 'pact-short-names-'));
+    t.after(() => rmSync(d, { recursive: true, force: true }));
+    if (shortName(d)) return d;
+  }
+  return null;
 }
 
 /** Write { 'rel/path': text } under root. */
