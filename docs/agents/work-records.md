@@ -48,7 +48,7 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   there with every new ADR. Logs have no index: their file names carry the date
   and the topic, and folded logs are titled in `docs/log/older.md`.
 - **The README's figures:** after a change to a source in `docs/img/src/`, rerun
-  `node docs/img/build.mjs`. `gates/tests/readme-figures.test.mjs` fails while an
+  `node docs/img/build.mjs`. `gates/tests/readme-figures.test.mts` fails while an
   SVG is stale and when a line overflows its box; no test checks the figures'
   words.
 - **Vocabulary:** [`CONTEXT.md`](../../CONTEXT.md), created when a term first needs
@@ -77,6 +77,6 @@ This section wins over any skill that says to keep old ADRs or mark them superse
      date. The row never says what the page decided.
 - **Numbers are never reused.** A new ADR takes the next number after the
   highest in the index, the Deleted list included.
-- **The check** is `gates/tests/adr.test.mjs`. It fails on an ADR that carries a mark (a line such as "Superseded", "Amended by" or "Reversed by"), a
+- **The check** is `gates/tests/adr.test.mts`. It fails on an ADR that carries a mark (a line such as "Superseded", "Amended by" or "Reversed by"), a
   relative link to an ADR that isn't there, a number used twice, and a number with neither
   a file nor a row.

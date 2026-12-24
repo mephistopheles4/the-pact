@@ -147,7 +147,7 @@ function plantRefresh(root) {
 // installs: that tripled the gate, worst on Windows, where a process start
 // and each new file cost most. npm's part of the install is tested once
 // end to end (makeRepo's { npm: 'real' }, in install-smoke) and its pieces
-// in process (deps.test.mjs). Every other repo the harness builds answers
+// in process (deps.test.mts). Every other repo the harness builds answers
 // npm's version and registry, and for npm ci writes a stand-in tree
 // (PACT-326, the owner's call): for each package the manifest in its folder
 // names, a folder holding a package.json and an index.cjs that loads that
@@ -175,7 +175,7 @@ function plantNpm(root) {
 
 // PACT-371: on Windows an install that finds Antigravity starts icacls once for each folder it reads or grants. Every
 // repo but one built with { acl: 'real' } answers that each folder there already has its grant, and that a grant
-// worked. antigravity-sandbox.test.mjs runs the real program.
+// worked. antigravity-sandbox.test.mts runs the real program.
 const ACL_CALLS = [
   ["const r = spawnSync(icaclsExePath(env), [target], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });", "const r = { error: undefined, status: 0, stdout: `${core.APP_CONTAINER_SID}:(OI)(CI)(RX)` };"],
   ["const r = spawnSync(icaclsExePath(env), [target, '/grant', `${core.APP_CONTAINER_SID}:${grant}`], { encoding: 'utf8', shell: false, windowsHide: true, timeout: 15000 });", 'const r = { error: undefined, status: 0 };'],
@@ -295,7 +295,7 @@ export function install(repo, home, { apply = false, path, env = {}, extra = [],
 // bootstrap. The bootstrap's own controls are tested through install(). An apply
 // that marks the identity step mirrors the test repo's planted stand-in here, as
 // the bootstrap would (PACT-307).
-// gates/install.mjs's KEEP and NPM_KEEP, and its staged-path filter; install-run-call.test.mjs holds them equal.
+// gates/install.mjs's KEEP and NPM_KEEP, and its staged-path filter; install-run-call.test.mts holds them equal.
 export const BOOT_KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
 export const BOOT_NPM_KEEP = ['APPDATA', 'LOCALAPPDATA', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'npm_config_cache', 'npm_config_registry', 'npm_config_userconfig', 'http_proxy', 'https_proxy', 'no_proxy'];
 export const bootStaged = rel => rel === 'AGENTS.md' || rel === 'docs/brand/scriptorium/scriptorium-mark.svg' || rel === 'examples/pact-config/builder.json' || (/^(builder|pact|gates|harnesses)\//.test(rel) && !/^gates\/((tests|eslint|mdlint|typecheck)\/|package(-lock)?\.json$)/.test(rel));
