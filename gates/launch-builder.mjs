@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { nextForBuilder } from './install-core.mjs';
 import { installPackages } from './install-io.mjs';
+import { NODE_FLOOR, nodeTooOld } from './shared.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -21,9 +22,11 @@ const home = values.home ?? homedir();
 const say = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
 
 const dir = join(ROOT, 'pact', 'deps');
-// An earlier run's packages: npm ci replaces them anyway, and a run that was stopped may have left half of them.
+// A Node below the floor stops here, before npm runs. An earlier run's packages: npm ci replaces them anyway, and a run that was stopped may have left half of them.
+/** @type {any} */
 let packages;
-try {
+if (nodeTooOld(process.versions.node)) packages = { rule: 'node-old', why: `the builder needs Node ${NODE_FLOOR} or later; this is Node ${process.versions.node}.`, next: `NEXT: update Node to ${NODE_FLOOR} or later, then run the same command again.` };
+else try {
   rmSync(join(dir, 'node_modules'), { recursive: true, force: true });
 } catch {
   packages = { rule: 'deps-busy', why: "the packages an earlier run left in the launcher's clone could not be deleted: a program holds a file there open." };
@@ -32,7 +35,7 @@ try {
 packages ??= installPackages({ dir, env: process.env, fetch: values.fetch, execPath: process.execPath, say });
 if ('rule' in packages) {
   say(`REFUSED: ${packages.why} [${packages.rule}]`);
-  say(nextForBuilder(packages.rule));
+  say(packages.next ?? nextForBuilder(packages.rule));
   say('RESULT: refused');
   process.exitCode = 1;
 } else {

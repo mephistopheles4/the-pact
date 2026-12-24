@@ -15,7 +15,7 @@
 // for the widest face in the stack, plus its letter spacing. A line wider than
 // its box fails the render.
 //
-// Node 20 or later, ESM.
+// Node 24.15 or later, ESM.
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

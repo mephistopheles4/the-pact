@@ -67,7 +67,7 @@
 # The file is held to an exact allow-list (#351), as codeql.yml is.
 #
 # A fourth job, gate-node26 (PACT-102), runs the dry run and the full tier on
-# Ubuntu with Node 26, the next line after the Node 24 floor the other three
+# Ubuntu with Node 26, the next line after the Node 24 line the other three
 # jobs keep. It is not a required check, and Test evidence and installs rely
 # on the other three alone.
 #

@@ -220,7 +220,7 @@
 // the user file>\n" (when there is one), then "project <sha256 of the project
 // file>\n". Nothing in this mode reads the source rules file or the stage.
 //
-// No switch turns a check off. Node 20 or later, ESM.
+// No switch turns a check off. Node 24.15 or later, ESM.
 
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';

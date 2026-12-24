@@ -1,6 +1,7 @@
 // The install script end to end, against a throwaway git repo built from this
 // tree and a throwaway --home folder. Never touches ~/.claude.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -124,13 +125,30 @@ test('bad case: a renderer with no RESULT line refuses, and --apply changes noth
   assert.doesNotMatch(r.stdout, /^seam-a\| /m, 'seam A ran after the renderer failed');
 });
 
-// The bootstrap's floor is the current Node LTS (D4): a floor above this Node shows its refusal.
+// A floor one major above this Node shows the bootstrap's refusal, through a whole install; package.test.mts has the minor's cases.
 test('bad case: a Node older than the bootstrap\'s floor refuses', t => {
+  const above = `${Number(process.versions.node.split('.')[0]) + 1}.0`;
   const repo = makeRepo(t);
-  edit(repo, 'gates/install.mjs', 'const FLOOR = 24;', 'const FLOOR = 999;');
+  edit(repo, 'gates/install.mjs', "const FLOOR = '24.15';", `const FLOOR = '${above}';`);
   const r = install(repo, home(t));
-  refused(r, /^REFUSED: the install needs Node 999 or later; this is Node /m);
+  refused(r, new RegExp(`^REFUSED: the install needs Node ${above.replace('.', '\\.')} or later; this is Node `, 'm'));
   assert.doesNotMatch(r.stdout, /^Install from commit /m, r.out);
+});
+
+// PACT-440: the launcher's builder choice stops before it deletes a package or starts npm. The preload makes it read Node 24.14.
+test('bad case (PACT-440): gates/launch-builder.mjs on Node 24.14 refuses, says to update Node, and touches no package', t => {
+  const repo = makeRepo(t);
+  const h = home(t);
+  const kept = join(repo, 'pact', 'deps', 'node_modules', 'kept');
+  mkdirSync(dirname(kept), { recursive: true });
+  writeFileSync(kept, 'x');
+  const { NODE_OPTIONS: _, ...env } = process.env;
+  const as = `data:text/javascript,${encodeURIComponent("Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '24.14.0' } });")}`;
+  const r = spawnSync(process.execPath, ['--import', as, join(repo, 'gates', 'launch-builder.mjs'), '--home', h], { cwd: h, env: { ...env, HOME: h, USERPROFILE: h }, encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['REFUSED: the builder needs Node 24.15 or later; this is Node 24.14.0. [node-old]', 'NEXT: update Node to 24.15 or later, then run the same command again.', 'RESULT: refused']);
+  assert.ok(existsSync(kept), 'the packages were deleted before the refusal');
+  assert.equal(existsSync(join(h, '.pact')), false);
 });
 
 test('bad case: a crash refuses, and its stderr is never echoed', t => {

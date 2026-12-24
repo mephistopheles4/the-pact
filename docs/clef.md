@@ -45,7 +45,7 @@ No CI job serves the model: CI tests the tool with a stub. The one run of a real
 
 - **Disk:** about 7.6 GB free for `flash` and 22 GB for `full`, on the drive that holds your Claude home folder ([what it fetches](#what-it-fetches)).
 - **Memory:** 16 GB of RAM for `flash`. In the [one-off runs](#one-off-runs-on-cpu) on 15 and 16 GB machines the server peaked at 5.1 to 6.7 GiB, with the arguments of that time. `full` is unmeasured.
-- **Node 24 or later, built for your CPU.** `node -p "process.version + ' ' + process.arch"` shows both. An x64 node on an arm64 Windows machine, or under Rosetta on Apple Silicon, picks an x64 CPU build, which runs emulated; use an arm64 node.
+- **Node 24.15 or later, built for your CPU.** `node -p "process.version + ' ' + process.arch"` shows both. An x64 node on an arm64 Windows machine, or under Rosetta on Apple Silicon, picks an x64 CPU build, which runs emulated; use an arm64 node.
 - **The system libraries** for your platform, below. No download holds them.
 
 ### On Linux
@@ -230,7 +230,7 @@ The server should not outlive its supervisor. What ends it depends on the platfo
 
 ## macOS
 
-- **What it needs.** A Mac on macOS 13.3 or later, with Node 24. On Apple Silicon with an arm64 node, setup picks Metal, and `--cpu` picks CPU. On an Intel Mac, and with an x64 node on Apple Silicon, it picks the Intel CPU build. Expect 16 GB of memory to be the floor; on Apple Silicon that was set under the earlier `-c 16384 -ub 4096 -b 4096`, and the current arguments are unmeasured on a Mac.
+- **What it needs.** A Mac on macOS 13.3 or later, with Node 24.15 or later. On Apple Silicon with an arm64 node, setup picks Metal, and `--cpu` picks CPU. On an Intel Mac, and with an x64 node on Apple Silicon, it picks the Intel CPU build. Expect 16 GB of memory to be the floor; on Apple Silicon that was set under the earlier `-c 16384 -ub 4096 -b 4096`, and the current arguments are unmeasured on a Mac.
 - **Quarantine.** The tool's own downloads carry no quarantine mark. If macOS still blocks `llama-server` at start ("cannot be opened" or "not verified"), run `clef verify` first. Once it passes, run `xattr -dr com.apple.quarantine <clef folder>/runtime`.
 - **The files.** `run.key` is mode 0600.
 - **Two more controls.** On macOS the caller's `TMPDIR` passes to the server, beside the named environment. A pin PR checks each Mach-O file in the build: thin, built for the row's CPU, no flags, its `minos` printed. The threat model lists both.

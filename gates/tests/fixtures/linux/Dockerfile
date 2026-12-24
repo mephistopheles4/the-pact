@@ -1,6 +1,6 @@
 # The Linux run of the gate's tests and the install harness (#96).
 #
-# Node 24, the lowest Node the install accepts (#153, D4), on Linux, with no
+# Node 24, the lowest line the install accepts (from 24.15), on Linux, with no
 # PowerShell: the suite never needs it (#210), and run.sh refuses to run if
 # one is found.
 # Node sits in /usr/local/bin, never /usr/bin or /bin: the harness hides Node by

@@ -612,7 +612,7 @@ After `remove`, a `SESSIONS: taken off <t> stayed <s>` line sits above
 `RESULT:` when any session matched ([The session](#the-session)); it never
 sets the exit code.
 
-It needs Node 24 and git 2.36 or later (2.45 with `--recoverable`), and runs on Windows, Linux, WSL and
+It needs Node 24.15 or later and git 2.36 or later (2.45 with `--recoverable`), and runs on Windows, Linux, WSL and
 macOS.
 
 ## Deny rules

@@ -100,7 +100,7 @@
 // show ends, when it has tags, with how to use them (HOW_TO), which the rules
 // file left to this output (#464 T4).
 //
-// Node 24 or later, ESM. Every rule is an exported
+// Node 24.15 or later, ESM. Every rule is an exported
 // function that takes the process call and the environment as inputs; only
 // main reads the real values, and main runs only when this file is the entry
 // script.

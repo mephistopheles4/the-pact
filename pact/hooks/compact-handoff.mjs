@@ -38,7 +38,7 @@
 // last 256 KB of the transcript, makes no network call, never blocks, and on any
 // error exits 0 with no output.
 //
-// Node 24 or later, ESM. Importing it does nothing.
+// Node 24.15 or later, ESM. Importing it does nothing.
 
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

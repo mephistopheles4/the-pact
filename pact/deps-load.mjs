@@ -10,7 +10,7 @@
 // no caller can load a file through it. A load that fails throws DepsMissing,
 // whose `next` is the NEXT: line; no message names a path.
 //
-// Node 24 or later, ESM, node: built-ins only: it is what loads the packages.
+// Node 24.15 or later, ESM, node: built-ins only: it is what loads the packages.
 
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';

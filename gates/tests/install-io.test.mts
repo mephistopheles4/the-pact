@@ -3,11 +3,12 @@
 // tree state, the replacing write and the leftover count. Nothing here
 // installs. A link the OS won't let this account make is a skip, named.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import * as io from '../install-io.mjs';
+import { depsRequire } from '../../pact/deps-load.mjs';
 import { tempDir } from './tree.mjs';
 
 const WIN = process.platform === 'win32';
@@ -93,6 +94,11 @@ test('bad case (decision 417): a replacing write removes a copy a killed write l
   io.writeReplacing(dest, Buffer.from('new'));
   assert.equal(readFileSync(dest, 'utf8'), 'new');
   assert.deepEqual(readdirSync(root).sort(), ['settings.json', ...kept].sort());
+  // A name the package really makes, seen while its temp file sits beside the target (PACT-440).
+  const seen = [];
+  depsRequire('write-file-atomic').sync(dest, 'newer', { tmpfileCreated: tmp => seen.push([realpathSync(tmp)], io.strayCopies(dest)) });
+  assert.equal(seen.length, 2);
+  assert.deepEqual(seen[1], seen[0]);
 });
 
 test('live state, optional reads and the leftover count', t => {

@@ -65,7 +65,7 @@
 //
 // Then "RESULT: pass", or FAIL lines and "RESULT: fail" with exit 1. Like seam
 // A, it never echoes a file's content: its messages are its own fixed text
-// and fixed names. No switch turns a check off. Node 20 or later, ESM.
+// and fixed names. No switch turns a check off. Node 24.15 or later, ESM.
 
 import { createHash } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';

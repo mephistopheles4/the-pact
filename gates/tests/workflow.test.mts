@@ -89,7 +89,7 @@ const GATE_JOBS = [
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gates/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE, SIGS], KEYRING_ENV],
   ['gate-windows', 'windows-2025', '24', `${FULL} --skips gates/tests/windows-skips.txt`, REAL_DRY_STEP, [SIGS], KEYRING_ENV],
-  // PACT-102: one job on Node 26, on Linux, beside the three on the Node 24 floor.
+  // PACT-102: one job on Node 26, on Linux, beside the three on Node 24.
   ['gate-node26', 'ubuntu-24.04', '26', FULL, DRY_STEP, [], null],
 ];
 // Pull requests share a group per ref, so a newer push cancels the older run; each push to main has a group of its own commit.

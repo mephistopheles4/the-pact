@@ -10,7 +10,7 @@ session that sets out to get past them. For a secret, its refusal of a live
 environment secret's value is the only check, and only where the poster is on
 (threat model, Posts are public). The review procedure's read before posting
 still comes first, on every install, with or without the poster. It needs
-Node 24 or later and `gh`, signed in.
+Node 24.15 or later and `gh`, signed in.
 
 Permission rules on `gh` commands don't see the poster's calls, because the
 poster starts `gh` itself; to gate posting, put a rule on the poster's own

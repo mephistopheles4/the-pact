@@ -25,7 +25,7 @@ The pact writes down which decisions stay with the person, what the agent settle
 ## Operating Context
 
 - The reader has a terminal and Claude Code open beside the page, and copies commands from it.
-- Installing takes Claude Code, Node 24 or later, and git.
+- Installing takes Claude Code, Node 24.15 or later, and git.
 - The install script shows what it would change and installs nothing until it is run again with `--apply`. Each apply backs up what it replaces.
 - The pact changes every Claude Code session on the machine. Undoing an install is done by hand from its backup; there is no undo command.
 

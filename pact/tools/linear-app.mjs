@@ -22,7 +22,7 @@
 // Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
 // Exit 2 for a usage fault, 1 for any other refusal.
 //
-// Node 24 or later, ESM. Every side
+// Node 24.15 or later, ESM. Every side
 // effect goes through one `io` object, so a test injects fakes. Importing this
 // file does nothing; main runs only when it is the entry script.
 

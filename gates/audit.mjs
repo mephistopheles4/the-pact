@@ -13,7 +13,7 @@
 // that matches no current advisory, since a stale exception is a decision nobody
 // revisits. This is the one gate whose result can change without the code
 // changing: an advisory published tomorrow turns today's green commit red.
-// CI runs it as its own job. Node 24, ESM, node: built-ins only.
+// CI runs it as its own job. Node 24.15 or later, ESM, node: built-ins only.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
