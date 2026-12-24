@@ -49,8 +49,7 @@ import { fileURLToPath } from 'node:url';
 // at SessionStart, the one event that reads headings, so the events on every prompt and tool call pay nothing for
 // it (lead's decision 360). The hook must never block a session: a loader or package that won't load leaves it
 // silent, exiting 0 and printing nothing.
-/** @type {(text: string) => any} */
-let fromMarkdown;
+let fromMarkdown: (text: string) => any;
 
 const MARGIN = 80000;
 const TAIL_BYTES = 256 * 1024;
@@ -70,10 +69,8 @@ function tokenCount(text) {
   return n >= WINDOW_MIN && n <= WINDOW_MAX ? n : null;
 }
 
-/** Read at most the last TAIL_BYTES of `transcriptPath` and return non-empty lines, oldest first.
- * @param {string} transcriptPath
- */
-function readTailLines(transcriptPath) {
+/** Read at most the last TAIL_BYTES of `transcriptPath` and return non-empty lines, oldest first. */
+function readTailLines(transcriptPath: string) {
   const fd = openSync(transcriptPath, 'r');
   try {
     const size = fstatSync(fd).size;
@@ -89,13 +86,8 @@ function readTailLines(transcriptPath) {
   }
 }
 
-/** Context in use and effective window at the transcript's newest matching entry. Null when none is found.
- * @param {string} transcriptPath
- * @param {'claude' | 'codex' | 'antigravity'} harness
- * @param {number} window
- * @returns {{ used: number, effectiveWindow: number } | null}
- */
-function contextInUse(transcriptPath, harness, window) {
+/** Context in use and effective window at the transcript's newest matching entry. Null when none is found. */
+function contextInUse(transcriptPath: string, harness: 'claude' | 'codex' | 'antigravity', window: number): { used: number, effectiveWindow: number } | null {
   const lines = readTailLines(transcriptPath);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     let entry;
@@ -135,11 +127,8 @@ function contextInUse(transcriptPath, harness, window) {
   return null;
 }
 
-/** Newest SYSTEM CHECKPOINT step_index in an Antigravity transcript tail, or null when none is found.
- * @param {string} transcriptPath
- * @returns {number | null}
- */
-function latestCheckpointStep(transcriptPath) {
+/** Newest SYSTEM CHECKPOINT step_index in an Antigravity transcript tail, or null when none is found. */
+function latestCheckpointStep(transcriptPath: string): number | null {
   let lines;
   try {
     lines = readTailLines(transcriptPath);
@@ -160,50 +149,39 @@ function latestCheckpointStep(transcriptPath) {
   return null;
 }
 
-/** The first `n` bytes of `text` as UTF-8, with no character split at the cut; `cut` says whether anything was left out.
- * @param {string} text
- * @param {number} n
- */
-function capBytes(text, n) {
+/** The first `n` bytes of `text` as UTF-8, with no character split at the cut; `cut` says whether anything was left out. */
+function capBytes(text: string, n: number) {
   const buf = Buffer.from(text, 'utf8');
   if (buf.length <= n) return { text, cut: false };
   return { text: buf.subarray(0, n).toString('utf8').replace(/�+$/, ''), cut: true };
 }
 
-/** PACT-230, PACT-297: the section under the level-2 heading `name` (from that heading up to the next level-1 or level-2 heading) and the file without it; null when there is none.
+/**
+ * PACT-230, PACT-297: the section under the level-2 heading `name` (from that heading up to the next level-1 or level-2 heading) and the file without it; null when there is none.
  * The headings come from the mdast tree, so a heading line inside a fence is text; the section is cut at the tree's positions, word for word.
- * @param {string} text
- * @param {string} name
  */
-function splitSection(text, name) {
+function splitSection(text: string, name: string) {
   // ATX headings only: a `---` under a line of text is a setext heading to CommonMark, but in a hand-off it is a rule, and must never cut a section short.
-  const heads = fromMarkdown(text).children.filter((/** @type {any} */ n) => n.type === 'heading' && n.depth <= 2 && text.slice(n.position.start.offset).trimStart().startsWith('#'));
-  const at = heads.findIndex((/** @type {any} */ h) => h.depth === 2 && h.children.length === 1 && h.children[0].type === 'text' && h.children[0].value === name);
+  const heads = fromMarkdown(text).children.filter((n: any) => n.type === 'heading' && n.depth <= 2 && text.slice(n.position.start.offset).trimStart().startsWith('#'));
+  const at = heads.findIndex((h: any) => h.depth === 2 && h.children.length === 1 && h.children[0].type === 'text' && h.children[0].value === name);
   if (at < 0) return null;
   const from = heads[at].position.start.offset;
   const to = heads[at + 1]?.position.start.offset ?? text.length;
   return { section: text.slice(from, to).trimEnd(), rest: `${text.slice(0, from).trimEnd()}\n\n${text.slice(to).trimStart()}`.trim() };
 }
 
-/** PACT-359: whether `text` has the heading `name` at `depth` with anything under it before the next heading. A list that opens with "None" is empty: sessions write that, often with the yeses straight below it and no heading between.
- * @param {string} text
- * @param {number} depth
- * @param {string} name
- */
-function listsUnder(text, depth, name) {
+/** PACT-359: whether `text` has the heading `name` at `depth` with anything under it before the next heading. A list that opens with "None" is empty: sessions write that, often with the yeses straight below it and no heading between. */
+function listsUnder(text: string, depth: number, name: string) {
   const nodes = fromMarkdown(text).children;
-  const at = nodes.findIndex((/** @type {any} */ n) => n.type === 'heading' && n.depth === depth && n.children.length === 1 && n.children[0].value === name);
+  const at = nodes.findIndex((n: any) => n.type === 'heading' && n.depth === depth && n.children.length === 1 && n.children[0].value === name);
   if (at < 0) return false;
-  const next = nodes.slice(at + 1).find((/** @type {any} */ n) => n.type === 'heading');
+  const next = nodes.slice(at + 1).find((n: any) => n.type === 'heading');
   const under = text.slice(nodes[at].position.end.offset, next?.position.start.offset).trim();
   return under !== '' && !/^(?:[-*+] +)?[(_*]*none\b/i.test(under);
 }
 
-/** Read and reorder the hand-off file into the 8 KB post-compaction restore text; null if the markdown loader fails.
- * @param {string} handoff
- * @returns {Promise<string | null>}
- */
-async function buildRestoreText(handoff) {
+/** Read and reorder the hand-off file into the 8 KB post-compaction restore text; null if the markdown loader fails. */
+async function buildRestoreText(handoff: string): Promise<string | null> {
   try {
     const { depsRequire } = await import('../deps-load.mts');
     ({ fromMarkdown } = depsRequire('mdast-util-from-markdown'));
@@ -250,13 +228,9 @@ async function buildRestoreText(handoff) {
  * The hook on one parsed input: what to print (an object for JSON, a string for
  * plain text, null for nothing) and `done`, which writes the turn's state and
  * runs after the print; null when there is neither.
- * @param {any} input
- * @param {string | undefined} windowArg
- * @returns {Promise<{ out: any, done?: () => void } | null>}
  */
-export async function hook(input, windowArg) {
-  /** @type {'antigravity' | 'codex' | 'claude'} */
-  const harness = typeof input.hookEventName === 'string'
+export async function hook(input: any, windowArg: string | undefined): Promise<{ out: any, done?: () => void } | null> {
+  const harness: 'antigravity' | 'codex' | 'claude' = typeof input.hookEventName === 'string'
     ? 'antigravity'
     : typeof input.turn_id === 'string'
       ? 'codex'

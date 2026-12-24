@@ -6,11 +6,11 @@
 // paths, it does so without regard to case, except the hook key (#482), which
 // folds case on Windows only.
 //
-// Nothing here runs on import. Imports ../pact/guard/env-glob.mjs and
-// ../pact/guard/github-commands.mjs only.
+// Nothing here runs on import. Imports ../pact/guard/env-glob.mts and
+// ../pact/guard/github-commands.mts only.
 
-import { envGlob } from '../pact/guard/env-glob.mjs';
-import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mjs';
+import { envGlob } from '../pact/guard/env-glob.mts';
+import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mts';
 
 export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
 // Retired lens names (#302), warned about and never deleted: the render warns when a block or a project qualities list names one, and the plan says so when a live agent file is named for one. Not RETIRED below, the old builders a first install does delete. A test holds this equal to the renderer's list; the builder page keeps a third copy in builder/parts.mjs.

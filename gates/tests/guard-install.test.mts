@@ -98,7 +98,7 @@ test('C15, C16: one apply writes the guard and merges each hook beside the perso
   assert.match(again.stdout, /^Nothing to do\.\r?$/m, again.out);
 
   // A changed guard script is installed with the hook entry as it was, so no new trust.
-  writeFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), `${readFileSync(join(repo, 'pact', 'guard', 'guard.mjs'), 'utf8')}// changed\n`);
+  writeFileSync(join(repo, 'pact', 'guard', 'guard.mts'), `${readFileSync(join(repo, 'pact', 'guard', 'guard.mts'), 'utf8')}// changed\n`);
   commitAll(repo);
   const update = await applyBoundInProcess(repo, h);
   passed(update);

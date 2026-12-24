@@ -21,8 +21,7 @@ const TABLE = new URL('./rules.json', import.meta.url);
 const ID_RE = /^[a-z0-9-]{1,64}$/;
 
 let answered = false;
-/** @param {'deny' | 'ask'} decision @param {string} reason */
-function answer(decision, reason) {
+function answer(decision: 'deny' | 'ask', reason: string) {
   if (answered) return;
   answered = true;
   writeSync(1, `${JSON.stringify({
@@ -33,7 +32,7 @@ function answer(decision, reason) {
     },
   })}\n`);
 }
-const deny = (/** @type {string} */ reason) => answer('deny', reason);
+const deny = (reason: string) => answer('deny', reason);
 const failed = code => deny(`The pact's guard failed (${FAILURES.includes(code) ? code : 'internal'}); run the pact's dry run.`);
 
 for (const event of ['uncaughtException', 'unhandledRejection']) {
@@ -71,7 +70,7 @@ try {
       failed('call');
     } else {
       code = 'guard';
-      const guard = await import('./guard.mjs');
+      const guard = await import('./guard.mts');
       code = 'internal';
       const met = guard.answerCall({
         command: input.tool_input.command,

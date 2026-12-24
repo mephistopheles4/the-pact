@@ -10,8 +10,8 @@ import { stops } from './install-core.mts';
 
 // Both patterns match text, not syntax: a string or a comment worded as a load counts as one, and a load whose path is
 // worked out as it runs is not seen. Nor is a load
-// through a function under another name. The gate's tests load every installed tool, which catches a miss that fails as
-// the tool loads; one in the guard, a hook or the builder kit, or one that runs later, they don't catch.
+// through a function under another name. The gate's tests load every installed tool, hook and guard script, which catches a
+// miss that fails as the script loads; one in the builder kit, or one that runs later, they don't catch.
 // The loads the copy points at .mjs: import and export from, import(), and createRequire(...)('...').
 const LOAD = /(\bfrom\s*|\bimport\s*(?:\(\s*)?|\bcreateRequire\((?:[^()\n]|\([^()\n]*\))*\)\(\s*)(['"])(\.{1,2}\/[^'"\n]+)\.mts\2/g;
 // White space and comments, each of which ends at its own end.

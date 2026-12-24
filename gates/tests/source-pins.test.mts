@@ -85,7 +85,7 @@ function publicTexts() {
   const paths = [
     'README.md', 'docs/install.md', 'builder/scriptorium.mjs', 'builder/parts.mjs', 'bin/pact.mjs',
     ...under('docs/img', /\.svg$/), ...under('site/src', /\.(?:astro|js|css)$/, true), ...under('builder/presets', /\.json$/),
-    ...under('gates', /\.m[jt]s$/), ...under('pact/hooks', /\.mjs$/),
+    ...under('gates', /\.m[jt]s$/), ...under('pact/hooks', /\.mts$/),
   ];
   return new Map(paths.map(p => [p, read(join(REPO, p))]));
 }
@@ -111,7 +111,7 @@ function publicProblems(texts) {
 // #PACT-386 C3
 test('source pin: no public text words a checkpoint as a wait', () => {
   const texts = publicTexts();
-  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gates/install-core.mts', 'pact/hooks/usage-pause.mjs', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
+  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gates/install-core.mts', 'pact/hooks/usage-pause.mts', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
   assert.deepEqual(publicProblems(texts), []);
 });
 

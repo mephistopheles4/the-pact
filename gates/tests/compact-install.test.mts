@@ -29,7 +29,7 @@ test('#482 C1: with no configuration, or one that leaves the key unset, the inst
     const { command } = s.hooks.PostToolUse[0].hooks[0];
     assert.ok(isAbsolute(command), command);
     assert.equal(realpathSync(command), realpathSync(process.execPath));
-    assert.deepEqual(readFileSync(script(h)), installedBytes('pact/hooks/compact-handoff.mjs'));
+    assert.deepEqual(readFileSync(script(h)), installedBytes('pact/hooks/compact-handoff.mts'));
   }
   assert.deepEqual(files(a).filter(p => p !== '.pact/config.json'), files(b).filter(p => p !== '.pact/config.json'));
 });

@@ -23,7 +23,7 @@ import { countWork } from './work.mts';
 
 const WIN = process.platform === 'win32';
 const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mts')).href);
-const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href);
+const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mts')).href);
 const ALL = core.guardRules(['cleaner']);
 
 // ------------------------------------------------------------ the rule table
@@ -407,7 +407,7 @@ function installed(t, rules = ALL, name = 'a (b) hom\u00e9') {
   const home = join(tempDir(t, 'pact-guard-'), name);
   const dir = join(home, '.pact', 'guard');
   mkdirSync(dir, { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
+  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   writeFileSync(join(dir, 'rules.json'), core.guardTableText(rules));
   if (WIN) for (const format of core.GUARD_FORMATS) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   const cwd = join(home, 'work');
@@ -1389,7 +1389,7 @@ test('PACT-315 claims 3, 4: with no pact packages, a Codex call is denied with D
   // The guard's scripts and its loader as installed, beside no deps folder: ~/.pact/guard/ and ~/.pact/deps-load.mjs.
   const bare = join(tempDir(t, 'pact-nodeps-'), 'p', 'q');
   mkdirSync(join(bare, 'guard'), { recursive: true });
-  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
+  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(bare, 'guard', `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   writeFileSync(join(bare, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   const lone = await import(pathToFileURL(join(bare, 'guard', 'guard.mjs')).href);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
@@ -1478,7 +1478,7 @@ const assertLinearWork = (label, work, run, make, size) => {
     assert.ok(growth > GROWTH_FLOOR && growth < GROWTH_LIMIT, `${label}: twice the input takes ${growth.toFixed(2)}× the ${kind} (${one[kind]}, then ${two[kind]}), not between ${GROWTH_FLOOR}× and ${GROWTH_LIMIT}×`);
   }
 };
-const GUARD_URL = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href;
+const GUARD_URL = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mts')).href;
 /** The characters a unit is repeated to; a shape grows by 9 to 18 characters with each `k`, so a sixteenth of it is about as long. */
 const COUNTED = 32 * 1024;
 
@@ -1575,7 +1575,7 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
 function identityInstalled(t, opts?) {
   const at = identityHome(t, opts);
   const dir = dirname(at.tableFile);
-  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mjs`));
+  for (const name of core.GUARD_SCRIPTS) writeFileSync(join(dir, `${name}.mjs`), installedBytes(`pact/guard/${name}.mts`));
   if (WIN) for (const format of ['claude', ...core.GUARD_FORMATS]) writeFileSync(join(dir, `${format}.cmd`), core.guardLauncherText(format));
   // The pact's loader and packages beside the guard folder, as the install leaves them, for Codex's TOML parser (PACT-315).
   writeFileSync(join(at.pactDir, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
@@ -1876,7 +1876,7 @@ function codexAllows(rulesText, tokens) {
 // #PACT-378 C2, C3: each taught command, taken from the text that teaches it, passes the guard alone and meets its
 // harness's allow rule; chained in Antigravity it is refused. A home that needs quotes is PACT-390's case.
 for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
-  const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mjs')).href);
+  const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mts')).href);
   const guarded = ['claude', ...core.GUARD_FORMATS];
   assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');
 

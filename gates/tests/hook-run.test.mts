@@ -3,22 +3,23 @@
 // what each hook gives when it is called directly.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { REPO } from './text.mts';
+import { copyInstalled } from './gate-files.mts';
 import { tempDir } from './tree.mts';
 
 const SID = 'abc-123';
 const HANDOFF = ['--handoff', '400000'];
+const HOOKS = ['run', 'compact-handoff', 'usage-pause'];
 const USAGE = ['--weekly', '75', '--session', 'off'];
 
 /** A temp home with the three scripts, a transcript past the hand-off line and a snapshot past the weekly line. */
 function setup(t) {
   const h = tempDir(t, 'pact-run-home-');
   const hooks = join(h, '.pact', 'hooks');
-  cpSync(join(REPO, 'pact', 'hooks'), hooks, { recursive: true });
+  for (const name of HOOKS) copyInstalled(`pact/hooks/${name}.mjs`, join(hooks, `${name}.mjs`));
   const transcript = join(h, 'transcript.jsonl');
   writeFileSync(transcript, `${JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 390000 } } })}\n`);
   mkdirSync(join(h, '.pact', 'usage'));
@@ -107,7 +108,7 @@ test('PACT-361 C4: importing a hook prints nothing and leaves stdin unread', t =
 test('PACT-360 C5: Antigravity dual-hook merge combines injectSteps with hand-off text first', t => {
   const h = tempDir(t, 'pact-run-ag-');
   const hooks = join(h, '.pact', 'hooks');
-  cpSync(join(REPO, 'pact', 'hooks'), hooks, { recursive: true });
+  for (const name of HOOKS) copyInstalled(`pact/hooks/${name}.mjs`, join(hooks, `${name}.mjs`));
   const transcript = join(h, 'transcript.jsonl');
   writeFileSync(transcript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 350000, cache_read_tokens: 10000 })}\n`);
   mkdirSync(join(h, '.pact', 'usage'));

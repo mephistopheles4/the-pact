@@ -17,12 +17,3 @@ gates/install.mjs
 gates/launch-builder.mjs
 gates/render-core.mjs
 gates/tests/run.mjs
-pact/guard/antigravity.mjs
-pact/guard/claude.mjs
-pact/guard/codex.mjs
-pact/guard/env-glob.mjs
-pact/guard/github-commands.mjs
-pact/guard/guard.mjs
-pact/hooks/compact-handoff.mjs
-pact/hooks/run.mjs
-pact/hooks/usage-pause.mjs

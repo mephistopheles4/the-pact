@@ -29,7 +29,7 @@ export function realOverlay() {
 
 /** A pact hook script (#482, PACT-152), as the repo holds it: compact-handoff unless another name is given. */
 export function realHook(name = 'compact-handoff') {
-  return readFileSync(join(REPO, 'pact', 'hooks', `${name}.mjs`), 'utf8');
+  return readFileSync(join(REPO, 'pact', 'hooks', `${name}.mts`), 'utf8');
 }
 
 /** The pact's own agent files, as { 'pact/agents/<file>': text }. */

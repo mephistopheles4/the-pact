@@ -70,7 +70,7 @@ export function copyGate(dest) {
   cpSync(GATE, join(dest, 'gates'), { recursive: true, filter: gateCode });
   cpSync(join(GATE, '..', 'pact', 'deps'), join(dest, 'pact', 'deps'), { recursive: true });
   cpSync(join(GATE, '..', 'pact', 'deps-load.mts'), join(dest, 'pact', 'deps-load.mts'));
-  cpSync(join(GATE, '..', 'pact', 'guard', 'github-commands.mjs'), join(dest, 'pact', 'guard', 'github-commands.mjs'));
+  cpSync(join(GATE, '..', 'pact', 'guard', 'github-commands.mts'), join(dest, 'pact', 'guard', 'github-commands.mts'));
   return join(dest, 'gates');
 }
 

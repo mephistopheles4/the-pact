@@ -1,5 +1,5 @@
 // The plain copy through a whole install (PACT-210): the home gets the same paths and the same code whichever
-// ending the repo's scripts have, every installed tool loads, and a refusal writes nothing. Both repos here hold
+// ending the repo's scripts have, every installed tool, hook and guard script loads, and a refusal writes nothing. Both repos here hold
 // today's installer.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -42,7 +42,7 @@ const landed = (h: string) => {
   return { files, scripts: Object.fromEntries(files.filter(f => /\.[cm]?[jt]s$/.test(f) && !f.startsWith('.pact/builder/gates/')).map(f => [f, readFileSync(at(h, f), 'utf8')])) };
 };
 
-test('the same paths and the same code land in all three harnesses whichever ending the repo has, one follows the other with no drift, and every installed tool loads', async t => {
+test('the same paths and the same code land in all three harnesses whichever ending the repo has, one follows the other with no drift, and every installed tool, hook and guard script loads', async t => {
   const typed = three(t);
   passed(await applyBoundInProcess(sharedRepo(), typed));
   const old = three(t);
@@ -55,9 +55,19 @@ test('the same paths and the same code land in all three harnesses whichever end
   assert.deepEqual(listTree(typed).filter(f => f.endsWith('.mts')), []);
   const tools = now.files.filter(f => f.startsWith('.pact/tools/'));
   assert.ok(tools.length > 5, 'the control: the tools are in');
+  const wrappers = ['claude', 'codex', 'antigravity'].map(name => `.pact/guard/${name}.mjs`);
+  const beside = now.files.filter(f => /^\.pact\/(?:hooks|guard)\/.*\.mjs$/.test(f) && !wrappers.includes(f));
+  assert.deepEqual(beside.length, 6, 'the control: the three hooks, and the guard with its two shared scripts, are in');
   // Loaded in a process of its own, from the installed files alone.
-  const loads = spawnSync(process.execPath, ['--input-type=module', '-e', "import { pathToFileURL } from 'node:url'; for (const f of process.argv.slice(1)) await import(pathToFileURL(f).href);", ...tools.map(f => at(typed, f))], { encoding: 'utf8', input: '' });
+  const loads = spawnSync(process.execPath, ['--input-type=module', '-e', "import { pathToFileURL } from 'node:url'; for (const f of process.argv.slice(1)) await import(pathToFileURL(f).href);", ...[...tools, ...beside].map(f => at(typed, f))], { encoding: 'utf8', input: '' });
   assert.equal(loads.status, 0, loads.stderr);
+  // A wrapper answers a call it can't read or a guard it can't load, so it is run on a call the guard lets through: no answer.
+  const call = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' }, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } });
+  for (const f of wrappers) {
+    const r = spawnSync(process.execPath, [at(typed, f)], { encoding: 'utf8', input: call });
+    assert.deepEqual([r.status, r.stderr], [0, ''], f);
+    assert.doesNotMatch(r.stdout, /deny|failed/, f);
+  }
   // One repo's install over the other's.
   for (const [repo, h] of [[plainRepo(), typed], [sharedRepo(), old]]) {
     const dry = await installInProcess(repo, h);
