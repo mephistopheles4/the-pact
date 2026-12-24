@@ -2,20 +2,10 @@
 
 Read this when you plan, close out or record work: plans, ADRs, logs, the PR checkbox and the README's figures.
 
-- **Work items:** GitHub issues on `mephistopheles4/the-pact`. See
-  [`docs/agents/issue-tracker.md`](issue-tracker.md). Cite a commit by its short
+- **Work items:** on [Linear](issue-tracker.md#linear), this repo's private
+  tracker, whose section says who is assigned. Cite a commit by its short
   hash; GitHub links it only once the commit is on the remote.
-- **In a repo under [Linear](issue-tracker.md#linear),** the work lives
-  there, and its rules replace the assignee step.
-- **A session assigns the issue it takes.** When it starts work on an issue,
-  it assigns the owner (`--add-assignee`); if it stops before the work is done,
-  it removes the assignee (`--remove-assignee`). While an agent app is pinned,
-  run
-  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh issue edit <n> -R <owner>/<repo> --add-assignee <owner>`
-  (or `--remove-assignee <owner>`), naming the owner's login explicitly
-  (`@me` resolves to the app); with no app pinned, run
-  `gh issue edit <n> --add-assignee '@me'` (or `--remove-assignee '@me'`).
-- **Each PR a session opens gets the owner as assignee,** under Linear too:
+- **Each PR a session opens gets the owner as assignee:**
   while an agent app is pinned, run
   `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
   naming the owner's login explicitly; with no app pinned, run
