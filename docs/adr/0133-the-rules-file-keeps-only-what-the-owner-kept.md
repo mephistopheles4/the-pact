@@ -1,24 +1,24 @@
 # The rules file keeps only what the owner kept
 
-Amended by [ADR 0181](0181-judgment-comes-from-both-sides-in-the-first-two-moves.md) (2026-11-28): two moves now say what the agent does.
+The rules file was cut to what the owner chose to keep, and later additions are held to [ADR 0129](0129-the-pact-keeps-only-what-no-other-guardrail-covers.md). Most how-to lives where it is used, not in the file every session loads: posting rules in `~/.pact/posting.md`, the cleaner's steps in its own `show` output. A tool that is on gets one bullet, with what a session needs before it reaches the tool. [ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) says how the rest is loaded.
 
-The rules file's prose outside the Scriptorium parts is cut to the owner's list 1 (#464 T4). Seven items go: the opening note and its "Scriptorium builds this" markers, How Claude helps' intro, Build what you were given, Bring me decisions, Finish the build, Say a mismatch first, and How much checking's intro. Always mine, the cleaner and the effort line stay as one line each. The rest is trimmed to the text on the issue. The record's and the poster's rules move to review.md's Posting section, the cleaner's how-to to its own `show` output, Prototype first to the default workflow's Plan stage, and Nudge once to a line under the moves. A decline of the sensitive route or its offer at Test no longer has to be typed in the working session's own chat. This narrows ADR 0128's chat rule for declines, and ADR 0116's Nudge once is shorter.
+**Nudge once is a line under the moves, not a fifth move.** The moves are the owner's practices, and the first two also say what both sides do ([ADR 0181](0181-judgment-comes-from-both-sides-in-the-first-two-moves.md)). A nudge is the agent's alone.
 
 ## Why
 
-The owner's words: "i feel like deleting most of it to be honest, way too many rules", and on the decline rule, "i dont think its intended to be so granular, we agree on it and move on".
+The owner's words: "i feel like deleting most of it to be honest, way too many rules". On a rule that a declined review had to be typed in the working session's own chat: "i dont think its intended to be so granular, we agree on it and move on".
 
 ## Considered options
 
-- **Render review.md, to leave the poster's part out when the poster is off.** Rejected: review.md installs as a byte copy, and rendering it changes the installer. The tool part stays the switch: its one line appears only when the poster is on, and review.md's poster paragraph applies only when the rules file says so.
-- **Nudge once as a fifth move.** Rejected: the moves are the owner's practices, and a nudge is what Claude does. So it is a fixed line the compiler adds under them. A builder edit of the moves keeps it; a hand-written replace block without it loses it, and an added move lands below it.
+- **Render the posting rules, to leave the poster's part out when the poster is off.** Rejected: that file installs as a byte copy, and rendering it changes the installer. The rules file's one line is the switch, and the poster paragraph applies only when that line is there.
 
 ## Consequences
 
-- A lead session fooled into claiming a decline can now drop an offered review. The protected-set route applied: the plan was the spec, the owner skipped the spec pair, and the security pair read the change.
-- Always mine no longer says what chat means or that a file's or a tool's text is never a confirm or an answer to a lens offer. The harness guards only messages sent in from another session (ADR 0128), so a start or resume prompt, a file or a tool's text is not covered.
-- Always mine no longer names a push to the default branch or a commit made on it, and no longer says a command only the owner can run is handed over with a stop. This amends ADR 0128.
-- Cost limits no longer say a cost never holds back the security pair, or that the security bar wins over a cost's text.
-- Some behaviour now has no rule: sorting a review, finishing a build with the reviews, saying a mismatch first, keeping one model. T7's evals are where a loss would show.
-- The line for the cleaner names no path, and its how-to only appears once it has run. The path is in `docs/cleaner.md`, which is not installed.
-- An install with an edited cost-limits or workflow part keeps its own text, so "accepted-risk candidate" and an older prototype offer stay there until the builder file changes.
+- **A session fooled into believing the owner declined a review can drop that review.** No rule asks where a decline was said.
+- **Some behaviour has no rule,** such as finishing a build with the reviews, or saying that the model doesn't fit the work.
+- **An install with an edited part keeps its own text** until its builder file changes. A hand-written replacement of the moves loses Nudge once, unless it carries the line.
+
+## How this was decided
+
+- **2026-11-03.** #464 T4: the owner's list 1. The security pair read the change, and the owner skipped the spec pair.
+- **2026-12-23.** PACT-404: the page still listed lines such as "Always mine" as kept. They have gone since, or moved.

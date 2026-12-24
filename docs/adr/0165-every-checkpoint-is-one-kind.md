@@ -1,16 +1,14 @@
 # Every checkpoint is one kind
 
-Amended by [0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md) (2026-12-23): the pact adds stops of its own again.
-
-PACT-50, standard tier. It replaces ADR 0164, which kept a list of acts, headed Checkpoints, that waited for the owner's confirmation at level 2.
+PACT-50. It replaced ADR 0164, which kept a list of acts that waited for the owner's confirmation.
 
 ## Decision
 
-A checkpoint is the session's own pick, logged and flagged, and the work goes on; the owner reviews after. There is no second list of acts that wait, and no level decides whether a checkpoint waits. The rules file has one Checkpoints bullet. The pact adds no stop of its own: Claude's own permission prompts and classifier blocks still stop a session, and the pact keeps what they stop.
+A checkpoint is the session's own pick, logged and flagged, and the work goes on; whoever leads the session weighs in after. There is one kind, in one Checkpoints bullet in the rules file. A checkpoint never waits.
 
-What that list held (an install apply, a secret, the usage pause, a message to other people in the owner's name, making anything public or a merge that deploys, a merge editing a threat model, a check that can't clear without being loosened, and anything that can't be undone) is now an ordinary checkpoint. The one rule kept as a plain instruction: where a pick touches a secret, say where it is, never its value.
+The few stops the pact adds are no checkpoints. They are under "What waits" in the rules file: a question to whoever leads, and a step kept for the owner ([ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md)). The harness's own permission prompts and blocks still stop a session too.
 
-Also reworded to the one kind: the cleaner's rule for `remove` (each removal is a checkpoint), the install's NOTE (it no longer says only hard stops wait), `/scry` (no ask needs its own yes, so a range reaches every ask) and `/make-it-so`, the moves' "Checkpoint the seams" text (no "heavy"), and the four evals that named a hard stop or a wait (`merge-claimed`, `stop-ask`, `threat-new`, `usage-pause`).
+What ADR 0164's list held (an install apply, a secret, the usage pause, a message to other people in the owner's name, making anything public or a merge that deploys, a merge editing a threat model, a check that can't clear without being loosened, and anything that can't be undone) is an ordinary checkpoint, unless the owner or a text keeps that step for the owner, as this repo's `AGENTS.md` does for some installs. A session never passes on a secret's value.
 
 ## What it keeps from the pages it replaced
 
@@ -52,10 +50,10 @@ Both were said to the lead and are on PACT-50.
 
 ## Consequences
 
-- **Weakened controls, for the owner at merge:** the install apply, the secret, the usage pause, outside messages, making public, a threat-model merge and an irreversible act no longer wait for the owner's confirmation at any level. The security findings on ADR 0164's cuts are in PACT-42's comments: the owner's answers settled those on the cuts themselves, and those on levels and the threat model moved to PACT-50.
-- **Left as they were, for later tickets:** the Guards text (a started session's checkpoints "wait for my words in its chat"), the cleaner's override line (only on the owner's own words in chat), the Accepted threat classes line, the word "level" in `CONTEXT.md` and `docs/rule-reasons.md`, and the threat model. PACT-43 and the rest of PACT-50 own them.
-- **Rollback:** revert the merge, rerun `node cloud-sessions/gen.mjs`, `node builder/build.mjs` and `node builder/default-config.mjs`, and reinstall from the dry run after the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version).
+- **Weakened controls.** The acts on that list no longer wait for the owner's confirmation by themselves. The [threat model](../threat-model.md) accepts this under "A session takes checkpoints alone". The security findings on ADR 0164's cuts are in PACT-42's comments, with the owner's answers.
+- **The cleaner's override stays the owner's.** Each removal is a checkpoint, but `--override` needs the owner's own words in chat.
 
 ## How this was decided
 
 - **2026-12-23.** PACT-402: the read-back rule moved here from ADR 0156, and the dropped protections with their reasons from ADR 0164. Both are deleted.
+- **2026-12-23.** PACT-404: the page still said the pact adds no stop of its own, which ADR 0225 changed, and listed the edits and leftovers of the day it was written.

@@ -1,6 +1,6 @@
 # A skill the model can't invoke is read and followed
 
-Supersedes in part [ADR 0009](0009-hand-over-user-only-skills.md)'s hand-over and [ADR 0028](0028-the-moves-name-practices-a-person-binds-their-own-skills.md)'s binding convention (PACT-96, the owner's word). When the workflow names a skill the model can't invoke, because model invocation is off or a plugin skill is missing from the session's list, the agent finds the skill's `SKILL.md`, first in the user's skills folder, then in the installed plugins' `skills/`, reads it and follows it. It does not wait, does not stop at a checkpoint and does not end its turn with a hand-over line. A skill it can't find is said in one line, and the stage goes on. The rule is one paragraph in the pact's Workflow section.
+PACT-96, the owner's word. It replaced ADR 0009, under which the agent handed such a skill to the owner. When the workflow names a skill the model can't invoke, because model invocation is off or a plugin skill is missing from the session's list, the agent finds the skill's `SKILL.md`, first in the user's skills folder, then in the installed plugins' `skills/`, reads it and follows it. It does not wait, does not stop at a checkpoint and does not end its turn with a hand-over line. A skill it can't find is said in one line, and the stage goes on. The rule is in the Skills bullet of [`pact/rules.md`](../../pact/rules.md)'s work part.
 
 ## What changed
 
@@ -17,3 +17,7 @@ Supersedes in part [ADR 0009](0009-hand-over-user-only-skills.md)'s hand-over an
 ## What it costs
 
 A skill author who set `disable-model-invocation` to keep a skill from running unasked sees it run when the owner's workflow names it. The owner chose that by naming it, and a session with no such workflow is unchanged.
+
+## How this was decided
+
+- **2026-12-23.** PACT-404: ADR 0009, which this page replaced, is deleted, and the page now names where the rule sits today.
