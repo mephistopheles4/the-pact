@@ -5,8 +5,8 @@ The cleaner takes a worktree that holds package links, and prints one line of gi
 ## Decision
 
 - **A package link doesn't keep its worktree** in the default mode. A package link sits below a `node_modules` folder, has no `.git` part in its path, and its target leads inside the worktree, judged both by the target's text and by the cleaner's own link walk. `remove` unlinks each one before git runs. Any other link keeps the worktree, and with `--recoverable` every link does.
-- **A submodule git would refuse keeps its worktree at `show`**, judged by git's own test, with the hand removal printed, unless, in the default mode, every submodule in it is settled ([ADR 0189](0189-the-cleaner-forces-git-past-a-settled-submodule.md)). A tag would only meet git's refusal.
-- **When git refuses to remove a worktree or delete a branch, `remove` prints one line of git's reason**: the last `fatal:` line, or the last `error:` line, or the first, with paths made relative, URL credentials dropped, a cut, an escape, and quotes. It goes to chat only. The cleaner prints none of git's other output.
+- **A submodule git would refuse keeps its worktree at `show`**, judged by git's own test, with the hand removal printed, since a tag would only meet git's refusal. The exception is when, in the default mode, every submodule in it is settled ([ADR 0189](0189-the-cleaner-forces-git-past-a-settled-submodule.md)).
+- **When git refuses to remove a worktree or delete a branch, `remove` prints one line of git's reason**: the last `fatal:` line, else the last `error:` line, else the first line with text, with paths made relative, URL credentials dropped, a cut, an escape, and quotes. It goes to chat only. The cleaner prints none of git's other output.
 
 ## Why
 

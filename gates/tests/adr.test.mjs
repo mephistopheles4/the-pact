@@ -77,7 +77,6 @@ test('every ADR says only what holds, every link to one leads to a page, and eve
   });
   const run = tree => adrResult(tree, ['0004']);
   const opens = line => tree => ({ ...tree, 'docs/adr/0001-a.md': `# A\n\n${line}\n` });
-  const without = path => tree => Object.fromEntries(Object.entries(tree).filter(([f]) => f !== path));
   const next = what => new RegExp(`^NEXT: ${what}.*"When a decision changes" in docs/agents/work-records\\.md\\.$`, 'm');
   const rows = [
     { id: 'superseded', plant: opens('Superseded in part by [ADR 0003](0003-c.md).'), fails: ['adr-mark'], says: next('edit the page'), why: 'the old habit' },

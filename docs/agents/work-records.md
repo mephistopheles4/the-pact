@@ -76,6 +76,6 @@ This section wins over any skill that says to keep old ADRs or mark them superse
      date. The row never says what the page decided.
 - **Numbers are never reused.** A new ADR takes the next number after the
   highest in the index, the Deleted list included.
-- **The check** is `gates/tests/adr.test.mjs`. It fails on an ADR that carries a line such as "Superseded", "Amended by" or "Reversed by", a
+- **The check** is `gates/tests/adr.test.mjs`. It fails on an ADR that carries a mark (a line such as "Superseded", "Amended by" or "Reversed by"), a
   relative link to an ADR that isn't there, a number used twice, and a number with neither
   a file nor a row.

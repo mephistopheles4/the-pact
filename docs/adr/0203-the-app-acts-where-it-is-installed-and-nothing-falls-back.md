@@ -10,7 +10,7 @@ The owner asked for the app to act on every repo it is installed on. Within the 
 
 ## What was weighed
 
-- **Falling back to the owner's git credential where the app isn't installed.** Dropped: the pact first did this, at the owner's request. The agent gitconfig now clears every other credential helper, so that git over HTTPS never falls back to the owner.
+- **Falling back to the owner's git credential where the app isn't installed.** Dropped: the pact first did this, at the owner's request. The git config the install writes for agents now clears every other credential helper, so that git over HTTPS never falls back to the owner.
 - **Running `gh` as the owner as a fallback.** Not taken: its other arguments can reach any repo, which the security pair rated high.
 - **Rewriting or refusing SSH remotes.** Not taken. A session says that its pushes go as the owner when its remote is one ([agent apps](../agents/agent-apps.md)), and the dry run warns of a URL rewrite.
 

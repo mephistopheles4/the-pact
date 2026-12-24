@@ -54,7 +54,7 @@ The threat model lists these in full, under [What leaves the machine](../threat-
 - ADR 0163's rules for an agent app's text and PRs hold, with the pin read as this ADR says: a session counts an app as its own when the pin has an entry for its provider and `gh app-auth list` names that app.
 - ADR 0175's frame holds: the guard catches mistakes and ordinary command shapes, not a session set on getting past it.
 - The placeholder login and the empty token keys stay, beside `GH_APP_AUTH_CONFIG`.
-- ADR 0203's "the app acts wherever it is installed" holds for `gh` and git; over HTTPS to github.com, git no longer falls back to the owner where it isn't installed. An SSH remote or one of the owner's URL rewrites still pushes as the owner.
+- ADR 0203 holds: the app acts where it is installed, within the accounts its config covers, and over HTTPS to github.com nothing falls back to the owner. An SSH remote or one of the owner's URL rewrites still pushes as the owner.
 - ADR 0204's key store stays for `signet` and `linear-app`.
 
 ## How this was decided

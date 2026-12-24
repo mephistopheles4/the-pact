@@ -6,10 +6,10 @@ The owner, by voice: "Whatever I start running on my machine, whether it's a pro
 
 ## What it means for each guard
 
-- **The tree check catches a lens's mistakes.** A lens that forges its second run is accepted under Review rests on rules. The check detects a change and restores nothing. What other work trees change in the git record they share is reported, not counted.
-- **The install** keeps its temp-then-replace write and every check on what comes from the clone. It makes no check for a swap only a hostile program would make, and doesn't refuse a `NODE_OPTIONS` preload. But for the agent identity files, which it writes owner-only, it sets no file mode against other accounts.
+- **The tree check catches a lens's mistakes.** A lens that forges its second run is accepted, under the [threat model](../threat-model.md)'s class "Review rests on rules". The check detects a change and restores nothing. What other work trees change in the git record they share is reported, not counted.
+- **The install** keeps its temp-then-replace write and every check on what comes from the clone. It makes no check for a swap only a hostile program would make, and doesn't refuse a `NODE_OPTIONS` preload. It sets almost no file mode against other accounts: the agent identity files and the bootstrap's list of clones are owner-only.
 - **Clef's supervisor takes no token.** Any program on the machine may call it. Its checks on `Host` and `Origin` keep web pages out.
-- **The cleaner, the poster and the hand-off hook** make no check that only a hostile program on the machine would trip, such as a swap between a read and the call that follows it. The hand-off folder has no owner-only mode.
+- **The cleaner, the poster and the hand-off hook** don't check for what only a hostile program on the machine would do, such as a swap between a read and the call that follows it. The cleaner's show list is owner-only and may not be a link. The hand-off folder has no owner-only mode.
 - **No rule keeps the owner's user name, home path or live settings' names out of a post or a commit.** "Never post a secret" stays.
 - **Releases need no app or key:** the release workflow makes the tag with its own token ([ADR 0223](0223-releases-by-release-pr-and-a-launcher-published-once.md)).
 - **The threat model** files what starts and ends on the machine as the machine's.
@@ -22,7 +22,7 @@ The owner, by voice: "Whatever I start running on my machine, whether it's a pro
 
 ## What it costs
 
-- A program or agent on the machine that does turn hostile, such as a lens steered by what it reads, meets no race or forgery check. What it sends out still counts under Text steers a session.
+- A program or agent on the machine that does turn hostile, such as a lens steered by what it reads, meets no race or forgery check. What it sends out still counts, under the threat model's class "Text steers a session".
 - Other accounts on the machine can read the backups and hand-off notes the install and the hook write with default modes.
 - **Accepted by the owner:** a Codex lens can read and send, and it may read with `git`, which runs a program a planted `.git` config names.
 
