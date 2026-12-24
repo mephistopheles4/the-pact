@@ -1,6 +1,6 @@
 # Agent identity comes from gh-app-auth, and the pact keeps only config
 
-PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; ADR 0192, a session's identity from its environment; ADR 0197, the `gh` environment on every harness and OS; and ADR 0202, the guard that read the repo's config. Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0203](0203-the-app-acts-wherever-it-is-installed.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
+PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; ADR 0192, a session's identity from its environment; ADR 0197, the `gh` environment on every harness and OS; and ADR 0202, the guard that read the repo's config. Amends [ADR 0163](0163-an-agent-apps-text-is-data-and-its-prs-count.md), [ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md), [ADR 0203](0203-the-app-acts-where-it-is-installed-and-nothing-falls-back.md) and [ADR 0204](0204-secrets-live-in-the-platforms-store.md).
 
 ## Decision
 

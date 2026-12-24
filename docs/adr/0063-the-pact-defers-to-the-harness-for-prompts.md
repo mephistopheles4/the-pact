@@ -6,7 +6,7 @@ The pact leaves it to the harness to ask before a risky step. Its settings overl
 
 - **The overlay** (`pact/settings.overlay.json`) sets auto mode, the usage line and the pact's hooks. It holds no `permissions.ask`, and seam A, the install's check of the files it stages, refuses one as `settings-unlisted`. That check also refuses the banned keys, and any mode but `auto`.
 - **The three ask rules the install adds,** each recorded, so that only a rule the install added is taken out again:
-  - two on `cleaner.mjs remove --override`, for Bash and PowerShell, while the cleaner is on ([ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md));
+  - two on `cleaner.mjs remove --override`, for Bash and PowerShell, while the cleaner is on ([ADR 0151](0151-the-cleaner-overrides-a-soft-risk-only-on-the-owners-tag.md));
   - one on typing into your own terminal, while Claude Code is in the install ([ADR 0194](0194-the-install-asks-before-an-agent-types-into-your-terminal.md)).
 - **The 56 retired rules** (`RETIRED_ASK`): 52 that the overlay once set, on the install's apply, its review folder, its record, rulesets and branch protection, and edits under `~/.claude/`; and four broad installer rules that an even older pact left in live files: `PowerShell(*install.mjs*)`, `PowerShell(*install-run.mjs*)`, `Bash(*nstall.mjs*)` and `Bash(*nstall-run.mjs*)`. The install drops each from the live ask list, matched exactly and case-sensitively. A rule of the owner's own that only looks like one stays. The dry run names each removal and gives the count, and the check after an apply sees that none is left.
 
