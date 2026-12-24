@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-IDOvjEUTYs+mOMD2B/fQd3XqQcdwituOiUquOhMZse4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-JFdhM3x+6ujuAEW70F8yoxdHtm/PDG7uHrJ69snFOaA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4332,6 +4332,7 @@ var reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var GIT_NETWORK = /* @__PURE__ */ Object.freeze(["fetch", "pull", "push"]);
 var INCLUDE_FORM = "include.path=";
 var POSTER_SCRIPT = "poster.mjs";
+var BARE_PATH_RE = /^[A-Za-z0-9_./:-]+$/;
 var TAUGHT = /* @__PURE__ */ Object.freeze([
   /* @__PURE__ */ Object.freeze({ id: "poster", name: POSTER_SCRIPT }),
   /* @__PURE__ */ Object.freeze({ id: "gh", name: GH_EXEC.slice(0, 3).join(" ") }),
@@ -5036,7 +5037,6 @@ function effortWarnings(lines, h, warn) {
   }
   for (const why of said) warn(why);
 }
-var SAFE_UNQUOTED_TOOL_RE = /^[A-Za-z0-9_./:-]+$/;
 var SAFE_QUOTED_TOOL_RE = /^[\p{L}\p{N}_./: ()-]+$/u;
 var WIN_PATH_BAD = /[\u2018\u2019\u201A\u201B\uFF07]/;
 function literalToolPath(home, toolName, platform) {
@@ -5047,7 +5047,7 @@ function literalToolPath(home, toolName, platform) {
   if (!SAFE_QUOTED_TOOL_RE.test(full) || platform === "win32" && WIN_PATH_BAD.test(full)) {
     return { text: `"$HOME/.pact/tools/${toolName}"`, isLiteral: false };
   }
-  return { text: SAFE_UNQUOTED_TOOL_RE.test(full) ? full : `'${full}'`, isLiteral: true };
+  return { text: BARE_PATH_RE.test(full) ? full : `'${full}'`, isLiteral: true };
 }
 function literalHomePath(home, rel, platform) {
   if (typeof home !== "string" || !home) return { text: `<home>/${rel}`, isLiteral: false };

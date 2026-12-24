@@ -668,6 +668,48 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   assert.deepEqual(JSON.parse(cfgRm2.text).userSettings.globalPermissionGrants.allow, []);
 });
 
+// PACT-390: the poster's allow rule takes its path in straight quotes too, and nothing else.
+test('PACT-390: the poster rule takes the quoted path, only of the same tool in the same folder, alone, and is replaced and removed as the pact\'s own', () => {
+  const plain = 'C:/Users/alice/.pact/tools/poster.mjs';
+  for (const path of [plain, 'C:/Users/John Smith/.pact/tools/poster.mjs', '/Users/John (b) Smith/.pact/tools/poster.mjs', '/home/zoé/.pact/tools/poster.mjs']) {
+    const [current] = core.antigravityPosterGrant(path);
+    const [legacy] = core.antigravityPosterGrant(path, { legacy: true });
+    const others = [path.replace('.pact/', 'other/'), path.replace('tools/', 'tools/sub/'), path.replace('poster.mjs', 'cleaner.mjs'), path.replace('poster.mjs', 'posterxmjs'), `${path}.mjs`, `/x${path}`];
+    const args = 'issue-comment --post C:/scratch/p.json';
+    for (const [rule, end] of [[current, -1], [legacy, -2]]) {
+      const re = new RegExp(rule.slice(rule.indexOf('regex:') + 6, end));
+      for (const q of ["'", '"']) {
+        const good = `node ${q}${path}${q}`;
+        assert.equal(re.test(`${good} ${args}`), true, good);
+        const bad = [
+          ...others.map(p => `node ${q}${p}${q} ${args}`),
+          ...[';', '&&', '|', '&', '\n'].map(c => `${good} ${args} ${c} echo hi`),
+          `echo hi; ${good} ${args}`,
+          `node -e x ${good.slice(5)} ${args}`,
+          `node ${q}${path} ${args}`, `node ${path}${q} ${args}`, `node ${q}${path} ${args}${q}`,
+          `node ${q}${path}${q === '"' ? "'" : '"'} ${args}`,
+          `${good}x ${args}`, `${good}${q}x${q} ${args}`,
+          ...['$(echo hi)', '`echo hi`', '$HOME'].flatMap(x => [`node ${q}${path}${x}${q} ${args}`, `node ${q}${x}${path}${q} ${args}`, `${good} ${args} ${q}${x}${q}`]),
+          `node \u2018${path}\u2019 ${args}`, `node \u201C${path}\u201D ${args}`,
+        ];
+        assert.deepEqual(bad.filter(c => re.test(c)), []);
+      }
+      // Bare only where the rules teach it bare.
+      assert.equal(re.test(`node ${path} ${args}`), path === plain, path);
+      assert.deepEqual(others.filter(p => re.test(`node ${p} ${args}`)), []);
+    }
+    const bare = path.replace(/[.()]/g, '\\$&');
+    const old = [`command(regex:^node ${bare} [^;&|\`$()<>\\r\\n]+$)`, `command(unsandboxed(regex:^node ${bare} [^;&|\`$()<>\\r\\n]+$))`];
+    const cli = core.antigravitySettingsAllowNext(JSON.stringify({ permissions: { allow: [old[0]] } }), [current], core.isPosterGrant);
+    assert.deepEqual(JSON.parse(cli.text).permissions.allow, [current]);
+    assert.equal(core.antigravitySettingsAllowNext(cli.text, [current], core.isPosterGrant).changed, false);
+    assert.deepEqual(JSON.parse(core.antigravitySettingsAllowNext(cli.text, [], core.isPosterGrant).text), {});
+    const cfg = core.antigravityGrantsNext(JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [old[1]] } } }), [legacy], core.isPosterGrant);
+    assert.deepEqual(JSON.parse(cfg.text).userSettings.globalPermissionGrants.allow, [legacy]);
+    assert.deepEqual(JSON.parse(core.antigravityGrantsNext(cfg.text, [], core.isPosterGrant).text).userSettings.globalPermissionGrants.allow, []);
+  }
+});
+
 test('PACT-287 claim 19: the step takes an app with any permission the owner granted, and an installation on all repositories, and says which', { skip: realGit === null && 'no git on PATH' }, t => {
   for (const opts of [{ permissions: { contents: 'write', administration: 'write', workflows: 'write' } }, { selection: 'all' }]) {
     const w = world(t, opts);
