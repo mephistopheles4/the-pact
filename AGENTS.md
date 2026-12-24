@@ -213,6 +213,10 @@ This section covers installing the pact itself, not other packages or tools.
   ready: `pr-title` refuses a ready PR without it, and the person merging
   judges the reasons. A draft passes without it, so after marking the PR ready,
   wait for the new `pr-title` run before a merge.
+- **The body closes every ticket the pull request finishes,** on a
+  `Closes PACT-1, PACT-2` line, and says which stay open:
+  [Linear](docs/agents/issue-tracker.md#linear). `pr-title` refuses a ready PR
+  that leaves one out.
 - A dated log only for a change to the pact text or the gate. It merges with
   the PR. More: [work records](docs/agents/work-records.md).
 

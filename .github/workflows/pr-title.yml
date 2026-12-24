@@ -1,7 +1,9 @@
-# Pull request title, version-move (PACT-238) and lens-block (PACT-73) check:
+# Pull request title, version-move (PACT-238), lens-block (PACT-73) and ticket
+# (PACT-428) check:
 # enforces Conventional Commit titles, owner-only breaking '!', verified
-# release-please version bumps, and a body that says whether each lens pair ran.
-# Runs again when a draft, which needs no lens block, is marked ready. Checks out
+# release-please version bumps, and a body that says whether each lens pair ran
+# and closes, or keeps open, each ticket the pull request works on.
+# Runs again when a draft, which needs neither, is marked ready. Checks out
 # base.sha (never head.sha) with no persisted credentials and passes only
 # read-only context via env.
 name: pr-title

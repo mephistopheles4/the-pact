@@ -1,4 +1,4 @@
-// Pull request title, version-move (PACT-238) and lens-block (PACT-73) check.
+// Pull request title, version-move (PACT-238), lens-block (PACT-73) and ticket (PACT-428) check.
 // Runs in .github/workflows/pr-title.yml against base.sha with read-only API access.
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +17,14 @@ const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const BREAKING_FOOTER_RE = /(?:^|\n)\s*BREAKING[ -]CHANGE(?::|\s+#)/i;
 const FORCING_MARKER_RE = /(?:^|\n)\s*(?:Release-As\s*:|BEGIN_COMMIT_OVERRIDE\b|END_COMMIT_OVERRIDE\b)/i;
 
+const TICKET_RE = /\bPACT-\d+\b/g;
+const SCOPE_RE = /^[a-z]+\(([^)]*)\)!?:/i;
+const TICKET_LIST = 'PACT-\\d+\\b(?:(?:,| and|, and) *PACT-\\d+\\b)*';
+const CLOSES_RE = new RegExp(`^\\s*Closes (${TICKET_LIST})`, 'i');
+const STAYS_OPEN_RE = new RegExp(`^\\s*Part of (${TICKET_LIST}),? which stays? open: *[^\\s<]`, 'i');
+/** The tickets in the refusal's example, which the refusal swaps for the ones it names. */
+const EXAMPLE_TICKETS = 'PACT-1, PACT-2';
+
 const LENS_PAIRS = ['Spec pair', 'QA pair', 'Standards pair', 'Security pair'];
 
 /** Next steps for every refusal rule this script can print. */
@@ -32,6 +40,7 @@ export const NEXT_FOR = Object.freeze({
   'pr-title/version-commit': 'NEXT: do not push unverified or non-release commits onto a release-please branch; close and recreate the release pull request instead.',
   'pr-title/version-step': 'NEXT: adjust the release pull request so it moves package.json and .release-please-manifest.json by exactly one patch, minor or major step matching the title.',
   'pr-title/lenses': 'NEXT: edit the pull request body so each of the four pairs has one line, such as "- QA pair: ran, <where its record is>" or "- QA pair: skipped, <why>" (the block is in .github/pull_request_template.md); saving the edit runs this check again.',
+  'pr-title/tickets': `NEXT: put in the pull request body, on a line of its own, "Closes ${EXAMPLE_TICKETS}" for the tickets this pull request finishes, and "Part of ${EXAMPLE_TICKETS}, which stays open: <why>" for those with more to come; saving the edit runs this check again.`,
 });
 
 const refuse = (rule, message) => ({
@@ -197,8 +206,20 @@ function lensProblems(body) {
 }
 
 /**
- * Evaluates a pull request against title, breaking-change, version-move and
- * lens-block rules.
+ * The tickets a pull request works on that its body neither closes nor keeps
+ * open. Worked on means named in the title, which Linear links by itself, or in
+ * a commit subject's scope. Anywhere else a ticket is background, or this check
+ * would refuse pull requests that only mention one.
+ */
+function openTickets(title, commits, body) {
+  const scopes = commits.map(c => SCOPE_RE.exec(String(c?.commit?.message ?? '').split('\n')[0])?.[1] ?? '');
+  const accounted = body.split(/\r?\n/).flatMap(l => (CLOSES_RE.exec(l) ?? STAYS_OPEN_RE.exec(l))?.[1].toUpperCase().match(TICKET_RE) ?? []);
+  return [...new Set([title, ...scopes].flatMap(s => s.match(TICKET_RE) ?? []))].filter(t => !accounted.includes(t));
+}
+
+/**
+ * Evaluates a pull request against title, breaking-change, version-move,
+ * lens-block and ticket rules.
  */
 export function judge({
   pull,
@@ -284,6 +305,11 @@ export function judge({
   if (!pull?.draft && !isReleaseCandidate && pull?.user?.login !== DEPENDABOT_LOGIN) {
     const problems = lensProblems(body);
     if (problems.length > 0) return refuse('pr-title/lenses', `the pull request body doesn't account for every lens pair: ${problems.join('; ')}`);
+    const open = openTickets(title, commits, body);
+    if (open.length > 0) {
+      const { lines, ...rest } = refuse('pr-title/tickets', `the pull request body neither closes nor keeps open: ${open.join(', ')}`);
+      return { ...rest, lines: lines.map(l => l.replaceAll(EXAMPLE_TICKETS, open.join(', '))) };
+    }
   }
 
   return { ok: true, lines: [`pr-title: pass (${JSON.stringify(title)})`] };
