@@ -4,7 +4,8 @@ PACT-427. Signet's guard rows on a name (the token variables, signet's folders a
 
 - **The row says how to read a mention.** Nine rows carry a `mention`. Before such a row matches, the guard leaves out the words that only mention the name: a search pattern, quoted text, the words of `git`, `gh` or a command that prints text and, for the code rows, of one that lists or reads files. The rest is matched as before, so a command the guard doesn't know is still refused.
 - **Claude Code's deny rules on the names go.** They match text and can't tell a use from a mention. The next install takes the seven patterns, each for `Bash` and `PowerShell`, out of `settings.json` where the pact recorded them. The `pass-cli` and `op` ones stay.
-- **What no longer stands.** With the hook not running, Claude Code refuses only the direct `pass-cli` and `op` calls. A search for a name in what another command prints, and code passed to a shell as text, pass. The threat model says so.
+- **What no longer stands.** With the hook not running, Claude Code refuses only the direct `pass-cli` and `op` calls. Some uses pass with the hook running too, such as a search for a name in what another command prints, a name or code sent through a pipe, code passed to a shell as text, and a command `git` runs from its own words. The threat model lists them.
+- **No two switches share a deny rule now,** so the install's logic for a shared one is gone.
 
 ## Record
 

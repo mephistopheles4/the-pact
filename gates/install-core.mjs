@@ -2334,19 +2334,16 @@ export function usageBlock(live, overlay, usage) {
  * the live deny list are added, and its record keeps those the record already
  * held that are still its rules, plus the added; off, only rules both recorded
  * and its own are dropped, and its record holds none. A rule is the pact's when
- * the record lists it under any key, so a rule two switches share stays, and
- * moves to the record of the one still on; it goes only when no switch on wants
- * it. The retired rules' plan joins the drops. `on` names the switches on;
- * `recorded` and the plan's record map each key of DENY_KEYS to its rules.
+ * the record lists it under any key; no two switches share one. The retired
+ * rules' plan joins the drops. `on` names the switches on; `recorded` and the plan's record map each key of DENY_KEYS to its rules.
  */
 export function switchDenyPlan(live, on, recorded) {
   const all = Object.values(DENY_KEYS).flatMap(k => recorded[k] ?? []);
   const plans = Object.entries(DENY_KEYS).map(([s, key]) => ({ key, plan: denyPlan(live, SWITCH_DENY[s], on.includes(s), all) }));
-  const wanted = new Set(Object.keys(DENY_KEYS).filter(s => on.includes(s)).flatMap(s => SWITCH_DENY[s]));
   const drop = [...plans.flatMap(p => p.plan.drop), ...retiredDenyPlan(live, all).drop];
   return {
-    add: [...new Set(plans.flatMap(p => p.plan.add))],
-    drop: [...new Set(drop)].filter(r => !wanted.has(r)),
+    add: plans.flatMap(p => p.plan.add),
+    drop: [...new Set(drop)],
     record: Object.fromEntries(plans.map(p => [p.key, p.plan.record])),
   };
 }

@@ -143,8 +143,7 @@ how every session in every repo behaves. So:
   `mention`, `program` or `anyCase` is the hook's alone and makes no deny rule.
   Signet's are recorded under `signetDeny` and agent-identity's under
   `identityDeny`; each such entry carries its `recordKey`. The cleaner's stay
-  under `cleanerDeny`, written as before. A rule two switches share is added
-  once and stays while either is on. Each plan drops only rules that are
+  under `cleanerDeny`, written as before. Each plan drops only rules that are
   recorded, live and on its own list, so a rule you wrote stays.
 - **Retired deny rules.** With the cleaner on or off, an install drops each rule
   in `RETIRED_DENY` (the stop rules, the `claude rm` pair, and the patterns on

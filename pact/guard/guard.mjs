@@ -1613,22 +1613,47 @@ const SHELL_PROGRAMS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pws
 /** The kinds a contains row's `mention` may name: what a word that only mentions the row's text looks like depends on it. */
 const MENTION_KINDS = Object.freeze(['variable', 'folder', 'name', 'code']);
 const SEARCH_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'findstr', 'select-string', 'sls']);
-/** Programs that only handle text: none of their words runs or opens anything a signet row protects. */
-const TEXT_PROGRAMS = new Set(['git', 'gh', 'echo', 'printf', 'write-output', 'write-host']);
+const PRINT_PROGRAMS = new Set(['echo', 'printf', 'write-output', 'write-host']);
+/** Programs whose words are read as text. git can run one, as `git bisect run` does, which the threat model accepts. */
+const TEXT_PROGRAMS = new Set(['git', 'gh', ...PRINT_PROGRAMS]);
 const READ_PROGRAMS = new Set(['ls', 'dir', 'cat', 'head', 'tail', 'wc', 'stat', 'diff', 'get-content', 'get-childitem', 'get-item', 'test-path', ...[...SEARCH_PROGRAMS].filter(p => p !== 'sed')]);
+/** Programs whose words are files, so a quoted one with a space is a path, not text. */
+const FILE_PROGRAMS = new Set([...READ_PROGRAMS, 'cp', 'mv', 'rm', 'del', 'cd', 'copy-item', 'move-item', 'remove-item']);
 /** Programs, besides the wrappers and shells, whose quoted argument is code to run or a key store item's label. */
 const QUOTED_USE_PROGRAMS = new Set(['eval', 'awk', 'gawk', 'security', 'secret-tool', 'cmdkey']);
 const RUNTIME = /^(?:node|bun|deno|pythonw?[\d.]*|py|perl|ruby|php)$/;
 /** A word that starts as a path does, on its own or as an option's value. */
 const PATH_START = /^(?:-{0,2}[\w-]*[=:])?@?(?:[~/.$%\\]|[A-Za-z]:[\\/])/;
-const REDIRECT = /^(?:\d*|&)(?:>>?|<>?)(?!&)/;
+/** A runtime's flag whose value is code, joined to it or not. */
+const INLINE_CODE = /^(?:-[A-Za-z]{0,6}[ceEpr]|--(?:eval|print))/;
+/** A redirect in a word whose quoted parts are taken out; one to another stream, as in 2>&1, is none. */
+const REDIRECT = /[<>](?!&[\d-])/;
+/** A redirect that writes what a program prints to a file. */
+const WRITES = /^(?![2-9]>)[^>]*>(?!&[\d-])/;
+/** What a search program's flags say about its pattern: the next word is it, this word holds it, a file does or none is taken, the next word is something else. */
+const SEARCH_FLAGS = {
+  pattern: /^(?:-[A-Za-dg-z]{0,4}e|--regexp|--expression)$/,
+  joined: /^(?:-[A-Za-dg-z]{0,4}e.|--(?:regexp|expression)=|\/[cC]:)/,
+  none: /^(?:-[A-Za-dg-z]{0,4}f|--files?$|--file=|\/[gG]:)/,
+  value: /^(?:-[A-Za-z]{0,4}[ABCdgjmt]|--(?:i?glob|type(?:-not)?|include|exclude(?:-dir)?|max-count|max-depth|threads|(?:after-|before-)?context))$/,
+};
+const SELECT_STRING_FLAGS = {
+  pattern: /^-pattern$/i,
+  joined: /^-pattern:/i,
+  none: /(?!)/,
+  value: /^-(?:path|literalpath|include|exclude|encoding|context|culture|inputobject|erroraction|ea)$/i,
+};
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The index of the program a mention is read by: past leading shell keywords, and past an unread wrapper to a search program. @param {string[]} tokens */
+/** The index of the program a mention is read by: past leading shell keywords, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
 function mentionProgramAt(tokens) {
   let k = 0;
   while (k < tokens.length && (tokens[k] === '!' || CONTROL_KEYWORDS.has(tokens[k]))) k++;
   const at = k + programAt(tokens.slice(k));
+  if (at < tokens.length && programName(tokens[at]) === 'gh' && tokens[at + 1] === 'app-auth' && tokens[at + 2] === 'exec') {
+    const dashes = tokens.indexOf('--', at);
+    return dashes === -1 ? tokens.length : dashes + 1;
+  }
   if (at >= tokens.length || !UNREAD_WRAPPERS.has(programName(tokens[at]))) return at;
   const search = tokens.findIndex((t, i) => i > at && SEARCH_PROGRAMS.has(programName(t)));
   return search === -1 ? at : search;
@@ -1636,19 +1661,43 @@ function mentionProgramAt(tokens) {
 
 /**
  * Which words are a search program's pattern, its name at `at`: each value of a pattern flag, or else the first word
- * that is no flag. A number after a flag is the flag's.
+ * that is no flag and no flag's value. PowerShell's `a, b` is one value.
  * @param {string[]} tokens @param {number} at @returns {Set<number>}
  */
 function patternWords(tokens, at) {
-  const flagged = new Set();
+  const prog = programName(tokens[at]);
+  const isPs = prog === 'select-string' || prog === 'sls';
+  const flags = isPs ? SELECT_STRING_FLAGS : SEARCH_FLAGS;
+  /** @type {Set<number>} */
+  const found = new Set();
+  const lastOf = (/** @type {number} */ i) => {
+    while (isPs && tokens[i]?.endsWith(',')) i++;
+    return i;
+  };
+  const take = (/** @type {number} */ from) => {
+    const end = lastOf(from);
+    for (let i = from; i <= end; i++) found.add(i);
+    return end;
+  };
   let first = -1;
+  let given = false;
   for (let i = at + 1; i < tokens.length; i++) {
     const t = tokens[i];
-    if (/^(?:-[A-Za-z]{0,4}e|--regexp|-[Pp]attern)$/.test(t)) flagged.add(++i);
-    else if (/^(?:--regexp=|-e.|\/[cC]:)/.test(t)) flagged.add(i);
-    else if (first === -1 && !t.startsWith('-') && !(/^\d+$/.test(t) && tokens[i - 1].startsWith('-'))) first = i;
+    if (flags.pattern.test(t)) {
+      given = true;
+      i = take(i + 1);
+    } else if (flags.joined.test(t)) {
+      given = true;
+      found.add(i);
+    } else if (flags.none.test(t)) given = true;
+    else if (flags.value.test(t) || (prog === 'rg' && /^--colou?r$/.test(t))) i = lastOf(i + 1);
+    else if (first === -1 && !t.startsWith('-') && !(prog === 'findstr' && t.startsWith('/'))) {
+      first = i;
+      i = lastOf(i);
+    }
   }
-  return flagged.size > 0 ? flagged : new Set([first]);
+  if (!given && first !== -1) take(first);
+  return found;
 }
 
 /**
@@ -1665,20 +1714,25 @@ function textInUse(tokens, raws, row) {
   const patterns = SEARCH_PROGRAMS.has(prog) ? patternWords(tokens, at) : gitGrep > at ? patternWords(tokens, gitGrep) : new Set();
   const name = reEscape(row.contains?.[0] ?? '');
   const inFolder = new RegExp(`[\\\\/]${name}|${name}[\\w*?{},.-]{0,64}[\\\\/]`);
-  const bareFolder = new RegExp(`^${name}(?:-data)?$`);
+  const bareFolder = new RegExp(`(?:^|[=@:])${name}(?:-data)?[*?{}[\\]]*$`);
   const expands = new RegExp(`(?:\\$\\{?(?:env:)?|%)${name}`, 'i');
-  const assigns = new RegExp(`(?:^|[\\s"'])${name}=`);
-  const redirected = raws.some(r => REDIRECT.test(r));
+  const assigns = new RegExp(`(?<!\\w)${name}\\}?\\s*=`);
+  const unquoted = raws.map(r => r.replace(/'[^']*'|"[^"]*"/g, ''));
+  const written = PRINT_PROGRAMS.has(prog) && unquoted.some(u => WRITES.test(u));
+  let runtime = false;
   let runsText = false;
   return tokens.map((t, i) => {
-    const quoted = /\s/.test(t) && !runsText && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
+    if (runtime && INLINE_CODE.test(t)) runsText = true;
+    const opened = (FILE_PROGRAMS.has(prog) && !patterns.has(i)) || (i > 0 && RUNTIME.test(programName(tokens[i - 1])));
+    const quoted = /\s/.test(t) && !runsText && !opened && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
     const p = programName(t);
-    if (UNREAD_WRAPPERS.has(p) || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p) || (RUNTIME.test(p) && tokens[i + 1]?.startsWith('-'))) runsText = true;
+    if (RUNTIME.test(p)) runtime = true;
+    if ((UNREAD_WRAPPERS.has(p) && tokens[i - 1] !== 'app-auth') || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p)) runsText = true;
     const known = i > at && (patterns.has(i) || TEXT_PROGRAMS.has(prog) || (row.mention === 'code' && READ_PROGRAMS.has(prog)));
     if (!known && !quoted) return t;
-    if (REDIRECT.test(raws[i]) || (i > 0 && /[<>]$/.test(raws[i - 1]) && REDIRECT.test(raws[i - 1]))) return t;
+    if (REDIRECT.test(unquoted[i]) || (i > 0 && /[<>]$/.test(unquoted[i - 1]))) return t;
     if (row.mention === 'folder' && !quoted && (inFolder.test(t) || (prog === 'git' || prog === 'gh') && !patterns.has(i) && !/^-[SG]$/.test(tokens[i - 1]) && bareFolder.test(t))) return t;
-    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (redirected && assigns.test(t)))) return t;
+    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (written && assigns.test(t)))) return t;
     return '';
   }).join(' ');
 }
@@ -2680,10 +2734,10 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
 
   /**
    * The table's rows on one segment's tokens, the program at `at`; `skip` tokens after git are Antigravity's form.
-   * `raws` are the words as written.
+   * `raws` are the words as written; without them the rows with a `mention` are passed over, the whole segment having been read.
    * @param {string[]} tokens @param {number} at @param {string} prog @param {number} skip @param {string[]} [raws]
    */
-  const tableOn = (tokens, at, prog, skip, raws = tokens) => {
+  const tableOn = (tokens, at, prog, skip, raws) => {
     if (prog) {
       const dList = denyRulesByWord.get(prog);
       if (dList) for (const { ri, r } of dList) if (ri < bestDenyIdx && wordsMatch(tokens, at, r.words)) bestDenyIdx = ri;
@@ -2696,7 +2750,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       const segText = tokens.length === 1 ? tokens[0] : tokens.length === 2 ? `${tokens[0]} ${tokens[1]}` : tokens.join(' ');
       let lowered;
       const textOf = r => (r.anyCase ? (lowered ??= anyCaseText(segText)) : segText);
-      const met = r => (r.program ? programRowMet(r, tokens, at, prog) : containsRowMet(r, textOf(r), tokens, raws));
+      const met = r => (r.program ? programRowMet(r, tokens, at, prog) : r.mention && !raws ? false : containsRowMet(r, textOf(r), tokens, raws));
       for (const { ri, r } of denyContains) if (ri < bestDenyIdx && met(r)) bestDenyIdx = ri;
       if (bestDenyIdx === Infinity) for (const { ri, r } of askContains) if (ri < bestAskIdx && met(r)) bestAskIdx = ri;
     }

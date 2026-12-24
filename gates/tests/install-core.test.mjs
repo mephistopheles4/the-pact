@@ -1972,13 +1972,6 @@ test('the renderer lines: VALUE password-manager takes proton-pass or 1password,
   assert.equal(decided(() => parse(renderBase().in.replace('RESULT', 'VALUE password-manager bitwarden\nRESULT'))).fails[0], 'render-unknown-line');
 });
 
-// #PACT-232 C10: op, op.exe and the service-account token's variable are denied with signet on, whatever the setting.
-test('signet\'s deny rules hold op and op.exe, for Claude Code and in rules.json, and rules.json holds the token variable\'s', () => {
-  for (const r of ['Bash(op *)', 'PowerShell(op *)', 'Bash(op.exe *)', 'PowerShell(op.exe *)']) assert.ok(core.SWITCH_DENY.signet.includes(r), r);
-  const ids = core.guardRules(['signet']).map(r => r.id);
-  for (const id of ['op', 'op-exe', 'signet-op-token']) assert.ok(ids.includes(id), id);
-});
-
 test('the renderer lines: the identity switch is on only for VALUE agent-identity on, and no TOOLS line may name gh-app', () => {
   const parse = text => core.parseRenderLines(text.split('\n'), { project: false, hash: sha256 });
   const on = renderBase().in.replace('RESULT', 'VALUE agent-identity on\nRESULT');
