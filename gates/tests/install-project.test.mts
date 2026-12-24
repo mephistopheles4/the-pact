@@ -404,6 +404,34 @@ test('bad case: a rules file that no longer matches its record refuses, saying h
   }, /is not the file its record names: it was edited, or an earlier write stopped partway\. If the pact wrote it, delete it and pact-project\.record\.json, then install again/);
 });
 
+// PACT-446 C1, C2: a team commits the settings, and git converts them on a teammate's clone.
+test('a clone that converts line endings installs again, and a real edit in it still refuses', async t => {
+  const repo = sharedRepo();
+  const { root, homeDir } = layout(t);
+  const proj = projectAt(join(root, 'team'));
+  const first = await projInstall(repo, homeDir, proj);
+  assert.equal((await projInstall(repo, homeDir, proj, { apply: true, extra: ['--rendered-hash', projectHash(first)] })).code, 0);
+  git(proj, 'init', '-q');
+  git(proj, 'config', 'core.autocrlf', 'false');
+  git(proj, 'add', '-A');
+  git(proj, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'settings');
+  git(root, 'clone', '-q', '-c', 'core.autocrlf=true', 'team', 'clone');
+  const clone = join(root, 'clone');
+  const converted = readFileSync(join(clone, ...RULES), 'utf8');
+  assert.equal(converted, expectedRules(60).replaceAll('\n', '\r\n'), 'the clone converted the file');
+
+  const dry = await projInstall(repo, homeDir, clone);
+  assert.equal(dry.code, 0, dry.out);
+  assert.match(dry.stdout, /^ {2}rules file \.claude\/rules\/pact-project\.md: unchanged\r?$/m, dry.out);
+  writeFileSync(join(clone, ...RULES), converted.replace('60%', '90%'));
+  refused(await projInstall(repo, homeDir, clone), /is not the file its record names: it was edited/);
+
+  writeFileSync(join(clone, ...RULES), converted);
+  const r = await projInstall(repo, homeDir, clone, { apply: true, extra: ['--rendered-hash', projectHash(dry)] });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(readFileSync(join(clone, ...RULES), 'utf8'), expectedRules(60), 'written back with LF');
+});
+
 // ------------------------------------------------------------ home-folder relations
 
 /** -Apply on the project `proj` (and its trailing-separator spelling); each refuses with the home-folder rule and nothing written under `watch`. */
