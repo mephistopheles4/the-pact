@@ -167,6 +167,18 @@ test('PACT-152 C7: a new window (a new reset time) is heard again', t => {
   assert.notEqual(run(ctx, ['hook', '--weekly', '95'], UPS('s')).out, '');
 });
 
+test('PACT-442: a reset time that moves by two seconds is the same window, and is not heard again', t => {
+  const ctx = setup(t);
+  const [five, week] = [NOW() + 3600, NOW() + 86400];
+  const after = by => {
+    writeSnap(ctx, 'codex', { at: NOW(), five_hour: { used_pct: 92, resets_at: five + by }, weekly: { used_pct: 96, resets_at: week + by }, unknown: [] });
+    return run(ctx, ['hook', '--weekly', '95', '--session', '90'], { ...PTU('s'), turn_id: 't', transcript_path: null });
+  };
+  assert.match(after(0).out, /5-hour usage is at 92%.*weekly usage is at 96%/);
+  for (const by of [2, 0, -2]) assert.deepEqual(after(by), QUIET, `moved by ${by}`);
+  assert.match(after(5 * 3600).out, /5-hour usage is at 92%/, 'the next window is heard');
+});
+
 test('PACT-152 C8: a Claude Code subagent, a bad session id, bad input or a bad line is quiet', t => {
   const ctx = setup(t);
   writeSnap(ctx, 'claude', fresh(99));
