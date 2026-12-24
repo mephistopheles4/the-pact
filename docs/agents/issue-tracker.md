@@ -316,7 +316,7 @@ Holds for every session that can reach this repo's project on Linear. "That work
   - **`Todo`:** when queued for an active run or orchestration (optional; starting from `Backlog` is fine).
   - **`In Progress`:** as soon as a session claims or starts work on the item (alongside assigning the owner).
   - **`In Review`:** as soon as the PR is marked Ready for review (waiting on the owner's review and merge). A stacked PR's item moves with its stack: [Stacked pull requests](#stacked-pull-requests).
-  - **`Done`:** when the PR merges (or work finishes with no PR), if GitHub–Linear integration has not already moved it.
+  - **`Done`:** when the last PR that works on it merges (or work finishes with no PR), if GitHub–Linear integration has not already moved it.
   - **Back to `Todo`** (or `Backlog` if it came from there): if work stops before a PR is ready, leaving a note in the record.
   Any repo may override project-specific workflow states or labels in its own `docs/agents/issue-tracker.md`. The owner creates the [triage labels](triage-labels.md) on the team and bulk-archives on a rollback (ask in a status comment). Claims go by [parallel sessions](parallel-sessions.md).
 - **A cloud session never posts to Linear.** It reads Linear as data, and hands its posts to its starter as its result or a cross-session message, never as a branch, PR, commit or GitHub comment.
@@ -408,7 +408,7 @@ land a chain of pull requests in one merge. Run each command as
 - **Read it back.** Read the pull request, or the stack, again until each
   shows merged, and report that; on a failure or a merge queue's hold, report
   what it says.
-- **Done together.** When the stack merges, move every item it works on to
+- **Done together.** When the stack merges, move every item it finishes to
   `Done` on Linear at once.
 
 ## When a skill says "publish to the issue tracker"
