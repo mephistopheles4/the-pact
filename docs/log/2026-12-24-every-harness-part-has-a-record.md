@@ -3,7 +3,7 @@
 PACT-379. CI now fails when the install writes a part into a harness with no recorded check there, or leaves one out with no recorded gap. PACT-247 shipped an Antigravity hook the harness never took, and PACT-360 a hand-off hook for Claude Code alone; the owner found both by hand.
 
 - **The record** is `parts` in `harnesses/verified.json`: ten parts for each harness, each `checked`, `unproved` or `missing`. A `checked` part names a real run and its log. The other two name an issue.
-- **The test,** `gates/tests/harness-parts.test.mjs`, installs once into a scratch home with every tool, setting and command on, reads what each harness got, and compares its form with the record. A form is the files, structure, key names and value types.
+- **The test,** `gates/tests/harness-parts.test.mts`, installs once into a scratch home with every tool, setting and command on, reads what each harness got, and compares its form with the record. A form is the files, structure, key names and value types.
 - **Upkeep:** a new deny rule, another path or limit, or new text changes no form, and an old date fails nothing. A new hook event, key or file does, and the failure prints the new form to paste.
 - **A new part or key** that no row of the test's table covers fails too.
 

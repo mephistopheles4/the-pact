@@ -1,14 +1,14 @@
 // Every part the install puts into a harness has a recorded check there, or a
 // recorded gap (PACT-379). One install into a home with every known harness,
 // tool, setting and command on; each bad case edits the files read from it, in
-// memory. How a part and its form are read is in harness-parts.mjs.
+// memory. How a part and its form are read is in harness-parts.mts.
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import { SETTINGS } from '../render-core.mjs';
-import { check, partsOf } from './harness-parts.mjs';
+import { check, partsOf } from './harness-parts.mts';
 import { applyBoundInProcess, home, passed, sharedRepo } from './install-harness.mjs';
 import { REPO } from './text.mjs';
 import { writeTree } from './tree.mjs';
@@ -35,7 +35,7 @@ function filesUnder(root, dir = '', link = false) {
   }));
 }
 
-let installed = null;
+let installed: Record<string, { text: string; link?: boolean }> | null = null;
 /** The harness files one full install writes. */
 async function files(t) {
   if (installed !== null) return structuredClone(installed);
@@ -49,7 +49,7 @@ async function files(t) {
     '.pact/config.json': JSON.stringify({ schema: 1, tools: core.PACT_TOOLS, commands: core.PACT_COMMANDS.filter(c => !core.DEFAULT_COMMANDS.includes(c)), settings: SETTINGS_ON }),
   });
   const planted = Object.keys(filesUnder(h));
-  passed(await applyBoundInProcess(sharedRepo(), h, { env: { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined } }));
+  passed(await applyBoundInProcess(sharedRepo(), h, { env: { CLAUDECODE: undefined, CLAUDE_CODE_REMOTE: undefined } } as any));
   installed = filesUnder(h);
   // Not the install's: what this test put there, and the mark left by the stand-in for the identity step.
   for (const rel of [...planted, 'identity-runs']) delete installed[rel];
@@ -148,7 +148,7 @@ test('an entry that is incomplete, not from a probe, or wrong about what is writ
   const good = { status: 'checked', form, claim: 'c', date: '2001-01-01', version: 'v', os: 'windows', how: 'probe', evidence: 'AGENTS.md' };
   const withGuard = entry => ({ ...RECORD, codex: { ...RECORD.codex, parts: { ...RECORD.codex.parts, guard: entry } } });
   assert.deepEqual(failures(found, withGuard(good)), []);
-  const bad = [
+  const bad: [any, RegExp][] = [
     [{ ...good, version: '' }, /a checked entry lacks version/],
     [{ ...good, how: 'docs' }, /its how is not probe/],
     [{ ...good, evidence: 'docs/log/none.md' }, /its evidence file does not exist/],

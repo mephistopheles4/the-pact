@@ -8,7 +8,7 @@
 import { depsRequire } from '../../pact/deps-load.mjs';
 
 const RECORD_FILE = 'harnesses/verified.json';
-const TABLE = 'gates/tests/harness-parts.mjs';
+const TABLE = 'gates/tests/harness-parts.mts';
 
 /** The parts whose place is a key: [file, key path, part]. The first row whose path starts the key's wins. */
 const KEYS = Object.freeze([
@@ -32,21 +32,22 @@ const NAME_MAPS = Object.freeze(['env', 'shell_environment_policy.set']);
 /** run.mjs runs each hook whose arguments it is given. */
 const RUN_ARGS = Object.freeze({ '--handoff': 'hand-off', '--weekly': 'usage', '--session': 'usage' });
 
-/** @typedef {{ text: string, link?: boolean }} File */
-/** @typedef {Record<string, Record<string, string[]>>} Forms harness, then part, then its lines */
+type File = { text: string; link?: boolean };
+/** Harness, then part, then its lines. */
+type Forms = Record<string, Record<string, string[]>>;
 
-const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObject = (v: any) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** One line per leaf of `value`: its key path and its type, list items merged. @param {any} value @param {string} at @returns {string[]} */
-function leaves(value, at) {
+/** One line per leaf of `value`: its key path and its type, list items merged. */
+function leaves(value: any, at: string): string[] {
   if (Array.isArray(value)) return value.length ? value.flatMap(v => leaves(v, `${at}[]`)) : [`${at}[]`];
   if (!isObject(value)) return [`${at}: ${value === null ? 'null' : typeof value}`];
   if (at && Object.keys(value).length === 0) return [`${at}: {}`];
   return Object.entries(value).flatMap(([k, v]) => leaves(v, `${at ? `${at}.` : ''}${NAME_MAPS.includes(at) ? '<name>' : k}`));
 }
 
-/** A file as a document: JSON, TOML, YAML, or a Markdown file's header; null for one with none. @param {string} rel @param {string} text */
-function documentOf(rel, text) {
+/** A file as a document: JSON, TOML, YAML, or a Markdown file's header; null for one with none. */
+function documentOf(rel: string, text: string): any {
   if (rel.endsWith('.json')) return JSON.parse(text);
   if (rel.endsWith('.toml')) return depsRequire('smol-toml').parse(text);
   if (rel.endsWith('.yaml')) return depsRequire('yaml').parse(text);
@@ -54,22 +55,22 @@ function documentOf(rel, text) {
   return header ? depsRequire('yaml').parse(header[1]) : null;
 }
 
-/** The form of a whole file, under the name `shown`. @param {string} shown @param {string} rel @param {string} text */
-function fileForm(shown, rel, text) {
+/** The form of a whole file, under the name `shown`. */
+function fileForm(shown: string, rel: string, text: string) {
   const doc = documentOf(rel, text);
   return doc === null ? [`${shown}: text`] : leaves(doc, '').map(l => `${shown}: ${l}`);
 }
 
-/** The form of a Codex rules file: each call's name and its argument names, one argument a line or all on one; and whether any other text is left. @param {string} rel @param {string} text */
-function rulesForm(rel, text) {
+/** The form of a Codex rules file: each call's name and its argument names, one argument a line or all on one; and whether any other text is left. */
+function rulesForm(rel: string, text: string) {
   const bare = text.replace(/\r/g, '').replace(/^\s*#.*$/gm, '').replace(/"(?:[^"\\]|\\.)*"/g, '""');
   const call = /^(\w+)\(([\s\S]*?)\)$/gm;
   const lines = [...bare.matchAll(call)].map(([, name, body]) => `${rel}: ${name}(${[...body.matchAll(/(?:^|, )\s*(\w+) = /gm)].map(m => m[1]).sort().join(', ')})`);
   return { lines, unread: lines.length === 0 || bare.replace(call, '').trim() !== '' };
 }
 
-/** The parts one hook serves, from the script it starts and that script's arguments. A name that starts with `hook ` is a hook no part claims. @param {any} hook @param {string} id its harness */
-function hookParts(hook, id) {
+/** The parts one hook serves, from the script it starts and that script's arguments. A name that starts with `hook ` is a hook no part claims. */
+function hookParts(hook: any, id: string): string[] {
   const words = [hook.command, ...(hook.args ?? [])].join(' ').replaceAll('\\', '/');
   const script = /\.pact\/([\w-]+)\/([\w-]+)\.(?:mjs|cmd)/.exec(words);
   if (!script) return ['hook that starts no script of the pact'];
@@ -81,21 +82,18 @@ function hookParts(hook, id) {
 
 /**
  * The parts found in `files` (path under the home folder, to its text), and what no part covers.
- * @param {Record<string, File>} files @param {any[]} known harnesses/known.json
- * @returns {{ forms: Forms, unknown: string[] }}
  */
-export function partsOf(files, known) {
-  /** @type {Record<string, Record<string, Set<string>>>} */
-  const found = Object.fromEntries(known.map(h => [h.id, {}]));
-  const unknown = new Set();
-  const add = (id, part, lines) => {
+export function partsOf(files: Record<string, File>, known: any[]): { forms: Forms; unknown: string[] } {
+  const found: Record<string, Record<string, Set<string>>> = Object.fromEntries(known.map(h => [h.id, {}]));
+  const unknown = new Set<string>();
+  const add = (id: string, part: string, lines: string[]) => {
     found[id][part] ??= new Set();
     for (const l of lines) found[id][part].add(l);
   };
-  const plain = p => p.replace(/^~\//, '');
+  const plain = (p: string) => p.replace(/^~\//, '');
   for (const [rel, { text, link = false }] of Object.entries(files)) {
     const h = known.find(x => [x.rules.path, x.agents.dir, x.skills?.dir, x.commands?.dir, x.hooks.file].some(p => p && plain(p).split('/')[0] === rel.split('/')[0]));
-    const under = dir => (dir && rel.startsWith(`${plain(dir)}/`) ? rel.slice(plain(dir).length + 1) : null);
+    const under = (dir?: string) => (dir && rel.startsWith(`${plain(dir)}/`) ? rel.slice(plain(dir).length + 1) : null);
     if (!h) unknown.add(rel);
     else if (rel === plain(h.rules.path)) add(h.id, 'rules', fileForm(rel, rel, text));
     else if (under(h.agents.dir)) add(h.id, 'agents', fileForm(rel.replace(/[^/]+(\.\w+)$/, '<name>$1'), rel, text));
@@ -142,8 +140,8 @@ const FIELDS = Object.freeze({
   unproved: ['form', 'claim', 'issue'],
   missing: ['claim', 'issue'],
 });
-/** What is wrong with an entry on its own, or null. @param {any} e @param {(rel: string) => boolean} exists */
-function entryFault(e, exists) {
+/** What is wrong with an entry on its own, or null. */
+function entryFault(e: any, exists: (rel: string) => boolean): string | null {
   const fields = Object.hasOwn(FIELDS, e.status) ? FIELDS[e.status] : null;
   if (fields === null) return `its status is not ${Object.keys(FIELDS).join(', ')}`;
   const lacks = fields.filter(f => !e[f]?.length);
@@ -154,16 +152,13 @@ function entryFault(e, exists) {
   return exists(e.evidence) ? null : 'its evidence file does not exist';
 }
 
-/** The hook events a form's lines name. @param {string[]} lines */
-const eventsOf = lines => new Set(lines.map(l => /: [\w-]+\.([A-Z]\w*)\[\]/.exec(l)?.[1]).filter(Boolean));
+/** The hook events a form's lines name. */
+const eventsOf = (lines: string[]) => new Set(lines.map(l => /: [\w-]+\.([A-Z]\w*)\[\]/.exec(l)?.[1]).filter(Boolean));
 
 /**
  * Every way the parts found and the record disagree, each as a text that names the part, the harness and the file.
- * @param {{ forms: Forms, unknown: string[] }} found @param {any} record harnesses/verified.json
- * @param {(rel: string) => boolean} exists whether a repo path exists
- * @returns {string[]}
  */
-export function check({ forms, unknown }, record, exists) {
+export function check({ forms, unknown }: { forms: Forms; unknown: string[] }, record: any, exists: (rel: string) => boolean): string[] {
   const ids = Object.keys(forms);
   const out = unknown.map(u => `no part covers ${u}\nNEXT: add it to the table in ${TABLE}, then record its part for every harness in ${RECORD_FILE}.`);
   const parts = new Set(ids.flatMap(id => [...Object.keys(forms[id]), ...Object.keys(record[id]?.parts ?? {})]));
@@ -171,7 +166,7 @@ export function check({ forms, unknown }, record, exists) {
     for (const id of ids) {
       const entry = record[id]?.parts?.[part];
       const now = forms[id][part];
-      const say = (why, more = []) => out.push([
+      const say = (why: string, more: string[] = []) => out.push([
         `${part} on ${id}: ${why} (${RECORD_FILE})`,
         ...more,
         ...(now ? [`  its form now: ${JSON.stringify(now)}`] : []),

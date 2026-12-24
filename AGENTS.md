@@ -111,7 +111,7 @@ This section covers installing the pact itself, not other packages or tools.
   test runs in CI; if neither can, the record says so. Each part of
   the install (a hook, a rules file, an allow rule) has an entry for every
   harness under `parts` in [`harnesses/verified.json`](harnesses/verified.json):
-  checked, unproved or missing. `gates/tests/harness-parts.test.mjs` fails when
+  checked, unproved or missing. `gates/tests/harness-parts.test.mts` fails when
   one is absent or the part's form changed.
 - Each family of checks a change adds or tightens in the gate's code (`gates/`
   but its tests and CI's three checks, `.github/workflows/`,
