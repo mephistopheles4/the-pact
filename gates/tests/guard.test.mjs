@@ -277,6 +277,8 @@ const NAME_MENTIONED = [
   'git commit -m "docs: OP_SERVICE_ACCOUNT_TOKEN=x is an example" > /dev/null',
   'git grep -n the-pact-signet -- docs',
   'grep "OP_SERVICE_ACCOUNT_TOKEN=" docs/signet.md 2>/dev/null',
+  'grep "OP_SERVICE_ACCOUNT_TOKEN=" docs/signet.md > found.txt',
+  "grep -rn --include '*.md' the-pact-signet docs",
   "rg -n -g '*.md' the-pact-signet",
   'findstr /s /i the-pact-signet docs',
   'rg -A 3 the-pact-signet pact/tools',

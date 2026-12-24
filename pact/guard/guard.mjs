@@ -1613,9 +1613,8 @@ const SHELL_PROGRAMS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish', 'pws
 /** The kinds a contains row's `mention` may name: what a word that only mentions the row's text looks like depends on it. */
 const MENTION_KINDS = Object.freeze(['variable', 'folder', 'name', 'code']);
 const SEARCH_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'findstr', 'select-string', 'sls']);
-const PRINT_PROGRAMS = new Set(['echo', 'printf', 'write-output', 'write-host']);
 /** Programs whose words are read as text. git can run one, as `git bisect run` does, which the threat model accepts. */
-const TEXT_PROGRAMS = new Set(['git', 'gh', ...PRINT_PROGRAMS]);
+const TEXT_PROGRAMS = new Set(['git', 'gh', 'echo', 'printf', 'write-output', 'write-host']);
 const READ_PROGRAMS = new Set(['ls', 'dir', 'cat', 'head', 'tail', 'wc', 'stat', 'diff', 'get-content', 'get-childitem', 'get-item', 'test-path', ...[...SEARCH_PROGRAMS].filter(p => p !== 'sed')]);
 /** Programs whose words are files, so a quoted one with a space is a path, not text. */
 const FILE_PROGRAMS = new Set([...READ_PROGRAMS, 'cp', 'mv', 'rm', 'del', 'cd', 'copy-item', 'move-item', 'remove-item']);
@@ -1624,19 +1623,18 @@ const QUOTED_USE_PROGRAMS = new Set(['eval', 'awk', 'gawk', 'security', 'secret-
 const RUNTIME = /^(?:node|bun|deno|pythonw?[\d.]*|py|perl|ruby|php)$/;
 /** A word that starts as a path does, on its own or as an option's value. */
 const PATH_START = /^(?:-{0,2}[\w-]*[=:])?@?(?:[~/.$%\\]|[A-Za-z]:[\\/])/;
-/** A runtime's flag whose value is code, joined to it or not. */
-const INLINE_CODE = /^(?:-[A-Za-z]{0,6}[ceEpr]|--(?:eval|print))/;
 /** A redirect in a word whose quoted parts are taken out; one to another stream, as in 2>&1, is none. */
 const REDIRECT = /[<>](?!&[\d-])/;
-/** A redirect that writes what a program prints to a file. */
-const WRITES = /^(?![2-9]>)[^>]*>(?!&[\d-])/;
+/** A redirect that writes what a program prints to a file, not to the null device. */
+const WRITES = /^(?![2-9]>)[^>]*>(?!&[\d-])(?!>?(?:\/dev\/null|\$null)$)/;
 /** What a search program's flags say about its pattern: the next word is it, this word holds it, a file does or none is taken, the next word is something else. */
 const SEARCH_FLAGS = {
   pattern: /^(?:-[A-Za-dg-z]{0,4}e|--regexp|--expression)$/,
   joined: /^(?:-[A-Za-dg-z]{0,4}e.|--(?:regexp|expression)=|\/[cC]:)/,
   none: /^(?:-[A-Za-dg-z]{0,4}f|--files?$|--file=|\/[gG]:)/,
-  value: /^(?:-[A-Za-z]{0,4}[ABCdgjmt]|--(?:i?glob|type(?:-not)?|include|exclude(?:-dir)?|max-count|max-depth|threads|(?:after-|before-)?context))$/,
+  value: /^--(?:include|exclude(?:-dir)?)$/,
 };
+const RG_VALUE = /^(?:-[A-Za-z]{0,4}[gtT]|--(?:i?glob|type(?:-not)?|colou?r))$/;
 const SELECT_STRING_FLAGS = {
   pattern: /^-pattern$/i,
   joined: /^-pattern:/i,
@@ -1661,7 +1659,7 @@ function mentionProgramAt(tokens) {
 
 /**
  * Which words are a search program's pattern, its name at `at`: each value of a pattern flag, or else the first word
- * that is no flag and no flag's value. PowerShell's `a, b` is one value.
+ * that is no flag and no flag's value, a number after a flag being one. PowerShell's `a, b` is one value.
  * @param {string[]} tokens @param {number} at @returns {Set<number>}
  */
 function patternWords(tokens, at) {
@@ -1690,8 +1688,8 @@ function patternWords(tokens, at) {
       given = true;
       found.add(i);
     } else if (flags.none.test(t)) given = true;
-    else if (flags.value.test(t) || (prog === 'rg' && /^--colou?r$/.test(t))) i = lastOf(i + 1);
-    else if (first === -1 && !t.startsWith('-') && !(prog === 'findstr' && t.startsWith('/'))) {
+    else if (flags.value.test(t) || (prog === 'rg' && RG_VALUE.test(t))) i = lastOf(i + 1);
+    else if (first === -1 && !t.startsWith('-') && !(/^\d+$/.test(t) && tokens[i - 1].startsWith('-')) && !(prog === 'findstr' && t.startsWith('/'))) {
       first = i;
       i = lastOf(i);
     }
@@ -1718,21 +1716,18 @@ function textInUse(tokens, raws, row) {
   const expands = new RegExp(`(?:\\$\\{?(?:env:)?|%)${name}`, 'i');
   const assigns = new RegExp(`(?<!\\w)${name}\\}?\\s*=`);
   const unquoted = raws.map(r => r.replace(/'[^']*'|"[^"]*"/g, ''));
-  const written = PRINT_PROGRAMS.has(prog) && unquoted.some(u => WRITES.test(u));
-  let runtime = false;
+  const written = unquoted.some((u, i) => WRITES.test(u) && !(u.endsWith('>') && /^(?:\/dev\/null|\$null)$/.test(tokens[i + 1])));
   let runsText = false;
   return tokens.map((t, i) => {
-    if (runtime && INLINE_CODE.test(t)) runsText = true;
     const opened = (FILE_PROGRAMS.has(prog) && !patterns.has(i)) || (i > 0 && RUNTIME.test(programName(tokens[i - 1])));
-    const quoted = /\s/.test(t) && !runsText && !opened && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
+    const quoted = /\s/.test(t) && (!runsText || tokens[i - 1] === '--test-name-pattern') && !opened && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
     const p = programName(t);
-    if (RUNTIME.test(p)) runtime = true;
-    if ((UNREAD_WRAPPERS.has(p) && tokens[i - 1] !== 'app-auth') || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p)) runsText = true;
+    if ((UNREAD_WRAPPERS.has(p) && tokens[i - 1] !== 'app-auth') || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p) || (RUNTIME.test(p) && tokens[i + 1]?.startsWith('-'))) runsText = true;
     const known = i > at && (patterns.has(i) || TEXT_PROGRAMS.has(prog) || (row.mention === 'code' && READ_PROGRAMS.has(prog)));
     if (!known && !quoted) return t;
     if (REDIRECT.test(unquoted[i]) || (i > 0 && /[<>]$/.test(unquoted[i - 1]))) return t;
-    if (row.mention === 'folder' && !quoted && (inFolder.test(t) || (prog === 'git' || prog === 'gh') && !patterns.has(i) && !/^-[SG]$/.test(tokens[i - 1]) && bareFolder.test(t))) return t;
-    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (written && assigns.test(t)))) return t;
+    if (row.mention === 'folder' && !quoted && (inFolder.test(t) || (prog === 'git' || prog === 'gh') && !patterns.has(i) && !/^-[SG]$/.test(tokens[i - 1]) && !t.startsWith('--grep=') && bareFolder.test(t))) return t;
+    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (written && !patterns.has(i) && assigns.test(t)))) return t;
     return '';
   }).join(' ');
 }
