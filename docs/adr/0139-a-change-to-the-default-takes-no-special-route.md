@@ -2,7 +2,7 @@
 
 AGENTS.md no longer has the bullet that sent a change to the pact's default through the sensitive route with the security pair (#484). A change to `builder/presets/level-3-full.json`, `builder/default-config/`, `builder/default-config.mjs`, the installer's choice of the default or `cloud-sessions/pin-floor` now takes the pact's tiers and sensitive route like any other change here, as [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md) says, with no exception.
 
-This reverses the part of [ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) headed "A change to the default is sensitive work". The rest of 0094 stands: the default configuration, the installer's choice, the `skills` list. The three places that repeated the rule lose it too: the comment in `builder/default-config.mjs`, `docs/agents/changing-rules.md` and `CONTEXT.md`'s "Security-set lens" entry.
+[ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) holds the default configuration, the installer's choice and the `skills` list. It once held the rule this drops. The three places that repeated the rule lose it too: the comment in `builder/default-config.mjs`, `docs/agents/changing-rules.md` and `CONTEXT.md`'s "Security-set lens" entry.
 
 ## Why
 

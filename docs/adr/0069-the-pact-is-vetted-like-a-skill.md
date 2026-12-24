@@ -22,9 +22,22 @@ The install gate checks install mechanics only. What the pact's files say, and w
 - **The checks cost more than they bought.** Each content rule needed its own bad cases, its builder mirror and its docs, and every change to the pact's text ran into them. They defended against a crafted configuration and a model that ignores its rules, neither of which a word check stops: a gate can hold text, not make a model obey it.
 - **The pact is a skill.** Like any skill, it is text and agent files a person installs into their own Claude home. The harness's own checks, and the owner's reading of the commit, are what any skill gets.
 
+## What two pieces of the gate are for
+
+These came with the first cut of the gate's text checks, in #261, and stand.
+
+- **The security-set lenses are a fixed list,** `SECURITY_SET` in `gates/render-core.mjs`, beside the signs the renderer reads from each agent's own file. The renderer used to read the list from a clause in the rules file. Once the clause went, `data-lens` would have lost its mark with no error. The list refuses nothing.
+- **The lens procedure is a file of its own,** `pact/review.md`, installed to `~/.pact/review.md`. It is long and read only when a lens runs, so in the rules file it would cost every session. Seam A refuses a commit without it (`review-file`).
+
 ## What was weighed
 
 - **Keep the tool allow-list as the one content check.** Rejected by the owner: a lens's tools are in its committed file, in the diff the owner vets.
+- **Keep one or two pinned blocks as a tripwire.** #261 did, and this decision dropped them: a wording check ties the gate to one layout of the rules file, and every rewrite runs into it.
 - **Keep the text scanner.** Kept: it is cheap, shared with the configuration reader, and keeps what a reader sees equal to what the model reads.
 
 Supersedes in part [ADR 0067](0067-every-agent-can-be-set-on-any-claude-code-model.md) (the model shape) and the gate's pinned blocks and tool allow-list wherever earlier ADRs set them.
+
+## How this was decided
+
+- **2026-10-12** on #262, phase 2: the owner's decision in chat.
+- **2026-12-23.** PACT-406: the security-set list, the lens procedure's own file and the weighing of the pinned blocks moved here from ADR 0061, which is deleted.

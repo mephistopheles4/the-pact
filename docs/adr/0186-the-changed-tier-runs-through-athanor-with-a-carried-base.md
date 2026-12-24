@@ -2,7 +2,7 @@
 
 The gate's `changed` tier had no local route (PACT-171). The hook refuses a host `changed` run while athanor works, and `athanor.json` had no command for it, since athanor's snapshot was one synthetic commit with no history to diff against. athanor 0.2.0 and later carries a named base: the history from the merge base of the base and HEAD onward, with the base's ref pointing at its tip inside the container.
 
-This supersedes the "`full` and `fast` only" decision of [ADR 0096](0096-the-gates-tests-run-locally-through-athanor.md), and the version rule there.
+[ADR 0096](0096-the-gates-tests-run-locally-through-athanor.md) holds the rest of what `athanor.json` does.
 
 ## Decisions
 

@@ -16,7 +16,7 @@ After an apply verifies, and only then, the install prunes old backups. It keeps
 
 ## The sweep exception
 
-For #272 only, the owner set aside [ADR 0057](0057-a-gate-test-names-what-it-backs-and-earns-its-place.md)'s D2, "no sweep of the existing suite" (q3): a one-off sweep cut tests that only guard another test or a test helper, restate the harness or the model's judgment, or are minus-one duplicates. The never-cut lists outranked those criteria, together with the issue's keep list, the controls the threat model names and the tests that back an ADR in force. The sweep cut two tests, both in `no-skill-names.test.mjs`, each a minus-one duplicate of a bad case beside it; its list is on the issue. Four more it first cut went back at Test, because their named cover could not catch what they caught. D2 stands for all other work.
+[ADR 0057](0057-a-gate-test-names-what-it-backs-and-earns-its-place.md)'s rule looks only at tests a change adds or edits. For #272 only, the owner allowed a sweep of the existing suite (q3), which cut tests that only guard another test or a test helper, restate the harness or the model's judgment, or are minus-one duplicates. The never-cut lists outranked those criteria, together with the issue's keep list, the controls the threat model names and the tests that back an ADR in force. The sweep cut two tests, both in `no-skill-names.test.mjs`, each a minus-one duplicate of a bad case beside it; its list is on the issue. Four more it first cut went back at Test, because their named cover could not catch what they caught. The exception was for #272 alone.
 
 ## Why
 
@@ -33,4 +33,4 @@ For #272 only, the owner set aside [ADR 0057](0057-a-gate-test-names-what-it-bac
 ## How this was decided
 
 - **2026-10-18** on #272: spec revision 5, its threat-model texts and the ticket cut, approved by the owner on the sensitive route and relayed by the head chef, with the owner's answers q1 to q16.
-- **2026-10-19:** by the owner's word, relayed by the head chef, T0, T2 and T3 shipped as one pull request, and R47 was reworded: the backups get the Claude home folder's access, with no claim that the folder is owner-only and no confirmation gate. The Unix modes stay (q1 of the build). This ADR amends in part ADR 0057 (D2, for #272 only).
+- **2026-10-19:** by the owner's word, relayed by the head chef, T0, T2 and T3 shipped as one pull request, and R47 was reworded: the backups get the Claude home folder's access, with no claim that the folder is owner-only and no confirmation gate. The Unix modes stay (q1 of the build). The sweep was an exception to ADR 0057, for #272 only.

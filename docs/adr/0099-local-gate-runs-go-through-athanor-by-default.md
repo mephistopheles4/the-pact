@@ -1,6 +1,6 @@
 # Local gate runs go through athanor by default
 
-Local runs of the gate's tests go through athanor by default (#369): `athanor run fast` while building, and `athanor run`, the full suite, after a rebase or merge that brought in other work and after a final change set. This amends [ADR 0096](0096-the-gates-tests-run-locally-through-athanor.md), which kept the host as the default and athanor as an option.
+Local runs of the gate's tests go through athanor by default (#369): `athanor run changed` while building, and `athanor run`, the full suite, after a rebase or merge that brought in other work and after a final change set. How athanor runs them is in [ADR 0096](0096-the-gates-tests-run-locally-through-athanor.md).
 
 ## Why
 
@@ -9,8 +9,11 @@ Local runs of the gate's tests go through athanor by default (#369): `athanor ru
 
 ## What stays on the host
 
-- **`full` before an install:** the install runs on the host's system, and athanor's run skips the Windows-only cases.
-- **`changed`, for a quick pick:** athanor tests one synthetic commit with no base to diff against.
-- **Any run when athanor can't run:** no Docker, or a copy older than `4121c28`, which the owner updates.
+Only a run athanor can't do: no Docker, or a copy older than 0.2.0, which the owner updates. It is then `fast` or `full`, with a reason given ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)).
 
-Test evidence is still CI's two jobs, and nothing from athanor is posted.
+Test evidence is CI's three jobs ([ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md)), and nothing from athanor is posted.
+
+## How this was decided
+
+- **2026-10-23.** #369, by the owner in chat.
+- **2026-12-23.** PACT-406: `changed` runs through athanor too, and no run on the host is due before an install. The page said otherwise.

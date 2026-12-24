@@ -1,6 +1,6 @@
 # The stop switch is removed
 
-The `session-stop-deny` setting goes, with no stand-in (PACT-116). Replaces ADR 0169, under which the switch also held back the cleaner's stop, and [ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md) in part. The owner never asked for it. Their words, in the lead's chat as the issue quotes them: "remove that, that was added by drift i never asked for"; and, relayed by the lead, in the PACT-116 comment "Decision (relayed): no security pair; remove the switch completely": "And I never asked for this tool, so please nuke it hard."
+The `session-stop-deny` setting goes, with no stand-in (PACT-116). Replaces ADR 0169, under which the switch also held back the cleaner's stop. The switch came with [ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md), whose rule on deny rules stands. The owner never asked for it. Their words, in the lead's chat as the issue quotes them: "remove that, that was added by drift i never asked for"; and, relayed by the lead, in the PACT-116 comment "Decision (relayed): no security pair; remove the switch completely": "And I never asked for this tool, so please nuke it hard."
 
 ## What changed
 

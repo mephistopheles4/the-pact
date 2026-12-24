@@ -1,29 +1,28 @@
-# The pact sets no ask rules and defers to the harness
+# The pact defers to the harness for prompts
 
-Superseded in part by [0151](0151-the-cleaner-forces-only-on-an-override-tag.md): the cleaner's switch adds two ask rules.
-
-Superseded in part by [0194](0194-the-install-asks-before-an-agent-types-into-your-terminal.md): the install adds an ask rule on typing into your terminal while Claude Code is in.
-
-The settings overlay no longer sets `permissions.ask`. The pact's 52 ask rules, on the install's apply, its review folder, its record, rulesets and branch protection, and edits under `~/.claude/`, are retired. The install takes them out of a live `settings.json`, so the prompts stop after the next install. This supersedes [ADR 0041](0041-a-required-ci-check-guards-main.md) in part, and replaces ADRs 0042, 0049 and 0052, which set or trimmed the rules on the installer, its record and rulesets (#265).
+The pact leaves it to the harness to ask before a risky step. Its settings overlay sets no ask rule, and the install takes out the ones an older pact set. It adds an ask rule only where a decision of its own calls for one. There are three today.
 
 ## What it covers
 
-- **The overlay** keeps only what Claude Code doesn't set on its own: auto mode, the agent-teams flag, the model, output-style and usage settings. It holds no `permissions.ask`.
-- **Seam A** no longer requires any ask rule. The settings allow-list holds no ask list, so an overlay that sets one fails as `settings-unlisted`. The banned keys, the mode pinned to `auto` and default-deny stand.
-- **The install** holds the 56 retired rules as `RETIRED_ASK`: the 52, and four broad installer rules an older pact had retired from its overlay but left in live files: `PowerShell(*install.mjs*)`, `PowerShell(*install-run.mjs*)`, `Bash(*nstall.mjs*)` and `Bash(*nstall-run.mjs*)`. Its merge drops each from the live ask list, matched exactly and case-sensitively, after the union it already did. A rule of the owner's own that only looks like one stays. The dry run prints one `- permissions.ask:` line per removal, from the pact's own constant, and a `NOTE:` with the count. The post-apply guard checks auto mode and that no retired rule is left.
-- **The cloud copy** carries the new overlay. Its jq merge is unchanged: a cloud container starts from the image's settings, which hold no retired rule.
+- **The overlay** (`pact/settings.overlay.json`) sets auto mode, the usage line and the pact's hooks. It holds no `permissions.ask`, and seam A, the install's check of the files it stages, refuses one as `settings-unlisted`. That check also refuses the banned keys, and any mode but `auto`.
+- **The three ask rules the install adds,** each recorded, so that only a rule the install added is taken out again:
+  - two on `cleaner.mjs remove --override`, for Bash and PowerShell, while the cleaner is on ([ADR 0151](0151-the-cleaner-forces-only-on-an-override-tag.md));
+  - one on typing into your own terminal, while Claude Code is in the install ([ADR 0194](0194-the-install-asks-before-an-agent-types-into-your-terminal.md)).
+- **The 56 retired rules** (`RETIRED_ASK`): 52 that the overlay once set, on the install's apply, its review folder, its record, rulesets and branch protection, and edits under `~/.claude/`; and four broad installer rules that an even older pact left in live files: `PowerShell(*install.mjs*)`, `PowerShell(*install-run.mjs*)`, `Bash(*nstall.mjs*)` and `Bash(*nstall-run.mjs*)`. The install drops each from the live ask list, matched exactly and case-sensitively. A rule of the owner's own that only looks like one stays. The dry run names each removal and gives the count, and the check after an apply sees that none is left.
 
-## What now stands in the rules' place
+## What stands where a rule stood
 
 - **Edits under `~/.claude/` and to `~/.claude.json`:** Claude Code's protected paths. In auto mode an edit there goes to its classifier.
-- **The install's apply:** auto mode's classifier, which reads the rules that make an install the owner's call, and the pinned `install-go-ahead` block in `AGENTS.md`. Nothing prompts. A lead's start prompt can clear a soft block. The threat model's R22 records it.
-- **`gh` commands on rulesets or branch protection:** only the classifier's default soft blocks. The threat model's R24 and R27 record it.
-- **A dry run with `--review-folder`:** its own folder checks, which refuse the Claude home and any `.claude` folder. It writes the owner's block text unprompted. R22 records it.
+- **The install's apply:** auto mode's classifier, and `AGENTS.md`, "Installing the pact", which says when an install waits for the owner. Nothing prompts, and a lead's start prompt can clear a soft block.
+- **`gh` commands on rulesets or branch protection:** only the classifier's own soft blocks.
+- **A dry run with `--review-folder`:** its own folder checks, which refuse the Claude home and any `.claude` folder. It writes the owner's block text with no prompt.
+
+The threat model accepts what gets past these under [The pact gets loosened](../threat-model.md#accepted-threat-classes).
 
 ## Why
 
 - **The owner asked for it.** "I don't even need the prompts anymore", and, on keeping a few edit asks, "We are trying to do what the harness already does again" (#265, from chat on 2026-10-11).
-- **The rules misfired on mentions.** A `gh` command whose body said "ruleset" prompted the owner (#239's T1). The pact's own tests carried a model of Claude Code's matcher, the cost of a guard that matches text.
+- **The rules misfired on mentions.** A `gh` command whose body said "ruleset" prompted the owner. The pact's own tests carried a model of Claude Code's matcher, the cost of a guard that matches text.
 - **The pact states only what the harness can't.** Claude Code guards its own configuration, and auto mode's classifier weighs edits that loosen permissions or rewrite instructions.
 
 ## What matching command text can't do
@@ -63,3 +62,4 @@ No rule asks before an older commit's `install.ps1` runs. A fooled session, such
 
 - **2026-10-11** in mephistopheles4/the-pact#265: the owner decided to drop the ask rules. On spec revision 2 the owner chose proceed, no block rule and no review-folder refusal. The security pair read the spec and the diff.
 - **2026-12-23.** PACT-402: the four broad rules, the by-hand removal and the rollback risk moved here from ADRs 0042, 0049 and 0052, which are deleted.
+- **2026-12-23.** PACT-406 rewrote the page to say what holds. The title used to say the pact sets no ask rules, which ADRs 0151 and 0194 had changed. The file is renamed to match.

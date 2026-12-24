@@ -1,31 +1,33 @@
 # One layer per test file
 
-A gate test file holds install cases, or cases that never install, never both. A file is in the install tier when it imports the install harness or names the install script (ADR 0030), so a case that never installs, written in such a file, waited on the installs around it and ran outside `fast`. The rule keeps those cases in `fast`, and a guard keeps the install tier pure.
+A gate test file holds install cases, or cases that never install, never both. The runner puts a whole file in the install tier when it imports the install harness ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)), so a case that never installs, written in such a file, waits on the installs around it and drops out of `fast`.
 
-- **The split (#140, T6).** Four files mixed the two layers: `settings`, `builder-page`, `agent-settings` and `cross-install`. Each split in two. The larger part, in each case the part that never installs, kept the file's name, so the fewest cases moved. The 55 install cases went to new files: `settings-install`, `builder-install`, `agent-settings-install` and `cross-script-install`. The guard found two more strays in other install files, a text check of the settings overlay in `config-install` and a project check run with its own environment in `install-project`; they went to `settings` and a new `project-home`. Every move changes the file only, byte for byte, with a line in `moves.tsv`, a list since deleted.
-- **The guard.** When imported, the install harness registers a root-level `beforeEach` that zeroes a count, and an `afterEach` that fails a test whose count is still zero, naming it. Each test file runs in its own process, and its tests run one at a time, so the count is per test. It is per top-level test: a subtest's installs count toward the test it runs in, and a subtest isn't checked on its own, so a subtest that reads its parent's install passes. (The first build reset the count for each subtest, which failed such a parent; move 4's `behaviour-lens` found it.) `install()` counts, and so does `spawnInstall(args, options)`, which runs pwsh and refuses unless an argument names the install script. A test that starts the script without `install()` uses it.
-- **A skip is exempt.** Several install cases call `t.skip()` when the machine can't plant them. Node keeps a skipped test's status over a throw from the hook, on Node 20.20 and 24.14 alike, so the guard needs no record of skips of its own. A test pins it, so a Node that changed this would fail the skipped cases, not pass them.
-- **`makeRepo` and `git` are not installs.** A test that builds a repo and never runs the script fails the guard.
-- **Reading the script's text is not running it.** A test that only reads the install script, or holds rule text naming it, belongs in a file that never installs. Since a test file that names the script is in the install tier, such a file reads it through `installScriptText()` in `gate/tests/helpers.mjs`, and the settings guard's rule lists, which name it, live in `gate/tests/settings-rules.mjs`. The runner reads only a test file's own text for the name (`run.test.mjs` pins that a helper naming it as data doesn't move its importers).
-- **Its tests.** `gate/tests/purity-guard.test.mjs` runs planted install-tier files that import the real harness in a child `node --test`: one that neither installs nor skips fails, naming the test; one that skips passes; `install()` and `spawnInstall` count, per top-level test, subtests included; one that calls only `makeRepo` and `git` fails; and `spawnInstall` refuses a pwsh run that names no install script. Eight broken guards were each seen to fail at least one of them. It also pins the split files to their tiers. It never imports the harness itself, so it runs in `fast`.
-- **What `changed` picks for a split file.** The runner picks a test that names a changed path. The install halves name what they read, so a change to the settings overlay, an agent file or the builder page still picks them; `builder-install` and `cross-script-install` name the builder page and `cross/render-check.mjs` in their headers for that. Fourteen paths that only the non-install half reads (the docs indexes, README, the example blocks, the scriptorium skill and scout) no longer pick the install half, which never reads them.
+- **Where a case goes.** A case that runs the install goes in a file that imports `install-harness.mjs`. Every other case goes in a file that doesn't.
+- **Building a repo is not an install.** A test that makes a repo and never runs the install belongs in a file that never installs.
+- **Reading the install's code is not running it.** A test of the install's decisions imports `gates/install-core.mjs`, or reads the file, from a file that never installs.
+- **The harness refuses a call that isn't an install.** `spawnNodeInstall` and its async form throw unless an argument names the install script.
+- **Review holds the rule.** No test checks it.
+
+The rule for someone writing a test is in [gate tests](../agents/gate-tests.md#writing-a-gate-test).
 
 ## Why
 
-- **The cases that never install belong in `fast`.** From the T1 baseline's per-case times, the four files held about 266 such cases and 74 s of summed time (#140's spec, S1). In `fast`, a session checks them without waiting on installs, and seam A and render cases among them run in-process through the cores (ADR 0032).
-- **The runner sorts whole files, not cases.** It reads imports and text, so a file is one layer or the other. One rule per file keeps the tiers honest without a second classifier.
-- **A guard, not a convention.** Without it, the next case added to an install file beside its installs would quietly put a fast case back in the slow tier.
+- **The cases that never install belong in `fast`.** When the rule was made, four mixed files held about 266 such cases, 74 seconds of summed time. In `fast`, a session checks them without waiting on installs.
+- **The runner sorts whole files, not cases.** One rule per file keeps the tiers honest without a second classifier.
 
-## Considered and rejected
+## Not chosen
 
-- **The fallback design: `install()` takes the test context.** The spec's fallback, if a root-level hook couldn't fail a test on either Node. The hook works on both, and the fallback would have changed every install call.
-- **Wrapping `t.skip()` to record skips.** The first build did it. A mutation run showed the wrapper changed nothing, since Node already keeps the skip, so it was a check that could not fail, and it was removed.
-- **An exception list for text-only tests in install files.** The spec allows no exception but a skip; a test that reads the script's text has a home in `fast`.
-- **Teaching the runner that text reads are not installs.** The runner is on the probe floor, and its rule is deliberately wide: any file whose text names the script is install tier. Narrowing it is a loosening.
+- **Teaching the runner which cases install.** A second classifier could pick too few tests. A file that is one layer or the other needs none.
+- **A list of exceptions for text-only tests in install files.** Such a test has a home in `fast`.
 
-## Known limits
+## Limits
 
-- **`spawnInstall` checks a name, not a run.** A pwsh call whose arguments merely mention the script counts as an install. The guard catches a test that forgot to install, not one written to fool it.
-- **A helper can still run the script unseen.** The runner reads only the test file's own text and its imports to the harness, so a helper that started pwsh on the script would leave its importer in `fast`. That gap is the runner's (ADR 0030), not new here; `installScriptText()` hands back text, not a path.
-- **Amended by [ADR 0034](0034-test-helpers-split-by-what-they-touch.md) (#151):** `installScriptText()` moved from `gate/tests/helpers.mjs`, now deleted, to `gate/tests/gate-files.mjs`.
-- **Amended by [ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md) (#166):** the install is `gate/install.mjs`, so `spawnInstall` and `installScriptText()` are gone. `spawnNodeInstall` counts a Node run that names the install script, and a test that only reads the install reads `install-core.mjs`. A test file that names `install.ps1` is still put in the install tier.
+- **A stray case is seen only in review.** A case that never installs, added beside installs, makes `fast` check less and fails nothing.
+- **The harness checks a name, not a run.** A call whose arguments merely mention the install script gets through.
+- **A helper that starts the install by itself,** without the harness, would leave the tests that import it in `fast`.
+
+## How this was decided
+
+- **2026-10-08** in mephistopheles4/the-pact#140: four files that mixed the two layers were split. A guard in the harness failed a test that neither installed nor skipped.
+- **2026-11-26.** PACT-114 cut that guard with the other checks on the test machinery itself, so review holds the rule.
+- **2026-12-23.** PACT-406 rewrote the page to say what holds.

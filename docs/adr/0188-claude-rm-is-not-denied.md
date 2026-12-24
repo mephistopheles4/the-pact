@@ -1,6 +1,6 @@
 # `claude rm` is not denied
 
-The cleaner's two deny rules on a raw `claude rm`, `Bash(claude rm *)` and `PowerShell(claude rm *)`, go with no stand-in (PACT-177). Supersedes [ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md) in part, as [ADR 0176](0176-the-stop-switch-is-removed.md) did for the stop rules. The owner decided it under the trusted-machine class ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). Their words, as the issue quotes them: "I still want the block gone, pretty insane how you're even twisting the trusted machine class in the threat model with your "models are evil" bias"; and earlier, "you're the lead, it's your job to clean up. think that rule came from drift", and "trusted machine class".
+The cleaner's two deny rules on a raw `claude rm`, `Bash(claude rm *)` and `PowerShell(claude rm *)`, go with no stand-in (PACT-177). They came with [ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md), as the stop rules did that [ADR 0176](0176-the-stop-switch-is-removed.md) removed. The owner decided it under the trusted-machine class ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). Their words, as the issue quotes them: "I still want the block gone, pretty insane how you're even twisting the trusted machine class in the threat model with your "models are evil" bias"; and earlier, "you're the lead, it's your job to clean up. think that rule came from drift", and "trusted machine class".
 
 ## What changed
 
