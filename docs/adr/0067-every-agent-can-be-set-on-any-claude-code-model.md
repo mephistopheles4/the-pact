@@ -21,7 +21,7 @@ A harness other than Claude Code takes its own models; [Install](../install.md) 
 
 ## What was weighed
 
-- **A floor for the shell and web lenses, or a mark on their reports.** Rejected: the dry run lists the setting, and nothing more. The same goes for `integrity-lens`, which reads the gate's own bad cases: a cheaper model reads them less well, and may refuse security work partway. The owner accepted that.
+- **A floor for the shell and web lenses, or a mark on their reports.** Rejected: the dry run lists the setting, and nothing more. The risk is that a lens on a weaker setting may follow instructions planted in the code it reviews, or send a secret out. The same goes for `integrity-lens`, which reads the gate's own bad cases: a cheaper model reads them less well, and may refuse security work partway. The owner accepted that.
 - **A token-shape scan on the model value.** Dismissed: with the notice naming only "a custom model", a key-shaped model reaches only the person's own files and the dry run.
 
 ## How this was decided

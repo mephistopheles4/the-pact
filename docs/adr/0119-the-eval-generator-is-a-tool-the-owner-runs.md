@@ -14,7 +14,7 @@ ADR 0045 deleted the lenses' practice cases because each run cost a session the 
 
 ## The front matter
 
-`claude plugin eval` ends a case's front matter at the first `---` it meets, anywhere in the text, and the rules text holds one in its first table. The first try (#402) wrote the rules as a block scalar first in the front matter, so every with-rules run lost the case's own keys, and most of the rules went into the user prompt. The generator writes the case's keys, then the rules as one JSON string with every hyphen escaped, and reads each with copy back the eval's way before it writes anything. A gate test builds the broken layout and is seen to fail on it.
+`claude plugin eval` ends a case's front matter at the first `---` it meets, anywhere in the text, and the rules text holds one in its first table. The first try (#402) wrote the rules as a block scalar first in the front matter, so every with-rules run lost the case's own keys, and most of the rules went into the user prompt. The generator writes the case's keys, then the rules as one JSON string with every hyphen escaped, and reads each with-rules copy back the way the eval does before it writes anything. A gate test builds the broken layout and is seen to fail on it.
 
 `check` reads a first run's JSON before the rest are spent. A run passes only when each case kept its own `max_turns`, its prompt holds only the case text, and every run took one turn.
 
@@ -24,7 +24,7 @@ ADR 0045 deleted the lenses' practice cases because each run cost a session the 
 - **`--no-publish` on every printed run.** The report stays on the owner's machine.
 - **`--trust-plugin` on every printed run.** It trusts only the folder the generator just wrote. With `--json` the eval can't stop to ask, and it refuses an untrusted folder.
 - **Checked against Claude Code 2.1.310.** The flags, the front-matter reading and the JSON fields are its interfaces. After an update, generate with `--canary` and run the printed steps 1 and 2 before trusting a round.
-- **The default render runs the gate's render core in-process.** It keeps the two-part verdict and prints no error text. It doesn't hold to committed code, refuse `NODE_OPTIONS` or set a time limit: no install verdict rests on this render, which only feeds eval text the owner reads by hand.
+- **The default render runs the gate's render core in-process.** It keeps the two-part verdict ([ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md)) and prints no error text. It doesn't hold to committed code, refuse `NODE_OPTIONS` or set a time limit: no install verdict rests on this render, which only feeds eval text the owner reads by hand.
 - **The judge is not trusted alone.** Every reply is read by hand; the Haiku judge was wrong in both earlier rounds.
 
 ## What was weighed

@@ -1,8 +1,8 @@
-# Every lens runs in a pair, and a cost can limit the review
+# In a coding playbook every lens runs in a pair, and a cost can limit the review
 
 Software Delivery offers every lens in its pair, and at most two pairs run in a review round. A cost that no quality's Enough names limits the review itself (#377).
 
-- **No lens is offered alone in Software Delivery.** The builder warns about half a pair on an offer there, and in any coding playbook. A `general` playbook that isn't the default may offer one lens alone, as Social Media Post offers `reader-lens`. A lens offered alone counts as a pair.
+- **No lens is offered alone in Software Delivery.** The builder warns about half a pair on an offer there, and in any coding playbook. A playbook's kind is coding or `general`, which is any other work. A `general` one that isn't the default may offer one lens alone, as Social Media Post offers `reader-lens`. A lens offered alone counts as a pair.
 - **A cost no Enough names is counted each review round,** by its Counted as, and its At the limit says what happens then. This holds for a project's own rows in that repo too.
 - **Lens pairs is such a cost.** Its limit is 2, and the next pair becomes a trade-off. The pact's text and every preset carry it.
 - **What no limit counts or holds back:** the security pair, a lens a repo's own rules require, and the lenses of a skill the owner typed.

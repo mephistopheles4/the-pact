@@ -12,19 +12,19 @@ A lens's own file names its tools, and a lens gets only what its question needs.
 
 ## What was weighed
 
-- **Naming a checklist, such as STRIDE, without its list.** Not taken, by the owner (decision 600): the lens carries the names, since a one-line list fits. The longer text is a reference the lens reads only when its condition fits.
+- **Naming a checklist, such as STRIDE, without its list.** Not taken, by the owner: the lens carries the names, since a one-line list fits. The longer text is a reference the lens reads only when its condition fits.
 
 ## Consequences
 
 - A lens leans on the model's own knowledge of its method. No test runs a lens, so a lost catch shows only in use or in an eval round ([ADR 0136](0136-an-eval-round-is-evidence-the-owner-weighs.md)).
 - A lens with nothing to review has no written stop, `conventions-lens` apart. It relies on the template's `inconclusive` verdict, which covers only something it was handed.
 - A change that makes an accepted path easier, with no control removed or weakened, draws no finding.
-- No lens says its report may be public. The read before posting covers that. The owner declined adding it back (decision 602).
-- `conventions-lens` doesn't rule out a person's own rules, and its rule on links covers only one that leads outside the working folder. The owner declined adding more back (decision 602).
+- No lens says its report may be public. The read before posting covers that. The owner declined adding it back.
+- `conventions-lens` doesn't rule out a person's own rules, and its rule on links covers only one that leads outside the working folder. The owner declined adding more back.
 - The contracts' history is in git only.
 
 ## How this was decided
 
-- **2026-11-03.** #464 T5 cut each lens to at most 300 words and `scout` to 200, and retired the nine contracts.
-- **2026-11-26.** PACT-114 cut the tests that held the word limits (decision 197), so length is now a matter for review.
+- **2026-11-03.** #464 T5 cut each lens to at most 300 words and `scout` to 200, and retired the nine contracts. The owner's answers came through the session leading the work, as its decisions 600 and 602.
+- **2026-11-26.** PACT-114 cut the tests that held the word limits, so length is now a matter for review.
 - **2026-12-23.** PACT-402 moved what a lens may use here from ADR 0046, which is deleted. PACT-394 removed the empty `familiars/` folder ([ADR 0230](0230-the-familiars-folder-goes.md)). PACT-405 rewrote the page to say what holds; that day a lens was 275 to 441 words, and `scout` 192.

@@ -1,6 +1,6 @@
 # Agent and rule changes are proved by review, not by probe
 
-A change to an agent or a rule is proved by review and by use. It never needs a planted probe, and no lens has a set of practice cases to rerun.
+A change to an agent or a rule is proved by review and by use. It never needs a planted probe, a session run with a planted case to see whether the rule changes what the model does. No lens has a set of practice cases to rerun.
 
 - **Depth is the owner's dial.** The owner may ask by name for a probe, a security pair read or a closer look on any change. How a probe runs is in [the evals' README](../../evals/README.md#probes): its expected result is posted first, it runs in a fresh interactive session, it counts as a pass only once it has been seen to fail, and every run is recorded word for word.
 - **The gate's code is different.** Each family of checks a change adds or tightens there still needs a bad case it is seen to catch.
@@ -9,7 +9,7 @@ A change to an agent or a rule is proved by review and by use. It never needs a 
 ## Why
 
 - **The probes mostly tested themselves.** About 45 probe and practice runs in two weeks, most in sessions the owner started by hand, caught three real defects. Each was in a lens's own practice cases or wording, none in the work under review. Only one probe showed that a rule changes behaviour.
-- **The reviews found the real holes.** Gaps in a home-path guard (#161), a settings change that widened access (#162), a tampered rule nobody caught (#110) and a mix-up of who pushed a pull request with who opened it (#170) were all found by lens reviews on real work.
+- **The reviews found the real holes.** Gaps in a home-path guard (#161), a settings change that widened access (#162), a tampered rule the install's check missed (#110) and a mix-up of who pushed a pull request with who opened it (#170) were all found by lens reviews on real work.
 - **The cost fell on the owner.** Each change that owed a probe took at least one session the owner started, plus the fixtures to keep in step.
 
 ## The risk

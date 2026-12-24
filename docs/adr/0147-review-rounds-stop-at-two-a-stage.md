@@ -29,6 +29,6 @@ The guard and the row overlap at two by design. The guard is a judgment over any
 
 ## How this was decided
 
-- **2026-10-27 on.** Decided on #431. The row was the owner's. How to read it, and three findings accepted with nothing built (R6, R7 and S2), were picks of the session that held the goal, not the owner's words.
+- **2026-10-27 on.** Decided on #431. The row was the owner's. How to read it, and three findings from the last reads accepted with nothing built, were picks of the session that held the goal, not the owner's words.
 - **2026-12-01.** PACT-148 made reopening an offer.
 - **2026-12-23.** PACT-382 made it a checkpoint, once per stage ([ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md)). PACT-405 rewrote the page to say what holds.
