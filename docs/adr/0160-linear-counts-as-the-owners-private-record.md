@@ -16,7 +16,7 @@ The private-note and "see chat" handling is gone from the pact, so "withheld ite
 
 Before, an open security reason sat only in chat, in `~/.claude/pact/private/` or in a record only the owner could read; Linear counted as public. The owner decided that a private workspace they control, by manual invite, is private enough, and that the pact's controls are about how the pact works, not how the owner sets up the tracker.
 
-**Why a local session doesn't check who wrote a Linear text.** Linear is inside the owner's trust boundary, and the owner controls who is in it. Checking authors there would only recreate the checks the boundary removes, and the Linear connector sessions read through shows too little about authors to make them sound.
+**Why a local session doesn't check who wrote a Linear text.** Linear is inside the owner's trust boundary, and the owner controls who is in it. Checking authors there would only recreate the checks the boundary removes, and the Linear connector that sessions read through shows too little about authors to make them sound.
 
 ## Consequences
 

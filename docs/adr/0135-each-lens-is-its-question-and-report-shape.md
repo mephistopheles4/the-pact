@@ -10,7 +10,7 @@ The owner's words: "i feel like deleting most of it to be honest, way too many r
 
 ## What a lens may use
 
-A lens's own file names its tools, and a lens gets only what its question needs. Codex can't hold a lens to that list; there it is an instruction. Antigravity limits its built-in tools to the list, but gives every agent a few more. Most have `Read`, `Glob` and `Grep`. `adversarial-lens` adds the web, and `behaviour-lens` runs the change, so its file names what it may not use: writing and starting agents. A lens reads text that others wrote, and each added tool is one more way for that text to act.
+A lens's own file names its tools, and a lens gets only what its question needs. Codex can't hold a lens to that list; there it is an instruction. Antigravity limits its built-in tools to the list, but gives every agent a few more. Most lenses have `Read`, `Glob` and `Grep`. `adversarial-lens` adds the web, and `behaviour-lens` runs the change, so its file names what it may not use: writing and starting agents. A lens reads text that others wrote, and each added tool is one more way for that text to act.
 
 ## Considered options
 
