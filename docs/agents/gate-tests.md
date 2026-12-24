@@ -17,7 +17,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 
 ## Running the gate's tests
 
-- **The pact's packages first.** The gate imports packages from `pact/deps`, so the runner refuses until `pact/deps/node_modules` is installed from the lockfile as it stands: run `npm ci --prefix pact/deps --ignore-scripts --no-bin-links` at the repo root once per worktree, and again after the lockfile changes. Athanor's image does this itself, offline, from a cache it fills when it is built ([Athanor](#athanor)).
+- **The pact's packages first.** The gate imports packages from `pact/deps`, so the runner refuses until `pact/deps/node_modules` is installed from the lockfile as it stands: run `npm ci --prefix pact/deps --ignore-scripts --no-bin-links` at the repo root once per worktree, and again after the lockfile changes. The tests also run `docs/toc/toc.mjs`, whose packages have their own list, so do the same with `--prefix docs/toc`. Athanor's image does this itself, offline, from a cache it fills when it is built ([Athanor](#athanor)).
 - **The tiers.** Run them through [`gates/tests/run.mjs`](../../gates/tests/run.mjs), from the repo root, with `NODE_OPTIONS` cleared in the shell first, as for the install script.
   - **`full`** runs every top-level test file, named `.test.mts`; it takes `.test.mjs` too. This is "the full suite". Any other name that looks like a test's, such as `x.test.ts`, refuses the run.
   - **`fast`** runs every test file that doesn't run the install script. The
@@ -243,21 +243,21 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **Tests:** one in TypeScript (`.mts`) is checked like any script, and one still in `.mjs` is not. `gates/typecheck/unchecked-tests.txt` names the tests that moved with complaints they had all along. A new test never goes on it, and the check fails on a file there that has no complaint left, so take its line off.
 - **What it doesn't see:** those tests, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
 - **A move to TypeScript changes no code.** `node gates/typecheck/same-code.mts [<base>]` compares each committed script a branch renamed to `.mts`, or changed in place, with its version at the merge base with `origin/main`, leaving out types, comments and the endings of loads. It needs `pact/deps` installed. It exits 0 when every one is the same code. Otherwise it prints the lines that differ, and names each script that is gone or became a link with nothing to compare it with: undo each, or list it with its reason in the pull request.
-- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `gates/package.json`. If GitHub opens a security update for `gates/package.json` anyway, handle it the same way. `npm audit signatures --prefix gates` checks the packages against npm's signatures.
+- **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entries cover `pact/deps` and `docs/toc`, not `gates/package.json`. If GitHub opens a security update for `gates/package.json` anyway, handle it the same way. `npm audit signatures --prefix gates` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
-- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `gates/node_modules/` and `pact/deps/node_modules/` first.
+- **The cleaner** keeps a worktree that holds ignored files when run with `--recoverable`: delete `gates/node_modules/`, `pact/deps/node_modules/` and `docs/toc/node_modules/` first.
 
 ## The Markdown lint
 
-CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/mdlint/check.mts`](../../gates/mdlint/check.mts). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
+CI's `gate` job runs `docs/toc/toc.mjs --check` after the suite, then fetches the packages of the three checks, then runs the type check, then [`gates/mdlint/check.mts`](../../gates/mdlint/check.mts). One fetch serves all three, so a bad release of one tool can fake the other two's results as well, but not the suite's ([ADR 0229](../adr/0229-gates-holds-the-gate-and-the-three-checks.md)). The lint holds every `.md` file git doesn't ignore (in CI, the tracked ones) to the allowlist in [`.markdownlint-cli2.jsonc`](../../.markdownlint-cli2.jsonc). Every default rule is off and ten named rules are on, each with its measured count and reason beside it. It never fixes a file. A `.markdownlint*` file in a subfolder or a `markdownlint-disable` comment can still turn a rule off in its folder or file: read either one closely in review.
 
 - **Run it** from the repo root, on the host, as with the type check:
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
   node gates/mdlint/check.mts
-  node docs/toc.mjs --check
+  node docs/toc/toc.mjs --check
   ```
 
   The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
@@ -284,7 +284,7 @@ CI's `gate` job runs [`gates/eslint/check.mts`](../../gates/eslint/check.mts) af
 
 ## The audit gate
 
-CI's `audit` job runs [`gates/audit.mts`](../../gates/audit.mts): `npm audit` over every lockfile the repo tracks (`pact/deps`, `gates`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
+CI's `audit` job runs [`gates/audit.mts`](../../gates/audit.mts): `npm audit` over every lockfile the repo tracks (`pact/deps`, `docs/toc`, `gates`, `site`), reading the lockfiles alone, and fails on any advisory rated high or critical. A test holds its list to git's tracked lockfiles. Its result can change with no change to the code: an advisory published today turns yesterday's green commit red.
 
 - **Fix it by updating the package** in the lockfile that holds it, or by an `overrides` entry, as `site/package.json` does for `css-what`.
 - **The one home for an exception** is [`pact/deps/audit-ignore.json`](../../pact/deps/audit-ignore.json): `{ "ghsa", "reason", "added", "expires" }`, with dates as `YYYY-MM-DD` and `expires` at most 30 days after `added`. An expired exception, or one no advisory matches any more, fails the job. An exception is the owner's decision.

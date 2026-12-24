@@ -1,0 +1,12 @@
+{
+  "name": "the-pact-toc",
+  "private": true,
+  "description": "The packages toc.mjs, beside this file, loads. A repo with no root lockfile copies this folder; see docs/reference.md in the-pact.",
+  "dependencies": {
+    "github-slugger": "2.0.0",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-frontmatter": "2.0.1",
+    "mdast-util-to-string": "4.0.0",
+    "micromark-extension-frontmatter": "2.0.0"
+  }
+}

@@ -23,11 +23,11 @@
 // Headings come from the mdast tree (mdast-util-from-markdown), so a heading
 // line inside a fence is text and a YAML front matter block is not a heading,
 // as on GitHub. Anchors come from github-slugger, which follows GitHub's anchor
-// rules and counts every heading, a nested one too. The packages load from
-// pact/deps in the folder above the script's folder: pact/deps here, and in a
-// vendoring repo, whose script folder sits directly under its root, its own
-// copy of pact/deps/package.json and its lockfile. A run with no packages
-// exits 2.
+// rules and counts every heading, a nested one too. Node finds the packages from
+// this file's own place, in a node_modules beside it or in a folder above. Here
+// that is the folder's own package.json and lockfile. A vendoring repo either
+// copies those two files as well, or lists the packages in the package.json
+// above the script. A run with no packages exits 2.
 //
 // Node 24, ESM.
 import { execFileSync } from 'node:child_process';
@@ -62,7 +62,7 @@ export const SOURCE_LINE = /^\/\/ Source: the-pact [0-9a-f]{7,40}$/;
 
 /** What to do after each refusal and each kind of finding, printed on the line after it. */
 export const NEXT_FOR = Object.freeze({
-  'toc/deps': 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, with the script\'s folder directly under the root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.',
+  'toc/deps': 'NEXT: if a package-lock.json sits beside the script, run npm ci --ignore-scripts in that folder; if not, install this repo\'s own dev packages, which must list the ones the script loads. Then run again.',
   'toc/git': 'NEXT: run git rev-parse --show-toplevel in the script\'s folder, fix what it reports, then run again.',
   'toc/config-missing': `NEXT: put a ${CONFIG_FILE} beside the script, {} for the pact's defaults or this repo's own maxUncoveredLines and exclude, then run again.`,
   'toc/config': `NEXT: correct ${CONFIG_FILE}, beside the script: one JSON object that may hold maxUncoveredLines (an integer of at least 1) and exclude (an array of path strings), and nothing else. Then run again.`,
@@ -83,11 +83,11 @@ export class Refusal extends Error {
 /** @type {{ tree: (text: string) => any, toString: (node: any, options?: object) => string, Slugger: any, slug: (text: string) => string } | undefined} */
 let libs;
 
-/** The packages, loaded on first use from pact/deps in the folder above this file's folder. Throws a Refusal. */
+/** The packages, loaded on first use, found by Node from this file's place. Throws a Refusal. */
 function deps() {
   if (libs) return libs;
   try {
-    const req = createRequire(fileURLToPath(new URL('../pact/deps/package.json', import.meta.url)));
+    const req = createRequire(import.meta.url);
     const { fromMarkdown } = req('mdast-util-from-markdown');
     const { frontmatter } = req('micromark-extension-frontmatter');
     const { frontmatterFromMarkdown } = req('mdast-util-frontmatter');
@@ -99,7 +99,7 @@ function deps() {
       slug: req('github-slugger').slug,
     };
   } catch {
-    throw new Refusal('toc/deps', 'its npm packages would not load from pact/deps in the folder above the script\'s folder');
+    throw new Refusal('toc/deps', 'its npm packages would not load from a node_modules folder beside the script or above it');
   }
   return libs;
 }

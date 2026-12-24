@@ -7,7 +7,7 @@
 bin/pact.mjs
 builder/parts.mjs
 builder/scriptorium.mjs
-docs/toc.mjs
+docs/toc/toc.mjs
 gates/eslint/canary/bad.mjs
 gates/eslint/canary/clean.mjs
 gates/eslint/canary/source-pins.test.mjs

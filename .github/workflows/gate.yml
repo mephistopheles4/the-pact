@@ -32,7 +32,7 @@
 # made and unlocked by gnome-keyring-daemon, since the runner has no desktop
 # session; its password, pact-ci, guards nothing but probe items.
 #
-# After the suite, the gate job runs docs/toc.mjs --check, which fails on a
+# After the suite, the gate job runs docs/toc/toc.mjs --check, which fails on a
 # missing or stale table of contents. Then one npm ci fetches the packages of
 # the three checks in gates/ (PACT-395), pinned by hash in
 # gates/package-lock.json, with no install script run and no bin linked. The
@@ -50,13 +50,16 @@
 # The gate, gate-macos and gate-windows jobs end with npm audit signatures on
 # pact/deps (PACT-322, D8): npm's own check of each installed package's registry
 # signature and, where the package has one, its provenance attestation, which
-# covers each job's own @napi-rs/keyring binary.
+# covers each job's own @napi-rs/keyring binary. The gate job alone also checks
+# docs/toc, whose packages are plain JavaScript, the same on every OS.
 #
 # Every gate job first fetches the pact's own packages (PACT-290): npm ci in
 # pact/deps, pinned by hash in its lockfile, with no install script run and no
 # bin linked. The dry run then installs them from npm's cache, and the suite
 # imports them, so these packages are on disk while both run: a bad one could
-# fake their results, as docs/threat-model.md records.
+# fake their results, as docs/threat-model.md records. After the dry run, each
+# gate job fetches the packages of docs/toc/toc.mjs in the same way (PACT-457),
+# from the lockfile beside that script, because the suite tests it.
 #
 # The audit job (PACT-290, the owner's ask) runs npm audit over every lockfile
 # in the repo at high and above (gates/audit.mts), with
@@ -133,6 +136,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
+      - name: Fetch the table-of-contents script's packages
+        run: env -u NODE_OPTIONS npm ci --prefix docs/toc --ignore-scripts --no-bin-links --no-audit --no-fund
       # Each download is ended after 45 s and tried once more, so a stalled mirror can't use up the suite's time; both
       # took 7 to 13 s together in six runs of 2026-12-24. The install itself has no limit: ending it could leave dpkg half done.
       - name: Gate suite, full tier
@@ -145,7 +150,7 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends --no-download gnome-keyring libsecret-tools
           dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gates/tests/run.mjs full'
       - name: Table-of-contents check
-        run: env -u NODE_OPTIONS node docs/toc.mjs --check
+        run: env -u NODE_OPTIONS node docs/toc/toc.mjs --check
       - name: Fetch the checks' packages
         run: env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check
@@ -156,6 +161,8 @@ jobs:
         run: env -u NODE_OPTIONS node gates/eslint/check.mts
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
+      - name: Package signatures and provenance, table-of-contents script
+        run: env -u NODE_OPTIONS npm audit signatures --prefix docs/toc
   gate-macos:
     name: gate-macos
     runs-on: macos-15
@@ -175,6 +182,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           mkdir -p "$HOME/.claude/agents"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
+      - name: Fetch the table-of-contents script's packages
+        run: env -u NODE_OPTIONS npm ci --prefix docs/toc --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Gate suite, full tier
         env:
           PACT_KEYRING_TESTS: '1'
@@ -204,6 +213,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           mkdir -p "$HOME/.claude/agents"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
+      - name: Fetch the table-of-contents script's packages
+        shell: bash
+        run: env -u NODE_OPTIONS npm ci --prefix docs/toc --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Gate suite, full tier
         shell: bash
         env:
@@ -230,5 +242,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
+      - name: Fetch the table-of-contents script's packages
+        run: env -u NODE_OPTIONS npm ci --prefix docs/toc --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Gate suite, full tier
         run: env -u NODE_OPTIONS node gates/tests/run.mjs full

@@ -10,7 +10,7 @@ follow [install.md](install.md).
 - [Pact commands](#pact-commands)
 - [Pact tools](#pact-tools)
 - [The moves and Anthropic's playbook](#the-moves-and-anthropics-playbook)
-- [Repos that vendor `docs/toc.mjs`](#repos-that-vendor-docstocmjs)
+- [Repos that vendor `docs/toc/toc.mjs`](#repos-that-vendor-docstoctocmjs)
 - [What never goes in here](#what-never-goes-in-here)
 
 <!-- /toc -->
@@ -33,6 +33,7 @@ follow [install.md](install.md).
 | `pact/hooks/` | The pact's hook scripts. `compact-handoff.mts` keeps a session's hand-off across auto-compaction. `usage-pause.mts` reads the 5-hour and weekly quota from Claude Code's and Antigravity's status line, or their own usage command run in the background when those figures are old, and from Codex's session transcript, into `~/.pact/usage/`, and tells a session once per window when it passes a `usage-pause` line. `run.mts` is the one script the hook entries start: it runs whichever of the two is on, in one process, by the installing Node's full path. In Claude Code, `statusLine` is `usage-pause.mts`'s snapshot command, wrapping a status line command of yours; in Codex and Antigravity, `pact-usage` entries in their hooks files start `run.mts` ([the usage hook](install.md#the-usage-hook)). Each follows its own switch: `compact-handoff.mts` installs while `auto-compact-window` is on, `usage-pause.mts` while either usage line is set (`usage-pause`, on at 75 by default, or `usage-pause-session`) and a harness is in, `run.mts` with either | `~/.pact/hooks/compact-handoff.mjs`, `~/.pact/hooks/usage-pause.mjs`, `~/.pact/hooks/run.mjs` |
 | `pact/guard/` | The shared guard (`guard.mts`), the two modules it shares with the install (`env-glob.mts`, and `github-commands.mts`, the one source of the `gh`, `git` and poster commands the pact teaches), `rules.json` and `toml.cjs` (the TOML parser's copy for Codex), which the install makes, and per-harness wrappers (`claude.mts` with Windows launcher `claude.cmd`, `codex.mts`, `antigravity.mts`) run before a shell command (Antigravity also before typed input), checking cleaner and signet rules in Codex and Antigravity, and with `agent-identity` on the identity rows and the identity state the install wrote across all three harnesses, and in Claude Code refusing a lens call that names a model ([the guard](install.md#the-guard-across-harnesses)) | `~/.pact/guard/`, while a harness takes it and a switch (`cleaner`, `signet` or `agent-identity`) is on |
 | `pact/deps/` | The npm packages the pact's gate, tools and hooks import (today `yaml`, for seam A): `package.json` with exact versions, `package-lock.json` pinning each by sha512, and `audit-ignore.json`, the audit gate's exceptions. The install runs Node's own `npm ci` with no script and no bin link, from npm's cache unless the dry run has `--fetch` ([the pact's packages](install.md#the-pacts-packages)); code finds them with `createRequire` rooted at this `package.json`. The root `package.json` stays without dependencies, which a test holds, because `npx` installs a package's dependencies without its lockfile and with scripts on | `~/.pact/deps/package.json`, `package-lock.json` and `node_modules/`; `audit-ignore.json` is never installed |
+| `docs/toc/` | The table-of-contents script, `toc.mjs`, with its settings, `toc.config.json`, and the five npm packages it loads, in a `package.json` and lockfile of its own. Other repos [copy it](#repos-that-vendor-docstoctocmjs) | Never installed |
 | `pact/settings.overlay.json` | The portable settings keys only, merged into the existing file, never replacing it. Its `hooks` block is the pact's own, merged by key so your hooks stay | `~/.claude/settings.json` |
 | `harnesses/known.json` | The harnesses the pact knows, `claude`, `codex` and `antigravity`: where each keeps its rules, agents, skills, commands and hooks, and its models. The install renders each one's own rules, agents, commands and skills (`gates/harness-render.mts`): rules and agents for all three, and the others' skills into `~/.pact/skills/`, linked into Codex's skills folder and copied into Antigravity's | In the builder kit under `~/.pact/builder/`; the install reads the clone's copy |
 | `harnesses/verified.json` | When each harness's capabilities were last verified. For each harness in `known.json`, and each capability `gates/harnesses.mts` knows, whether that harness has it or not, it gives the `date`, the harness `version`, `how` it was checked (`docs`, `probe` or `source`) and the `evidence`, a repo path to the log or research note. Nothing reads these but a person: a claim with an old date is one to check again before relying on it. `parts` holds, for each harness, each part the install writes there: `checked` when a real run of the harness took every line of its `form`, `unproved` or `missing` with the issue that tracks the gap. A form is a part's files, structure, key names and value types, so an ordinary edit leaves it alone. `gates/tests/harness-parts.test.mts` installs into a scratch home and fails when a part or its form differs from `parts`; no date fails it. It doesn't see a wrong value inside a right form, a key only one of several agent files loses, a new write by the install's identity step, a project install, or what `linear-app` registers | Never installed |
@@ -132,7 +133,7 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 - **John Ousterhout's *A Philosophy of Software Design*,** the source of the
   deep-module idea those skills apply.
 
-## Repos that vendor `docs/toc.mjs`
+## Repos that vendor `docs/toc/toc.mjs`
 
 `planned`: no copy yet. A one-line PR here marks a row `adopted` after its PR merges.
 
@@ -144,19 +145,21 @@ Software Delivery (`~/.pact/workflows/software-delivery.md`) runs the same six s
 
 **To adopt it,** a repo:
 
-1. Copies `docs/toc.mjs` unchanged into its script folder, which sits directly under the repo root, and adds `// Source: the-pact <commit>` as line 2.
-2. Copies `pact/deps/package.json` and `pact/deps/package-lock.json` into its own `pact/deps/`. The script loads `mdast-util-from-markdown`, `mdast-util-to-string`, `github-slugger`, `mdast-util-frontmatter` and `micromark-extension-frontmatter` from `pact/deps` at the repo root. A YAML front matter block at the top of a doc is skipped, as GitHub does. Runs `npm ci --prefix pact/deps --ignore-scripts` before the script, locally and in CI. Without the packages the script exits 2 with a `REFUSED toc/deps` line and its `NEXT:` line.
+1. Copies `docs/toc/toc.mjs` unchanged, into any folder, and adds `// Source: the-pact <commit>` as line 2.
+2. Gives it its packages: `mdast-util-from-markdown`, `mdast-util-to-string`, `github-slugger`, `mdast-util-frontmatter` and `micromark-extension-frontmatter`. Node looks for them in `node_modules` beside the script, then in each folder above. Without them the script exits 2 with a `REFUSED toc/deps` line and its `NEXT:` line.
+   - A repo with a lockfile at its root adds the five to its dev packages, at the versions in [`docs/toc/package.json`](toc/package.json). Its own install, audit and updates then cover them.
+   - Any other repo gives the script a folder of its own, copies `docs/toc/package.json` and `docs/toc/package-lock.json` beside it, and runs `npm ci --prefix <folder> --ignore-scripts` before the script, once per checkout and after each update, and in CI.
 3. Puts `toc.config.json` beside it. Both keys are optional, and one you set replaces its default whole:
    - `maxUncoveredLines`: the length past which a doc gets a table, 100 by default.
    - `exclude`: repo-relative paths. One ending in `/` is a folder, one starting `**/` is that file name in any folder, and any other is one file. List here what sessions load whole (`**/CLAUDE.md`, `**/AGENTS.md`, `**/SKILL.md`, agents, commands) and `**/README.md`, so they get no table.
 4. Adds the script, never the docs, to its lint and format ignore files.
-5. Runs `node <folder>/toc.mjs --check` in its CI.
+5. Runs `node <folder>/toc.mjs --check` in its CI, after the packages are installed.
 
-**To update,** copy the file and the two `pact/deps/` files again, and change the Source line.
+**To update,** copy the file again, with `package.json` and `package-lock.json` where the repo copies them, change the Source line, and install the packages again.
 
 **Exit codes:** 1 when `--check` finds a table off, or when a run meets a table's opening marker with no closing one. 2, with nothing written, when the packages won't load, on a bad config, a copy with no config, or a folder outside a git work tree. Each prints a `NEXT:` line that says what to do.
 
-In this repo, CI's `gate` job runs `--check` and fails on a stale or missing table. Run `node docs/toc.mjs` after a heading change; `--check` lists what is off.
+In this repo, CI's `gate` job runs `--check` and fails on a stale or missing table. Run `node docs/toc/toc.mjs` after a heading change, once `npm ci --prefix docs/toc --ignore-scripts` has run in the checkout; `--check` lists what is off.
 
 ## What never goes in here
 

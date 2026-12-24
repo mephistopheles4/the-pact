@@ -1,5 +1,5 @@
 // Every refusal names its way out (PACT-209). Each refusal a pact tool, the
-// install, the release bootstrap, the builder, the test runner or docs/toc.mjs prints says
+// install, the release bootstrap, the builder, the test runner or docs/toc/toc.mjs prints says
 // what failed and then, on a NEXT: line, what to do instead. Each keeps its next
 // steps in a table beside its refusals: these cases hold every refusal word its
 // code can print to an entry there, and drive one refusal of each through its
@@ -20,7 +20,7 @@ import * as searchMcp from '../../pact/tools/search-mcp.mts';
 import * as signet from '../../pact/tools/signet.mts';
 import * as linearApp from '../../pact/tools/linear-app.mts';
 import * as builder from '../../builder/build.mts';
-import * as toc from '../../docs/toc.mjs';
+import * as toc from '../../docs/toc/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
 import * as core from '../install-core.mts';
@@ -205,10 +205,10 @@ test("PACT-320: the builder's bundling refusal and its missing-package refusal e
   assert.deepEqual(missingNext(lines(missing.stdout), l => l.startsWith('REFUSE ')), [], missing.stdout);
 });
 
-test('PACT-298: docs/toc.mjs with no packages beside it prints its NEXT line after the refusal and exits 2', t => {
+test('PACT-298: docs/toc/toc.mjs with no packages beside it prints its NEXT line after the refusal and exits 2', t => {
   const cwd = tempDir(t, 'pact-refusal-next-');
   mkdirSync(join(cwd, 'docs'));
-  copyFileSync(join(REPO, 'docs', 'toc.mjs'), join(cwd, 'docs', 'toc.mjs'));
+  copyFileSync(join(REPO, 'docs', 'toc', 'toc.mjs'), join(cwd, 'docs', 'toc.mjs'));
   const r = spawnSync(process.execPath, [join(cwd, 'docs', 'toc.mjs'), '--check'], { cwd, env: childEnv(), encoding: 'utf8' });
   assert.equal(r.status, 2, r.stdout + r.stderr);
   const said = lines(r.stdout);
@@ -216,15 +216,16 @@ test('PACT-298: docs/toc.mjs with no packages beside it prints its NEXT line aft
   assert.deepEqual(said.slice(1), [toc.NEXT_FOR['toc/deps']]);
 });
 
-test('PACT-211: every docs/toc.mjs refusal and finding has a NEXT line, and a run prints it after them', t => {
-  const text = source('docs/toc.mjs');
+test('PACT-211: every docs/toc/toc.mjs refusal and finding has a NEXT line, and a run prints it after them', t => {
+  const text = source('docs/toc/toc.mjs');
   assert.deepEqual(unmapped(text, /'(toc\/[a-z-]+)'/g, r => Object.hasOwn(toc.NEXT_FOR, r)), []);
   assert.deepEqual(text.split('\n').filter(l => /\bthrow new Refusal\(/.test(l) && !/\bRefusal\('toc\//.test(l)), []);
   const root = tempDir(t, 'pact-refusal-next-');
-  for (const d of ['docs', 'pact']) mkdirSync(join(root, d));
-  symlinkSync(join(REPO, 'pact', 'deps'), join(root, 'pact', 'deps'), 'junction');
-  const script = join(root, 'docs', 'toc.mjs');
-  const config = join(root, 'docs', toc.CONFIG_FILE);
+  // PACT-457: laid out as a repo that lists the packages in its own root package.json, so the script finds them from a folder above its own.
+  mkdirSync(join(root, 'scripts'));
+  symlinkSync(join(REPO, 'docs', 'toc', 'node_modules'), join(root, 'node_modules'), 'junction');
+  const script = join(root, 'scripts', 'toc.mjs');
+  const config = join(root, 'scripts', toc.CONFIG_FILE);
   const doc = join(root, 'long.md');
   writeFileSync(script, text);
   const git = (...args) => assert.equal(spawnSync('git', args, { cwd: root, env: childEnv() }).status, 0, args.join(' '));

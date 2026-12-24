@@ -1,11 +1,11 @@
-// docs/toc.mjs reads headings with mdast and makes anchors with github-slugger
+// docs/toc/toc.mjs reads headings with mdast and makes anchors with github-slugger
 // (PACT-298, acceptance claim 6 of the PACT-290 spec). Each expected anchor
 // below is the id GitHub gave that heading when it rendered the doc it comes
 // from: punctuation, a code span, and repeats. GitHub skips a YAML front matter
 // block and numbers a quoted heading among the repeats, so the script does too.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { headings, tocBlock } from '../../docs/toc.mjs';
+import { headings, tocBlock } from '../../docs/toc/toc.mjs';
 
 test("PACT-298: anchors match GitHub's for punctuation, code spans and repeats; front matter and a heading line in a fence are not headings, and a quoted heading counts but gets no table line", () => {
   const doc = [

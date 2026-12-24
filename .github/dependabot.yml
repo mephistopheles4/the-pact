@@ -34,3 +34,16 @@ updates:
       pact-deps:
         patterns:
           - "*"
+  # The table-of-contents script's packages (PACT-457), on the same terms.
+  - package-ecosystem: npm
+    directory: /docs/toc
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      toc-deps:
+        patterns:
+          - "*"

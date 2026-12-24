@@ -24,6 +24,15 @@ test("deps: pact/deps's lockfile takes each package from npm's registry, by hash
   assert.deepEqual(tracked, DEPS_FILES.map(f => `${DEPS_DIR_REL}/${f}`));
 });
 
+// PACT-457: the table-of-contents script's own list, held to the same terms. Its folder holds nothing else npm would read.
+test("deps: docs/toc's lockfile takes each package from npm's registry, by hash, with no script or link", () => {
+  const lock = JSON.parse(readFileSync(join(REPO, 'docs', 'toc', 'package-lock.json'), 'utf8'));
+  assert.ok(lock.packages['node_modules/github-slugger'], 'the listing holds github-slugger');
+  assert.deepEqual(lockProblems(lock), []);
+  const tracked = execFileSync('git', ['ls-files', '-z', 'docs/toc'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
+  assert.deepEqual(tracked, ['package-lock.json', 'package.json', 'toc.config.json', 'toc.mjs'].map(f => `docs/toc/${f}`));
+});
+
 for (const [label, plant] of [
   ['from another host', e => (e.resolved = e.resolved.replace('registry.npmjs.org', 'registry.example.org'))],
   ['under another name', e => (e.resolved = e.resolved.replaceAll('yaml', 'yarnl'))],
@@ -156,8 +165,10 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   assert.equal(treeMatchesLock(dir), false, 'a package the lockfile does not hold');
 });
 
-test("the Linux test image's copy of pact/deps matches it, so a lockfile change rebuilds the image", () => {
-  for (const f of ['package.json', 'package-lock.json']) assert.equal(readFileSync(join(REPO, 'gates', 'tests', 'fixtures', 'linux', 'deps', f), 'utf8'), readFileSync(join(REPO, 'pact', 'deps', f), 'utf8'), f);
+test("the Linux test image's copies of pact/deps and docs/toc match them, so a lockfile change rebuilds the image", () => {
+  for (const [copy, dir] of [['deps', 'pact/deps'], ['toc-deps', 'docs/toc']]) {
+    for (const f of ['package.json', 'package-lock.json']) assert.equal(readFileSync(join(REPO, 'gates', 'tests', 'fixtures', 'linux', copy, f), 'utf8'), readFileSync(join(REPO, ...dir.split('/'), f), 'utf8'), `${dir}/${f}`);
+  }
 });
 
 test("the bootstrap hands the runner npm's keys, the same list as NPM_ENV_KEYS", () => {

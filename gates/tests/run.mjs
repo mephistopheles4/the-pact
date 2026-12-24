@@ -442,7 +442,7 @@ export const NEXT_FOR = Object.freeze({
   names: 'NEXT: give each named test file a plain name ending .test.mts, as a regular file, then run again.',
   empty: 'NEXT: nothing to run: run the fast or full tier, or a --base your change differs from.',
   record: 'NEXT: give --record a file in a folder that exists and may be written, and run again.',
-  deps: 'NEXT: run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root, then run again.',
+  deps: 'NEXT: run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root, and the same with --prefix docs/toc, then run again.',
 });
 
 function usage(say, why) {
@@ -654,11 +654,12 @@ export async function main(argv) {
     return 0;
   }
 
-  // PACT-290: the pact's packages, as pact/deps's lockfile pins them, before any test imports one.
-  if (!treeMatchesLock(join(REPO, 'pact', 'deps'))) {
-    say('refused: pact/deps/node_modules is missing, or was not installed from pact/deps/package-lock.json as it stands');
+  // PACT-290, PACT-457: the pact's packages and docs/toc/toc.mjs's, as each lockfile pins them, before any test imports one.
+  const unfetched = ['pact/deps', 'docs/toc'].find(dir => !treeMatchesLock(join(REPO, ...dir.split('/'))));
+  if (unfetched) {
+    say(`refused: ${unfetched}/node_modules is missing, or was not installed from ${unfetched}/package-lock.json as it stands`);
     say(NEXT_FOR.deps);
-    say(`RESULT: ${tier} tier, ${files.length} files, refused (the pact's packages are not installed)`);
+    say(`RESULT: ${tier} tier, ${files.length} files, refused (the packages of ${unfetched} are not installed)`);
     return 2;
   }
 

@@ -74,7 +74,8 @@ This section covers installing the pact itself, not other packages or tools.
 - **Packages go in `pact/deps`,** locked, installed with
   `npm ci --ignore-scripts` and audited in CI. A CI-only check's packages go in
   `gates/package.json`, with one lock file, fetched after the suite; each new one widens
-  the threat model, which the owner takes.
+  the threat model, which the owner takes. `docs/toc/toc.mjs`, which other repos
+  copy, has its own list beside it, holding only what it loads.
   The root `package.json` stays free of dependencies, because `npx` ignores
   its lockfile.
 - **The bootstrap,** `bin/pact.mjs` and `gates/install.mjs`, runs before
@@ -96,9 +97,9 @@ This section covers installing the pact itself, not other packages or tools.
 - After a change to a figure source in `docs/img/src/`, run
   `node docs/img/build.mts`.
 - After a heading change in a doc over 100 lines, or a doc crossing 100
-  lines either way, run `node docs/toc.mjs`, which rewrites its table of
+  lines either way, run `node docs/toc/toc.mjs`, which rewrites its table of
   contents.
-- A PR that changes `docs/toc.mjs` names, in its body, each repo in
+- A PR that changes `docs/toc/toc.mjs` names, in its body, each repo in
   `docs/reference.md`'s vendoring list as behind.
 
 ## Reviewing a change here
@@ -129,7 +130,7 @@ This section covers installing the pact itself, not other packages or tools.
   sit between them. A hook's deny reason, which the harness shows as one text,
   says both in it. A new refusal comes with its next step, or the refusal test
   fails. `gates/tests/refusal-next.test.mts` holds the tools', the install's,
-  the bootstrap's, the builder's, the test runner's and `docs/toc.mjs`'s refusals to their
+  the bootstrap's, the builder's, the test runner's and `docs/toc/toc.mjs`'s refusals to their
   `NEXT` tables; `guard.test.mts` and `athanor-guard.test.mts` hold the
   hooks'.
 - **`.claude/settings.json` and `.claude/hooks/` run in every Claude Code
@@ -144,7 +145,7 @@ This section covers installing the pact itself, not other packages or tools.
   change that adds to it passes that test: a lens reads it, or the session uses it to brief a
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
-- **Read closely:** `pact/tools/`, `docs/toc.mjs`, CI's three checks
+- **Read closely:** `pact/tools/`, `docs/toc/`, CI's three checks
   (`gates/eslint/`, `gates/mdlint/`, `gates/typecheck/`) and their package list,
   `gates/tests/old-scripts.txt`,
   `.markdownlint-cli2.jsonc`,
