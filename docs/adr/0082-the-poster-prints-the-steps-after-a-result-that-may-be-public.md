@@ -13,7 +13,7 @@ On exits 1, 2 and 3, and on exit 4 when a package is missing, the poster prints 
 - **Exit 1:** the post landed and must not be posted again. It says what the address below it is: the post's link, the page only (the id was never read), or, on a mismatch, the link and the fields named above.
 - **Exit 3, refused:** GitHub refused the post, so nothing landed. Fix it and post again, with no word from the owner.
 - **Exit 3, no clear answer:** the post may have landed. Look at the named page for a post by the named login. If it is there, never post it again. If it isn't, post once more, with no word from the owner. If the session can't tell, or this was that second try, it tells the owner and doesn't post ([ADR 0185](0185-a-refused-post-is-fixed-and-sent-again-without-the-owner.md)).
-- **Exit 2:** nothing was sent. One line for each rule refused, above the `RESULT:` line and after any `NOTE:` line, saying what to do instead. The cleaner does the same for its refusals.
+- **Exit 2:** nothing was sent. One line for each rule refused (an unknown option's line also stands for a missing `--post`), above the `RESULT:` line and after any `NOTE:` line, saying what to do instead. The cleaner does the same for its refusals.
 - **Exit 4:** a line only when an npm package the scan needs would not load.
 - **An edit** has its own lines for exits 1 and 3.
 

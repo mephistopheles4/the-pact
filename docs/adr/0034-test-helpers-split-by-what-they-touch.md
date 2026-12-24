@@ -11,7 +11,7 @@ The gate's tests share their helpers through modules in `gates/tests/`, each nam
 
 Other helpers serve one subject each, such as `compact-harness.mjs`.
 
-- **Each test imports only what it uses,** and only a test that reads the agents imports `payload.mjs`.
+- **Each test imports only what it uses,** and a test that doesn't read the agents should not import `payload.mjs`.
 - **No I/O at import.** Importing a helper touches no file and starts no process. The agent list, and the harness's `git` lookup, happen on first use.
 
 ## Why
@@ -27,7 +27,7 @@ Other helpers serve one subject each, such as `compact-harness.mjs`.
 
 ## Known limits
 
-- **The rule is still a superset.** A test that only names an agents folder in its own text is picked too, though it reads no agent file.
+- **The rule is still a superset.** A test that only names an agents folder in its own text is picked too, though it reads no agent file. So is one that reaches `payload.mjs` for something else, as `settings-install.test.mjs` does through `settings-rules.mjs`.
 - **Nothing holds the split.** No test checks the picks for an agent-file change, or that a helper does nothing at import. Review does.
 
 ## How this was decided

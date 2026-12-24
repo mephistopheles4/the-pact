@@ -6,7 +6,7 @@ Each review round's comment opens with a title line, a signal table, 1 to 3 Merm
 - **The sentence first, then the type.** The session writes the one sentence the diagram must explain: what the owner needs to understand to decide, or to trust the result. It is the diagram's heading, and the type follows from a table keyed by the reader's question.
 - **A flowchart is never the default.** A comment holds at most one, used only when no other row answers the sentence.
 - **Pins are on flowcharts only,** and carry one colour meaning, the finding's severity, with a fixed finding green.
-- **The signal table** has one row per lens that ran: its signal (the mark of its most severe open finding, or a neutral mark) and one line in the session's own words. N in the title line counts the rows that need the owner's decision, not a drafted fix waiting on the owner's word.
+- **The signal table** has one row per lens that ran: its signal (the mark of its most severe open or Owner's-call finding, or a neutral mark) and one line in the session's own words. N in the title line counts the rows that need the owner's decision, not a drafted fix waiting on the owner's word.
 - **Severity marks:** 🔴 high, 🟠 medium, 🟡 low, in the lens's report, the dispositions table and the signal table.
 - **An open security finding is shown by its part and class,** on a flowchart whatever the question, and never as the steps of its path.
 - **A fix not yet decided is labelled "proposed, not yet decided".**

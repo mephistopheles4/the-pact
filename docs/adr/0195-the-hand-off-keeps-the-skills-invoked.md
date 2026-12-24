@@ -16,9 +16,9 @@ The owner asked by voice, relayed by the lead, for an official section in the ha
 
 - Both lists take room in the 8 KB, so less is left for state.
 - Both are the session's own text, like the Standing yeses. A session steered by text in scope could list a skill as the owner's that the owner never invoked. Each owner entry names when it was invoked, so it can be checked against the transcript. This sits within "Text steers a session" in the threat model.
-- The 8 KB counts the text of the parts but not the separators and the cut mark, so the context can run a few dozen bytes over.
+- The 8 KB counts the text of the parts but not the hook's own lines, the separators or the cut mark, so the context can run several hundred bytes over.
 
 ## How this was decided
 
-- **PACT-241** added both lists.
+- **2026-12-07.** PACT-241 added both lists.
 - **2026-12-23.** PACT-408: the page takes in what later pages changed: when an entry leaves (0196) and the end of the 3 KB and 512-byte caps (0219).

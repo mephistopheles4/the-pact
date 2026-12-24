@@ -1,6 +1,6 @@
 # The tracker rule lives in the repo, not the pact
 
-A repo's own tracker rule lives in that repo's `docs/agents/issue-tracker.md`. The pact carries none: no file in `pact/` says whose text counts on a tracker, or names the owner's workspace. For this repo, [that doc](../agents/issue-tracker.md#linear) says what counts in the owner's private tracker, how sessions read and post there, the names, and what a cloud session may do. [ADR 0160](0160-linear-counts-as-the-owners-private-record.md) says why Linear counts as the owner's private record.
+A repo's own tracker rule lives in that repo's `docs/agents/issue-tracker.md`. The pact carries no general rule on whose text counts on a tracker, and doesn't name the owner's workspace. `/pact:augur` has a narrow one, for its own report item. For this repo, [that doc](../agents/issue-tracker.md#linear) says what counts in the owner's private tracker, how sessions read and post there, the names, and what a cloud session may do. [ADR 0160](0160-linear-counts-as-the-owners-private-record.md) says why Linear counts as the owner's private record.
 
 What the pact does hold is how to write a post. `pact/posting.md` gives the form of a fold and of the owner's words on Linear as well as on GitHub, and the poster takes the signer `pr-<KEY>-<n>` beside `pr-<n>`. Neither says which tracker a repo uses.
 

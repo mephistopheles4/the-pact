@@ -10,7 +10,7 @@ The pact names models by role: planning, executor and light. `harnesses/known.js
 
 ## Why the roles stay
 
-- **What a subscription gives can change.** On flat-rate subscriptions, Opus used far less quota than its API price implies. If that shifts back, moving the executor is a one-line change to `harnesses/known.json`, with no rule or schema edit.
+- **What a subscription gives can change.** On flat-rate subscriptions, Opus used less quota than its API price implies. If that shifts back, moving the executor is a one-line change to `harnesses/known.json`, with no rule or schema edit.
 - **Harnesses differ.** Antigravity plans on one model and builds on another.
 
 ## Why Claude Code builds on its planning model

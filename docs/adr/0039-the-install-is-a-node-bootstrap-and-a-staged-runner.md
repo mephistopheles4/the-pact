@@ -3,7 +3,7 @@
 `node gates/install.mjs` installs the pact. It needs no PowerShell, and each of its own decisions is a function with table tests.
 
 - **Two processes.**
-  - **The bootstrap, `gates/install.mjs`,** is the only file that runs from the working tree. It imports only `node:` built-ins and stays small.
+  - **The bootstrap, `gates/install.mjs`,** is the only file that runs from the working tree. It imports only `node:` built-ins and is kept small, though no test holds its size.
     - It refuses any git variable that redirects the repository.
     - It reads HEAD once and stages that commit's files through one batched `git cat-file`, checking each blob's id.
     - It starts the runner from the stage, with an allow-listed environment and a time limit.
@@ -11,8 +11,8 @@
     - It never reads a remote address, and refuses a partial clone, which could fetch.
     - It refuses unless it is the file at `gates/install.mjs` in its clone, by real path, so a copy elsewhere in the clone never runs.
     - After an apply with `agent-identity` on, it runs the identity step from the stage, with the owner's own environment less gh's token, host and config keys.
-  - **The runner, `gates/install-run.mjs`,** runs from the stage only, so every line of it is committed code. It does everything after staging: the checks, the plan, the backup, apply, record and verify.
-- **The checks run in-process.** The runner calls the render, seam A, project and review cores through their `check()`, keeping [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md)'s five controls. The one time limit covers the checks, and stops at `CHECKS DONE`, before the apply's writes.
+  - **The runner, `gates/install-run.mjs`,** runs from the stage only, so every line of it is committed code. It does everything after staging but the identity step: the checks, the plan, the backup, apply, record and verify.
+- **The checks run in-process.** The runner calls the render, seam A, project and review cores through their `check()`, keeping [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md)'s five controls. The one time limit covers the checks, and stops at `CHECKS DONE`, before the apply's writes to the install. The review output and the backup are written before it.
 - **The decisions are apart from the reads and writes.** `gates/install-core.mjs` holds the decisions, each refusal a `Refusal` with one rule id, and `gates/install-io.mjs` the reads and writes. `install-core.test.mjs` tests the decisions in-process.
 - **The command line is strict.** Options are spelled exactly, with no prefix matching and no `--name=value` form, and nothing is read from the environment to set one.
   - Every `--apply` is bound to the commit its dry run printed.
@@ -31,6 +31,7 @@
 
 - **Two installs at once** are not guarded.
 - **Leftover work folders.** A hard stop leaves its `pact-install-*` work folder in the temp folder, holding the rendered rules. The dry run counts other such folders and never deletes them, since one could belong to a running install.
+- **How `settings.json` is written,** what a kill in the middle of a write leaves, and how to delete leftover work folders are in [the install guide](../install.md).
 - **A mapped drive, or a link to a share,** passes the path checks. Only a path typed as a network or device path refuses.
 - **A preload already inside the bootstrap's own process** could fake what it sees. That is the same class as a deliberately altered install script.
 
@@ -38,4 +39,4 @@
 
 - **2026-10-09.** #153's spec revision 6, signed off by the owner. Built in #166 (PR #201, then the PR that folded in #167's cutover), replacing `scripts/install.ps1`.
 - **2026-11-26.** The install stopped refusing `NODE_OPTIONS`, and dropped its checks against other accounts on the machine ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
-- **2026-12-23.** PACT-408 rewrote the page to say what holds. The record is `~/.pact/install.json`, the install can run a release and fetch packages, and CI runs it on macOS, which the page had called untested.
+- **2026-12-23.** PACT-408 rewrote the page to say what holds. The record is `~/.pact/install.json`, the install can run a release and fetch packages, and CI runs it on macOS, which the page had called untested. The test that held the bootstrap under 250 lines is gone.

@@ -9,7 +9,7 @@ What the file holds is in ADRs [0193](0193-the-hand-off-keeps-the-owners-standin
 - **The settings overlay carries a hooks block.** `hooks` is not a banned key in seam A or the install. The allow-list holds the pact's block exactly, tokens included, and nothing checks a hook command's shape beyond that.
 - **The pact's hooks merge by entry, and leave every other hook alone.** The pact's own entry is updated in place, a missing one is added after the event's others, and a second copy is taken out. Off removes only what the pact added. The dry run warns of a hook the pact did not install, and lists each pact event it adds, updates or removes.
 - **One entry an event starts one Node.** `run.mjs` runs this hook and the usage hook in one process.
-- **The entries name Node by its full path,** so no call looks `node` up on the PATH. The install records a name that outlives a Node upgrade when there is one.
+- **The entries name Node by its full path,** so a call doesn't look `node` up on the PATH. Plain `node` stands in where the path can't: in Codex and Antigravity, when it holds a character a shell could misread, and anywhere, when the program isn't called `node`. The install records a name that outlives a Node upgrade when there is one.
 
 ## Why
 
@@ -21,7 +21,7 @@ Two Node starts on every tool call and every prompt, through whatever `node` the
 
 - **A change to the allow-list and the overlay can make every session run any command.** That fits the accepted class "The pact gets loosened".
 - **A file goes back into context after compaction.** That fits "Text steers a session". Changes made to the file, the entries or the script on the machine itself are the machine's, which the threat model leaves out of scope.
-- **The hook runs on every tool call.** It reads at most 256 KB of the transcript, writes at most one short line, makes no network call, and on any error exits 0 and says nothing.
+- **The hook runs on every tool call.** It reads at most 256 KB of the transcript, writes at most two one-line state files, makes no network call, and on any error exits 0 and says nothing.
 - **When the recorded Node goes, both hooks stop,** and only the next dry run says so.
 
 ## How this was decided

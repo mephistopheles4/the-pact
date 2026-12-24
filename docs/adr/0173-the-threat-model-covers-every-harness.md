@@ -7,9 +7,10 @@ The pact installs into Claude Code, Codex, Antigravity and any harness a person 
 
 ## What waits for the owner
 
-This change was written with no answer from the owner on three points, and the threat model's "Open gaps" says they are open. The change that carries the owner's answer drops that line, and the model's text follows it.
+This change was written with no answer from the owner on the points below, and the threat model's "Open gaps" says they are open. The change that carries the owner's answer drops that line, and the model's text follows it.
 
 - **An Antigravity session can start an owner-typed command itself.** The model lists it under "A session takes checkpoints alone". If the owner says no, Antigravity leaves the default install list. Whether such a command can pass for the owner's own word is part of the same call.
+- **"What you install and CI run" takes the bootstrap as npm serves it.** The class line names it, and no record here says the owner accepted that.
 - **Two placements under "The pact gets loosened",** the lead session's picks: a project install that tightens Claude Code alone, and a hand-made or old copy that loads beside the pact.
 
 ## Why

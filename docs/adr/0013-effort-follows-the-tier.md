@@ -1,6 +1,6 @@
 # Effort follows the tier
 
-Each tier has one effort for planning and one for building, and the sensitive route has its own pair. A build cell may give one harness an effort of its own. The values are in the tier table in [`pact/rules.md`](../../pact/rules.md), under "How much checking", and the reasons for today's are in [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md). An agent's effort doesn't follow the tier: each agent file sets its own ([ADR 0228](0228-the-lenses-go-back-to-medium-and-the-security-pair-to-high.md)).
+Each tier has one effort for planning and one for building, and the sensitive route has its own pair. A build cell may give one harness an effort of its own. The default values are in [`builder/presets/level-3-full.json`](../../builder/presets/level-3-full.json), and the reasons for them are in [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md). The tier table in [`pact/rules.md`](../../pact/rules.md) is the plain one that a configuration replaces. An agent's effort doesn't follow the tier: each agent file sets its own ([ADR 0228](0228-the-lenses-go-back-to-medium-and-the-security-pair-to-high.md)).
 
 A session takes the effort it was started at as given.
 

@@ -19,5 +19,5 @@ A session judges "done" for itself, so a yes can leave early if a session misrea
 
 ## How this was decided
 
-- **PACT-263** widened the rule from "merged" to "done".
+- **2026-12-10.** PACT-263 widened the rule from "merged" to "done".
 - **2026-12-23.** PACT-408: the page no longer lists the 3 KB and 512-byte caps, which ADR 0219 dropped.
