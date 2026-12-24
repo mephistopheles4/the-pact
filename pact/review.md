@@ -124,5 +124,6 @@ finding whose fix completely closes the path or that is `noted` or `dismissed`
 under accepted classes with no step-5 trigger or open path, and a `security?`
 finding with no step-5 trigger, cleared or still unclear after a second look,
 may settle without `Owner's call` and mark `auto`. An Owner's-call row counts
-as an `open` one in the round's N, the status comment's Open for you and the lens's
-signal mark. A lead's answer doesn't take an Owner's-call row off my count.
+as an `open` one in the round's N, the status comment's Open for whoever leads and
+the lens's signal mark. A lead's answer doesn't take an Owner's-call row off
+the count.

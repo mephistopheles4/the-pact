@@ -15,14 +15,16 @@ or push commits, as the table in the rules file's "Where to go next" says.
 ## The review record
 
 - **One review comment per round.** Open it with a title line,
-  `## <stage> round <n>[, reopened] on <head or spec revision>[, final]: <verdict>, <N> for you`,
-  N being the rows that need my decision, each a checkpoint (an `open`,
+  `## <stage> round <n>[, reopened] on <head or spec revision>[, final]: <verdict>, <N> for whoever leads`,
+  N being the rows that need a decision, each a checkpoint (an `open`,
   trade-off, step-5 `security?` or Owner's-call row, as review.md's Lens dispositions says), not a
-  drafted fix waiting on my word. Write `, reopened` on the first
+  drafted fix waiting on my word. Whoever leads settles them before the pull
+  request is marked ready: only a step kept for me or an Owner's-call row
+  is still open then, and says so. Write `, reopened` on the first
   round after a reopen and `, final` on the round a Review rounds cost
   declares final, and leave out both otherwise; a further read outside the
   count is titled
-  `## <stage> further read on <head or spec revision>: <verdict>, <N> for you`.
+  `## <stage> further read on <head or spec revision>: <verdict>, <N> for whoever leads`.
   Then a signal table, one row per
   lens that ran: the lens, its signal (the mark of its most severe `open` or
   Owner's-call finding, ⚪ when none is open) and one line in your own words. Then 1 to 3
@@ -35,10 +37,10 @@ or push commits, as the table in the rules file's "Where to go next" says.
   one status comment on the same issue or pull request, so I see the latest
   round without reading them all. Its label is `status-<n>`, n the issue's or
   pull request's number, never a session's, so any session can edit it. It
-  holds, in order: a title line, `## Status: <N> for you, after <stage> round
+  holds, in order: a title line, `## Status: <N> for whoever leads, after <stage> round
   <n>[, reopened][, final]` or `after <stage> further read`, N as in the
   round's title line; the round's signal table, copied as
-  posted, but reworded if it holds the words "owner decision"; **Open for you**, one line per row counted in N (its severity mark
+  posted, but reworded if it holds the words "owner decision"; **Open for whoever leads**, one line per row counted in N (its severity mark
   and word, its headline, a link to the round comment), or "None"; **Rounds,
   newest first**, a link to each round comment named by its title line's stage,
   round, marks and head or revision, and a further read by its own title. Post
