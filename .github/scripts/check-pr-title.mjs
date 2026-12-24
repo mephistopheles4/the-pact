@@ -1,10 +1,11 @@
-// Pull request title and version-move check (PACT-238).
+// Pull request title, version-move (PACT-238) and lens-block (PACT-73) check.
 // Runs in .github/workflows/pr-title.yml against base.sha with read-only API access.
 import { fileURLToPath } from 'node:url';
 
 const API_BASE = 'https://api.github.com';
 const WEB_FLOW_ID = 19864447;
 const RELEASE_BOT_LOGIN = 'github-actions[bot]';
+const DEPENDABOT_LOGIN = 'dependabot[bot]';
 const MANIFEST_FILE = '.release-please-manifest.json';
 const PACKAGE_FILE = 'package.json';
 const PER_PAGE = 100;
@@ -15,6 +16,8 @@ const RELEASE_TITLE_RE = /^chore\(main\): release ((?:0|[1-9]\d*)\.(?:0|[1-9]\d*
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const BREAKING_FOOTER_RE = /(?:^|\n)\s*BREAKING[ -]CHANGE(?::|\s+#)/i;
 const FORCING_MARKER_RE = /(?:^|\n)\s*(?:Release-As\s*:|BEGIN_COMMIT_OVERRIDE\b|END_COMMIT_OVERRIDE\b)/i;
+
+const LENS_PAIRS = ['Spec pair', 'QA pair', 'Standards pair', 'Security pair'];
 
 /** Next steps for every refusal rule this script can print. */
 export const NEXT_FOR = Object.freeze({
@@ -28,6 +31,7 @@ export const NEXT_FOR = Object.freeze({
   'pr-title/version-not-release': 'NEXT: revert version edits in package.json and .release-please-manifest.json; only a verified release-please pull request may bump versions.',
   'pr-title/version-commit': 'NEXT: do not push unverified or non-release commits onto a release-please branch; close and recreate the release pull request instead.',
   'pr-title/version-step': 'NEXT: adjust the release pull request so it moves package.json and .release-please-manifest.json by exactly one patch, minor or major step matching the title.',
+  'pr-title/lenses': 'NEXT: edit the pull request body so each of the four pairs has one line, such as "- QA pair: ran, <where its record is>" or "- QA pair: skipped, <why>" (the block is in .github/pull_request_template.md); saving the edit runs this check again.',
 });
 
 const refuse = (rule, message) => ({
@@ -175,8 +179,26 @@ const isVerifiedReleaseCommit = (commit, botId, ownerId) => {
 };
 
 /**
- * Evaluates a pull request against title, breaking-change and version-move
- * rules.
+ * The lens pairs a pull request body doesn't account for, each with what is
+ * wrong. A pair needs exactly one line, so a copied example can't stand in for
+ * the real one, and text that opens with a tag, such as an unfilled <where>,
+ * is no answer: GitHub shows it as nothing. A link in angle brackets is one.
+ * Whether a reason is good is for the person merging.
+ */
+function lensProblems(body) {
+  const lines = body.split(/\r?\n/);
+  return LENS_PAIRS.flatMap(pair => {
+    const start = new RegExp(`^\\s*[-*+]\\s+${pair}:`, 'i');
+    const own = lines.filter(l => start.test(l));
+    if (own.length === 0) return [`${pair} has no line starting "- ${pair}:"`];
+    if (own.length > 1) return [`${pair} has ${own.length} lines`];
+    return /^\s*(?:ran|skipped),\s*(?:<https?:|[^\s<])/i.test(own[0].replace(start, '')) ? [] : [`${pair} doesn't say "ran" and where its record is, or "skipped" and why`];
+  });
+}
+
+/**
+ * Evaluates a pull request against title, breaking-change, version-move and
+ * lens-block rules.
  */
 export function judge({
   pull,
@@ -256,6 +278,12 @@ export function judge({
         return refuse('pr-title/version-step', `${f} version move ${from} -> ${to} is not a single patch, minor or major step`);
       }
     }
+  }
+
+  // A draft's lenses may not have run yet, and the two bots write their own bodies.
+  if (!pull?.draft && !isReleaseCandidate && pull?.user?.login !== DEPENDABOT_LOGIN) {
+    const problems = lensProblems(body);
+    if (problems.length > 0) return refuse('pr-title/lenses', `the pull request body doesn't account for every lens pair: ${problems.join('; ')}`);
   }
 
   return { ok: true, lines: [`pr-title: pass (${JSON.stringify(title)})`] };

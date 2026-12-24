@@ -41,7 +41,8 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   owner's words below the `body_file` and adds the `Signed: pr-<KEY>-<n>` line itself, so the
   `body_file` holds neither, and the pull request opens with the checkbox line; no check reads the checkbox line's position, and
   GitHub renders a task item anywhere. It ticks the box when the PR finishes
-  the work, and leaves it unticked otherwise.
+  the work, and leaves it unticked otherwise. The template's `## Lenses` block goes in the
+  `body_file` too, its four lines filled by the time Test is done ([closing out](../../AGENTS.md#closing-out)).
 - **Finding a decision or a log:** decisions start from the index
   [`docs/adr/README.md`](../../docs/adr/README.md), one line per file; add a line
   there with every new ADR. Logs have no index: their file names carry the date
