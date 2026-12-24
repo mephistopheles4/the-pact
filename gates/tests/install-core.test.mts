@@ -10,8 +10,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mts';
-import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
-import { BUILDER_KIT } from '../shared.mts';
+import { BUILDER_KIT, RETIRED_SETTINGS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
 import { REPO, assertFails, assertPasses } from './text.mts';
 import { tempDir } from './tree.mts';
@@ -502,7 +501,7 @@ test('the renderer lines: RETIRED-SETTING checkpoint-stops true and false parse 
     assert.equal(proj.values.get('usage-pause'), '60');
   }
   assert.equal(home(renderBase().in).retiredSettings.size, 0);
-  assert.deepEqual([...core.RETIRED_SETTINGS], ['checkpoint-stops', 'setup-offer']);
+  assert.deepEqual([...RETIRED_SETTINGS], ['checkpoint-stops', 'setup-offer']);
 });
 
 // #564 C4, S3.3: a project render holding only the retired setting still counts as content.
@@ -1967,9 +1966,8 @@ test('the usage switch is on while either line is set, and lists usage-pause.mjs
   assert.deepEqual(hooks(false, true), [run, ['pact/hooks/usage-pause.mjs', '.pact/hooks/usage-pause.mjs']]);
   assert.deepEqual(hooks(true, false), [['pact/hooks/compact-handoff.mjs', '.pact/hooks/compact-handoff.mjs'], run]);
   assert.deepEqual(hooks(false, false), []);
-  // The hook's weekly line when the configuration sets none is the renderer's default.
-  assert.equal(core.USAGE_PAUSE_DEFAULT, RENDER_SETTINGS.get('usage-pause').def);
-  assert.deepEqual(core.usageLines(withValues()), { weekly: String(RENDER_SETTINGS.get('usage-pause').def), session: 'off' });
+  // The hook's weekly line when the configuration sets none is the default.
+  assert.deepEqual(core.usageLines(withValues()), { weekly: '75', session: 'off' });
   assert.deepEqual(core.usageLines(withValues('VALUE usage-pause off', 'VALUE usage-pause-session 80')), { weekly: 'off', session: '80' });
 });
 

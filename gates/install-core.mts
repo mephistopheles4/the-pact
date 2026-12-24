@@ -11,11 +11,8 @@
 
 import { envGlob } from '../pact/guard/env-glob.mts';
 import { CODEX_GH_MATCH, CODEX_GH_PREFIX, GH_FORM, GH_GRANT_START, GIT_NETWORK, gitGrantStart, posterGrantStart } from '../pact/guard/github-commands.mts';
-import { AGENT_MODEL_RE, BANNED_SETTINGS, BUILDER_KIT, DEFAULT_COMMANDS, GUARD_SCRIPTS, HARNESS_ID_RE, HOOK_SWITCH, JSON_DEPTH_MAX, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, RETIRED_AGENTS, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, SKILL_PATHS_MAX, TREE_CHECK_DEST, TREE_CHECK_REL, WORKFLOWS_MAX, WORK_DEST, WORK_RENDER, inKit } from './shared.mts';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, AGENT_NAMES, AUTO_COMPACT_DEFAULT, AUTO_COMPACT_MAX, AUTO_COMPACT_MIN, AUTO_COMPACT_STEP, BANNED_SETTINGS, BUILDER_KIT, DEFAULT_COMMANDS, GUARD_SCRIPTS, HARNESS_ID_RE, HOOK_SWITCH, JSON_DEPTH_MAX, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, RETIRED_AGENTS, RETIRED_SETTINGS, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, SKILL_PATHS_MAX, TREE_CHECK_DEST, TREE_CHECK_REL, USAGE_PAUSE_DEFAULT, WORKFLOWS_MAX, WORK_DEST, WORK_RENDER, inKit } from './shared.mts';
 
-export const AGENT_NAMES = Object.freeze(['adversarial-lens', 'behaviour-lens', 'conventions-lens', 'data-lens', 'executability-lens', 'integrity-lens', 'reader-lens', 'scout', 'unstated-lens']);
-// The renderer's efforts (#262), copied: a test holds them equal.
-export const AGENT_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']);
 // The old builder agents, which a first install deletes (#262). Not RETIRED_AGENTS above.
 export const RETIRED = Object.freeze(['agents/builder.md', 'agents/spec-builder.md', 'agents/security-builder.md']);
 const TOOLS_DEST = '.pact/tools/';
@@ -916,9 +913,7 @@ const AGENT_RE = /^AGENT ([a-z-]+) (\S+) (\S+) ([0-9a-f]{64}) (plain|security-se
 const VALUE_RE = /^VALUE (usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)$/;
 // #482: a home render may also report the auto-compact window; a project render never does.
 const HOME_VALUE_RE = /^VALUE (?:(usage-pause|usage-pause-session) (0|[1-9][0-9]?|100)|(usage-pause) (off)|(auto-compact-window) (0|[1-9][0-9]{5,6})|(agent-identity) (on|off)|(password-manager) (proton-pass|1password))$/;
-// The settings the pact retired (#564): the install's own copy of RETIRED_SETTINGS in gates/render-core.mjs, as it keeps AGENT_NAMES. Each copy is pinned to the same value by its own test (install-core and builder-page).
-// The render reports each one a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
-export const RETIRED_SETTINGS = Object.freeze(['checkpoint-stops', 'setup-offer']);
+// The render reports each retired setting a file sets as `RETIRED-SETTING <name> <true|false>`, at most once; the line changes nothing in the rules file.
 // What the WARN tells a file that set one to true.
 const RETIRED_TAILS = Object.freeze({ 'checkpoint-stops': 'the setting has no effect, and the rules file says what a session waits for', 'setup-offer': 'sessions no longer offer project setup' });
 const RETIRED_SETTING_RE = /^RETIRED-SETTING ([a-z-]+) (true|false)$/;
@@ -929,11 +924,6 @@ function retiredSettingOf(l) {
   const name = RETIRED_SETTINGS.find(s => s === m[1]);
   return name ? [name, m[2]] : null;
 }
-// The auto-compact window (#482): the install's own copy of the default in gates/render-core.mjs. A test holds them equal.
-export const AUTO_COMPACT_DEFAULT = 400000;
-const AUTO_COMPACT_MIN = 100000;
-const AUTO_COMPACT_MAX = 1000000;
-const AUTO_COMPACT_STEP = 10000;
 /** Whether `n` is a window the install takes: 0 (off), or 100000 to 1000000 in steps of 10000. */
 export const compactWindowOk = n => n === 0 || (Number.isInteger(n) && n >= AUTO_COMPACT_MIN && n <= AUTO_COMPACT_MAX && (n - AUTO_COMPACT_MIN) % AUTO_COMPACT_STEP === 0);
 /** The window the install uses: the reported value, else the default. 0 is off. */
@@ -2185,8 +2175,6 @@ export const USAGE_SCRIPT_REL = `${HOOKS_DEST}usage-pause.mjs`;
 const USAGE_SCRIPT_TOKEN = '__PACT_USAGE_SCRIPT__';
 const USAGE_WEEKLY_TOKEN = '__PACT_USAGE_WEEKLY__';
 const USAGE_SESSION_TOKEN = '__PACT_USAGE_SESSION__';
-// The install's own copy of usage-pause's default in gates/render-core.mjs, as it keeps AUTO_COMPACT_DEFAULT. A test holds them equal.
-export const USAGE_PAUSE_DEFAULT = 75;
 // The longest --wrap value the script takes (its WRAP_RE).
 const WRAP_MAX = 8192;
 // The pact's snapshot command at the start of a statusLine command; text after it (a hand edit) still marks the line as the pact's.

@@ -31,3 +31,4 @@ Agent identity is a switch in `settings`, not a tool on this list.
 - **2026-10-13.** #280, the owner's decision in chat, with the poster as the first tool.
 - **2026-12-23.** PACT-403: the page names today's six tools and paths. It no longer says commands work the same way, since those are on by default. The cloud copy is gone, and so is the note on rolling back to a pact from before #280.
 - **2026-12-24.** PACT-392: `coverage` is off the list, and a configuration that still names it installs.
+- **2026-12-24.** PACT-450: the gate's scripts share one list of tool names. The page keeps the names beside its descriptions, and a test holds them equal to that list.

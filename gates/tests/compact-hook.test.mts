@@ -1,8 +1,8 @@
 // The pact's compact hook (#482 C6 to C8): the script run against fixture
 // transcripts and inputs, copied under a temp home as the install puts it, so
 // every file it writes lands under that home. The file also holds the install's
-// own checks for the window and the hook script (C4) and the parity of the
-// copies of the default and the hook names.
+// own checks for the window and the hook script (C4), and the window's numbers
+// and the hook names, written out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -358,12 +358,11 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
   }
 }
 
-// The parity test for the default and the hook names (#482): the installer's and the renderer's copies agree.
-test('#482: the default window is one number in the renderer and the install, and the hook names are the fixed ones', async () => {
+// The window's numbers and the hook names (#482), written out.
+test('#482: the auto-compact window and the hook names are the fixed ones', async () => {
   const core = await import('../install-core.mts');
   const { min, max, step, off, def } = RENDER_SETTINGS.get('auto-compact-window');
   assert.deepEqual([min, max, step, off, def], [100000, 1000000, 10000, 0, 400000]);
-  assert.equal(core.AUTO_COMPACT_DEFAULT, def);
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
   assert.deepEqual([...PACT_HOOKS], ['compact-handoff', 'usage-pause', 'run']);

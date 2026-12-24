@@ -6,8 +6,8 @@
 //
 // Nothing here runs on import. Imports install-core.mts and shared.mts only.
 
-import { AGENT_EFFORTS, NEUTRAL_REL as NEUTRAL, PACT_ID, Refusal, formatPlain, isSecretStore } from './install-core.mts';
-import { AGENT_MODEL_RE, HARNESS_ID_RE as ID_RE } from './shared.mts';
+import { NEUTRAL_REL as NEUTRAL, PACT_ID, Refusal, formatPlain, isSecretStore } from './install-core.mts';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, HARNESS_ID_RE as ID_RE } from './shared.mts';
 
 export const KNOWN_REL = 'harnesses/known.json';
 export const AGENT_FORMATS = Object.freeze(['claude-md', 'codex-toml', 'antigravity-md']);
