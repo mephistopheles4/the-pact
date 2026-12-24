@@ -1414,7 +1414,7 @@ test('PACT-287: the guard\'s copies of the install\'s gitconfig marker, split, b
   assert.equal(guard.GH_PLACEHOLDER_HOSTS, core.GH_PLACEHOLDER_HOSTS);
   const pact = core.identityGitconfigText({ userHome: '/h', binary: '/b/gh-app-auth', app: { bot_login: 'a[bot]', bot_id: 1 }, xdg: true });
   for (const owner of ['', '[user]\n\tsigningKey = x\n', 'name = x\n', '[credential "https://example.com"]\n\thelper = x\n', '[credential "https://github.com"]\n\thelper = x\n', '[url "x"]\n\tinsteadOf = y\n', '[HTTP]\n\tsslVerify = false\n', '[includeIf "gitdir:x"]\n\tpath = y\n', '[core]\n\taskPass = x\n', '[core]\n\tsshcommand = x\n', '[core "x"]\nx = 1\n', '# a note\n; another\n[alias]\n\tco = checkout\n', '[include]\n\tpath = x\n', '[credential]\r\n\thelper = x\r\n', '[credential "https://api.github.com"]\n\thelper = x\n', '[credential "https://example.com:8443"]\n\thelper = x\n', '[credential "http://example.com"]\n\thelper = x\n']) {
-    for (const whole of [`${pact}${owner}`, owner]) assert.deepEqual(guard.identityGitconfigSplit(whole), core.identityGitconfigSplit(whole), JSON.stringify(whole));
+    for (const whole of [`${pact}${owner}`, owner, `${pact}${owner}`.replaceAll('\n', '\r\n')]) assert.deepEqual(guard.identityGitconfigSplit(whole), core.identityGitconfigSplit(whole), JSON.stringify(whole));
     assert.deepEqual(guard.identityOwnerLinesRefused(owner), core.identityOwnerLinesRefused(owner), JSON.stringify(owner));
   }
 });

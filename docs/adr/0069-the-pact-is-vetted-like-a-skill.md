@@ -9,7 +9,7 @@ The install gate checks install mechanics only. What the pact's files say, and w
   - the per-lens tool allow-list (`gate/tool-allowlist.json`) and seam A's key and tools checks on agents;
   - the pinned-block and offers-paragraph word checks (`gate/pact-text.mjs`, `gate/clauses/`) and the rules file's marker grammar and import check;
   - the pinned grimoire check script and its pin, which sealed familiars; none is left since `scout` moved (ADR 0067);
-  - the block-text rules on configuration edits: comment openers, `@` imports, headings, fences, numbered lines, blank lines, leading space. A block must still be LF-only text that ends in one line feed;
+  - the block-text rules on configuration edits: comment openers, `@` imports, headings, fences, numbered lines, blank lines, leading space. A block, with each CRLF read as LF, must still hold no other carriage return and end in one line feed;
   - the command file checks on shell lines, arguments, includes and keys, and the review file's hidden-text and size checks;
   - the model value's shape: a model is now one word, with no space or line break, at most 128 characters. A value YAML can't read as text is refused when seam A reads the rendered agent file;
   - the project qualities field rules: a row is now a quality, a measure and a list of lenses, each one line of text;
@@ -41,3 +41,4 @@ Supersedes in part [ADR 0067](0067-every-agent-can-be-set-on-any-claude-code-mod
 
 - **2026-10-12** on #262, phase 2: the owner's decision in chat.
 - **2026-12-23.** PACT-406: the security-set list, the lens procedure's own file and the weighing of the pinned blocks moved here from ADR 0061, which is deleted.
+- **2026-12-24.** PACT-446: a block or configuration file with CRLF line endings no longer refuses, since a git clone on Windows can make one. The scanner's reason stands, and a carriage return with no line feed after it still refuses.

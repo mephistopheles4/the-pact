@@ -45,9 +45,9 @@
 //      it was named. The rules file and the record, when they exist, are read
 //      once each as regular files that are not links (gates/contained.mjs). The record must be one the pact wrote, naming
 //      RULES_NAME. An existing rules file with no record, or whose hash is not
-//      the record's, refuses: the install never replaces a file it did not
-//      write. A file that has the record's hash once each CRLF is read as LF
-//      passes, since a clone can convert line endings (PACT-446). First-install mode never applies in a project.
+//      the record's, even with each CRLF read as LF (a clone can convert line
+//      endings, PACT-446), refuses: the install never replaces a file it did not
+//      write. First-install mode never applies in a project.
 // The install script also runs its reparse-attribute test on these paths,
 // rooted at the real path this prints, since Node's lstat reads some reparse
 // points as plain files.

@@ -2407,6 +2407,7 @@ const BLOCKS = [
   ['an empty block', '\n', true],
   ['two trailing line feeds', 'One.\n\n', true],
   ['a block over 16 KiB', `${'a'.repeat(16 * 1024)}\n`, true],
+  ['a block over 16 KiB only by its CRLF line endings', 'aaa\r\n'.repeat(4 * 1024 - 1), true],
 ];
 
 for (const [name, block, refusedByPage] of BLOCKS) {

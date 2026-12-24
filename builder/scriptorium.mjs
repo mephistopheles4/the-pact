@@ -94,7 +94,7 @@ function utf8Length(text) {
   return n;
 }
 
-/** What the page finds wrong in a block file's text, as plain sentences. A CRLF line ending is none, as in the renderer. */
+/** What the page finds wrong in a block file's text, as plain sentences. A CRLF line ending is not a problem, as in the renderer. */
 function blockProblems(raw) {
   const out = [];
   const text = raw.replaceAll('\r\n', '\n');

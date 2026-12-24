@@ -105,9 +105,9 @@ test('live state, optional reads and the leftover count', t => {
   const root = tempDir(t, 'pact-io-');
   mkdirSync(join(root, 'dir'));
   writeFileSync(join(root, 'f'), 'x\r\n');
-  assert.deepEqual(io.liveState(join(root, 'f')), { exists: true, file: true, sha256: io.sha256('x\r\n'), lfSha256: io.sha256('x\n') });
-  assert.deepEqual(io.liveState(join(root, 'dir')), { exists: true, file: false, sha256: null, lfSha256: null });
-  assert.deepEqual(io.liveState(join(root, 'none')), { exists: false, file: false, sha256: null, lfSha256: null });
+  assert.deepEqual(io.liveState(join(root, 'f')), { exists: true, file: true, sha256: io.sha256('x\r\n'), textSha256: [io.sha256('x\n'), io.sha256('x\r\n')] });
+  assert.deepEqual(io.liveState(join(root, 'dir')), { exists: true, file: false, sha256: null, textSha256: [] });
+  assert.deepEqual(io.liveState(join(root, 'none')), { exists: false, file: false, sha256: null, textSha256: [] });
   assert.equal(io.readOptional(join(root, 'none')), null);
   assert.throws(() => io.readOptional(join(root, 'dir')));
   mkdirSync(join(root, 'pact-install-a'));

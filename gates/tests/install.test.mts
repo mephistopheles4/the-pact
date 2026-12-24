@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, basePath, commitAll, git, home, install, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, basePath, commitAll, git, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
 import { plantModule } from './gate-files.mjs';
 import { runCore } from './gate-run.mjs';
 import { READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
@@ -370,10 +370,10 @@ test('bad case: a record whose rules-file hash is not the rendered bytes\' hash 
 });
 
 // PACT-446 C3, C4: a home folder kept in git, on a clone that converts line endings.
-test('installed files whose line endings alone changed are no drift and are written back; a real edit in one is drift', t => {
+test('installed files whose line endings alone changed are no drift and are written back; a real edit in one is drift', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const rels = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(f => f.path).filter(p => p.endsWith('.md'));
   assert.ok(rels.includes('.claude/CLAUDE.md') && rels.some(p => p.startsWith('.claude/agents/')), rels.join(', '));
   const wrote = new Map(rels.map(p => [p, readFileSync(join(h, p), 'latin1')]));
@@ -382,16 +382,20 @@ test('installed files whose line endings alone changed are no drift and are writ
   const claudeMd = join(h, '.claude', 'CLAUDE.md');
   const converted = readFileSync(claudeMd);
   writeFileSync(claudeMd, Buffer.concat([converted, Buffer.from('mine\r\n')]));
-  const edited = install(repo, h);
+  const edited = await installInProcess(repo, h);
   assert.equal(total(edited, 'Drift'), 1, edited.out);
   assert.match(edited.stdout, /^ {2}\.claude\/CLAUDE\.md \(changed since the install\)\r?$/m, edited.out);
   writeFileSync(claudeMd, converted);
 
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(total(dry, 'Drift'), 0, dry.out);
   assert.equal(total(dry, 'Yours, left as is'), 0, dry.out);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   for (const [p, text] of wrote) assert.equal(readFileSync(join(h, p), 'latin1'), text, p);
+  // C6: the backup names the bytes it copied, line endings and all.
+  const backups = join(h, '.pact', 'backups');
+  const kept = readdirSync(backups).flatMap(b => JSON.parse(readFileSync(join(backups, b, 'manifest.json'), 'utf8')).entries).filter(e => e.path === '.claude/CLAUDE.md' && e.was === 'file');
+  assert.deepEqual(kept.map(e => e.sha256), [sha256(converted)]);
 });
 
 test('bad case: a renderer that reports a hash other than its output\'s refuses', t => {

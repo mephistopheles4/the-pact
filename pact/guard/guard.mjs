@@ -2122,7 +2122,8 @@ function ghConfigHoldsHostsOnly(ghConfig) {
 export const IDENTITY_OWNER_MARKER = '# pact: the lines below are yours; setup and refresh keep them';
 
 /** The agent gitconfig split at its marker: install-core's identityGitconfigSplit, held equal by a test. */
-export function identityGitconfigSplit(whole) {
+export function identityGitconfigSplit(text) {
+  const whole = text.replaceAll('\r\n', '\n');
   const end = `\n${IDENTITY_OWNER_MARKER}\n`;
   const at = whole.indexOf(end);
   return at < 0 ? { pact: whole, owner: '', marked: false } : { pact: whole.slice(0, at + end.length), owner: whole.slice(at + end.length), marked: true };

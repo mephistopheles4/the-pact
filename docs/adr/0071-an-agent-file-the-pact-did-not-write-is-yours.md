@@ -4,7 +4,7 @@ The pact manages only the agent files it wrote. An agent file in `~/.claude/agen
 
 ## What changed
 
-- **Ownership comes from the install record.** An agent path the last record lists, whose live bytes still match the recorded hash, is the pact's, and the install keeps it current. An agent path whose live file differs from its record, or that the record doesn't list, is the person's. A first install, which has no record, treats a file sharing a pact agent's name as the person's unless it is byte for byte the pact's.
+- **Ownership comes from the install record.** An agent path the last record lists, whose live text still matches the recorded hash, whatever its line endings, is the pact's, and the install keeps it current. An agent path whose live text differs from its record, or that the record doesn't list, is the person's. A first install, which has no record, treats a file sharing a pact agent's name as the person's unless it holds the pact's own text.
 - **The person's files are left alone.** The install never overwrites, deletes or records one, and lists it in the dry run under "Yours, left as is". A changed pact agent is no longer drift that blocks the install. Deleting the file brings the pact's back on the next install.
 - **The builder writes agent files.** The page's Agents dialog can add an agent or edit a pact agent's prompt, and a save writes the whole file into `agents/`. The install then treats it like any file of the person's. A save never deletes an agent file.
 - **No `pact/agents/` folder.** Addendum 3 had the owner's agent files live in the pact folder, rendered and installed by the gate. That was reverted: the pact folder holds only what has no standard place in Claude Code.
@@ -21,3 +21,7 @@ The pact manages only the agent files it wrote. An agent file in `~/.claude/agen
 - **A marker line in each pact agent.** Rejected: the record already decides, and a marker can be copied.
 - **Agent files under `pact/agents/`, installed through the gate** (addendum 3). Reverted, as above.
 - **The cost.** A pact agent a fooled session rewrites no longer shows as drift; it stays until the person reads the "Yours, left as is" list. The threat model's R14 records it.
+
+## How this was decided
+
+- **2026-12-24.** PACT-446: a change of line endings alone no longer makes an agent file the person's, since a git clone can make it.

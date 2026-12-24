@@ -414,7 +414,7 @@ test('a clone that converts line endings installs again, and a real edit in it s
   git(proj, 'init', '-q');
   git(proj, 'config', 'core.autocrlf', 'false');
   git(proj, 'add', '-A');
-  git(proj, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'settings');
+  git(proj, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'settings');
   git(root, 'clone', '-q', '-c', 'core.autocrlf=true', 'team', 'clone');
   const clone = join(root, 'clone');
   const converted = readFileSync(join(clone, ...RULES), 'utf8');

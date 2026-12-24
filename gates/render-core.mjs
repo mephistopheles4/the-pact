@@ -33,9 +33,10 @@
 //     reparse points as plain files and folders. The install script runs its
 //     own reparse-attribute test on the file and its blocks folder before it
 //     runs this; these checks are the second layer.
-//   - Each file's one buffer is checked (gate's text scanner, then strict JSON
-//     and an exact shape for the user file; a block must be LF-only text that
-//     ends in one line feed), rendered and hashed. What a block says is the
+//   - Each file's one buffer has each CRLF read as LF, then is checked (gate's
+//     text scanner, then strict JSON and an exact shape for the user file; a
+//     block must be text with no other carriage return that ends in one line
+//     feed), rendered and hashed. What a block says is the
 //     owner's to judge: the gate does not read its wording or its markup.
 //   - A block path is checked on its text before any file system call.
 //
@@ -729,7 +730,7 @@ const MISSING = Object.freeze({ kind: 'missing' });
  * home folder or a segment does not exist, { buf } when it was read, or null
  * after recording the refusal (rule `rule`, or `size.rule` for the cap). The
  * bytes have each CRLF read as LF, so a clone that converts line endings
- * renders, and hashes, the same (PACT-446).
+ * renders, and hashes, the same (PACT-446); the cap is on the file's own bytes.
  */
 function readUnder(home, segs, names, { cap, shownFile, rule, size, rootLabel = 'the home folder' }, report) {
   const refuse = reason => {
@@ -1381,7 +1382,7 @@ function renderAgent(source, a, report) {
 function checkBlock(buf, file, report) {
   const fail = (line, reason) => report.fail('block-text', file, line, reason);
   if (buf.includes(CR)) {
-    report.fail('block-crlf', file, null, 'a carriage return in the middle of a line; take it out');
+    report.fail('block-crlf', file, null, 'a carriage return with no line feed after it; save the file with LF or CRLF line endings');
     return null;
   }
   const text = scanText(buf, file, report);

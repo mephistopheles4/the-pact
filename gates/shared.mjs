@@ -314,8 +314,8 @@ function fillSensitive(text, setting = null, edit = null) {
 /**
  * A file's bytes with each CRLF read as LF. A git clone can convert the line
  * endings of a file the pact wrote (core.autocrlf), and that is no edit
- * (PACT-446): the install takes a file for unedited when these bytes have the
- * recorded hash. A carriage return anywhere else still counts.
+ * (PACT-446): the install compares files with their line endings set alike.
+ * A carriage return anywhere else still counts.
  */
 const lineFeeds = bytes => Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1');
 

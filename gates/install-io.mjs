@@ -147,17 +147,20 @@ export function isFile(p) {
   }
 }
 
-/** A live path's state, as the plan reads it: whether anything is there, whether it is a file, its hash, and its hash with CRLF read as LF. */
+/** A live path's state, as the plan reads it: whether anything is there, whether it is a file, its hash, and the hashes of the same text with LF and with CRLF line endings. */
 export function liveState(p) {
   let st;
   try {
     st = statSync(p);
   } catch {
-    return { exists: false, file: false, sha256: null, lfSha256: null };
+    return { exists: false, file: false, sha256: null, textSha256: [] };
   }
-  if (!st.isFile()) return { exists: true, file: false, sha256: null, lfSha256: null };
+  if (!st.isFile()) return { exists: true, file: false, sha256: null, textSha256: [] };
   const bytes = readFileSync(p);
-  return { exists: true, file: true, sha256: sha256(bytes), lfSha256: sha256(lineFeeds(bytes)) };
+  const lf = lineFeeds(bytes);
+  // The pact's Windows launchers are recorded with CRLF, every other file with LF.
+  const crlf = Buffer.from(lf.toString('latin1').replaceAll('\n', '\r\n'), 'latin1');
+  return { exists: true, file: true, sha256: sha256(bytes), textSha256: [sha256(lf), sha256(crlf)] };
 }
 
 /**
