@@ -297,7 +297,7 @@ export const BANNED_SETTINGS = Object.freeze(['mcpServers', 'statusLine', 'fileS
 // Banned in the overlay, but the owner's own in the live file, which the merge keeps.
 export const LIVE_OWN_SETTINGS = Object.freeze(['enabledPlugins', 'extraKnownMarketplaces']);
 // The ask rules the pact once set and retired (#265, ADR 0063): the 52 the
-// overlay held until #265, then the four broad rules ADR 0049 retired. The
+// overlay held until #265, then the four broad rules ADR 0063 names. The
 // merge takes each out of the live ask list, matched exactly, so the prompts
 // stop after the next install. Hard-coded, so only a gate change can widen it.
 export const RETIRED_ASK = Object.freeze([

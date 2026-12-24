@@ -8,6 +8,10 @@ Each lens file is cut to at most 300 words, frontmatter included, and `scout` to
 
 The owner's words: "i feel like deleting most of it to be honest, way too many rules", and "all we need to do is say, here is the workflow, here is the lense, write the report using this template, no? what am i missing?".
 
+## What a lens may use
+
+A lens's own file names its tools, and a lens gets only what its question needs. Codex can't hold a lens to that list; there it is an instruction. Antigravity limits its built-in tools to the list, but gives every agent a few more. Most lenses have `Read`, `Glob` and `Grep`. `adversarial-lens` adds the web, and `behaviour-lens` runs the change, so its file names what it may not use: writing and starting agents. A lens reads text that others wrote, and each added tool is one more way for that text to act.
+
 ## Considered options
 
 - **Name the catalogues without their lists,** as the plan first proposed. Rejected by the owner (decision 600): the protected set says checklists are carried in the lens, and a one-line list fits the budget.
@@ -21,3 +25,7 @@ The owner's words: "i feel like deleting most of it to be honest, way too many r
 - A change that makes an accepted path easier, with no control removed, draws no finding. A lens no longer says a security finding is never a trade-off; the rules file holds that bar.
 - No lens says its report may be public; `review.md`'s read before posting covers it. conventions-lens no longer rules out a person's own rules, and the rule on a link in a change is narrower. The owner declined each of these words back (decision 602).
 - Each contract's history stays in git only.
+
+## How this was decided
+
+- **2026-12-23.** PACT-402: what a lens may use moved here from ADR 0046, which is deleted. The protected set it listed is no longer in `AGENTS.md`.

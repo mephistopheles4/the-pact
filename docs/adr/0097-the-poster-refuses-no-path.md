@@ -1,6 +1,6 @@
 # The poster refuses no path
 
-The poster's `path/machine` rule is gone (#364): its scan no longer refuses this machine's home or temp folder, user name or host name. This amends [ADR 0086](0086-the-poster-refuses-only-this-machines-own-paths.md), which kept that rule when `path/local` went.
+The poster's `path/machine` rule is gone (#364): its scan no longer refuses this machine's home or temp folder, user name or host name. This replaces ADR 0086, which kept that rule when `path/local`, the rule that refused a path by its shape, went.
 
 ## Why
 
@@ -9,8 +9,12 @@ The poster's `path/machine` rule is gone (#364): its scan no longer refuses this
 
 ## What stays
 
-Every other scan rule: tokens, link passwords, secret environment values, session ids, email addresses and hidden characters. The review procedure's read before posting still looks for a home or temp folder path, a user name and a host name. A gh error line is still shown only when it trips no scan rule; with no path rule, a line naming a local path is shown.
+What the scan still refuses is in [ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md). The read before posting looks for secrets and personal details; a user or host name and a home path are not personal details there. A gh error line is still shown only when it trips no scan rule; with no path rule, a line naming a local path is shown.
 
 ## The risk
 
-A path that names the owner, such as one under their home folder, now reaches a post when the read before posting misses it. The threat model's R34 records the wider risk, accepted by the owner on 2026-10-22, in chat.
+A path that names the owner, such as one under their home folder, can reach a post. The owner accepted the risk on 2026-10-22, in chat, and the threat model holds it under [Posts are public](../threat-model.md#accepted-threat-classes).
+
+## How this was decided
+
+- **2026-12-23.** PACT-402: what the read before posting looks for, and where the risk is held, now follow ADR 0126 and the threat model, which had moved on. ADR 0086, which this page replaced, is deleted.

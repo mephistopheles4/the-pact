@@ -2,7 +2,7 @@
 
 **Amended** by PACT-148 (2026-12-01): the list below is now auth, crypto and data migrations, and only a label match counts. See [the route was narrowed](#the-route-was-narrowed-2026-12-01-pact-148).
 
-The rules file no longer runs any lens by default. A session offers each lens with a one-line reason, and the owner answers. Sensitive work is no longer forced to the thorough route: a session that sees it says why in one line in its tier proposal and recommends the sensitive route, and the owner takes it or not. This supersedes [ADR 0060](0060-the-moves-are-the-owners-practices-and-the-pact-leans-on-judgment.md) in part, for the defaults sentence and the lens table, and [ADR 0046](0046-the-protected-set-is-five-items.md) in part, for what protected items 2 and 3 hold (#262, phase 1).
+The rules file no longer runs any lens by default. A session offers each lens with a one-line reason, and the owner answers. Sensitive work is no longer forced to the thorough route: a session that sees it says why in one line in its tier proposal and recommends the sensitive route, and the owner takes it or not. This supersedes [ADR 0060](0060-the-moves-are-the-owners-practices-and-the-pact-leans-on-judgment.md) in part, for the defaults sentence and the lens table (#262, phase 1). It also reworded items 2 and 3 of the protected set, a list `AGENTS.md` no longer holds (ADR 0046, deleted).
 
 ## What changed
 
@@ -83,6 +83,7 @@ The threat model's R20, R21 and R23 record the rest as judgment.
   - q9: the backstop fires on any list match where the route wasn't taken, and the one-line exception excludes list matches;
   - q10: the review procedure is read before any post;
   - q11: personal data outside the list stays without a backstop, said in R23.
+- **2026-12-23.** PACT-402: why "published" is not on the list moved here, under the narrowed route, from ADR 0050, which is deleted.
 
 ## The route was narrowed (2026-12-01, PACT-148)
 
@@ -92,6 +93,7 @@ Five small rules together let local, single-user work set off the whole route. T
 - **Only a label match counts.** A session never widens the list by its own judgment, and a lens never raises the route from its own reading.
 - **A high security finding is an offer to reopen the stage,** and the owner answers it ([ADR 0147](0147-review-rounds-stop-at-two-a-stage.md)).
 - **What still always reaches the owner:** a high or medium security finding, a change to a boundary or a control, and any pick that leaves a path open.
+- **"Published" is not a label,** by the owner's choice of 2026-10-10 (#189). Nothing defined it: in a public repo every push and comment is published, so it read as every change, and the route was either forced on all work or quietly ignored. What guards a publish is the read for secrets and personal details before a post or a push. The cost is that work that publishes can run at any tier.
 
 The side taken is fewer false alarms over breadth. Everything in it reverts in one pull request.
 

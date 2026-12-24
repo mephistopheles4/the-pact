@@ -1,6 +1,6 @@
 # Antigravity's rules name its agents' models
 
-PACT-384. Amends [ADR 0182](0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md) and [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): Antigravity's `agentModels` (`inherit` for the lenses, `flash` for `scout`) no longer hold.
+PACT-384. Amends [ADR 0182](0182-subscription-harnesses-build-on-the-flagship-and-the-roles-stay.md) and, with [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md), replaces ADR 0220: Antigravity's `agentModels` (`inherit` for the lenses, `flash` for `scout`) no longer hold.
 
 ## Decision
 

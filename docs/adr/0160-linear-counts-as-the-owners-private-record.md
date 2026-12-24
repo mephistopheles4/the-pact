@@ -1,6 +1,6 @@
 # Linear counts as the owner's private record
 
-#579 (T3 of #574). Where it says `claude/tracker.md`, [0161](0161-the-tracker-rule-lives-in-the-repo-not-the-pact.md) moved the rule to the repo's tracker doc. Standard tier, the sensitive route declined by the owner. Reverses the last sentence of the decision in [0159](0159-the-pact-carries-one-linear-tracker-rule.md): "Linear is a public record under Posting."
+#579 (T3 of #574). Where it says `claude/tracker.md`, [0161](0161-the-tracker-rule-lives-in-the-repo-not-the-pact.md) moved the rule to the repo's tracker doc. Standard tier, the sensitive route declined by the owner. With 0161 it replaces ADR 0159, which called Linear a public record.
 
 ## Decision
 
@@ -16,6 +16,8 @@ The private-note and "see chat" handling is gone from the pact, so "withheld ite
 
 Before, an open security reason sat only in chat, in `~/.claude/pact/private/` or in a record only the owner could read; Linear counted as public. The owner decided that a private workspace they control, by manual invite, is private enough, and that the pact's controls are about how the pact works, not how the owner sets up the tracker.
 
+**Why a local session doesn't check who wrote a Linear text.** Linear is inside the owner's trust boundary, and the owner controls who is in it. Checking authors there would only recreate the checks the boundary removes, and the Linear connector that sessions read through shows too little about authors to make them sound.
+
 ## Consequences
 
 - **This loosens a control.** Who can read an open security reason on Linear is the owner's choice, not the pact's, and a reason posted there stays readable after a revert.
@@ -24,3 +26,7 @@ Before, an open security reason sat only in chat, in `~/.claude/pact/private/` o
 - It takes effect in live sessions only on an install apply; until then they read Linear as public, the safe side.
 - The threat model's class line "Posts are public" gains an exception, and its Text-into-a-session and Root-of-trust entries change: the owner confirms these at the merge, and no new class is added.
 - **Rollback:** revert the merge, rerun `node builder/build.mjs`, `node builder/default-config.mjs` and `node cloud-sessions/gen.mjs`, and reinstall from the dry run after the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version). Then show the owner the Linear items holding an `Owner's call: security` reason, to keep or delete.
+
+## How this was decided
+
+- **2026-12-23.** PACT-402: why no author check runs moved here from ADR 0159, which is deleted.

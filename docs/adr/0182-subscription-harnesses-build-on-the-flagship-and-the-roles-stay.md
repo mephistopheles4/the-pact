@@ -1,6 +1,6 @@
 # Subscription harnesses build on the flagship, and the roles stay
 
-Amended by [ADR 0220](0220-the-executor-is-a-cheaper-model-again.md): the executor models, Antigravity's `light` and the default Build efforts below no longer hold. Amended by [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md): Antigravity's `agentModels` no longer hold. Amended by [ADR 0228](0228-the-lenses-go-back-to-medium-and-the-security-pair-to-high.md): the lens efforts no longer hold.
+Amended by [ADR 0226](0226-each-harness-builds-on-the-model-and-effort-public-data-favours.md): for Codex and Antigravity, the executor models and default Build efforts below no longer hold, nor does Antigravity's `light`. Claude Code's do. Amended by [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md): Antigravity's `agentModels` no longer hold. Amended by [ADR 0228](0228-the-lenses-go-back-to-medium-and-the-security-pair-to-high.md): the lens efforts no longer hold.
 
 On Claude Code and Antigravity the pact runs on flat-rate subscriptions, not metered API prices. PACT-135 moves their executor onto the planning model and lowers default Build efforts (`low` for Quick and Standard, `medium` for Thorough and sensitive). The planning, executor and light roles stay separate.
 
