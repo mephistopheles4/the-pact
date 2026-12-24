@@ -1853,15 +1853,14 @@ const WHOLE_ENDS = new Set([null, '\n', ';', '&&', '||', '|', '&', ')']);
 const PLAIN_CONFIG = Object.freeze([
   [/^remote\.[\w-]+\.url$/i, /^https:\/\/[A-Za-z0-9.-]+\/[\w.~/-]*$/],
   [/^branch\.[\w./@+-]+\.remote$/i, /^\w[\w.-]*$/],
-  [/^branch\.[\w./@+-]+\.merge$/i, /^[\w./-]+$/],
+  [/^branch\.[\w./@+-]+\.merge$/i, /^(?!-)[\w./-]+$/],
   [/^branch\.[\w./@+-]+\.description$/i, /^(?!-)/],
 ]);
-/** Whether the words after `git config` are only a key of PLAIN_CONFIG, or one and a value that passes, with no flag but `--local`. */
+/** Whether the words after `git config` are only a key of PLAIN_CONFIG, or one and a value that passes, with no flag but a `--local` before the key. */
 function plainConfig(/** @type {string[]} */ args) {
-  let words = args.filter(a => a !== '--local');
-  if (words[0] === 'set' && words.length === 3) words = words.slice(1);
-  const [key, value] = words;
-  return (words.length === 1 || words.length === 2) && PLAIN_CONFIG.some(([k, v]) => k.test(key) && (value === undefined || v.test(value)));
+  const set = args[0] === 'set';
+  const [key, value, ...more] = args.slice(Number(set)).filter((a, i) => i > 0 || a !== '--local');
+  return key !== undefined && more.length === 0 && !(set && value === undefined) && PLAIN_CONFIG.some(([k, v]) => k.test(key) && (value === undefined || v.test(value)));
 }
 
 /**
@@ -1928,14 +1927,16 @@ const SET_ENV_CALL = /\[\s*(?:system\.)?environment\s*\]\s*::\s*setenvironmentva
  * program, `env NAME=`, `env -u NAME`, `export`, `unset` and their kin, PowerShell's `$env:NAME =`, and an item
  * command on `Env:NAME` (Remove-Item, Set-Item and their aliases). A name may hold a wildcard.
  * GH_APP_AUTH_CONFIG cleared for one start of `agy` isn't counted (PACT-441): Antigravity's own check refuses every call
- * while it is set. Behind `mise` or `npx`, which can run something else under that name, it is.
+ * while it is set. That holds only when the clear is all that stands between `env` and `agy`, with no `mise` or `npx`
+ * before, which can run something else under that name.
  * @param {string[]} tokens @param {number} at @param {string} prog @returns {string[]}
  */
 function namesSet(tokens, at, prog) {
   const names = [];
-  const startsAgy = prog === 'agy' && !tokens.slice(0, at).some(t => ['mise', 'npx'].includes(programName(t)));
+  const envAt = prog === 'agy' ? tokens.findIndex(t => programName(t) === 'env') : -1;
+  const startsAgy = envAt >= 0 && /^(?:-u ?|--unset[ =])GH_APP_AUTH_CONFIG$/.test(tokens.slice(envAt + 1, at).join(' ')) && !tokens.slice(0, envAt).some(t => ['mise', 'npx'].includes(programName(t)));
   const cleared = (/** @type {string} */ name) => {
-    if (!startsAgy || name !== 'GH_APP_AUTH_CONFIG') names.push(name);
+    if (!startsAgy) names.push(name);
   };
   const readEnvArgs = (/** @type {number} */ from, /** @type {number} */ to, inEnv = false) => {
     for (let i = from; i < to; i++) {
