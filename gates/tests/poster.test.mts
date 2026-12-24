@@ -11,9 +11,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { NEXT_FOR, makeGh, normalise, post, scan } from '../../pact/tools/poster.mjs';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mts';
-import { childEnv } from './gate-run.mjs';
-import { REPO, assertFails, assertPasses } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { childEnv } from './gate-run.mts';
+import { REPO, assertFails, assertPasses } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 const POSTER = join(REPO, 'pact', 'tools', 'poster.mjs');
 const ME = 'tester';

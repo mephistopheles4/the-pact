@@ -10,7 +10,7 @@
 // Node 24.15 or later, ESM, no imports.
 
 // The lowest Node the pact takes. gates/install.mjs, which imports only node:
-// built-ins, holds an equal copy, held to this one by package.test.mjs.
+// built-ins, holds an equal copy, held to this one by package.test.mts.
 const NODE_FLOOR = '24.15';
 /** Whether a Node version, such as `24.3.0`, is below the floor. @param {string} version */
 function nodeTooOld(version) {

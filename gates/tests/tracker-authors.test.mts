@@ -11,8 +11,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SLUG, check, decide, ghArgs, ghEnv, ghOptions, makeRun, tableCheck } from '../tracker-authors-core.mjs';
-import { GATE, assertFails, assertPasses, lastLine } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { GATE, assertFails, assertPasses, lastLine } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const MODULE = 'gates/tracker-authors-core.mjs';
 const CLI = join(GATE, 'tracker-authors.mjs');
@@ -210,7 +210,7 @@ const runWorld = tree => check(['pr', '7'], fakeRun(JSON.parse(tree['world.json'
 
 /** The command line in a child with no gh on its PATH and no token: any call it tried would stop with stop/gh and exit 1. */
 function cli(t, args) {
-  const env = {};
+  const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (!['NODE_OPTIONS', 'GH_TOKEN', 'GITHUB_TOKEN', 'PATH'].includes(k.toUpperCase())) env[k] = v;
   env.PATH = tempDir(t, 'pact-no-gh-');
   const r = spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', env });

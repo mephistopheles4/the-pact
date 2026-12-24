@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
-import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
+import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
 
 const FOLDER = 'docs/adr/';
 const INDEX = `${FOLDER}README.md`;

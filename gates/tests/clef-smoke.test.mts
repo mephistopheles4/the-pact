@@ -12,7 +12,7 @@ import { Readable } from 'node:stream';
 import { gzipSync } from 'node:zlib';
 import { SERVER } from '../../pact/tools/clef.mjs';
 import { KEY, changedFiles, smoke, smokeNeeded } from '../../.github/scripts/clef-smoke.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 

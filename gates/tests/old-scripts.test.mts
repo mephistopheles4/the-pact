@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { REPO } from './text.mjs';
-import { read } from './tree.mjs';
+import { REPO } from './text.mts';
+import { read } from './tree.mts';
 
 const LIST = 'gates/tests/old-scripts.txt';
 

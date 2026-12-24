@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findProgram, runProgram } from '../../pact/tools/program.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const sep = WIN ? ';' : ':';

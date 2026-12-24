@@ -4,7 +4,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFile
 import { join } from 'node:path';
 import test from 'node:test';
 import { readContained, writeContained } from '../contained.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 /** A folder to write into and a folder outside it, each new. */
 function folders(t) {

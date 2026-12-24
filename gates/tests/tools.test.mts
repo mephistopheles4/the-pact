@@ -11,10 +11,10 @@ import { CLEANER_ASK, CLEANER_DENY, PACT_MODULES as INSTALL_MODULES, PACT_TOOLS 
 import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, PACT_TOOLS, SEARCH_FILES } from '../shared.mjs';
 import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { pactData } from '../../builder/build.mjs';
-import { renderStage, runCore, runSeamA } from './gate-run.mjs';
-import { stage } from './payload.mjs';
-import { REPO, assertFails, assertPasses, moduleResult, withoutOpenMarks } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { renderStage, runCore, runSeamA } from './gate-run.mts';
+import { stage } from './payload.mts';
+import { REPO, assertFails, assertPasses, moduleResult, withoutOpenMarks } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const TOOL = 'pact/tools/poster.mjs';
 const GOOD = "console.log('a tool');\n";

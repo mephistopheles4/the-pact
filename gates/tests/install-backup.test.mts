@@ -9,10 +9,10 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { until } from './wait.mjs';
-import { applyBound, applyBoundInProcess, git, home, installInProcess, makeRepo, nodeEnv, passed, refused, renderedHash, sharedRepo, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
-import { plainAgent } from './text.mjs';
-import { writeTree } from './tree.mjs';
+import { until } from './wait.mts';
+import { applyBound, applyBoundInProcess, git, home, installInProcess, makeRepo, nodeEnv, passed, refused, renderedHash, sharedRepo, spawnNodeInstallAsync, WIN } from './install-harness.mts';
+import { plainAgent } from './text.mts';
+import { writeTree } from './tree.mts';
 
 const NAME = /^\d{8}T\d{9}Z-[0-9a-f]{7}(-\d{2})?$/;
 const STAGING_LEFT = /\.pact\/backups may hold a staging folder with a copy of your settings/;

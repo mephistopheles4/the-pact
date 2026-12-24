@@ -7,9 +7,9 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COPY_DIRS, COPY_FILES, COPY_SKIP } from './copy-list.mjs';
-import { REPO } from './text.mjs';
-import { longTmp, tempDir } from './tree.mjs';
+import { COPY_DIRS, COPY_FILES, COPY_SKIP } from './copy-list.mts';
+import { REPO } from './text.mts';
+import { longTmp, tempDir } from './tree.mts';
 
 export const WIN = process.platform === 'win32';
 
@@ -33,8 +33,8 @@ export function basePath() {
   return base;
 }
 
-function envWith(pathDirs, extra = {}) {
-  const env = {};
+function envWith(pathDirs, extra = {}): Record<string, string> {
+  const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (/^path$/i.test(k) || k === 'NODE_OPTIONS') continue;
     env[k] = v;
@@ -60,7 +60,7 @@ export function commitAll(root, msg = 'test') {
  * before the commit. The harness never reads the pact's agent list (#151), so
  * an agent-file change doesn't pick every install test.
  */
-export function makeRepo(t, mutate, { npm = 'planted', acl = 'planted' } = {}) {
+export function makeRepo(t, mutate?, { npm = 'planted', acl = 'planted' } = {}) {
   return repoFrom(tempDir(t, 'pact-repo-'), mutate, npm, acl);
 }
 
@@ -83,7 +83,7 @@ function baseRepo(npm, acl) {
 }
 
 /** A repo at `root`: a copy of the file's base repo, with `mutate`'s change committed on top. */
-function repoFrom(root, mutate, npm = 'planted', acl = 'planted') {
+function repoFrom(root, mutate?, npm = 'planted', acl = 'planted') {
   cpSync(baseRepo(npm, acl), root, { recursive: true, preserveTimestamps: true });
   if (mutate) {
     mutate(root);
@@ -384,7 +384,7 @@ function stageFor(repo, commit) {
 
 /** The environment the bootstrap gives the runner, from `env`, the install's own. */
 function runnerEnv(env, cwd) {
-  const out = {};
+  const out: Record<string, string> = {};
   for (const k of BOOT_KEEP.concat(BOOT_NPM_KEEP)) if (env[k] !== undefined) out[k] = env[k];
   if (env.CLAUDECODE !== undefined) out.CLAUDECODE = '1';
   if (env.CLAUDE_CODE_REMOTE !== undefined) out.CLAUDE_CODE_REMOTE = '1';
@@ -559,7 +559,7 @@ export function total(r, title) {
 }
 
 /** An install that refused: exit 1, a REFUSED line, its NEXT line (PACT-209) just above the bootstrap's RESULT: refused last. */
-export function refused(r, says) {
+export function refused(r, says?) {
   assert.equal(r.code, 1, r.out);
   assert.match(r.stdout, /^REFUSED: /m, r.out);
   const lines = r.stdout.trimEnd().split(/\r?\n/);

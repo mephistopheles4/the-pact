@@ -5,10 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { runSeamA } from './gate-run.mjs';
-import { stage } from './payload.mjs';
-import { OPEN_MARKS, RENDER, REPO, SEAM_A, lastLine, withoutOpenMarks } from './text.mjs';
-import { read, tempDir } from './tree.mjs';
+import { runSeamA } from './gate-run.mts';
+import { stage } from './payload.mts';
+import { OPEN_MARKS, RENDER, REPO, SEAM_A, lastLine, withoutOpenMarks } from './text.mts';
+import { read, tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'rules.md');
 const LINES = read(SOURCE).split('\n');

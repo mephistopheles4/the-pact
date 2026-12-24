@@ -26,8 +26,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
-import { tokens } from './text.mjs';
-import { REPO, skipUnlessLinuxCi } from './text.mjs';
+import { tokens } from './text.mts';
+import { REPO, skipUnlessLinuxCi } from './text.mts';
 
 const WORKFLOWS = join(REPO, '.github', 'workflows');
 const WORKFLOW = join(WORKFLOWS, 'gate.yml');

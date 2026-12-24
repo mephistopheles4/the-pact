@@ -7,9 +7,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { applyBound, home, install, listTree, makeRepo, passed, refused } from './install-harness.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { applyBound, home, install, listTree, makeRepo, passed, refused } from './install-harness.mts';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const SCRIPTORIUM = ['---', 'description: Build your pact configuration.', 'disable-model-invocation: true', '---', '', 'Build the page.', ''].join('\n');
 const KIT_FROM_REPO = ['builder/build.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'builder/presets', 'examples/pact-config/builder.json', 'docs/brand/scriptorium/scriptorium-mark.svg'];

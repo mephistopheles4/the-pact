@@ -1,17 +1,17 @@
 // The Node install end to end (#153, T2): the bootstrap and the runner against
 // a throwaway repo and home, for what only a whole run can show. Each refusal
-// the install decides is a row in install-core.test.mjs; these cases
+// the install decides is a row in install-core.test.mts; these cases
 // cover the bootstrap's own controls and every install-io path.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mjs';
-import { runCore } from './gate-run.mjs';
-import { tempDir } from './tree.mjs';
-import { claudeCut, forClaude, skipUnlessLinuxCi } from './text.mjs';
-import { until } from './wait.mjs';
+import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mts';
+import { runCore } from './gate-run.mts';
+import { tempDir } from './tree.mts';
+import { claudeCut, forClaude, skipUnlessLinuxCi } from './text.mts';
+import { until } from './wait.mts';
 
 const edit = (root, rel, from, to) => {
   const p = join(root, ...rel.split('/'));

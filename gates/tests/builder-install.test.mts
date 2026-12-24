@@ -2,7 +2,7 @@
 // saves installs like a hand-written file. Its own save logic runs in node:vm, with no page, into a
 // throwaway --home folder that the install script then checks exactly as it
 // checks a file written by hand. The page's other cases, which never install,
-// are in builder-page.test.mjs.
+// are in builder-page.test.mts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -10,9 +10,9 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { PAGE_REL } from '../../builder/build.mjs';
-import { REPO } from './text.mjs';
-import { applyBoundInProcess, home, install, installInProcess, listTree, refused, sharedRepo } from './install-harness.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { applyBoundInProcess, home, install, installInProcess, listTree, refused, sharedRepo } from './install-harness.mts';
+import { tempDir } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
 const PAGE_NAME = basename(PAGE_REL);
@@ -117,7 +117,7 @@ test('the auto-compact window the page saves installs: a set value reaches the s
   const none = JSON.parse(readFileSync(join(gone.h, '.claude', 'settings.json'), 'utf8'));
   assert.equal(Object.hasOwn(none, 'autoCompactWindow'), false);
   // The usage hook keeps its own switch, on by default: no hook left carries the window's arguments.
-  const calls = Object.values(none.hooks ?? {}).flat().flatMap(g => g.hooks).map(h => h.args ?? []);
+  const calls = Object.values<any>(none.hooks ?? {}).flat().flatMap(g => g.hooks).map(h => h.args ?? []);
   assert.ok(calls.some(a => a.includes('--weekly')), 'the usage hook is there');
   assert.equal(calls.some(a => a.includes('--handoff')), false, JSON.stringify(none.hooks));
   assert.equal(existsSync(join(gone.h, '.pact', 'hooks', 'compact-handoff.mjs')), false);

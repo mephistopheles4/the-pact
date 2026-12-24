@@ -3,7 +3,7 @@
 // saves. These tests read the page as text and hold it to its content policy,
 // check its carried pact text against the repo, and run its own logic in
 // node:vm, with no page, and through the renderer. A save installed by the
-// install script is in builder-install.test.mjs.
+// install script is in builder-install.test.mts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -16,10 +16,10 @@ import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, build
 import { DEFAULT_PARTS, MODEL_RE, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { BUILDER_KIT, CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL, PACT_COMMANDS, PACT_TOOLS, expectedCopySet, isStaged } from '../install-core.mjs';
 import { AGENT_MODEL_RE } from '../render-core.mjs';
-import { gateCode } from './gate-files.mjs';
-import { GATE, RENDER, REPO, lastLine } from './text.mjs';
-import { tempDir } from './tree.mjs';
-import { timersNow, until } from './wait.mjs';
+import { gateCode } from './gate-files.mts';
+import { GATE, RENDER, REPO, lastLine } from './text.mts';
+import { tempDir } from './tree.mts';
+import { timersNow, until } from './wait.mts';
 
 const WIN = process.platform === 'win32';
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
@@ -551,7 +551,7 @@ test('bad case: a planted node in the working folder and first on PATH does not 
 // ------------------------------------------------------------ builder files: the check, and pages from them
 
 /** A builder file written into a fresh folder, with `blocks` beside it; returns its path. */
-function builderFile(t, doc, blocks = {}) {
+function builderFile(t, doc, blocks: Record<string, string> = {}) {
   const dir = tempDir(t, 'pact-builder-file-');
   for (const [rel, text] of Object.entries(blocks)) {
     const p = join(dir, ...rel.split('/'));
@@ -1004,6 +1004,7 @@ function bootPage({ picker = false, folder = null, page = PAGE, measure = null }
   // With `measure`, a card's offsetHeight is what it says, and animation frames wait in a queue that `flush` runs once.
   const queue = [];
   class N {
+    [key: string]: any;
     get offsetHeight() { return measure ? measure(this) : 0; }
     getBoundingClientRect() { return { left: 0, top: 0, width: 1000, height: 700 }; }
     constructor(tag) { Object.assign(this, { tag, children: [], attrs: {}, hidden: false, textContent: '', listeners: {}, style: {}, dataset: {}, value: '' }); this.classList = { add() {}, remove() {}, toggle() {} }; }
@@ -1035,7 +1036,7 @@ const openSettings = P => {
 };
 
 /** Open Agents on a stub page, pick `name` when given, and return the dialog's node. */
-const openAgents = (P, name) => {
+const openAgents = (P, name?) => {
   P.button(P.ids.actions, 'Agents').click();
   if (name) P.find(P.ids.agents, n => n.tag === 'button' && n.text === name)[0].click();
   return P.ids.agents;
@@ -1339,7 +1340,7 @@ test('stub page: an edit that changes a card\'s height moves the cards below it 
   const P = bootPage({ measure: n => (cardSize(n) ? (grown[n.dataset.id] ?? cardSize(n)[1][1]) : 0) });
   const boxes = () => Object.fromEntries(P.find(P.ids.wf, n => cardClasses(n).includes('wf-node')).map(n => [n.dataset.id, { x: parseFloat(n.style.left), y: parseFloat(n.style.top), h: (grown[n.dataset.id] ?? cardSize(n)[1][1]), w: cardSize(n)[1][0] }]));
   const overlapping = b => {
-    const v = Object.entries(b);
+    const v = Object.entries<any>(b);
     const hits = [];
     for (let i = 0; i < v.length; i += 1) for (let j = i + 1; j < v.length; j += 1) {
       const [, p] = v[i];
@@ -1368,7 +1369,7 @@ test('stub page: an edit that changes a card\'s height moves the cards below it 
   const undo = P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Undo')[0];
   assert.equal(undo.disabled, false);
   undo.click();
-  assert.deepEqual(boxes(), Object.fromEntries(Object.entries(before).map(([id, b]) => [id, { ...b, h: id === edited ? b.h + 50 : b.h }])));
+  assert.deepEqual(boxes(), Object.fromEntries(Object.entries<any>(before).map(([id, b]) => [id, { ...b, h: id === edited ? b.h + 50 : b.h }])));
   assert.equal(undo.disabled, true, 'the edit and its move were one step');
   // Redo puts the words and the move back together.
   P.find(P.ids.wf, n => n.tag === 'button' && n.attrs['aria-label'] === 'Redo')[0].click();
@@ -1387,7 +1388,7 @@ test('stub page: a grown condition moves the cards below it and their lenses, a 
   const below = Object.keys(start).filter(id => !id.startsWith(`${edited}/`) && id !== edited && (id.includes('/') ? start[id.split('/')[0]][0] === ex && start[id.split('/')[0]][1] > ey : start[id][0] === ex && start[id][1] > ey));
   assert.ok(below.some(id => id.includes('/')), 'a condition with lenses stands below it');
   assert.ok(below.some(id => !id.includes('/')), 'cards stand below it');
-  const shifted = by => Object.fromEntries(Object.entries(start).map(([id, [x, y]]) => [id, [x, y + (below.includes(id) ? by : 0)]]));
+  const shifted = by => Object.fromEntries(Object.entries<any>(start).map(([id, [x, y]]) => [id, [x, y + (below.includes(id) ? by : 0)]]));
   openCard(P, P.find(P.ids.wf, n => cardClasses(n).includes('wf-node') && n.dataset.id === edited)[0]);
   grown[edited] = cardSize(P.find(P.ids.wf, n => n.dataset.id === edited)[0])[1][1] + 50;
   const when = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'when')[0];
@@ -1417,7 +1418,7 @@ test('stub page: a saved layout that collides opens with no overlaps, positions 
       });
     });
     for (const o of g.offers) o.agents.forEach((a, k) => { saved[`${o.id}/${a}`] = [saved[o.id][0] + 200, saved[o.id][1] + k * 40]; });
-    g.layout = Object.fromEntries(Object.entries(saved).map(([id, [x, y]]) => [id, { x, y }]));
+    g.layout = Object.fromEntries(Object.entries<any>(saved).map(([id, [x, y]]) => [id, { x, y }]));
   };
   const preset = JSON.parse(readFileSync(join(REPO, 'builder', 'presets', 'level-3-full.json'), 'utf8')).workflowGraph;
   graph(preset);
@@ -1435,7 +1436,7 @@ test('stub page: a saved layout that collides opens with no overlaps, positions 
   P.flush();
   const opened = byId();
   assert.deepEqual(overlapping(), [], 'a layout that collided opens with no overlaps');
-  for (const [id, [x, y]] of Object.entries(saved)) {
+  for (const [id, [x, y]] of Object.entries<any>(saved)) {
     assert.equal(opened[id].x, x, `${id}: x is kept`);
     assert.ok(opened[id].y >= y, `${id}: a card moves down, never up`);
     if (id.startsWith('test-') || stages.includes(id)) assert.equal(opened[id].y, y, `${id}: nothing collides there, so it stays put`);
@@ -1631,7 +1632,7 @@ test('moveSkill and wireSkill change only the stage\'s run order, and the builde
   L.takePreset(s, level3, L.presetPicks(level3));
   const g = s.parts.workflowGraph;
   // The page's state lives in its own realm: its arrays are copied into this one before they are compared.
-  const ids = st => Array.from(g.skills.filter(k => k.stage === st), k => k.id);
+  const ids = st => Array.from(g.skills.filter(k => k.stage === st), (k: any) => k.id);
   const find = id => g.skills.find(k => k.id === id);
   const design = ids('design');
   const at = id => g.skills.indexOf(find(id));
@@ -1644,9 +1645,9 @@ test('moveSkill and wireSkill change only the stage\'s run order, and the builde
   assert.deepEqual(ids('design'), design);
   const saved = JSON.parse(L.builderWith(null, s).text).workflowGraph.skills.filter(k => k.stage === 'plan').map(k => k.id);
   assert.deepEqual(saved, ids('plan'), 'the builder file holds the new order');
-  const order = Array.from(g.skills, k => k.id);
+  const order = Array.from(g.skills, (k: any) => k.id);
   wireSkill(g, find('plan-eagle-eye'), 'plan');
-  assert.deepEqual(Array.from(g.skills, k => k.id), order, 'wired to its own stage, it stays put');
+  assert.deepEqual(Array.from(g.skills, (k: any) => k.id), order, 'wired to its own stage, it stays put');
   wireSkill(g, find('plan-eagle-eye'), 'design');
   assert.deepEqual(ids('design'), [...design, 'plan-eagle-eye'], 'wired to another stage, it runs last there');
   assert.ok(!ids('plan').includes('plan-eagle-eye'));
@@ -2235,7 +2236,7 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
     };
     return dir;
   };
-  const save = async (folder, change = () => {}) => {
+  const save = async (folder, change: (P: any) => unknown = () => {}) => {
     const P = bootPage({ picker: true, folder });
     change(P);
     P.button(P.ids.actions, 'Export').click();
@@ -2261,7 +2262,7 @@ test('stub page: Save to a picked folder keeps its commands list, and writes not
 });
 // PACT-376 C4, C5: a cell's brackets survive the page, and a name only the folder could explain is checked against the folder.
 test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its effort is changed, and saves; an unknown name refuses the save', async t => {
-  const boot = (build, held, change = () => {}) => {
+  const boot = (build, held, change: (P: any) => unknown = () => {}) => {
     const written = {};
     const folder = {
       name: '.pact',

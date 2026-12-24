@@ -1,5 +1,5 @@
 // What each harness receives: PACT-105 C5-C9 and C29, over the pure
-// render in gates/harness-render.mjs. neutral-home.test.mjs runs it in a real
+// render in gates/harness-render.mjs. neutral-home.test.mts runs it in a real
 // install.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,10 +8,10 @@ import { test } from 'node:test';
 import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { choiceText, parseChoice } from '../shared.mjs';
-import { runCore } from './gate-run.mjs';
-import { realAgents } from './payload.mjs';
-import { REPO, agent, assertPasses, lowestRulesCap, moduleResult, underRulesCap, withoutOpenMarks } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { runCore } from './gate-run.mts';
+import { realAgents } from './payload.mts';
+import { REPO, agent, assertPasses, lowestRulesCap, moduleResult, underRulesCap, withoutOpenMarks } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const h = (id, over = {}) => ({
   id,
@@ -520,7 +520,7 @@ test('PACT-384 C8: Antigravity’s agent files name no model, and one line after
 // PACT-384 C8.
 test('PACT-384 C8: an agent the line cannot name is given no model by it, and every other one is named in full', () => {
   const three = new Map(['a', 'b', 'c'].map(n => [n, SCOUT.replace('name: scout', `name: ${n}`)]));
-  const anti = over => ({ ...known('antigravity'), ...over });
+  const anti = (over?) => ({ ...known('antigravity'), ...over });
   const full = 'When you start an agent, set its Model: `Gemini Helium (Medium)` for `b` and `c`.';
   // Its own model in this harness.
   const own = render([anti({ agentModels: { a: 'flash' } })], { agents: three });

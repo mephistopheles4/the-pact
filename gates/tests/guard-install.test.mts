@@ -1,7 +1,7 @@
 // The guard through the install: the files and hooks one apply
 // writes into Codex and Antigravity, the trust step it prints, the person's
 // own hooks it keeps, drift, and taking the guard out again (PACT-105 C15, C16). The
-// guard itself, run through the hook's command, is in guard.test.mjs.
+// guard itself, run through the hook's command, is in guard.test.mts.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,8 +9,8 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mjs';
-import { REPO } from './text.mjs';
+import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
+import { REPO } from './text.mts';
 
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
 const CODEX = '.codex/hooks.json';

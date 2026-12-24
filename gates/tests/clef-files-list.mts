@@ -1,6 +1,6 @@
 // Writes the `files` lists of the clef pin table (PACT-61): run
 // by hand once per pin, never by the test runner (its name does not end
-// .test.mjs) and never installed. It fetches each pinned archive through the
+// .test.mts) and never installed. It fetches each pinned archive through the
 // tool's own exported fetch (the same redirect rule and whole-file size and
 // sha256 check) into a scratch folder, reads it with the tool's own readers,
 // and prints, for each archive: the entry forms it uses, the entries it

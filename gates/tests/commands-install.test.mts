@@ -8,8 +8,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, applyBoundInProcess, home, installInProcess, listTree, makeRepo, passed, refused, total, WIN, wrapCheck } from './install-harness.mjs';
-import { plantNoDefault } from './gate-files.mjs';
+import { applyBound, applyBoundInProcess, home, installInProcess, listTree, makeRepo, passed, refused, total, WIN, wrapCheck } from './install-harness.mts';
+import { plantNoDefault } from './gate-files.mts';
 
 const FINIS = ['---', 'description: Wrap this session up.', 'disable-model-invocation: true', '---', '', 'Wrap the session up, step by step.', ''].join('\n');
 

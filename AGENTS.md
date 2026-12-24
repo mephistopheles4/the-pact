@@ -128,9 +128,9 @@ This section covers installing the pact itself, not other packages or tools.
   instead, as the cleaner's `REFUSED` and `NEXT:` lines do; a `NOTE:` line may
   sit between them. A hook's deny reason, which the harness shows as one text,
   says both in it. A new refusal comes with its next step, or the refusal test
-  fails. `gates/tests/refusal-next.test.mjs` holds the tools', the install's,
+  fails. `gates/tests/refusal-next.test.mts` holds the tools', the install's,
   the bootstrap's, the builder's, the test runner's and `docs/toc.mjs`'s refusals to their
-  `NEXT` tables; `guard.test.mjs` and `athanor-guard.test.mts` hold the
+  `NEXT` tables; `guard.test.mts` and `athanor-guard.test.mts` hold the
   hooks'.
 - **`.claude/settings.json` and `.claude/hooks/` run in every Claude Code
   session** opened here, cloud sessions included, before the permission check: a

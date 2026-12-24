@@ -18,9 +18,9 @@ import {
   extraText,
   generate,
 } from '../../evals/gen.mjs';
-import { childEnv, runCore } from './gate-run.mjs';
-import { REPO } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { childEnv, runCore } from './gate-run.mts';
+import { REPO } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 const GEN = join(REPO, 'evals', 'gen.mjs');
 const RULES = readFileSync(join(REPO, 'pact', 'rules.md'), 'utf8');

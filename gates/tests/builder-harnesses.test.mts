@@ -12,8 +12,8 @@ import vm from 'node:vm';
 import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mjs';
 import { renderHarnesses } from '../harness-render.mjs';
 import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mjs';
-import { RENDER, REPO } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { RENDER, REPO } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
 const KNOWN = parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8'));

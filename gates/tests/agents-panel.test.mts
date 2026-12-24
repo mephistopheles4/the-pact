@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import vm from 'node:vm';
 import { PAGE_REL } from '../../builder/build.mjs';
-import { REPO } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
 const plain = (v: any) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));

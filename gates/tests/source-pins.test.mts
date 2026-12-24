@@ -7,11 +7,11 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import * as clef from '../../pact/tools/clef.mjs';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, bootStaged } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, bootStaged } from './install-harness.mts';
 import { IDENTITY_STEP_RE } from '../install-core.mjs';
 import { NPM_ENV_KEYS } from '../deps.mjs';
-import { PUBLIC_WAITS, REPO, WAIT_RULE, waitProblems } from './text.mjs';
-import { read } from './tree.mjs';
+import { PUBLIC_WAITS, REPO, WAIT_RULE, waitProblems } from './text.mts';
+import { read } from './tree.mts';
 
 const CLEF = readFileSync(join(REPO, 'pact', 'tools', 'clef.mjs'), 'utf8');
 

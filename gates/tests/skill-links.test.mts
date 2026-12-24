@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
-import { REPO } from './text.mjs';
+import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mts';
+import { REPO } from './text.mts';
 
 const at = (h, rel) => join(h, ...rel.split('/'));
 const read = (h, rel) => readFileSync(at(h, rel), 'utf8');

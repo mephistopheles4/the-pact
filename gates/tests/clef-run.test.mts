@@ -13,9 +13,9 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as clef from '../../pact/tools/clef.mjs';
-import { REPO } from './text.mjs';
-import { longTmp, tempDir } from './tree.mjs';
-import { afterImmediates, alive, until } from './wait.mjs';
+import { REPO } from './text.mts';
+import { longTmp, tempDir } from './tree.mts';
+import { afterImmediates, alive, until } from './wait.mts';
 
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mjs');
 const WIN = process.platform === 'win32';

@@ -2,7 +2,7 @@
 // event, not for a time, and checks what the code does, not how its source is worded ("Writing a gate test" in
 // docs/agents/gate-tests.md). gates/eslint/check.mjs runs this after the suite in CI's gate job and never fixes a file.
 // Strings and comments are not code to ESLint, so a program a test writes for a child process is not read.
-// gates/tests/wait.mjs alone may name a timer and write the wait; gates/tests/source-pins.test.mts alone may read
+// gates/tests/wait.mts alone may name a timer and write the wait; gates/tests/source-pins.test.mts alone may read
 // shipped code as text, each test in it a pin with its reason above it, for the owner to approve.
 // Each name holds under either ending, .mjs or .mts (PACT-210).
 import { stripTypeScriptTypes } from 'node:module';
@@ -10,11 +10,11 @@ import { stripTypeScriptTypes } from 'node:module';
 import * as espree from 'espree';
 
 const NEXT = {
-  timer: "wait for what you check with until from gates/tests/wait.mjs; for the product's own times, a mocked clock (t.mock.timers), set before the code takes its timers.",
+  timer: "wait for what you check with until from gates/tests/wait.mts; for the product's own times, a mocked clock (t.mock.timers), set before the code takes its timers.",
   stopwatch: 'count the work (entries read, calls, parses) instead of timing it, or wait for the event with until.',
   limit: "assert order, a cause, or a count of work, not a duration; a hang is ended by until's one deadline.",
   timeout: 'drop the timeout, or give one of at least 60 s that only ends a hang; to test a product limit, hand the product its own shorter setting and wait for its refusal.',
-  copy: 'import until from gates/tests/wait.mjs instead of writing a copy.',
+  copy: 'import until from gates/tests/wait.mts instead of writing a copy.',
   source: 'run the code and check what it does; a copy that must agree with its source, or a property no run can show, goes in gates/tests/source-pins.test.mts as a pin with its reason, for the owner to approve.',
 };
 const say = (/** @type {keyof typeof NEXT} */ rule, /** @type {string} */ what) => `test-hygiene/${rule}: ${what}. NEXT: ${NEXT[rule]}`;

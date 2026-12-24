@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { until } from './wait.mjs';
+import { until } from './wait.mts';
 
 test('until refuses a time from its caller', async () => {
   await assert.rejects(until(() => true, 'a check', 5000), /until takes no time of its own: a check\nNEXT: /);

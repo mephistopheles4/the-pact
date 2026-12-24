@@ -8,9 +8,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { WIN, commitAll, git, home, install, makeRepo, nodeEnv, passed, spawnNodeInstall } from './install-harness.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { WIN, commitAll, git, home, install, makeRepo, nodeEnv, passed, spawnNodeInstall } from './install-harness.mts';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const { main } = await import(pathToFileURL(join(REPO, 'bin', 'pact.mjs')).href);
 

@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { config, files, live, windowCfg, withoutNotice, writeLive } from './compact-harness.mts';
-import { applyBound, applyBoundInProcess, home, installInProcess, makeRepo, sharedRepo } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, home, installInProcess, makeRepo, sharedRepo } from './install-harness.mts';
 
 // C3: Off against a repo with no hooks feature at all (the payload as it was: no compact-handoff script, an overlay without the hooks block), installed with the same Off.
 // usage-pause.mjs stays in the payload: it follows its own switch, which windowCfg turns off.

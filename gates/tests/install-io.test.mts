@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import * as io from '../install-io.mjs';
 import { depsRequire } from '../../pact/deps-load.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 
