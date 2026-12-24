@@ -14,3 +14,7 @@ What the scan still refuses is in [ADR 0126](0126-secrets-are-held-by-a-read-not
 ## The risk
 
 A path that names the owner, such as one under their home folder, can reach a post. The owner accepted the risk on 2026-10-22, in chat, and the threat model holds it under [Posts are public](../threat-model.md#accepted-threat-classes).
+
+## How this was decided
+
+- **2026-12-23.** PACT-402: what the read before posting looks for, and where the risk is held, now follow ADR 0126 and the threat model, which had moved on. ADR 0086, which this page replaced, is deleted.

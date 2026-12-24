@@ -1,6 +1,6 @@
 # Each harness builds on the model and effort public data favours
 
-PACT-376. With [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md), it replaces ADR 0220, which set one Build effort for every harness.
+PACT-376. With [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md), it replaces ADR 0220, which built on `sonnet` in Claude Code and set one Build effort for every harness.
 
 ## Decision
 

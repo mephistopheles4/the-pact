@@ -30,7 +30,7 @@ ADR 0164 cut these waits after the owner went through the list item by item, on 
 - merging a pull request or commit that neither the owner nor the agent app made;
 - marking outside text ready for an agent;
 - trusting a project's config;
-- getting past a permission prompt or a classifier block;
+- getting past a permission prompt or a classifier block (the prompt or block itself still stops a session);
 - a withheld pick that leaves a security path open;
 - a result the session can't explain;
 - the read of each commit before a push, as a stop. The read itself stays, in `~/.pact/posting.md`.
@@ -52,7 +52,7 @@ Both were said to the lead and are on PACT-50.
 
 ## Consequences
 
-- **Weakened controls, for the owner at merge:** the install apply, the secret, the usage pause, outside messages, making public, a threat-model merge and an irreversible act no longer wait for the owner's confirmation at any level. `docs/threat-model.md` still names these waits as controls, and is left to PACT-50.
+- **Weakened controls, for the owner at merge:** the install apply, the secret, the usage pause, outside messages, making public, a threat-model merge and an irreversible act no longer wait for the owner's confirmation at any level. `docs/threat-model.md` still names these waits as controls, and is left to PACT-50. The security findings on ADR 0164's cuts are in PACT-42's comments: the owner's answers settled those on the cuts themselves, and those on levels and the threat model moved to PACT-50.
 - **Left as they were, for later tickets:** the Guards text (a started session's checkpoints "wait for my words in its chat"), the cleaner's override line (only on the owner's own words in chat), the Accepted threat classes line, the word "level" in `CONTEXT.md` and `docs/rule-reasons.md`, and the threat model. PACT-43 and the rest of PACT-50 own them.
 - **Rollback:** revert the merge, rerun `node cloud-sessions/gen.mjs`, `node builder/build.mjs` and `node builder/default-config.mjs`, and reinstall from the dry run after the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version).
 

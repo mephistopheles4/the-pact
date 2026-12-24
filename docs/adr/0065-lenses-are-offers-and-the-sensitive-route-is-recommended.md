@@ -83,6 +83,7 @@ The threat model's R20, R21 and R23 record the rest as judgment.
   - q9: the backstop fires on any list match where the route wasn't taken, and the one-line exception excludes list matches;
   - q10: the review procedure is read before any post;
   - q11: personal data outside the list stays without a backstop, said in R23.
+- **2026-12-23.** PACT-402: why "published" is not on the list moved here, under the narrowed route, from ADR 0050, which is deleted.
 
 ## The route was narrowed (2026-12-01, PACT-148)
 
@@ -103,5 +104,3 @@ The side taken is fewer false alarms over breadth. Everything in it reverts in o
 - **Every security finding to the owner, whatever its severity.** Local, low findings whose path was closed still waited on the owner.
 
 Since PACT-182 the route builds on the executor model at medium, not on the planning model at high ([log](../log/2026-12-05-sensitive-route-builds-on-executor.md)).
-
-PACT-402 (2026-12-23): why "published" is not on the list moved here from ADR 0050, which is deleted.

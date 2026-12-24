@@ -46,7 +46,7 @@ This holds for any ask or deny rule on a command's text. It was first written fo
 
 Older pacts also added ask rules that guarded `install.ps1`, the PowerShell installer the pact used before the Node one. The install doesn't know them, so they stay in a live `settings.json` until the owner takes them out.
 
-- **The search text is `nstall.ps1`,** with no leading `i`: the Bash rules leave it out, so that a capitalised name still matches. The owner deletes every line in `permissions.ask` that holds it, and any comma that leaves before `]`. [The install guide](../install.md) gives the steps and the two checks after them.
+- **The search text is `nstall.ps1`,** with no leading `i`: the Bash rules leave it out, so that a capitalised name still matches. The owner deletes every line in `permissions.ask` that holds it, and any comma that leaves before `]`. [The install guide](../install.md) gives the steps and the two checks after them, and names two review rules to delete as well.
 - **A search text, not a list of lines,** because six of the rules hold dash characters that look like hyphens on screen. It also catches two older spellings of a rule.
 - **No session reads or edits the live file,** which can hold API keys.
 
@@ -57,6 +57,7 @@ No rule asks before an older commit's `install.ps1` runs. A fooled session, such
 - **On Linux and macOS** the old installer also widens `settings.json`'s mode, so other local users can read any key in it.
 - **Why it is accepted.** The rules matched only a command from an old checkout, and a session's shell can write the Claude home folder without them, so they added little. The owner accepted the risk on 2026-10-10 (mephistopheles4/the-pact#217).
 - **What is left:** the checks before a rollback ([ADR 0059](0059-the-pact-keeps-no-rollback-path-to-install-ps1.md)), which are text a session reads and not a control, and Claude Code's own auto-mode checks, which aren't documented to stop this.
+- **How it would show.** Only afterwards: the old installer doesn't update `~/.pact/install.json`, so the next dry run lists the replaced rules file under `Drift:`, as changed since the install.
 
 ## How this was decided
 
