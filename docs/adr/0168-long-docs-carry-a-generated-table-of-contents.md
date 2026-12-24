@@ -14,19 +14,12 @@ In this repo, each tracked Markdown reference doc of over 100 lines, not countin
 - **Docs for people.** The sources are silent on them, so this leans to less. GitHub renders its own outline for a README.
 - **Generated, so it never drifts.** A table written by hand goes stale with the first renamed heading. The check catches that in CI, and the script fixes it.
 
-## Other repos take a copy by choice
-
-How a repo takes a copy, and which have one, is in [the reference](../reference.md#repos-that-vendor-docstocmjs).
-
-- **Each repo commits its own copy and a small config.** Nothing fetches across repos, so its check runs offline. The cost is that a copy can fall behind.
-- **A copy with no config exits 2.** Otherwise a deleted config would fall back to this repo's exclusions and could write a table into, say, a SKILL.md.
-
 ## Not chosen
 
 - **Every file over 100 lines, including those loaded whole:** see Why. Adding one back is one line in `EXCLUDED`.
 - **A rule in the pact text or for every repo.** The owner: "Please don't overcorrect this as if it's a blanket rule".
 - **A table in SKILL.md bodies,** which are loaded whole.
-- **A check across repos for a copy that fell behind,** and an anchor check in the copies.
+- **Handing the script out to other repos.** The check is a test of one repo's own docs, so each repo owns its own.
 
 ## How this was decided
 
@@ -34,3 +27,4 @@ How a repo takes a copy, and which have one, is in [the reference](../reference.
 - **2026-11-26.** PACT-114 cut the gate test that checked the tables.
 - **2026-12-19.** PACT-316 put the check of tables and anchors in CI.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
+- **2026-12-24.** PACT-457: the owner decided that each repo owns its own check. The list of repos with a copy, the copying steps and the script's code for copies went.

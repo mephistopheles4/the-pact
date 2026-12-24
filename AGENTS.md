@@ -98,8 +98,6 @@ This section covers installing the pact itself, not other packages or tools.
 - After a heading change in a doc over 100 lines, or a doc crossing 100
   lines either way, run `node docs/toc.mjs`, which rewrites its table of
   contents.
-- A PR that changes `docs/toc.mjs` names, in its body, each repo in
-  `docs/reference.md`'s vendoring list as behind.
 
 ## Reviewing a change here
 

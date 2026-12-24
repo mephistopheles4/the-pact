@@ -244,8 +244,6 @@ test('PACT-211: every docs/toc.mjs refusal and finding has a NEXT line, and a ru
   mkdirSync(config);
   says(['--check'], 2, 'REFUSED toc/config-read: ', 'toc/config-read');
   rmSync(config, { recursive: true });
-  writeFileSync(script, text.replace('\n', '\n// Source: the-pact 1234567\n'));
-  says(['--check'], 2, 'REFUSED toc/config-missing: ', 'toc/config-missing');
   writeFileSync(config, '{}');
   writeFileSync(doc, `# Long\n\n## One\n${'\nline\n'.repeat(60)}`);
   writeFileSync(join(root, 'open.md'), `# Open\n\n${toc.TOC_OPEN}\n\n## One\n`);
