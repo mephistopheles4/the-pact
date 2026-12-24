@@ -15,7 +15,7 @@ const COPIES = {
   'docs/agent-identity.md': { gh: 2, git: 1 },
   'docs/agents/agent-apps.md': { gh: 3 },
   'docs/agents/issue-tracker.md': { gh: 1 },
-  'docs/agents/work-records.md': { gh: 2 },
+  'docs/agents/work-records.md': { gh: 1 },
   'docs/poster.md': { posterPosix: 1, posterPowerShell: 1 },
   'docs/rule-reasons.md': { gh: 1 },
   'docs/threat-model.md': { gh: 1, git: 1 },

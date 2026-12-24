@@ -25,7 +25,7 @@ const SOURCES = {
 };
 
 /** The single allow-listed qualifier on the tracker text bullet. */
-const TRACKER_QUALIFIER = " (GitHub issues; the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)";
+const TRACKER_QUALIFIER = " (the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)";
 
 /** The only draft ids the file may split, each into its pieces. */
 const SPLIT = ['text_steers_a_session', 'out_of_scope_1', 'out_1'];

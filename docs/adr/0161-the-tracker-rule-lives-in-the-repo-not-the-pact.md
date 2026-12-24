@@ -4,7 +4,7 @@
 
 ## Decision
 
-`claude/tracker.md` leaves the payload, with its install entry, its seam A check and its tests. A repo's own tracker rule lives in that repo's `docs/agents/issue-tracker.md`, as it did before 0159. For this repo that doc now holds the content 0159 and 0160 put in the payload: what counts in the owner's private tracker, how sessions read and post there, the names, the owner's by-hand steps, cloud sessions, and when GitHub issue text turns to data.
+`claude/tracker.md` leaves the payload, with its install entry, its seam A check and its tests. A repo's own tracker rule lives in that repo's `docs/agents/issue-tracker.md`, as it did before 0159. For this repo that doc now holds the content 0159 and 0160 put in the payload: what counts in the owner's private tracker, how sessions read and post there, the names, the owner's by-hand steps, and cloud sessions.
 
 `claude/review.md` names no tracker product and no tracker file. It carries no private-record exception, so Posting counts a record anyone but the owner can read as public, and no keyed signer example: a pull request is signed `pr-<n>`, and the keyed form `pr-<KEY>-<n>` and the private-record rule are in the repo's tracker doc. The poster keeps its `pr-<KEY>-<n>` signer.
 
@@ -19,3 +19,7 @@ The choice of tracker is the owner's for their own repos, not the pact's, and th
 - `docs/threat-model.md` keeps its classes, boundaries and scope; only its two pointers to the removed file move to the repo's tracker doc.
 - `docs/agents/issue-tracker.md` stays within its word budget by cutting the PR triage commands (the flag stays), a skill-facing duplicate or two, and the repeats in its text rules. No rule of whose-text-counts is cut.
 - **Rollback:** merge a revert to `main`; at that commit run the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version), then rerun `node builder/build.mjs`, `node builder/default-config.mjs` and `node cloud-sessions/gen.mjs`, and reinstall from the dry run.
+
+## How this was decided
+
+- **2026-12-23.** PACT-413: the tracker doc no longer says when GitHub issue text turns to data. The owner chose to say nothing about GitHub issues.

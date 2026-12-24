@@ -2,20 +2,10 @@
 
 Read this when you plan, close out or record work: plans, ADRs, logs, the PR checkbox and the README's figures.
 
-- **Work items:** GitHub issues on `mephistopheles4/the-pact`. See
-  [`docs/agents/issue-tracker.md`](issue-tracker.md). Cite a commit by its short
+- **Work items:** on [Linear](issue-tracker.md#linear), this repo's private
+  tracker, whose section says who is assigned. Cite a commit by its short
   hash; GitHub links it only once the commit is on the remote.
-- **In a repo under [Linear](issue-tracker.md#linear),** the work lives
-  there, and its rules replace the assignee step.
-- **A session assigns the issue it takes.** When it starts work on an issue,
-  it assigns the owner (`--add-assignee`); if it stops before the work is done,
-  it removes the assignee (`--remove-assignee`). While an agent app is pinned,
-  run
-  `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh issue edit <n> -R <owner>/<repo> --add-assignee <owner>`
-  (or `--remove-assignee <owner>`), naming the owner's login explicitly
-  (`@me` resolves to the app); with no app pinned, run
-  `gh issue edit <n> --add-assignee '@me'` (or `--remove-assignee '@me'`).
-- **Each PR a session opens gets the owner as assignee,** under Linear too:
+- **Each PR a session opens gets the owner as assignee:**
   while an agent app is pinned, run
   `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
   naming the owner's login explicitly; with no app pinned, run
@@ -46,9 +36,9 @@ Read this when you plan, close out or record work: plans, ADRs, logs, the PR che
   in the web UI; `gh pr create --body` skips it. So a session that opens a PR
   from the CLI makes the template's checkbox line the first line of the
   `body_file` its poster post names, copied word for word, and sets the post's
-  `signer` to `pr-<n>`, `<n>` being the issue it works on, so any session can
+  `signer` to `pr-<KEY>-<n>`, the id of the issue it works on, so any session can
   fix the body through the poster. The poster renders the block with the
-  owner's words below the `body_file` and adds the `Signed: pr-<n>` line itself, so the
+  owner's words below the `body_file` and adds the `Signed: pr-<KEY>-<n>` line itself, so the
   `body_file` holds neither, and the pull request opens with the checkbox line; no check reads the checkbox line's position, and
   GitHub renders a task item anywhere. It ticks the box when the PR finishes
   the work, and leaves it unticked otherwise.

@@ -30,18 +30,3 @@ Every issue carries one process tier, as a label. A tier says how much checking 
 | `tier:thorough` | A spec read before the owner approves it, cut into tickets, each its own sub-issue of the spec's issue; one build session per ticket, each ending with tests and the lenses the diff calls for offered, the QA pair always among them. |
 
 The suggested model and effort for each phase are a line on the issue next to the tier, not labels, for example "Plan: Opus, high. Build: Opus, medium."
-
-## Creating the labels
-
-The five roles and the three tier labels exist on the tracker. To recreate them:
-
-```bash
-gh label create wontfix --description "Will not be actioned"
-gh label create needs-triage --description "Maintainer needs to evaluate this issue" --color fef2c0
-gh label create needs-info --description "Waiting on reporter for more information" --color f9d0c4
-gh label create ready-for-agent --description "Fully specified; an agent can start it unasked" --color c2e0c6
-gh label create ready-for-human --description "Requires human implementation" --color bfd4f2
-gh label create tier:quick --description "Quick tier: build, then verify, in one session" --color c5def5
-gh label create tier:standard --description "Standard tier: short spec on the issue, then one build session" --color fbca04
-gh label create tier:thorough --description "Thorough tier: full spec, review, tickets, one build session each" --color d93f0b
-```
