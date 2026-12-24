@@ -566,29 +566,42 @@ function keepFolderKeys(files, existing, changes, touched = {}, settingsTouched 
 
 /**
  * What a save goes over: the folder's config.json, `text`, or null for none;
- * and when a save from this page wrote that text, what the page's first save
- * found there. So a change undone since then leaves nothing behind. `saves`
- * holds each text the page wrote with the one it went over.
+ * and when that is still what this page `last` wrote there, what the page's
+ * first save found instead. So a change undone since leaves nothing behind.
  */
-const savedOver = (text, saves) => (saves.has(text) ? saves.get(text) : text);
+const savedOver = (text, last) => (last && text === last.config ? last.over : text);
+
+/** The record in `saves` of this page's last save into the folder `dir`, or undefined. */
+async function lastSaveIn(dir, saves) {
+  for (const s of saves) if (s.dir === dir || (await s.dir.isSameEntry(dir))) return s;
+  return undefined;
+}
+
+/** What the page says when the folder's files, null for none, are not what its `last` save there wrote. */
+function changedSince(last, config, builder) {
+  if (!last) return '';
+  const out = [];
+  if (config === null) out.push("config.json was gone from the folder, so this page wrote a new one, without what it leaves to your file, such as your own apps, commands and tools.");
+  else if (config !== last.config) out.push("config.json changed after this page last saved it. This page's changes were written over it, and one you have undone since may still be in it. Check it against config.json.bak, the file as it was.");
+  if (builder !== null && builder !== last.builder) out.push('builder.json changed after this page last saved it. Its tiers, workflows and other parts are now as this page has them. The file as it was is in builder.json.bak.');
+  return out.map(t => ` ${t}`).join('');
+}
 
 /**
  * Read the config.json already in the picked folder `dir`, a directory
- * handle, and pass it through keepFolderKeys, noting the save in `saves`. No
- * file there is not a problem; a file that can't be read refuses, so nothing
- * is written.
+ * handle, and pass it through keepFolderKeys, over what savedOver picks: the
+ * answer's `over`. No file there is not a problem; a file that can't be read
+ * refuses, so nothing is written.
  */
-async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched, saves = new Map()) {
+async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched, last = undefined) {
   let existing = null;
   try {
     existing = await (await (await dir.getFileHandle('config.json')).getFile()).text();
   } catch (e) {
-    if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.' };
+    if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.', files: undefined, over: null };
   }
-  const over = savedOver(existing, saves);
-  const kept = keepFolderKeys(files, over, changes, touched, settingsTouched);
-  if (!kept.refuse) saves.set(kept.files[0].text, over);
-  return kept;
+  const over = savedOver(existing, last);
+  return { ...keepFolderKeys(files, over, changes, touched, settingsTouched), over };
 }
 
 // ------------------------------------------------------------ harnesses
@@ -694,9 +707,10 @@ function harnessList(state) {
 
 const takenIds = state => harnessList(state).filter(r => r.in).map(r => r.id);
 
-/** Put a harness in the install list or take it out. */
+/** Put a harness in the install list or take it out. Back at what the machine had, that change is dropped, so it pins no list. */
 function setHarnessIn(state, id, on) {
-  state.harnesses.take[id] = on;
+  if (PACT.machine?.rows.some(r => r.id === id && r.in === on)) delete state.harnesses.take[id];
+  else state.harnesses.take[id] = on;
 }
 
 /** Set one of a harness's three models; set back to what it had, that change is dropped. */
@@ -4544,8 +4558,11 @@ function boot() {
     );
   }
 
-  /** Each config.json this page wrote, with what it went over. Kept out of `state`, so Reset leaves it. */
-  const saves = new Map();
+  /**
+   * This page's last save into each folder: the two files as written, and what config.json went over. Kept out of `state`, so Reset leaves it.
+   * @type {{ dir: FileSystemDirectoryHandle, config: string, over: string | null, builder: string | null }[]}
+   */
+  const saves = [];
 
   async function saveToFolder(files) {
     let dir;
@@ -4556,7 +4573,8 @@ function boot() {
       return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
     }
     // The folder's tier keys follow the tiers as last saved there.
-    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state), saves);
+    let last = await lastSaveIn(dir, saves);
+    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state), last);
     if (kept.refuse) return setStatus(kept.refuse, 'error');
     files = kept.files;
     const unknown = unknownInFolder(state, files);
@@ -4580,6 +4598,7 @@ function boot() {
     }
     const tied = existingConfig === null ? [] : tiedSections(existingConfig, sectionsToSave(state));
     files = [...(existingConfig === null ? [] : [{ path: 'config.json.bak', text: existingConfig }]), ...(existing === null || !b.text ? [] : [{ path: 'builder.json.bak', text: existing }]), ...files];
+    const since = changedSince(last, existingConfig, existing);
     // An agent file goes in ~/.claude/agents, outside the picked folder, so a save leaves it to its download button.
     const own = files.filter(f => !f.agent);
     const agentCount = files.length - own.length;
@@ -4592,14 +4611,19 @@ function boot() {
         const w = await handle.createWritable();
         await w.write(f.text);
         await w.close();
+        // Noted file by file, so a save that fails part way leaves the next one right.
+        if (f.path === 'config.json') {
+          if (!last) saves.push((last = { dir, config: '', over: null, builder: existing }));
+          Object.assign(last, { config: f.text, over: kept.over });
+        } else if (f.path === 'builder.json' && last) last.builder = f.text;
       }
     } catch {
-      return setStatus('Saving failed part way. Check the folder before you install.', 'error');
+      return setStatus(`Saving failed part way. Check the folder before you install.${since}`, 'error');
     }
     const where = dir.name === '.pact' ? '' : ` The installer reads the folder named .pact in your home folder; this one is "${dir.name}", so move the files there.`;
     const agents = agentCount ? ` Download ${agentCount === 1 ? 'the agent file' : `the ${agentCount} agent files`} into ~/.claude/agents.` : '';
     const tiedNote = tied.length ? ` Now follows the pact's default: ${tied.join(', ')}.` : '';
-    setStatus(`Saved ${own.length} file${own.length === 1 ? '' : 's'}.${tiedNote}${where}${agents} Next, run the install's dry run.`, 'ok');
+    setStatus(`Saved ${own.length} file${own.length === 1 ? '' : 's'}.${since}${tiedNote}${where}${agents} Next, run the install's dry run.`, 'ok');
   }
 
   function download(f) {

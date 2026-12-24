@@ -33,12 +33,12 @@ function read(cell: string): Record<string, string> {
   return { model: m[1], ...Object.fromEntries(APPS.map(a => [a, own[a] ?? m[2]])), ...own };
 }
 
-/** Write a page's save into a pact folder, as Save to a folder does; `saves` is what the same page remembers of its saves. */
-function save(lib: any, state: any, folder: Record<string, string>, saves = new Map<string | null, string | null>()): Record<string, string> {
-  const over = lib.savedOver(folder['config.json'] ?? null, saves);
+/** Write a page's save into a pact folder, as Save to a folder does; `last` is what the same page remembers of its last save there. */
+function save(lib: any, state: any, folder: Record<string, string>, last: any = {}): Record<string, string> {
+  const over = lib.savedOver(folder['config.json'] ?? null, last);
   const kept = lib.keepFolderKeys(lib.buildFiles(state), over, lib.changesOf(state), lib.touchedAgents(state), lib.touchedSettings(state));
   assert.equal(kept.refuse, undefined);
-  saves.set(kept.files[0].text, over);
+  Object.assign(last, { config: kept.files[0].text, over });
   const builder = lib.builderWith(folder['builder.json'] ?? null, state);
   return { ...folder, ...Object.fromEntries(kept.files.filter((f: any) => !f.agent).map((f: any) => [f.path, f.text])), ...(builder.text ? { 'builder.json': builder.text } : {}) };
 }
@@ -161,16 +161,25 @@ test('claim 7: whatever is changed, saved, changed back and saved again on one p
       lib.removeHarness(s, 'mine');
     }
     assert.equal(lib.addHarness(s, { ...OWN, id: 'second', name: 'Second' }), null);
-    const saves = new Map();
-    const first = save(lib, s, folder, saves);
+    const last = {};
+    const first = save(lib, s, folder, last);
     assert.notDeepEqual(parsed(first), parsed(folder));
     s.usage = 60;
-    const second = save(lib, s, first, saves);
-    assert.deepEqual(parsed(save(lib, lib.startState(), second, saves)), parsed(folder));
+    const second = save(lib, s, first, last);
+    assert.deepEqual(parsed(save(lib, lib.startState(), second, last)), parsed(folder));
     // A file changed by something else since is gone over as it stands.
     const edited = { ...second, 'config.json': second['config.json'].replace('"usage-pause": 60', '"usage-pause": 55') };
-    assert.equal(JSON.parse(save(lib, lib.startState(), edited, saves)['config.json']).settings['usage-pause'], 55);
+    assert.equal(JSON.parse(save(lib, lib.startState(), edited, last)['config.json']).settings['usage-pause'], 55);
   }
+});
+
+test('an app taken out of the install list and put back leaves no list, so an app installed later is still found', t => {
+  const lib = reopened(t, { 'config.json': '{"schema":1,"base":"default"}', 'builder.json': '{"schema":1,"base":"default"}' });
+  const s = lib.startState();
+  lib.setHarnessIn(s, 'codex', false);
+  assert.deepEqual(lib.changesOf(s).take, { codex: false });
+  lib.setHarnessIn(s, 'codex', true);
+  assert.deepEqual(lib.changesOf(s).take, {});
 });
 
 test('bad saved settings: a value the installer would not take starts the page at the default, and is not written over', t => {

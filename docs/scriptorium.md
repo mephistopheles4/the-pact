@@ -149,7 +149,8 @@ A save writes `"base": "default"` and only the parts that differ from the pact's
 default, so every other part follows the default as it changes. Into a folder, it
 keeps the settings, commands, tools, decision model, harnesses and agent settings you
 didn't change, and copies the old `config.json` and `builder.json` to `.bak` files. It
-writes nothing when it can't read the `config.json` there.
+writes nothing when it can't read the `config.json` there. If either file changed since this
+page last saved it, the page says what it wrote over.
 
 **A save does not keep these:**
 

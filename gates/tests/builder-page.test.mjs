@@ -1020,7 +1020,7 @@ function bootPage({ picker = false, folder = null, page = PAGE, measure = null }
   }
   const ids = {};
   const document = { createElement: t => new N(t), createTextNode: t => Object.assign(new N('#text'), { textContent: t }), getElementById: id => (ids[id] ||= new N('div')), documentElement: new N('html'), body: new N('body'), addEventListener() {} };
-  const window = { localStorage: { getItem: () => null, setItem() {} }, scrollTo() {}, addEventListener() {}, isSecureContext: picker, ...(picker ? { showDirectoryPicker: async () => { if (folder) return folder; throw Object.assign(new Error('x'), { name: 'AbortError' }); } } : {}) };
+  const window = { localStorage: { getItem: () => null, setItem() {} }, scrollTo() {}, addEventListener() {}, isSecureContext: picker, ...(picker ? { showDirectoryPicker: async () => { if (folder) return typeof folder === 'function' ? folder() : folder; throw Object.assign(new Error('x'), { name: 'AbortError' }); } } : {}) };
   vm.runInContext(script, vm.createContext({ TextEncoder, document, window, Node: N, URL, Blob: class {}, ...timersNow(), performance: { now: () => 0 }, requestAnimationFrame: measure ? f => queue.push(f) : () => 0 }));
   const find = (n, pred, out = []) => { if (pred(n)) out.push(n); n.children.forEach(c => find(c, pred, out)); return out; };
   const button = (root, label) => find(root, n => n.tag === 'button' && n.text.startsWith(label))[0];
@@ -1164,30 +1164,86 @@ test('stub page: Agents sets each tier\'s three efforts, a tier edited in Settin
   assert.match(P.ids.agents.text, /These do: Build\./);
 });
 
-// PACT-429 claim 7: the folder holds what the page shows, also after a second save.
-test('stub page: a setting changed, saved, changed back and saved again is the folder\'s first value', async () => {
-  const held = { 'config.json': '{"schema":1,"settings":{"usage-pause":90}}' };
-  const folder = {
-    name: '.pact',
-    async getFileHandle(name, opts = {}) {
-      if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
-      return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => ({ write: async text => { held[name] = text; }, close: async () => {} }) };
-    },
-    async getDirectoryHandle() { return folder; },
-  };
-  const P = bootPage({ picker: true, folder });
-  const setIdentity = async on => {
-    const box = P.find(openSettings(P), n => n.tag === 'input' && n.attrs.type === 'checkbox' && /agent-identity/.test(n.attrs['aria-label'] ?? ''))[0];
-    box.checked = on;
-    box.listeners.change.forEach(f => f({}));
+// PACT-429 claim 7: the folder holds what the page shows, also after a second save, or the page says why not.
+/** A pact folder in memory that starts with the weekly limit `usage`, and a page that saves into the one picked. */
+function savingPage(...usages) {
+  const folders = usages.map(usage => {
+    const held = { 'config.json': JSON.stringify({ schema: 1, settings: { 'usage-pause': usage } }) };
+    const dir = {
+      name: '.pact',
+      held,
+      failAt: '',
+      async getFileHandle(name, opts = {}) {
+        if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
+        return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => { if (dir.failAt === name) throw new Error('disk'); return { write: async text => { held[name] = text; }, close: async () => {} }; } };
+      },
+      async getDirectoryHandle() { return dir; },
+    };
+    return dir;
+  });
+  // The browser gives a new handle for each pick; isSameEntry tells whether it is the same folder.
+  const handle = f => ({ name: f.name, of: f, getFileHandle: f.getFileHandle, getDirectoryHandle: f.getDirectoryHandle, isSameEntry: async o => o.of === f });
+  let picked = folders[0];
+  const P = bootPage({ picker: true, folder: () => handle(picked) });
+  /** Set the weekly limit, or tick agent identity, save into folder `n`, and return the page's words. */
+  const save = async (n, { usage, identity } = {}) => {
+    picked = folders[n];
+    const named = (type, re) => P.find(openSettings(P), x => x.tag === 'input' && x.attrs.type === type && re.test(x.attrs['aria-label'] ?? ''))[0];
+    if (usage !== undefined) typeInto(named('number', /Weekly limit/), String(usage));
+    if (identity !== undefined) {
+      const box = named('checkbox', /agent-identity/);
+      box.checked = identity;
+      box.listeners.change.forEach(f => f({}));
+    }
     P.button(P.ids.actions, 'Export').click();
+    // Two saves can end in the same words, so the last one's go first.
+    P.find(P.ids.output, x => /^Sav(ed|ing failed) /.test(x.textContent)).forEach(x => { x.textContent = ''; });
     const before = P.ids.output.text;
     P.button(P.ids.output, 'Save to a folder').click();
     await until(() => P.ids.output.text !== before, 'the save ends');
-    return JSON.parse(held['config.json']).settings;
+    return P.ids.output.text;
   };
-  assert.deepEqual(await setIdentity(true), { 'usage-pause': 90, 'agent-identity': true });
-  assert.deepEqual(await setIdentity(false), { 'usage-pause': 90 });
+  const settings = n => JSON.parse(folders[n].held['config.json']).settings;
+  return { folders, save, settings };
+}
+
+test('stub page: a setting changed, saved, changed back and saved again is the folder\'s first value, a save that failed part way included', async () => {
+  const { folders: [folder], save, settings } = savingPage(90);
+  await save(0, { identity: true });
+  assert.deepEqual(settings(0), { 'usage-pause': 90, 'agent-identity': true });
+  assert.doesNotMatch(await save(0, { identity: false }), /changed after this page/);
+  assert.deepEqual(settings(0), { 'usage-pause': 90 });
+  folder.failAt = 'builder.json';
+  assert.match(await save(0, { identity: true }), /failed part way/);
+  folder.failAt = '';
+  assert.doesNotMatch(await save(0, { identity: false }), /changed after this page/);
+  assert.deepEqual(settings(0), { 'usage-pause': 90 });
+});
+
+test('stub page: a save into one folder never takes a value from another the page saved into', async () => {
+  const { save, settings } = savingPage(90, 70);
+  await save(0, { identity: true });
+  await save(1);
+  await save(0, { identity: false });
+  await save(1);
+  assert.deepEqual([settings(0), settings(1)], [{ 'usage-pause': 90 }, { 'usage-pause': 70 }]);
+});
+
+test('stub page: a folder changed between two saves is used as it stands, even back at an earlier save, and the page says so', async () => {
+  const { folders: [{ held }], save, settings } = savingPage(90);
+  await save(0, { identity: true });
+  const earlier = held['config.json'];
+  await save(0, { identity: false });
+  held['config.json'] = earlier;
+  assert.match(await save(0), /config\.json changed after this page last saved it\..*config\.json\.bak/);
+  assert.deepEqual(settings(0), { 'usage-pause': 90, 'agent-identity': true });
+  assert.equal(held['config.json.bak'], earlier);
+  held['builder.json'] = '{"schema":1,"base":"default","mine":1}';
+  assert.match(await save(0), /builder\.json changed after this page last saved it\..*builder\.json\.bak/);
+  assert.equal(JSON.parse(held['builder.json']).mine, 1);
+  delete held['config.json'];
+  assert.match(await save(0), /config\.json was gone from the folder/);
+  assert.doesNotMatch(await save(0), /changed after|was gone/);
 });
 
 // PACT-429 claim 3: each saved oddity shows, with the one control that ends it.
