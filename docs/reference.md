@@ -20,7 +20,7 @@ follow [install.md](install.md).
 | Path | What it is | Installs to |
 |---|---|---|
 | `pact/rules.md` | My global instructions for Claude Code | `~/.claude/CLAUDE.md` |
-| `pact/rules.md`, below its `<!-- pact:work -->` line | The work file, cut from the rules source at install: show your place, playbooks and skills, the tiers, lenses, qualities, cost limits and guards. The table in the rules file sends a session to it for work that changes or produces something | `~/.pact/work.md` |
+| `pact/rules.md`, below its `<!-- pact:work -->` line | The work file, cut from the rules source at install: show your place, the project's own settings, playbooks and skills, the tiers, lenses, qualities, cost limits and guards. The table in the rules file sends a session to it for work that changes or produces something | `~/.pact/work.md` |
 | `pact/review.md` | The review procedure, how the session and its lens reviewers communicate: what each lens is handed, the report template, and how the session settles each finding. The rules file's table sends a session to it to run a lens | `~/.pact/review.md` |
 | `pact/posting.md` | The posting procedure: a review round's comment, the status comment, their diagrams, and the record's rules, with the poster's when the poster is on. The rules file's table sends a session to it to post or push | `~/.pact/posting.md` |
 | `pact/review-diagrams.md` | The review diagrams' block, pin colours and no-diagram rule; posting.md points to it | `~/.pact/review-diagrams.md` |

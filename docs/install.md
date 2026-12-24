@@ -627,7 +627,9 @@ parts:
   edit no part. A project may hold its own `qualities` list, which takes the
   place of yours in that repo, and with it its own `costLimits` list, which
   takes the place of your cost limits there; its dry run leads with a `WARN:
-  SECURITY DEFAULTS:` line saying so, with the row count of each.
+  SECURITY DEFAULTS:` line saying so, with the row count of each. Every
+  harness reads a project's settings: how, and how to remove them, is under
+  Project install in [installing, for agents](agents/install.md#changes-here-reach-every-project).
   A project with its own `qualities` and no `costLimits` gets a `NOTE:` line
   after it: none of its qualities names your cost limits, so they limit the
   review itself there. Each quality

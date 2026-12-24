@@ -31,6 +31,7 @@ This file is never installed.
 | What waits | The stops the rules add, listed. Without it a session waits on wording such as "ask me", or goes past a request that makes no sense; no harness tells a question a lead can answer from a step only the owner's word opens. |
 | Judgment first | A rule followed against its purpose does the harm it was written to stop, and no check can see that. Saying which rule and why keeps it reviewable. |
 | Show your place | No harness narrates pact workflow picks, stage changes, skill or lens starts, or checkpoint picks live in chat before acting, while keeping checkpoints non-blocking. |
+| The project's own settings | Only Claude Code loads a project's `.claude/rules`. Without the line, a Codex or Antigravity session works under the person's looser figures and lists, and nothing says so. |
 | Nudge once | How much to remind the owner of a dropped move. Nothing else knows the moves. |
 | Keep the record | Points to posting.md, and says where the record is: the work's record, else chat. It keeps the read for secrets and personal details in every session, since posting.md may not be loaded. posting.md holds the record's rules: no tool keeps the owner's words, so without the quote a paraphrase becomes the intent; and the read-back, not a listed set of items, sets the work's edge and its acceptance, which no check reads. |
 | Post through the poster | Says the tool is on, and points to what it can't check, in posting.md: the scratch folder, deleting the file after, not working around a refusal. |

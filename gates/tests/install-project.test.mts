@@ -104,11 +104,17 @@ function fileLink(t, target, at) {
 
 // ------------------------------------------------------------ projects that install
 
+// PACT-443 C2, C4
 test('a project nested under the throwaway home installs: only its rules file and record, the home untouched', async t => {
   const repo = sharedRepo();
   const { homeDir } = layout(t);
   userFile(homeDir, 90);
   const proj = projectAt(join(homeDir, 'proj'), 80);
+  // The team's own files for Codex and Antigravity, which the install never touches.
+  for (const [dir, name] of [['.', 'AGENTS.md'], ['.codex', 'config.toml'], ['.agents', 'team.md']]) {
+    mkdirSync(join(proj, dir), { recursive: true });
+    writeFileSync(join(proj, dir, name), "# the team's own\n");
+  }
   const homeBefore = snapshot(homeDir).filter(e => !e.includes(`${sep}proj`));
   const projBefore = snapshot(proj);
 
@@ -133,7 +139,9 @@ test('a project nested under the throwaway home installs: only its rules file an
   assert.deepEqual(Object.keys(record), ['file', 'sha256']);
   assert.equal(record.file, 'pact-project.md');
   assert.equal(record.sha256, hash);
-  const added = snapshot(proj).filter(e => !projBefore.includes(e));
+  const after = snapshot(proj);
+  assert.deepEqual(projBefore.filter(e => !after.includes(e)), [], 'nothing is taken out or changed');
+  const added = after.filter(e => !projBefore.includes(e));
   assert.deepEqual(added.map(e => e.split(' ').slice(0, 2).join(' ')), [
     `dir ${sep}.claude${sep}rules`,
     `file ${sep}.claude${sep}rules${sep}pact-project.md`,

@@ -733,12 +733,14 @@ test('the project render with a qualities list and no value passes, and the proj
   assert.equal(core.projectSecurityLine(core.parseProjectRenderLines(projRenderBase().in.split('\n'), sha256)), null);
 });
 
+// PACT-443 C3
 test('the project render with no user file: the digest is the project file\'s alone', () => {
   const p = core.parseProjectRenderLines([`RENDERED ${H('a')}`, 'CONFIG none', `PROJECT ${PF}`, `DIGEST ${digestOf(`project ${PF}\n`)}`, 'VALUE usage-pause 60', 'RESULT: pass'], sha256);
   assert.equal(p.user, null);
   const block = core.projectBlock({ kind: 'update', sha256: H('a') }, p);
   assert.ok(block.includes('  rules file .claude/rules/pact-project.md: unchanged'));
   assert.ok(block.includes("  user configuration .pact/config.json: none (the defaults bound the project's values)"));
+  assert.ok(block.some(l => /^ {2}Claude Code loads the rules file by itself\. Codex, Antigravity .*~\/\.pact\/work\.md.*update the home install/.test(l)), 'how each harness gets the file');
   // A record names a file by its hash, which anyone can write: a hash that differs is never called the pact's.
   const other = core.projectBlock({ kind: 'update', sha256: H('b') }, p);
   assert.ok(other.includes(`  rules file .claude/rules/pact-project.md: would replace the existing file its record names (sha256 ${H('b')}); the record is a file in the project, not proof the pact wrote it`));
