@@ -6,10 +6,12 @@
 //
 // It takes no argument. It first lints the canary in gates/eslint/canary/ and refuses unless each file reports exactly
 // what CANARY expects: each rule's planted case caught, a disable comment reported and not obeyed, and the clean
-// cases, the shared wait and the pins file left alone. Then it lints gates/tests/ and refuses on any finding.
+// cases, the shared wait and the pins file left alone. Each canary file is linted a second time as TypeScript, under
+// its .mts name with a type on its first line, and must report the same. Then it lints gates/tests/ and refuses on any finding.
 //
 // CI's gate job fetches the package after the suite, so it is never on disk while the dry run and the suite run,
 // where a bad package could fake their results; the type checker and the Markdown linter are fetched late too.
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,9 +45,10 @@ export function findingsIn(/** @type {{ filePath: string, messages: { line: numb
   })));
 }
 
-/** Where the canary's findings differ from CANARY: one line per file that differs. */
-export function canaryProblems(/** @type {{ file: string, line: number, rule: string }[]} */ found) {
-  return Object.entries(CANARY).flatMap(([name, want]) => {
+/** Where the canary's findings differ from CANARY, under each file's name with the ending `as`: one line per file that differs. */
+export function canaryProblems(/** @type {{ file: string, line: number, rule: string }[]} */ found, as = '.mjs') {
+  return Object.entries(CANARY).flatMap(([mjs, want]) => {
+    const name = mjs.replace(/\.mjs$/, as);
     const got = found.filter(f => f.file === `gates/eslint/canary/${name}`).map(f => `${f.line} ${f.rule}`).sort();
     return JSON.stringify(got) === JSON.stringify([...want].sort()) ? [] : [`canary ${name}: expected [${want.join(', ')}], got [${got.join(', ')}]`];
   });
@@ -64,9 +67,11 @@ export async function check(/** @type {string[]} */ args) {
   }
   const lint = new ESLint({ cwd: REPO, overrideConfigFile: join(HERE, 'eslint.config.mjs'), fix: false, warnIgnored: true });
   const canary = findingsIn(await lint.lintFiles(Object.keys(CANARY).map(n => `gates/eslint/canary/${n}`)));
-  const problems = canaryProblems(canary);
+  // The type goes before the file's first comment, so a line keeps its number only if the types are blanked out in place.
+  const typed = findingsIn((await Promise.all(Object.keys(CANARY).map(n => lint.lintText(`type Canary = string; ${readFileSync(join(HERE, 'canary', n), 'utf8')}`, { filePath: join(HERE, 'canary', n.replace(/\.mjs$/, '.mts')) })))).flat());
+  const problems = [...canaryProblems(canary), ...canaryProblems(typed, '.mts')];
   if (problems.length) return fail([...problems, 'REFUSED eslint/canary: the canary did not report what it should'], 'canary');
-  const found = findingsIn(await lint.lintFiles(['gates/tests/**/*.mjs']));
+  const found = findingsIn(await lint.lintFiles(['gates/tests/**/*.{mjs,mts}']));
   if (!found.length) return { ok: true, out: ['eslint: pass'] };
   return fail([...found.map(f => `${f.file}:${f.line} ${f.text}`), `REFUSED eslint/findings: ${found.length} finding(s)`], 'findings');
 }

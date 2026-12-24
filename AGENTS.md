@@ -84,6 +84,10 @@ This section covers installing the pact itself, not other packages or tools.
 
 ## In the same change
 
+- **A new script or test is TypeScript, named `.mts`,** which Node runs as it is.
+  `gates/tests/old-scripts.txt` lists the scripts still in the old format, and a
+  new one fails unless it is added there with its reason in the pull request.
+  [ADR 0234](docs/adr/0234-scripts-are-typescript-that-node-runs-as-it-is.md).
 - After a change to the pact text, the builder or
   `builder/presets/level-3-full.json`, run `node builder/default-config.mjs`
   to refresh [`builder/default-config/`](builder/default-config/), the
@@ -137,6 +141,7 @@ This section covers installing the pact itself, not other packages or tools.
   `pact/posting.md` or this repo's own guide.
 - **Read closely:** `pact/tools/`, `docs/toc.mjs`, CI's three checks
   (`gates/eslint/`, `gates/mdlint/`, `gates/typecheck/`) and their package list,
+  `gates/tests/old-scripts.txt`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (the rest of `gates/` but its tests),
   `.agents/`, `.claude/settings.json`, `.claude/hooks/`,

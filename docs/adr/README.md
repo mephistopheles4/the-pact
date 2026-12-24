@@ -173,6 +173,7 @@ Before you change or replace a decision, read [When a decision changes](../agent
 - [0230](0230-the-familiars-folder-goes.md) — **The `familiars/` folder goes.** The install has no code for it any more, so a file put there is ignored like any other repo file outside the payload. Amends 0135. Read before adding a top-level folder the install should read or refuse.
 - [0232](0232-an-adr-says-only-what-holds-now.md) — **An ADR says only what holds now.** A partial change is edited in place; a replaced ADR is deleted and gets a row under Deleted; a gate test holds both. Read before changing how decisions are kept, or before marking one as superseded.
 - [0233](0233-the-pact-runs-the-apps-own-usage-command.md) — **The pact runs the apps' own usage command.** When Claude Code's or Antigravity's figures are over 30 minutes old, or over 5 once the 5-hour one is past 80%, the usage hook starts `claude -p /usage` or `agy usage --json` in the background, one check for all sessions. Goes with 0211. Read before changing where usage figures come from, or having the pact start a program by itself.
+- [0234](0234-scripts-are-typescript-that-node-runs-as-it-is.md) — **Scripts are TypeScript that Node runs as it is.** New scripts and tests are `.mts`, with no build; a list holds the ones still in the old format, and the old ones move without changing their code. Read before adding a script or a test, or renaming one.
 
 ## Deleted
 

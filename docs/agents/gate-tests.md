@@ -19,7 +19,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 
 - **The pact's packages first.** The gate imports packages from `pact/deps`, so the runner refuses until `pact/deps/node_modules` is installed from the lockfile as it stands: run `npm ci --prefix pact/deps --ignore-scripts --no-bin-links` at the repo root once per worktree, and again after the lockfile changes. Athanor's image does this itself, offline, from a cache it fills when it is built ([Athanor](#athanor)).
 - **The tiers.** Run them through [`gates/tests/run.mjs`](../../gates/tests/run.mjs), from the repo root, with `NODE_OPTIONS` cleared in the shell first, as for the install script.
-  - **`full`** runs every top-level test file. This is "the full suite".
+  - **`full`** runs every top-level test file, named `.test.mts`, or `.test.mjs` until it moves to TypeScript. This is "the full suite". Any other name that looks like a test's, such as `x.test.ts`, refuses the run.
   - **`fast`** runs every test file that doesn't run the install script. The
     runner finds the install tier from each file's imports on every run.
   - **`changed`** runs `fast` plus the tests your change can reach, and
@@ -116,7 +116,7 @@ runs only, never a host run of `gates/tests/run.mjs`.
   athanor's default name, which is `full`; `athanor run fast` runs `fast`;
   `athanor run changed` runs `changed`, with its base carried.
   One file or any single command runs too, so iterate there, not on the
-  host: `athanor run -- bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>.test.mjs`, which installs the pact's packages first; Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
+  host: `athanor run -- bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>.test.mts`, which installs the pact's packages first; Git Bash rewrites that `/usr/local/bin` path unless `MSYS_NO_PATHCONV=1` is set. The repo's [`athanor.json`](../../athanor.json) names the image and the
   commands.
 - **It needs athanor 0.2.0 or later,** the first to carry a command's
   `base`, which `changed` needs. An older copy stops with exit 125, saying
@@ -240,7 +240,9 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   The first line is needed once in a worktree, and fetches the packages of all three checks, listed in `gates/package.json`. It passes when it exits 0 and its last line is `typecheck: pass`.
 - **A complaint:** fix it, with a JSDoc type where TypeScript can't tell, or a cast, `/** @type {T} */ (value)`, where it reads a value wrongly. It prints every complaint of that kind in the file. Raising a count by hand, `@ts-ignore` and `@ts-nocheck` loosen the check: name each in the pull request, with why.
 - **The page script's types** that name another module, as `import('./build.mjs')`, go above its `'use strict'` line: the build starts the page there, and the page's content policy refuses `import(` anywhere in it.
-- **What it doesn't see:** `gates/tests/`, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
+- **Tests:** one in TypeScript (`.mts`) is checked like any script, and one still in `.mjs` is not. `gates/typecheck/unchecked-tests.txt` names the tests that moved with complaints they had all along. A new test never goes on it, and the check fails on a file there that has no complaint left, so take its line off.
+- **What it doesn't see:** those tests, `site/`, an ordinary argument left out of a call, a property read from a value whose type TypeScript can't tell, a property read with square brackets, and a decorator, which Node refuses. A parameter with no type written is not a complaint.
+- **A move to TypeScript changes no code.** `node gates/typecheck/same-code.mts [<base>]` compares each committed script a branch renamed to `.mts`, or changed in place, with its version at the merge base with `origin/main`, leaving out types, comments and the endings of loads. It needs `pact/deps` installed. It exits 0 when every one is the same code, and otherwise prints the lines that differ: undo each, or list it with its reason in the pull request.
 - **A new TypeScript or Node types version** is a pull request of its own, with every version it changes in the lock file at least 14 days old: change both pins by hand, run `npm install --prefix gates --ignore-scripts --no-bin-links`, and fix every complaint the new version brings in the same pull request, so the baseline stays empty. `dependabot.yml`'s npm entry covers `pact/deps` alone, not `gates/package.json`. If GitHub opens a security update for `gates/package.json` anyway, handle it the same way. `npm audit signatures --prefix gates` checks the packages against npm's signatures.
 - **`main` can fail after two merges that each passed,** since a branch need not be up to date to merge. Run the check on `main`, then fix the new complaint in a pull request.
 - **npm's registry down** fails CI's `gate` job: run it again later.
@@ -266,7 +268,7 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the pa
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mjs` may read shipped code.
+CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mjs` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
 
 - **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
 
@@ -276,7 +278,7 @@ CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) af
   ```
 
   The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `eslint: pass`.
-- **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing.
+- **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing. It lints each canary file again as `.mts`, with a type added, and expects the same.
 - **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, and whether each pin has its `// Pin:` reason. Review reads for these.
 - **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.
 

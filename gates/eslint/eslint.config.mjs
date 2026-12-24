@@ -4,6 +4,10 @@
 // Strings and comments are not code to ESLint, so a program a test writes for a child process is not read.
 // gates/tests/wait.mjs alone may name a timer and write the wait; gates/tests/source-pins.test.mjs alone may read
 // shipped code as text, each test in it a pin with its reason above it, for the owner to approve.
+// Each name holds under either ending, .mjs or .mts (PACT-210).
+import { stripTypeScriptTypes } from 'node:module';
+// ESLint's own parser. It comes with ESLint, at the version gates/package-lock.json pins.
+import * as espree from 'espree';
 
 const NEXT = {
   timer: "wait for what you check with until from gates/tests/wait.mjs; for the product's own times, a mocked clock (t.mock.timers), set before the code takes its timers.",
@@ -56,7 +60,7 @@ const copySyntax = [
 // A read of the repository's own JavaScript, rooted at REPO, GATE or this file's URL, never a test's copy of it,
 // matched where it is read: a string method called on it, or the text handed to a regular expression or an assert.
 // A read copied into a fixture is not a finding. A read kept in a name and matched later is a blind spot of selectors.
-const SHIPPED_READ = "CallExpression[callee.name='readFileSync']:has(Literal[value=/\\.m?js$/]):has(:matches(Identifier[name=/^(REPO|GATE)$/], MetaProperty)):not(:has(Literal[value='tests']))";
+const SHIPPED_READ = "CallExpression[callee.name='readFileSync']:has(Literal[value=/\\.m?[jt]s$/]):has(:matches(Identifier[name=/^(REPO|GATE)$/], MetaProperty)):not(:has(Literal[value='tests']))";
 const sourceSyntax = [
   { selector: `CallExpression[callee.property.name=/^(match|matchAll|includes|indexOf|search|startsWith|endsWith|split)$/] > MemberExpression.callee > ${SHIPPED_READ}.object`, message: say('source', 'shipped code read as text and matched') },
   { selector: `CallExpression[callee.property.name=/^(test|exec|match|doesNotMatch)$/] > ${SHIPPED_READ}`, message: say('source', 'shipped code read as text and matched') },
@@ -72,8 +76,15 @@ const rules = ({ timers = true, source = true } = {}) => ({
   'no-restricted-syntax': ['error', ...(timers ? [...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : [])],
 });
 
+// ESLint's parser reads no types. Node blanks them out in place, so each finding keeps its line and column.
+const typed = {
+  meta: { name: 'espree-without-types' },
+  parse: (/** @type {string} */ code, /** @type {object} */ options) => espree.parse(stripTypeScriptTypes(code), { ...options, loc: true, range: true, tokens: true, comment: true }),
+};
+
 export default [
-  { files: ['gates/tests/**/*.mjs', 'gates/eslint/canary/**/*.mjs'], linterOptions: { noInlineConfig: true }, rules: rules() },
-  { files: ['gates/tests/wait.mjs', 'gates/eslint/canary/wait.mjs'], rules: rules({ timers: false }) },
-  { files: ['gates/tests/source-pins.test.mjs', 'gates/eslint/canary/source-pins.test.mjs'], rules: rules({ source: false }) },
+  { files: ['gates/tests/**/*.{mjs,mts}', 'gates/eslint/canary/**/*.{mjs,mts}'], linterOptions: { noInlineConfig: true }, rules: rules() },
+  { files: ['**/*.mts'], languageOptions: { parser: typed } },
+  { files: ['gates/tests/wait.{mjs,mts}', 'gates/eslint/canary/wait.{mjs,mts}'], rules: rules({ timers: false }) },
+  { files: ['gates/tests/source-pins.test.{mjs,mts}', 'gates/eslint/canary/source-pins.test.{mjs,mts}'], rules: rules({ source: false }) },
 ];
