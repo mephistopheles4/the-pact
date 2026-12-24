@@ -85,7 +85,7 @@ MOVED.push(...LISTS);
 // What the renderer declares and the page's build imports from it.
 const RENDERER_LISTS = ['OPEN_MARKS', 'EDITABLE', 'MARK_ALIASES', 'SETTINGS', 'MANAGER_LABELS', 'TOOL_PARTS', 'IDENTITY_PART', 'USAGE_TEMPLATE', 'SESSION_TEMPLATE'];
 // The names looked for in the scripts below. SEGMENT_RE is left out, since harnesses.mts has its own.
-const SHARER_NAMES = [...LISTS, 'JSON_DEPTH_MAX', 'PINNED'];
+const SHARER_NAMES = [...LISTS, 'JSON_DEPTH_MAX', 'PINNED', 'SENSITIVE_OWN'];
 // The other scripts that use the lists.
 const SHARERS = ['gates/install-core.mts', 'gates/install-run.mts', 'gates/harnesses.mts', 'gates/harness-render.mts', 'builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.mjs'];
 

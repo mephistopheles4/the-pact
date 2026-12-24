@@ -3094,8 +3094,8 @@ test('stub page: the Weekly limit chip turns it Off (inputs disabled, summary Of
 const RETIRED_FINDING = 'sets checkpoint-stops, which the pact retired; the page drops it and says so';
 const RETIRED_ONLY = 'settings may hold only checkpoint-stops, setup-offer, which the pact retired';
 
-// #564 C7: the page holds no switch: no state, no write, no check, and the retired name comes from the renderer.
-test('the page holds no checkpoint-stops switch: no state, no setting written, no problem; the retired name is a datum read from the renderer', () => {
+// #564 C7: the page holds no switch: no state, no write, no check, and the retired name comes from gates/shared.mts.
+test('the page holds no checkpoint-stops switch: no state, no setting written, no problem; the retired name is a datum read from the shared module', () => {
   assert.deepEqual(L.PACT.retiredSettings, ['checkpoint-stops', 'setup-offer']);
   assert.equal(L.PACT.checkpointStops, undefined);
   const s = L.initialState();
