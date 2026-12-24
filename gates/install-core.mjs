@@ -73,11 +73,17 @@ const TOOL_WARNS = Object.freeze({
 // text. A why names no path value or secret.
 /**
  * @typedef {{ id: string, decision: string, switch: string, why: string, words?: readonly string[], contains?: readonly string[],
- *   gitConfig?: readonly string[], envSet?: readonly string[], program?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean }} GuardRule
+ *   gitConfig?: readonly string[], envSet?: readonly string[], program?: string, anyCase?: boolean, wordEnd?: boolean, flagCluster?: boolean, mention?: string }} GuardRule
  */
 /** @returns {GuardRule} */
 const rule = (id, decision, on, key, list, why) => Object.freeze({ id, decision, switch: on, [key]: Object.freeze(list), why });
 const deny = (id, on, words, why) => rule(id, 'deny', on, 'words', words.split(' '), why);
+/**
+ * A deny on a name (PACT-427): the guard leaves out the words that only mention it, read by `mention`'s kind, before it
+ * matches. Claude Code's permission rules match text and can't, so the hook alone holds these rows.
+ * @param {string} id @param {'variable' | 'folder' | 'name' | 'code'} mention @param {string} on @param {string[]} list @param {string} why @returns {GuardRule}
+ */
+const named = (id, mention, on, list, why) => Object.freeze({ ...rule(id, 'deny', on, 'contains', list, why), mention });
 // The whys a family of rows shares.
 const WHY_WORKTREE = 'A worktree is removed only through the cleaner, which checks it first and stops a finished session in it. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
 const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which checks it first. Run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
@@ -102,34 +108,34 @@ export const GUARD_RULES = Object.freeze([
   rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override'],
     '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.'),
   // signet's, against a steered session and a session's mistake: a session runs pass-cli only through
-  // signet, never names the agent token's variable or signet's folders, and never runs setup, the owner's to run in their
+  // signet, never sets or prints the agent token's variable or opens signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
   // them (ADR 0175). The guard reads `pass-cli.exe` as the program pass-cli; the .exe rule is for Claude Code's rules.
   deny('pass-cli', 'signet', 'pass-cli', WHY_PASS_CLI),
   deny('pass-cli-exe', 'signet', 'pass-cli.exe', WHY_PASS_CLI),
-  rule('signet-token', 'deny', 'signet', 'contains', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN'],
-    'A session never names the agent token\'s variable: signet puts the token into pass-cli itself. Use signet\'s run; node "$HOME/.pact/tools/signet.mjs" help says how.'),
+  named('signet-token', 'variable', 'signet', ['PROTON_PASS_PERSONAL_ACCESS_TOKEN'],
+    'A session never sets or prints the agent token\'s variable: signet puts the token into pass-cli itself. Use signet\'s run; node "$HOME/.pact/tools/signet.mjs" help says how.'),
   // 1Password's, the same speed bump against the same attackers, on the signet switch whatever
   // managers the providers use: with no provider on 1Password they deny an op call signet never makes. The guard reads `op.exe` as op.
   deny('op', 'signet', 'op', WHY_OP),
   deny('op-exe', 'signet', 'op.exe', WHY_OP),
-  rule('signet-op-token', 'deny', 'signet', 'contains', ['OP_SERVICE_ACCOUNT_TOKEN'], WHY_OP),
-  rule('signet-folder', 'deny', 'signet', 'contains', ['the-pact-signet'], WHY_SIGNET_STORE),
+  named('signet-op-token', 'variable', 'signet', ['OP_SERVICE_ACCOUNT_TOKEN'], WHY_OP),
+  named('signet-folder', 'folder', 'signet', ['the-pact-signet'], WHY_SIGNET_STORE),
   // The store's own item names, the-pact/signet/<p>/token and what an older signet saved: the Keychain and Credential Manager hold no folder.
-  rule('signet-store', 'deny', 'signet', 'contains', ['the-pact/signet'], WHY_SIGNET_STORE),
+  named('signet-store', 'name', 'signet', ['the-pact/signet'], WHY_SIGNET_STORE),
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
-  rule('signet-setup', 'deny', 'signet', 'contains', ['signet.mjs setup'],
+  named('signet-setup', 'code', 'signet', ['signet.mjs setup'],
     'Signet\'s setup is the owner\'s to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.'),
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
-  rule('signet-keystore', 'deny', 'signet', 'contains', ['.pact', 'keystore.mjs'],
+  named('signet-keystore', 'code', 'signet', ['.pact', 'keystore.mjs'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
-  rule('identity-keystore', 'deny', 'agent-identity', 'contains', ['.pact', 'keystore.mjs'],
+  named('identity-keystore', 'code', 'agent-identity', ['.pact', 'keystore.mjs'],
     `The installed key store holds keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`),
   // The package the installed key store reaches its platform stores through (PACT-322, D16), under ~/.pact/deps: a speed
   // bump against a session steered by outside text, as the two rows above are (ADR 0175).
-  rule('signet-keyring', 'deny', 'signet', 'contains', ['.pact', '@napi-rs', 'keyring'],
+  named('signet-keyring', 'code', 'signet', ['.pact', '@napi-rs', 'keyring'],
     'The installed keyring package reaches signet\'s tokens, which a session never reaches. NEXT: use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
-  rule('identity-keyring', 'deny', 'agent-identity', 'contains', ['.pact', '@napi-rs', 'keyring'],
+  named('identity-keyring', 'code', 'agent-identity', ['.pact', '@napi-rs', 'keyring'],
     `The installed keyring package reaches keys a session never reaches. NEXT: run gh as ${GH_FORM}, or post through the poster.`),
   // The identity rows (PACT-186, PACT-258, PACT-287): every harness's, while agent-identity is on. They refuse what
   // changes who gh or git acts as, or hands out a credential or the app's key. A `gitConfig` row names config key
@@ -182,9 +188,9 @@ const permissionsOf = (/** @type {readonly GuardRule[]} */ rows) => {
   const patterns = rows.map(r => (r.words ? `${r.words.join(' ')} *` : `*${r.contains.join('*')}*`));
   return Object.freeze([...patterns.map(p => `Bash(${p})`), ...patterns.map(p => `PowerShell(${p})`)]);
 };
-// A switch's rules as Claude Code's: its words and contains rows, but the `program` and `anyCase` rows, which the hook
-// alone reads.
-const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program && !r.anyCase));
+// A switch's rules as Claude Code's: its words and contains rows, but the `program`, `anyCase` and `mention` rows, which
+// the hook alone reads.
+const permissionRules = (on, decision) => permissionsOf(GUARD_RULES.filter(r => r.switch === on && r.decision === decision && (r.words || r.contains) && !r.program && !r.anyCase && !r.mention));
 /** The providers whose agent identity the install sets up (PACT-254 S5.1, PACT-287), on every OS: identityProviders picks them. */
 export const GH_ENV_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 // The switches whose guard rules Claude Code gets as permission deny rules, each with the key the
@@ -207,16 +213,21 @@ export const CLEANER_ASK = permissionRules('cleaner', 'ask');
 export const TERMINAL_ASK = Object.freeze(['mcp__terminal__run_in_terminal']);
 // Rules the pact once added and no longer does: a retired switch's stop rules (ADR 0176), the cleaner's `claude rm` pair
 // (ADR 0188), and the identity rows' gh auth and git --config-env patterns, which the hook now reads by program (PACT-258).
+// Signet's and the identity rows' patterns on a name went the same way (PACT-427).
 // An install drops each one both recorded and still in permissions.deny, and records none. The list goes with the next
 // change to the install record's format, or on the owner's word.
 const RETIRED_IDENTITY_PATTERNS = [
   ...['token', 'login', 'logout', 'switch', 'refresh', 'setup-git', 'git-credential'].map(sub => `*gh auth* ${sub}*`),
   '*git*--config-env*', '*gh auth*-t*',
 ];
+const RETIRED_NAME_PATTERNS = [
+  '*PROTON_PASS_PERSONAL_ACCESS_TOKEN*', '*OP_SERVICE_ACCOUNT_TOKEN*', '*the-pact-signet*', '*the-pact/signet*', '*signet.mjs setup*',
+  '*.pact*keystore.mjs*', '*.pact*@napi-rs*keyring*',
+];
 export const RETIRED_DENY = Object.freeze([
   'Bash(claude stop *)', 'Bash(claude kill *)', 'Bash(claude daemon stop *)', 'Bash(claude respawn *)', 'Bash(claude rm *)',
   'PowerShell(claude stop *)', 'PowerShell(claude kill *)', 'PowerShell(claude daemon stop *)', 'PowerShell(claude respawn *)', 'PowerShell(claude rm *)',
-  ...RETIRED_IDENTITY_PATTERNS.map(p => `Bash(${p})`), ...RETIRED_IDENTITY_PATTERNS.map(p => `PowerShell(${p})`),
+  ...[...RETIRED_IDENTITY_PATTERNS, ...RETIRED_NAME_PATTERNS].flatMap(p => [`Bash(${p})`, `PowerShell(${p})`]),
 ]);
 // The shared guard's files: pact/guard/<name>.mjs installs to
 // GUARD_DEST<name>.mjs only while a harness with a guard hook is in and a rule

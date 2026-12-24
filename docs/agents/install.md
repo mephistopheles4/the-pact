@@ -139,14 +139,16 @@ how every session in every repo behaves. So:
   subcommand and a wrapped call get past them.
 - **Each switch's deny rules.** `switchDenyPlan` runs one deny plan per switch
   in `DENY_KEYS`: the cleaner's, signet's (its `GUARD_RULES` as `Bash(...)` and
-  `PowerShell(...)` rules) and agent-identity's (the installed key store).
+  `PowerShell(...)` rules) and agent-identity's (none today). A row with a
+  `mention`, `program` or `anyCase` is the hook's alone and makes no deny rule.
   Signet's are recorded under `signetDeny` and agent-identity's under
   `identityDeny`; each such entry carries its `recordKey`. The cleaner's stay
   under `cleanerDeny`, written as before. A rule two switches share is added
   once and stays while either is on. Each plan drops only rules that are
   recorded, live and on its own list, so a rule you wrote stays.
 - **Retired deny rules.** With the cleaner on or off, an install drops each rule
-  in `RETIRED_DENY` (the stop rules and the `claude rm` pair) that is both recorded
+  in `RETIRED_DENY` (the stop rules, the `claude rm` pair, and the patterns on
+  `gh auth`, `--config-env` and signet's names) that is both recorded
   and live, and records none. With
   `settings.json` not strict JSON, the file is left alone and the record keeps
   them until an install can read it.
