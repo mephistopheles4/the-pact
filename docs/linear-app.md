@@ -47,7 +47,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
 A token lasts 30 days. With 3 days or less left, the next connect replaces it and revokes the old one, with no step of yours. `mint --provider <p>` replaces it by hand.
 
-If the old token can't be revoked, it works until it expires, which is 3 days or less after a background renewal. `status`, and the next `mint` you run, say so until then. Another mint doesn't cancel it: rotate the client secret in Linear, save the new one in your password manager, then run `mint --provider <p>`.
+If the old token can't be revoked, it works until it expires, which is 3 days or less after a background renewal. `status`, and the next `mint` you run, say so until then. Another mint doesn't cancel it: rotate the client secret in Linear, save the new one in your password manager, then run `mint --provider <p>`. If you rotated the secret just before the mint that failed to revoke, the old token is already dead: ignore the warning, and don't rotate again.
 
 Every mint asks for five scopes, `read`, `write`, `issues:create`, `comments:create` and `app:assignable`, never `admin`, and no option changes them. `write` is there because a session must set an issue's assignee and state. `app:assignable` is there because Linear lets an app be an issue's delegate only with it. A token with any other scopes, or with under 29 days to live, is revoked and not kept. If that revoke fails, rotate the client secret in Linear.
 

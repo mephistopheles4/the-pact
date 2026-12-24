@@ -369,7 +369,7 @@ function readConfig(io) {
     if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && Object.values(MANAGERS).some(m => isRef(e.client_id_ref, m) && isRef(e.client_secret_ref, m))) {
       out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
       const u = e.unrevoked;
-      if (isObject(u) && DAY_RE.test(u.on) && ISO_RE.test(u.until) && Date.parse(u.until) > io.now()) out[p].unrevoked = { on: u.on, until: u.until };
+      if (isObject(u) && timeOf(u.on, DAY_RE) > 0 && timeOf(u.until, ISO_RE) > io.now()) out[p].unrevoked = { on: u.on, until: u.until };
     }
   }
   return out;
@@ -383,8 +383,9 @@ function entryFor(io, p) {
 /** Record that a provider's old token could not be revoked: the day, and when that token expires. Never the token. */
 function noteUnrevoked(io, p, until) {
   try {
-    const cfg = readConfig(io);
-    if (!cfg[p]) return;
+    // The file as it stands, not readConfig's: another provider's entry that readConfig leaves out stays in it.
+    const cfg = JSON.parse(io.fs.readFileSync(configFile(io), 'utf8'));
+    if (!isObject(cfg?.[p])) return;
     cfg[p].unrevoked = { on: new Date(io.now()).toISOString().slice(0, 10), until };
     writeConfig(io, cfg);
   } catch {
@@ -392,15 +393,18 @@ function noteUnrevoked(io, p, until) {
   }
 }
 
-/** The way out for an old token that still works: another mint would not cancel it, a rotated client secret does. */
+/**
+ * The way out for an old token that still works: another mint would not cancel it, a rotated client secret does. A
+ * secret rotated just before the mint has done so already, and Linear may still answer that revoke with a 400.
+ */
 const rotateNext = (p, entry) =>
-  `NEXT: rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
+  `NEXT: unless you already have for this token, rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
 
 /** Say that an earlier mint left an old token working, while it still does. */
 function sayUnrevoked(io, p, entry, stream) {
   if (!entry.unrevoked) return;
   const { on, until } = entry.unrevoked;
-  say(io, `linear-app: ${p}: an old token could not be revoked on ${on}; unless the client secret was rotated since, it works until ${until.slice(0, 10)}`, stream);
+  say(io, `linear-app: ${p}: an old token could not be revoked on ${on}; it works until ${until.slice(0, 10)}, unless the client secret was rotated just before that or since`, stream);
   say(io, rotateNext(p, entry), stream);
 }
 
@@ -413,6 +417,8 @@ function writeConfig(io, cfg) {
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/;
+/** A date string of the given shape, in milliseconds, else NaN. */
+const timeOf = (v, shape) => (typeof v === 'string' && shape.test(v) ? Date.parse(v) : NaN);
 const TOKEN_RE = /^[\x21-\x7e]{8,4096}$/;
 
 /** The provider's stored token record, or null when there is none or it is not the shape; the token is withheld from every line. */

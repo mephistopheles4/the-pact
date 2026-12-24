@@ -241,8 +241,8 @@ function refusal(w) {
 }
 
 // PACT-220: the warning for an old token whose revoke failed on 2027-01-04, and its way out.
-const UNREVOKED = /an old token could not be revoked on 2027-01-04; unless the client secret was rotated since, it works until 2027-01-06/;
-const ROTATE = /^NEXT: rotate the client secret in Linear, save the new one in Proton Pass, then run linear-app\.mjs mint --provider (claude|codex|antigravity)$/m;
+const UNREVOKED = /an old token could not be revoked on 2027-01-04; it works until 2027-01-06, unless the client secret was rotated just before that or since/;
+const ROTATE = /^NEXT: unless you already have for this token, rotate the client secret in Linear, save the new one in Proton Pass, then run linear-app\.mjs mint --provider (claude|codex|antigravity)$/m;
 
 async function setUp(w, p = 'claude') {
   const code = await main(setupArgs(p), w.io);
@@ -369,6 +369,19 @@ test('C4: a failed revoke of the old token keeps the new one and names the way o
   assert.equal(record(w).token, 'lin_oauth_token_2_abcdef');
   assert.match(all(w), /revoke failed/);
   assert.match(all(w), ROTATE);
+  assert.doesNotMatch(all(w), /again/);
+  // PACT-220: a mint the owner runs records its failure too.
+  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')).claude.unrevoked, { on: '2026-12-07', until: '2027-01-06T12:00:00.000Z' });
+});
+
+test('PACT-220: a failure that cannot be recorded says so, and the mint still succeeds', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.revokeStatus = 503;
+  // The file breaks after the mint has read it.
+  w.state.beforeRun = () => writeFileSync(configFile(w.io), '{');
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
+  assert.match(all(w), /^linear-app: the failed revoke could not be recorded in linear-app\.json$/m);
 });
 
 test('PACT-220: a revoke that failed in the background is recorded by provider and dates only, and status says so until the old token expires', async t => {
@@ -384,7 +397,7 @@ test('PACT-220: a revoke that failed in the background is recorded by provider a
     clear(w);
     assert.equal(await main(['status'], w.io), 0);
     assert.match(all(w), new RegExp(`^linear-app: ${p}: ${UNREVOKED.source}$`, 'm'));
-    assert.match(all(w), ROTATE);
+    assert.equal(ROTATE.exec(all(w))?.[1], p, all(w));
     assert.equal(all(w).split('could not be revoked').length, 2, 'the other providers have nothing to say');
     // One millisecond before the old token's expiry it still shows; at the expiry it is gone.
     w.state.clock = NOW + 30 * DAY - 1;
@@ -401,9 +414,13 @@ test('PACT-220: a revoke that failed in the background is recorded by provider a
 test('PACT-220: the owner\'s next mint says so, and neither its own good revoke nor a new setup drops the record; forget does', async t => {
   const w = world(t);
   await setUp(w);
+  // An entry for another provider that is not the shape: recording claude's failure leaves it in the file.
+  const odd = { name: 'bad name!', client_id_ref: ID_REF, client_secret_ref: SECRET_REF };
+  writeFileSync(configFile(w.io), JSON.stringify({ ...JSON.parse(readFileSync(configFile(w.io), 'utf8')), codex: odd }));
   w.state.clock = NOW + 28 * DAY;
   w.state.revokeStatus = 503;
   assert.equal(await main(['mint', '--provider', 'claude', '--background'], w.io), 0, all(w));
+  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')).codex, odd);
   w.state.revokeStatus = 200;
   clear(w);
   assert.equal(await main(['mint', '--provider', 'claude'], w.io), 0, all(w));
@@ -423,7 +440,7 @@ test('PACT-220: a record that is not two dates is left out, and the provider sta
   const w = world(t);
   await setUp(w);
   const cfg = JSON.parse(readFileSync(configFile(w.io), 'utf8'));
-  for (const unrevoked of ['x', { on: 'planted words', until: '2027-01-06T12:00:00.000Z' }, { on: '2027-01-04', until: 'never' }]) {
+  for (const unrevoked of ['x', { on: 'planted words', until: '2027-01-06T12:00:00.000Z' }, { on: '2027-01-04', until: '2099' }, { on: '2027-99-99', until: '2027-01-06T12:00:00.000Z' }, { on: ['2027-01-04'], until: ['2027-01-06T12:00:00.000Z'] }]) {
     writeFileSync(configFile(w.io), JSON.stringify({ claude: { ...cfg.claude, unrevoked } }));
     clear(w);
     assert.equal(await main(['status'], w.io), 0);
