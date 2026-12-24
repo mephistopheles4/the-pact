@@ -696,6 +696,7 @@ test('PACT-390: the poster rule takes the quoted path, only of the same tool in 
       }
       // Bare only where the rules teach it bare.
       assert.equal(re.test(`node ${path} ${args}`), path === plain, path);
+      assert.deepEqual(others.filter(p => re.test(`node ${p} ${args}`)), []);
     }
     const bare = path.replace(/[.()]/g, '\\$&');
     const old = [`command(regex:^node ${bare} [^;&|\`$()<>\\r\\n]+$)`, `command(unsandboxed(regex:^node ${bare} [^;&|\`$()<>\\r\\n]+$))`];

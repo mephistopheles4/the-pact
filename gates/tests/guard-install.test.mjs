@@ -352,8 +352,7 @@ const asClaude = (hook, input, opts = {}) => spawnSync(hook.command, hook.args, 
  * A home with agent-identity on, the pin and Claude Code's agent gitconfig, and a gh-app-auth config for each
  * provider in `configured` (by default all three), as the owner's setup leaves them.
  */
-async function seedIdentityHome(t, extraConfig = {}, extraLive = {}, configured = core.GH_ENV_PROVIDERS) {
-  const h = home(t);
+async function seedIdentityHome(t, extraConfig = {}, extraLive = {}, configured = core.GH_ENV_PROVIDERS, h = home(t)) {
   const cfgText = core.identityGitconfigText({ userHome: h, binary: join(h, 'gh-app-auth'), app: APP_PINS.apps.claude, xdg: false });
   put(h, '.pact/github.json', APP_PINS);
   put(h, '.pact/gh-app-claude.gitconfig', cfgText);
@@ -994,11 +993,14 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   mkdirSync(join(h, '.gemini', 'config'), { recursive: true });
   const athanor1 = 'command(regex:^athanor run(?: --untracked)?(?: (?:changed|check|fast|brigade|validate|plugin-test|scan))?(?: --untracked)?$)';
   const athanor2 = 'command(regex:^athanor run (?:--|\'--\'|"--") node --test [A-Za-z0-9_/-]+\\.test\\.mjs$)';
+  // A rule of the owner's own on another of the pact's tools, which stays.
+  const otherTool = `command(regex:^node '${h.replaceAll('\\', '/')}/\\.pact/tools/cleaner\\.mjs' show$)`;
   // The grants an install from before PACT-390 wrote, which this one replaces.
-  const posterPath = `${h.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
-  const before = `regex:^node ${posterPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} [^;&|\`$()<>\\r\\n]+$`;
-  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2, `command(${before})`] } });
-  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: [`command(unsandboxed(${before}))`] } } });
+  const posterAt = dir => `${dir.replaceAll('\\', '/')}/.pact/tools/poster.mjs`;
+  const posterPath = posterAt(h);
+  const beforeAt = dir => `regex:^node ${posterAt(dir).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} [^;&|\`$()<>\\r\\n]+$`;
+  put(h, core.AG_CLI_SETTINGS, { permissions: { allow: [athanor1, athanor2, otherTool, `command(${beforeAt(h)})`] } });
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: [`command(unsandboxed(${beforeAt(h)}))`] } } });
   config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   const [posterCli] = core.antigravityPosterGrant(posterPath);
@@ -1006,7 +1008,7 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, [posterLegacy, ...(process.platform === 'win32' ? [] : s2.wanted)]);
   const cliAfter = json(h, core.AG_CLI_SETTINGS);
-  assert.deepEqual(cliAfter.permissions.allow, [athanor1, athanor2, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  assert.deepEqual(cliAfter.permissions.allow, [athanor1, athanor2, otherTool, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
   assert.ok(cliAfter.statusLine, 'statusLine preserved alongside poster rule');
   const second = await installInProcess(repo, h, { env: NO_SESSION });
   passed(second);
@@ -1015,7 +1017,19 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   config(h, { ...OFF, tools: [], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? [] : s2.wanted);
-  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  assert.deepEqual(json(h, core.AG_CLI_SETTINGS).permissions.allow, [athanor1, athanor2, otherTool, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  // PACT-390: a home whose path needs quotes, where the grants are checked against the path the install gives them.
+  const spaced = join(home(t), 'John Smith');
+  mkdirSync(join(spaced, '.claude'), { recursive: true });
+  await seedIdentityHome(t, {}, {}, core.GH_ENV_PROVIDERS, spaced);
+  mkdirSync(join(spaced, '.gemini', 'config'), { recursive: true });
+  put(spaced, core.AG_CLI_SETTINGS, { permissions: { allow: [`command(${beforeAt(spaced)})`] } });
+  put(spaced, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: [`command(unsandboxed(${beforeAt(spaced)}))`] } } });
+  config(spaced, { ...OFF, tools: ['poster'], settings: { 'usage-pause': false, 'auto-compact-window': 0 } });
+  passed(await applyBoundInProcess(repo, spaced, { env: NO_SESSION }));
+  const posterRules = allow => allow.filter(core.isPosterGrant);
+  assert.deepEqual(posterRules(json(spaced, core.AG_CLI_SETTINGS).permissions.allow), core.antigravityPosterGrant(posterAt(spaced)));
+  assert.deepEqual(posterRules(json(spaced, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow), core.antigravityPosterGrant(posterAt(spaced), { legacy: true }));
   // Invalid JSON in settings.json during main install (with usage-pause never recorded on this file) warns and leaves it untouched.
   const hBad = await seedIdentityHome(t);
   mkdirSync(join(hBad, '.gemini', 'config'), { recursive: true });

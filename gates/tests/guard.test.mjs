@@ -1608,6 +1608,7 @@ for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) t
       const forms = from === 'posting' ? taught.filter(f => f.includes('$HOME') === (shell === 'powershell')) : taught;
       assert.ok(forms.length > 0, `${harness} ${id}: its source teaches no command for ${shell}`);
       for (const form of forms) for (const args of TAUGHT_ARGS[id]) {
+        // A scratch path outside the home: one under it could need quotes of its own, which the grants' argument tests cover.
         const command = `${form} ${args}`.replace('<owner>/<repo>', 'some-owner/r').replace('<scratch>', 'C:/scratch');
         const ask = c => at.ask(c, harness, { shell, platform: shell === 'powershell' ? 'win32' : 'linux' });
         const said = what => wrong.push(`${harness} ${id}, ${shell}: ${what}: ${command}`);
