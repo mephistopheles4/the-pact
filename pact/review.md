@@ -21,11 +21,14 @@ file's "Where to go next" says.
   numbered `C1`, `C2` and on), the request, the working folder, and the base:
   the commit the work started from, by its short hash. For a diff, hand the
   diff from the base. Tell each lens which other lenses ran.
-- **With them,** hand the report template below, the work file's Qualities
-  and Cost limits rows, the project's "Review rules" section, if it has
+- **With them,** hand the report template below, the Qualities and Cost
+  limits rows that hold here, the project's "Review rules" section, if it has
   one, the sensitive-work list of the workflow you run (the paragraph above
   the stage table in `~/.pact/workflows/<id>.md`), and, to the security pair,
-  the threat-model reference as it stood at the base.
+  the threat-model reference as it stood at the base. The rows that hold are
+  the project's own, where it has them, as they stood at the base (a settings
+  file git doesn't track, as it is now), else the work file's; settle the
+  reports by those same rows.
 - **References.** Copy into the lens's input folder each reference its file
   lists under `References`, from `~/.pact/references/`, and each the project's
   Review rules name for that lens, as it stood at the base. A reference

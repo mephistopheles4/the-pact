@@ -109,6 +109,11 @@ test('a project nested under the throwaway home installs: only its rules file an
   const { homeDir } = layout(t);
   userFile(homeDir, 90);
   const proj = projectAt(join(homeDir, 'proj'), 80);
+  // PACT-443 C4: the team's own files for Codex and Antigravity, which the install never touches.
+  for (const [dir, name] of [['.', 'AGENTS.md'], ['.codex', 'config.toml'], ['.agents', 'team.md']]) {
+    mkdirSync(join(proj, dir), { recursive: true });
+    writeFileSync(join(proj, dir, name), "# the team's own\n");
+  }
   const homeBefore = snapshot(homeDir).filter(e => !e.includes(`${sep}proj`));
   const projBefore = snapshot(proj);
 

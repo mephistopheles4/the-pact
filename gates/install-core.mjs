@@ -1487,6 +1487,7 @@ export function projectBlock(state, parsed) {
     ...[...parsed.retiredSettings].map(([k, v]) => retiredSettingWarn(k, v, 'the project configuration') + (parsed.values.size || parsed.qualities || parsed.costLimits ? '' : " It is the file's only setting, so remove the file.")),
     ...parsed.retiredNames.map(a => `  WARN: the project configuration's qualities list names ${a}, an agent the pact retired; take the name out of the list.`),
     ...(parsed.unnamedCosts.length ? [unnamedCostsLine(parsed.unnamedCosts)] : []),
+    '  Claude Code loads the rules file by itself. Codex, Antigravity and any other harness read it only when the installed ~/.pact/work.md sends them to it, so update the home install too if it is older than this commit.',
     '  Nothing is installed in the home folder, and no agents go into the project.',
   ];
 }

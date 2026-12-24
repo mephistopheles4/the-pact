@@ -272,6 +272,15 @@ how every session in every repo behaves. So:
   installed, not the configuration files: a file changed after the dry run
   still installs if it renders the same bytes, which can never be looser
   than the configuration the dry run showed.
+  - **How each harness gets it.** Claude Code loads the file by itself. A
+    session in any other harness reads it because `~/.pact/work.md` sends it
+    there, so a home install older than that line needs an update. Nobody has
+    seen Codex or Antigravity follow the line yet. The install never touches
+    the project's `AGENTS.md`
+    ([ADR 0236](../adr/0236-one-project-settings-file-read-by-every-harness.md)).
+  - **To remove it,** delete `.claude/rules/pact-project.md` and
+    `.claude/rules/pact-project.record.json`. Every harness stops using the
+    settings at its next session. The install deletes neither.
 
 ## Releases
 

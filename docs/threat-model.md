@@ -73,7 +73,7 @@ flowchart LR
 
 - tracker text (the owner's pinned private tracker text in a local session is inside the root of trust and doesn't cross, as `docs/agents/issue-tracker.md` says, and a cloud session reads it as data)
 - outside pull requests read as text
-- a cloned repo's files
+- a cloned repo's files, a `.claude/rules/pact-project.md` that the work file sends a session to among them
 - fetched pages
 - other sessions' messages and hand-offs
 - a trigger's prompt
@@ -227,7 +227,7 @@ flowchart LR
   - *The tree check (`tree-check.md`):* catches a lens's mistakes, not a hostile lens ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)). It detects changes only to the work tree and git's hooks, `info`, `HEAD`, this work tree's refs and branch, the config keys that run programs, index entries, and half-done merges — not git's objects, other branches and tags (reported, not counted, since other work trees change them), cached index trees, writes elsewhere, reads, sends, or later writes by a process the lens left running — and restores nothing. A lens that forges the second run is accepted under `Review rests on rules`.
 
 - **Also accepted under `The pact gets loosened`:**
-  - A project install tightens Claude Code alone (not Codex or Antigravity), and a hand-made or old copy loads beside the pact until a person removes it.
+  - A project's settings file reaches Claude Code by itself, and every other harness when the session follows the work file's line to it. Nothing ties that file to a project install, so one a cloned repo carries can take the place of the quality and cost lists in any harness, and its cells are text a session and its lenses act on. It can also be a link, whose target's text then reaches the session. The session says which rows it adds, drops or changes; nothing enforces that. The owner accepted this by approving PACT-443's pull request. A hand-made or old copy loads beside the pact until a person removes it.
 
 ### What leaves the machine
 

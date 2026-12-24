@@ -88,6 +88,11 @@ test('every text a session reads is reachable from the rules file, and every pac
   }
 });
 
+// PACT-443 C1: only Claude Code loads the project's settings file by itself, so the work file sends every harness to it.
+test('the work file sends a session to the project settings file, in every harness', t => {
+  for (const { id, texts } of sessionTexts(t)) assert.ok(texts.get('work.md').includes('`.claude/rules/pact-project.md`'), id);
+});
+
 test('no file but the rules file words a checkpoint as a wait', t => {
   for (const { id, texts } of sessionTexts(t)) assert.deepEqual(waitProblems(texts), [], id);
 });
