@@ -6,7 +6,7 @@ When a plan has gone through two paper review rounds and still has not converged
 
 - **Some faults only show in use.** A paper review reads the plan's text against the rules. It finds a fault only once someone imagines the case that triggers it, so each round tends to find one more. A throwaway in use meets real cases directly, instead of waiting for a reviewer to imagine each one.
 - **The 2026-09-27 gate plan went five paper rounds for that reason.** Each round of `plan-reviewer`, the plan reviewer of that day, found one more rule that, read literally, fired on routine work: the relay on every read-only return, then the gate on `builder`'s own design calls, on auth changes, on reviewer dispatches, and finally on the re-task that carries the owner's answer. With no throwaway on offer, the choices after round two were to keep going, ask `fable`, or stop, and after round 4 the owner chose to keep going. See [the human-in-the-loop gate log](../log/older.md#the-human-in-the-loop-gate-five-review-rounds-and-a-probe-that-failed-on-its-first-run).
-- **Two rounds is where the pact already draws the line.** "Work that won't converge after two rounds" is a checkpoint in the rules file's Guards, and a throwaway prototype is one of the options it names.
+- **Two rounds is where the pact already draws the line.** "Work that won't converge after two rounds" is a checkpoint in the work file's Guards, and a throwaway prototype is one of the options it names.
 - **From the owner's private research,** where it is settled. It predates this repo.
 
 ## How this was decided

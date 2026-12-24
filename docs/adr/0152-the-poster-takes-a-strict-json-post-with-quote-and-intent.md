@@ -1,6 +1,6 @@
 # The poster takes a strict JSON post with quote and intent
 
-The poster takes every post as one JSON document, checks it against a strict schema, and refuses one that lacks a required field or carries an unknown one (#524). A decision can't be posted without the owner's quote and the session's read-back of it, so a reader can check the read-back against the words. An issue, pull request or spec needs them too, or a line saying why no words of the owner's are behind it; the owner can also ask for a post without the block. Before this, the rule to quote the owner lived only in prose, and nothing checked it. It constrains [ADR 0120](0120-the-poster-edits-signed-posts-with-a-reason-line.md) (edits keep the ask) and [ADR 0062](0062-this-repo-keeps-its-own-tracker-rule.md)'s mark (the poster renders it).
+The poster takes every post as one JSON document, checks it against a strict schema, and refuses one that lacks a required field or carries an unknown one (#524). A decision can't be posted without the owner's quote and the session's read-back of it, so a reader can check the read-back against the words. An issue, pull request or spec needs them too, or a line saying why no words of the owner's are behind it; the owner can also ask for a post without the block. Before this, the rule to quote the owner lived only in prose, and nothing checked it. It constrains [ADR 0120](0120-the-poster-edits-signed-posts.md) (edits keep the ask) and [ADR 0062](0062-this-repo-keeps-its-own-tracker-rule.md)'s mark (the poster renders it).
 
 ## What was decided
 
@@ -18,11 +18,11 @@ The poster takes every post as one JSON document, checks it against a strict sch
 
 Refinements:
 
-- **R1.** The schema is one frozen object in `poster.mjs`, and `schema` prints it as JSON Schema. The install copies one file per tool, so a second file would change the gate's install code.
+- **R1.** The schema is one frozen object in `pact/tools/poster.mts`, and `schema` prints it as JSON Schema. The install copies one file per tool, so a second file would change the gate's install code.
 - **R2.** The body comes from a file the post names, `body_file`, in the post file's folder. A round comment runs to 45,000 characters, and one escaped JSON string is where a session's mistakes would land.
 - **R3.** `when` is a date, with no time of day.
 - **R4.** A decision gets `Owner decision, from chat.` only when every passage is `chat`; relayed or tracker words render as `Relayed owner words, not a decision mark.` This keeps ADR 0062's rule that only the session that heard the owner writes the mark.
-- **R5.** One render order for every kind, so this repo's PR checkbox line opens the `body_file`, not the whole PR body.
+- **R5.** One render order for every kind, with the `body_file`'s text before the owner's words, so this repo's PR checkbox line opens the PR body.
 - **R6.** `docs/rule-reasons.md` gains no row: it covers only the rules file, which doesn't change. This departs from #524's ask, and the reasons are here.
 - **R7.** No caller of the poster outside this repo was found. The install went ahead on that.
 - **S3.6.** `JSON.parse` keeps the last of two duplicate keys. The poster accepts that: the scan and the check of what landed both read only what is rendered.
@@ -52,4 +52,4 @@ Refinements:
 
 - **2026-11-11 and 2026-11-12,** on #524, spec revision 8, thorough tier. The sensitive route was declined by the lead's pick, with the security pair on the spec and on the code tickets. The proceed on r8, the ticket cut and the decisions above were the lead's picks under the owner's standing goal (level 3), and P6, P7 and P14 were the owner's, relayed by the lead. They are not the owner's own words, except where named.
 - **The chain.** T1 (the input switch), T2 (ask items and the read-back) and T3 (the pact text, docs and records) each merged into `chain-524`, then one pull request takes it to main. Nothing is installed before that merge.
-- **2026-12-24.** PACT-409: the page drops the reason lines, which went with ADR 0177, says when a post may go without the owner's words, and puts the finished rollout in the past.
+- **2026-12-24.** PACT-409: the page drops the reason lines, which went with ADR 0177, says when a post may go without the owner's words, puts the finished rollout in the past, and says the body's text comes first.

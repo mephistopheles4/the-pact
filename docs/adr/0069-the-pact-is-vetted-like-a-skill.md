@@ -4,7 +4,7 @@ The install gate checks install mechanics only. What the pact's files say, and w
 
 ## What changed
 
-- **What stays.** The dry run, then `--apply` bound to the commit and the rendered hash; the drift check against the last manifest; the re-hash after install; deleting only pact files; writing only inside the Claude home folder or the project's rules folder, with no link followed; the settings merge and its overlay guard. Seam A still sorts each staged file into a kind and a live path, refuses a duplicate name or destination, reads each agent's frontmatter so the file still parses with a name that matches its stem, and runs the text scanner on every installed text file.
+- **What stays.** The dry run, then `--apply` bound to the commit and the rendered hash; the drift check against the last manifest; the re-hash after install; deleting only pact files; writing only inside `~/.pact`, the folders of the harnesses it installs to, or the project's own, with no link followed; the settings merge and its overlay guard. Seam A still sorts each staged file into a kind and a live path, refuses a duplicate name or destination, reads each agent's frontmatter so the file still parses with a name that matches its stem, and runs the text scanner on every installed text file.
 - **What goes.**
   - the per-lens tool allow-list (`gate/tool-allowlist.json`) and seam A's key and tools checks on agents;
   - the pinned-block and offers-paragraph word checks (`gate/pact-text.mjs`, `gate/clauses/`) and the rules file's marker grammar and import check;

@@ -1,6 +1,6 @@
 # Code scanning runs as an advanced setup that skips the gate's test files
 
-The repo went public on 2026-10-09, and CodeQL default setup raised 21 alerts. 19 sit in the gate's test files, `gate/tests/*.test.mjs`. They flag patterns the tests use on purpose, such as a string `replace` that changes only the first match, to plant one bad case. Code scanning now runs from a workflow the repo holds, `.github/workflows/codeql.yml`, whose configuration leaves those test files out of the analysis (#239, built in #244).
+The repo went public on 2026-10-09, and CodeQL default setup raised 21 alerts. 19 sit in the gate's test files. They flag patterns the tests use on purpose, such as a string `replace` that changes only the first match, to plant one bad case. Code scanning now runs from a workflow the repo holds, `.github/workflows/codeql.yml`, whose configuration leaves those test files out of the analysis (#239, built in #244).
 
 ## The decision
 

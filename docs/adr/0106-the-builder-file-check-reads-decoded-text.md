@@ -1,6 +1,6 @@
 # The builder-file check reads decoded text
 
-`loadBuilder` in `builder/build.mts`, and `presetFromText` in `builder/scriptorium.mjs` for a file opened on the page, now run the scanner's character test over every key and string the JSON decodes to, after the parse, and refuses a file that holds an invisible, direction-changing or control character there (#327). The raw-byte scan stays first.
+`loadBuilder` in `builder/build.mts`, and `presetFromText` in `builder/scriptorium.mjs` for a file opened on the page, now run the scanner's character test over every key and string the JSON decodes to, after the parse, and refuse a file that holds an invisible, direction-changing or control character there (#327). The raw-byte scan stays first.
 
 ## Why
 

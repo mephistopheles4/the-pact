@@ -23,4 +23,4 @@ A body already posted unsigned can't be edited through the poster: the session w
 ## How this was decided
 
 - **2026-11-08.** #503: the two labels, and a status comment that kept only its newest `Edited:` line. The owner said yes (decision 180, relayed by the lead, in the owner's words "Yes, take picks").
-- **2026-12-24.** PACT-409: the page keeps the two labels. The poster writes no `Edited:` line and has no record or leak check on an edit any more ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)).
+- **2026-12-24.** PACT-409: the page keeps the two labels. The poster writes no `Edited:` line and has no record or leak check on an edit any more ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)). The file is renamed to match.

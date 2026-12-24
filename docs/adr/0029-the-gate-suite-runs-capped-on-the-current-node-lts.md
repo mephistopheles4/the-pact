@@ -4,7 +4,7 @@ The gate suite's one runner, `gates/tests/run.mjs`, always passes `--test-concur
 
 - **The cap.** Four test files at once. The default on the owner's PC was about 31 files at once.
 - **The limit.** The cap reaches runs through the runner only ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)). A bare `node --test` still runs at the default. Revisit if a session or a lens is seen running the suite uncapped.
-- **The Node floor.** The install itself refuses anything below Node 24.15, and CI's `gate`, `gate-macos` and `gate-windows` jobs run on the newest Node 24.
+- **The Node floor.** The install itself refuses anything below Node 24.15, and CI's `gate`, `gate-macos` and `gate-windows` jobs run on Node 24.
 - **How Node is installed** is the person's choice: the docs ask for Node 24.15 or later and name no way to get it. See [ADR 0199](0199-the-pact-is-not-designed-around-mise.md).
 
 ## Why

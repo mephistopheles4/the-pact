@@ -6,7 +6,7 @@ A gate module's bad cases are still rows: one plant on a base input that passes,
 
 - **Each former table is a block of plain consts.** `base`, `run`, an optional `everyRow` and `rows` keep the bodies they had in the `table(...)` call, row for row, and the block registers the tests itself:
   `test('<name>: base passes', ...)`, then ``for (const r of rows) test(`<name>: ${r.id}`, ...)``, then `test('<name>: base passes after the rows', ...)`. The test names are the ones `table()` made, so every former row is found by the same name. 54 tables in twelve test files, and the shared-state check in `gate-run.test.mjs`, were converted.
-- **The same assertions,** from two helpers in `gates/tests/text.mts`, which touches nothing (ADR 0034): `assertPasses` (exit 0, `RESULT: pass` last, no `FAIL` line) and `assertFails` (exit 1, `RESULT: fail` last, the set of `FAIL` rule ids equal to the row's, and `says` when it is given). `moduleResult` and `tokens` moved there. No test of the helpers' own stands today.
+- **The same assertions,** from two helpers in `gates/tests/text.mts`, which touches nothing (ADR 0034): `assertPasses` (exit 0, `RESULT: pass` last, no `FAIL` line) and `assertFails` (exit 1, `RESULT: fail` last, the set of `FAIL` rule ids equal to the row's, and `says` when it is given). `moduleResult` and `tokens` moved there. Nothing tests the two helpers themselves.
 - **The checks the helper made at load time are dropped,** each with its cover:
   - a rule id no literal in the module holds: a row naming an id the module never prints fails its exact-id assertion;
   - a plant that leaves the bytes unchanged: the row then runs the base, which passes, so its exit-1 assertion fails;

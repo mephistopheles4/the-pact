@@ -1,4 +1,4 @@
-# Review severities have meanings, and a low finding never earns another round
+# Review severities have meanings
 
 `pact/review.md` says what `high`, `medium` and `low` mean, by what happens to the finding (#421):
 
@@ -23,4 +23,4 @@ Every lens file already calibrated its own levels, so the shared text gives the 
 ## How this was decided
 
 - **2026-10-25.** Decided on #421, spec revision 2, standard tier. q1 to q5 were answered by the owner ("all a") in the lead's chat and relayed by the lead, head-chef-field-test. q5, noting a new low finding, was the lead's addition, which the owner saw in that list. The CI-checks skip was left out on the lead's pick under the owner's standing instruction. The owner signed off revision 2 and answered q6 to q8 with /make-it-so on the lead's recommendation, relayed: no security pair (q6), the close-read exception and the marked-generator test (q7), and repo rules adding only generated paths with their generator (q8).
-- **2026-12-24.** PACT-409: the page says what `pact/review.md` holds. The skip list with its close-read exception, and the rule that a high finding without place and evidence doesn't block, went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02). No lens skips generated or lock files by rule.
+- **2026-12-24.** PACT-409: the page says what `pact/review.md` holds. The skip list with its close-read exception, the rule that a high finding without place and evidence doesn't block, and the rule that a low finding never calls for a round on its own, which the title carried, went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02). No lens skips generated or lock files by rule. The file is renamed to match.

@@ -6,13 +6,13 @@ The security lenses hold an ALARP bar: a security fix is due unless its cost is 
 
 - **The bar.** No cost row, Enough level or limit text lowers it. A cost can route a finding, never remove it.
 - **What counts as security.** The sorting session, which holds the threat model, decides by the steps of [the threat-model guide](../../pact/references/threat-model.md). A secret or a personal detail is no security finding by that alone ([ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md)). A lens outside the security pair marks an unsure one `security?`, and `pact/review.md` says when that row may be `auto`.
-- **Accepted risks.** The threat model holds them as classes ([ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md)). A finding that fits a class needs nothing. One that fits none comes to the owner as a checkpoint, and so does a change that removes a control, or changes the scope or a class.
+- **Accepted risks.** The threat model holds them as classes ([ADR 0132](0132-the-threat-model-holds-accepted-threat-classes.md)). A finding that fits a class needs nothing. One that fits none comes to the owner as a checkpoint, and so does a change that removes or weakens a control, or changes the scope or a class.
 - **The detail level.** A class names the class of path and why it is accepted, never the steps, because a threat model is committed text that may be public.
 
 ## Why
 
 - **Limits must not quietly trade security away.** A lens that never sees a limit pushes without bound; a limit with no floor lets a cost row hide a real defect.
-- **A threat model a change can edit must not accept its own risk.** The security pair gets the threat-model reference as it stood at the base, and a change to a class comes to the owner.
+- **A threat model a change can edit must not accept its own risk.** The security pair reads the guide and the project's threat model as they stood at the base, and a change to a class comes to the owner.
 
 ## What was weighed
 

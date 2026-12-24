@@ -6,7 +6,7 @@
 
 Linear is the owner's private record, as [the issue tracker guide](../agents/issue-tracker.md#linear) says, on the owner's words that Linear is a trusted private record, that they invite people in by hand, and that "everything on linear counts, no checks on linear". So an open security reason may sit there: the line `Owner's call: security` with its why. Others' weaknesses and secrets stay out, as of any record. Every lens report posts in the record word for word, except one that holds a secret or a personal detail, which stays local.
 
-The threat model says one thing, without naming Linear: text on the owner's private issue tracker, as the issue tracker guide says and in a local session, is inside the root of trust and doesn't cross, and a cloud session reads it as data. So whose-text-counts is named for pull request text; the private issue tracker's account joins the root of trust, and so do whoever and whatever the owner admits to that tracker, including an app or sync that writes into it; and the Posts are public class excepts that tracker.
+The threat model says one thing, without naming Linear: in a local session, text on the owner's private issue tracker is inside the root of trust and doesn't cross; a cloud session reads it as data. So whose-text-counts is named for pull request text; the private issue tracker's account joins the root of trust, and so do whoever and whatever the owner admits to that tracker, including an app or sync that writes into it; and the Posts are public class excepts that tracker.
 
 ## Why
 
@@ -19,12 +19,11 @@ Before, an open security reason sat only in chat, in `~/.claude/pact/private/` o
 - **This loosens a control.** Who can read an open security reason on Linear is the owner's choice, not the pact's, and a reason posted there stays readable after a revert.
 - **This widens the root of trust.** Whoever controls the owner's private issue tracker account counts as the owner, as for the GitHub account, and so do whoever and whatever the owner admits to it. An app or sync the owner admits, for example one that copies GitHub issue text into the tracker, turns outside text into trusted text; the owner accepts that path and chooses what to admit.
 - The pact still forbids a secret in any post.
-- It takes effect in live sessions only on an install apply; until then they read Linear as public, the safe side.
 - The threat model's class line "Posts are public" gains an exception, and its Text-into-a-session and Root-of-trust entries change: the owner confirms these at the merge, and no new class is added.
-- **Rollback:** revert the merge, rerun `node builder/build.mts` and `node builder/default-config.mts`, and reinstall from the dry run after the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version). Then show the owner the Linear items holding an `Owner's call: security` reason, to keep or delete.
+- **Rollback:** revert the merge, then show the owner the Linear items holding an `Owner's call: security` reason, to keep or delete.
 
 ## How this was decided
 
 - **2026-12-23.** PACT-413: the owner chose to say that Linear is the private tracker and to say nothing about GitHub issues, so the line on them is gone.
 - **2026-12-23.** PACT-402: why no author check runs moved here from ADR 0159, which is deleted.
-- **2026-12-24.** PACT-409: the page points at the issue tracker guide, which holds the rule, and takes in the 2026-11-22 note (PACT-44) that no finding is held back for being an open security path.
+- **2026-12-24.** PACT-409: the page points at the issue tracker guide, which holds the rule, and takes in the 2026-11-22 note (PACT-44) that no finding is held back for being an open security path. The rule is no part of the install, so the lines on an install apply and a reinstall are gone.

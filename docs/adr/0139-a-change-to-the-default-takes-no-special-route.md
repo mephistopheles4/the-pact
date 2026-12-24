@@ -2,7 +2,7 @@
 
 AGENTS.md no longer has the bullet that sent a change to the pact's default through the sensitive route with the security pair (#484). A change to `builder/presets/level-3-full.json`, `builder/default-config/`, `builder/default-config.mts` or the installer's choice of the default now takes the pact's tiers and sensitive route like any other change here, as [ADR 0072](0072-this-repo-has-no-security-route-of-its-own.md) says, with no exception.
 
-[ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) holds the default configuration, the installer's choice and the `skills` list. It once held the rule this drops. No other place repeats it.
+[ADR 0094](0094-the-pact-has-a-default-configuration-and-skill-sources.md) holds the default configuration, the installer's choice and the `skills` list.
 
 ## Why
 
@@ -20,4 +20,4 @@ A change that loosens a security default of every install with no configuration 
 ## How this was decided
 
 - **2026-11-07** on #484, quick tier. Owner decision, from chat, relayed by backlog-head-chef.
-- **2026-12-24.** PACT-409: the pin floor went with the cloud sessions, and no other place repeats the dropped rule.
+- **2026-12-24.** PACT-409: the pin floor went with the cloud sessions, and no place repeats the dropped rule.

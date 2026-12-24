@@ -1,6 +1,6 @@
 # integrity-lens points both ways
 
-`integrity-lens` asks "can the tests behind the pass actually fail, and does each one earn its place?". Beside its four weakening kinds it reports three more: a test that backs nothing, a duplicate test, and a cover that does not catch. Each finding says whether it points to strengthen or to cut (#276).
+`integrity-lens` asks "can the tests behind the pass actually fail, and does each one earn its place?". Beside its four weakening kinds it reports three more: a test that backs nothing, a duplicate test, and a cover that does not catch. Each finding says whether it points to strengthen or to cut (#276). The [lens file](../../pact/agents/integrity-lens.md) holds the current list.
 
 ## Why
 
@@ -10,9 +10,9 @@
 
 ## What the rules are
 
-- A test that backs nothing and a duplicate test are low and never make the verdict blocking alone. A cover that does not catch is high. Only a test the change adds or edits can be a cut finding.
+- A test that backs nothing and a duplicate test are low and never make the verdict blocking alone. Only a test the change adds or edits can be a cut finding.
 - A cut finding is a finding, not a trade-off, and spends no cost. The lens file names no cost row and no sensitive list; it stays agnostic of the pact.
-- **Security stays with the sorting session,** which decides by the threat-model guide whether a cut finding is one. The review procedure once had a line of its own: a cut finding on a test that guards a sensitive-work item was a security finding, never `auto`, and came to the owner. It went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02).
+- **Security stays with the sorting session,** which decides by the threat-model guide whether a cut finding is one.
 
 ## What stays
 
@@ -20,4 +20,4 @@ The lens roster, model, effort and tools; the Tests added cost row and its limit
 
 ## How this was decided
 
-- **2026-12-24.** PACT-409: the review procedure no longer holds the line on cut findings, and the page says so.
+- **2026-12-24.** PACT-409: the review procedure's own line on cut findings is gone: one on a test that guards a sensitive-work item was a security finding, never `auto`, and came to the owner. It went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02).

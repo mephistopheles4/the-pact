@@ -1,6 +1,6 @@
 # Reviewing agents get explicit tool allow-lists
 
-`scout` and seven of the eight lenses each carry a `tools:` line naming every tool they may use, and anything unlisted, every MCP connector included, is absent. They get `Read`, `Glob` and `Grep`; `adversarial-lens` also gets `WebFetch` and `WebSearch`. `behaviour-lens` is the exception: it has to run the change with whatever tools the harness offers, so it carries a deny-list, `Write`, `Edit`, `NotebookEdit` and `Agent`.
+`scout` and seven of the eight lenses each carry a `tools:` line naming every tool they may use, and in Claude Code anything unlisted, every MCP connector included, is absent. Codex holds the list only as an instruction, and Antigravity adds a few tools ([ADR 0135](0135-each-lens-is-its-question-and-report-shape.md)). They get `Read`, `Glob` and `Grep`; `adversarial-lens` also gets `WebFetch` and `WebSearch`. `behaviour-lens` is the exception: it has to run the change with whatever tools the harness offers, so it carries a deny-list, `Write`, `Edit`, `NotebookEdit` and `Agent`.
 
 ## Why
 

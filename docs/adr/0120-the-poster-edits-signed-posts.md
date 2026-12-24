@@ -9,7 +9,7 @@ Before it sends, the poster reads the item, and refuses an edit when:
 - the login didn't write the item (`edit/author`), or the item isn't where the post says (`edit/target`);
 - the item and the new body don't each carry exactly one `Signed:` line for the post's signer (`edit/unsigned`);
 - the item changed after the read the edit was drafted from, when the post gives that read's time (`edit/changed`);
-- a body holds the words "owner decision" (`edit/decision`);
+- a body holds a decision mark: the words "owner decision", or a line that opens "Heard in chat by" (`edit/decision`);
 - the owner's quoted words would change (`edit/ask`), or the read-back would move without the owner's decision behind it (`edit/status`, `edit/confirm`).
 
 The author, target and signature checks are the edit's controls. The decision check is a best-effort backstop: it reads the source text and folds no markup, so a disguised mark passes ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)). [The poster's page](../poster.md#edits) has the detail.
@@ -28,4 +28,4 @@ The author, target and signature checks are the edit's controls. The decision ch
 ## How this was decided
 
 - **2026-10-25.** #413, on the owner's word, relayed by the lead.
-- **2026-12-24.** PACT-409: the page says what the poster refuses today. The reason, its `Edited:` line, and the checks for a review record and a leak in the old item went with ADR 0177.
+- **2026-12-24.** PACT-409: the page says what the poster refuses today. The reason, its `Edited:` line, and the checks for a review record and a leak in the old item went with ADR 0177. The file is renamed to match.

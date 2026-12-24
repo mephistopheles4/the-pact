@@ -1,6 +1,6 @@
 # A missing tool is reported, never rebuilt through the shell
 
-When an agent needs a tool it does not have, it reports which tool it needs, and does not reproduce the tool through the shell. Of the pact's agents only `behaviour-lens` has a shell. Its file says so for a browser claim it can't check: it marks the claim `not run` with the exact missing tool, and never drops it silently or passes it from reading code.
+When an agent needs a tool it does not have, it reports which tool it needs, and does not reproduce the tool through the shell. Of the pact's agents only `behaviour-lens` has a shell in Claude Code. Its file says so for a browser claim it can't check: it marks the claim `not run` with the exact missing tool, and never drops it silently or passes it from reading code.
 
 ## Why
 

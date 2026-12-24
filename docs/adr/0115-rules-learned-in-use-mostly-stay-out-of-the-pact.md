@@ -1,10 +1,9 @@
 # Rules learned in use mostly stay out of the pact
 
-Of the 21 working rules a lead session had kept in its machine-local memory (#399, #400), one shipped in the install guide and stands there. The rest stay out: the owner's own notes and the lead skill hold the ones specific to this owner, machine or brigade, and the others are dropped (the owner's choice, relayed by the lead, from a triage of all 21).
+Of the 21 working rules a lead session had kept in its machine-local memory (#399, #400), one group, the update steps, stands in the install guide. The rest stay out: the owner's own notes and the lead skill hold the ones specific to this owner, machine or brigade, and the others are dropped (the owner's choice, relayed by the lead, from a triage of all 21).
 
 ## What changed
 
-- **A lens-cite rule in the review procedure,** since dropped. It asked each lens to cite files by repo-relative path, because a report naming a path with a user name stayed local. Such a path is no personal detail now ([ADR 0143](0143-no-read-looks-for-this-machines-paths.md)).
 - **`docs/install.md`, Updating later.** Fast-forward the checkout before updating, since a checkout behind the last install's commit would roll the pact back; switch back to a branch from a detached checkout; read the last install's commit from the install record before running anything. The dry-run warning for a checkout behind the last install is #407.
 
 ## Why
@@ -19,4 +18,4 @@ Of the 21 working rules a lead session had kept in its machine-local memory (#39
 
 ## How this was decided
 
-- **2026-12-24.** PACT-409: the lens-cite rule went with the shorter review procedure on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02), and the page says so.
+- **2026-12-24.** PACT-409: the lens-cite rule, which asked each lens to cite files by repo-relative path because a report naming a path with a user name stayed local, went with the shorter review procedure on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02). Such a path is no personal detail now ([ADR 0143](0143-no-read-looks-for-this-machines-paths.md)).

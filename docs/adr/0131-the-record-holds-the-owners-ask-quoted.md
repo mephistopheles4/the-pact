@@ -16,4 +16,4 @@ Each issue, ticket, spec and pull request quotes the owner exactly: the words th
 
 ## How this was decided
 
-- **2026-12-24.** PACT-409: the page says where the quotes sit today and that there are two. The word budget and the closing read it named are gone.
+- **2026-12-24.** PACT-409: the page says where the quotes sit today and that there are two. The word budget and the closing read it named are gone. The file is renamed to match.

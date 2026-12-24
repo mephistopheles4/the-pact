@@ -4,7 +4,7 @@ PACT-292, row 2 of the PACT-288 scan. The scan proposed replacing the guard's ha
 
 ## Decision
 
-The guard keeps `tokenizeMode` and its helpers in `pact/guard/guard.mts` (lines 130–1264 at 864255b1, about 1,130 lines covering both modes). The wrapper readers (`programAt` and the env, time, timeout and mise scanners) and the assignment evaluators stay ours whichever reader is used, because they hold the guard's own wrapper semantics.
+The guard keeps `tokenizeMode` and its helpers in `pact/guard/guard.mts` (lines 130–1264 of `guard.mjs` at 864255b1, about 1,130 lines covering both modes). The wrapper readers (`programAt` and the env, time, timeout and mise scanners) and the assignment evaluators stay ours whichever reader is used, because they hold the guard's own wrapper semantics.
 
 [ADR 0214](0214-packages-are-the-default.md) puts a maintained package before hand-written code, and has new code that a package covers name the requirement no package meets. The tokenizer predates that rule, but this ADR names its requirement the same way: the bar below, which neither parser meets today.
 

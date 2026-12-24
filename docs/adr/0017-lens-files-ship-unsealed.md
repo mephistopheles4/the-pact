@@ -5,7 +5,7 @@ The lenses live in `pact/agents/` as plain agent files, beside `scout`. None is 
 ## Why
 
 - **The owner chose the existing place.** "im not sure we need to save them to familiars/ agents/ is fine, no need to reinvent the wheel."
-- **The install and the gate already handle `pact/agents/`.** Seam A reads every file there. The lenses needed no new path.
+- **The install and the gate already handle `pact/agents/`.** Seam A, the install's check of the files it stages, reads every file there. The lenses needed no new path.
 - **The cost is a missing check.** Nothing checks what a lens file says or which tools it lists. The reviews a change goes through, and the owner's reading of the diff, are what catch a bad one ([ADR 0069](0069-the-pact-is-vetted-like-a-skill.md)).
 
 ## How this was decided
