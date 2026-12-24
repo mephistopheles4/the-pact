@@ -5,7 +5,7 @@ PACT-379. CI now fails when the install writes a part into a harness with no rec
 - **The record** is `parts` in `harnesses/verified.json`: ten parts for each harness, each `checked`, `unproved` or `missing`. A `checked` part names a real run and its log. The other two name an issue.
 - **The test,** `gates/tests/harness-parts.test.mjs`, installs once into a scratch home with every tool, setting and command on, reads what each harness got, and compares its form with the record. A form is the files, structure, key names and value types.
 - **Upkeep:** a new deny rule, another path or limit, or new text changes no form, and an old date fails nothing. A new hook event, key or file does, and the failure prints the new form to paste.
-- **A new part or key** that no row of the test's table covers fails too, so it can't be left out unseen.
+- **A new part or key** that no row of the test's table covers fails too.
 
 ## What the record says today
 
