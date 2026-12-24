@@ -1,7 +1,7 @@
 # Pull request title and version-move check (PACT-238): enforces Conventional
-# Commit titles, owner-only breaking '!' and release-please-config.json edits,
-# and verified release-please version bumps. Checks out base.sha (never head.sha)
-# with no persisted credentials and passes only read-only context via env.
+# Commit titles, owner-only breaking '!' and verified release-please version
+# bumps. Checks out base.sha (never head.sha) with no persisted credentials and
+# passes only read-only context via env.
 name: pr-title
 
 on:

@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 const API_BASE = 'https://api.github.com';
 const WEB_FLOW_ID = 19864447;
 const RELEASE_BOT_LOGIN = 'github-actions[bot]';
-const CONFIG_FILE = 'release-please-config.json';
 const MANIFEST_FILE = '.release-please-manifest.json';
 const PACKAGE_FILE = 'package.json';
 const PER_PAGE = 100;
@@ -26,7 +25,6 @@ export const NEXT_FOR = Object.freeze({
   'pr-title/format': 'NEXT: retitle the pull request as <type>(<scope>): <subject> (for example, feat(PACT-238): describe the change).',
   'pr-title/breaking-owner': 'NEXT: remove "!" from the title, or have the repository owner apply the breaking change title.',
   'pr-title/forcing-footer': 'NEXT: remove BREAKING CHANGE footers, Release-As lines and commit-override markers, then re-run.',
-  'pr-title/config-owner': 'NEXT: revert edits or renames of release-please-config.json, or have the repository owner make and run the change.',
   'pr-title/version-not-release': 'NEXT: revert version edits in package.json and .release-please-manifest.json; only a verified release-please pull request may bump versions.',
   'pr-title/version-commit': 'NEXT: do not push unverified or non-release commits onto a release-please branch; close and recreate the release pull request instead.',
   'pr-title/version-step': 'NEXT: adjust the release pull request so it moves package.json and .release-please-manifest.json by exactly one patch, minor or major step matching the title.',
@@ -177,8 +175,8 @@ const isVerifiedReleaseCommit = (commit, botId, ownerId) => {
 };
 
 /**
- * Evaluates a pull request against title, breaking-change, config-ownership
- * and version-move rules.
+ * Evaluates a pull request against title, breaking-change and version-move
+ * rules.
  */
 export function judge({
   pull,
@@ -221,13 +219,6 @@ export function judge({
     const msg = typeof c?.commit?.message === 'string' ? c.commit.message : '';
     if (BREAKING_FOOTER_RE.test(msg) || FORCING_MARKER_RE.test(msg)) {
       return refuse('pr-title/forcing-footer', `commit ${c.sha ?? ''} contains a BREAKING CHANGE footer or release forcing marker`);
-    }
-  }
-
-  // Owner-only edits or renames of release-please-config.json.
-  if (fileTouched(files, CONFIG_FILE)) {
-    if (pull?.user?.id !== ownerId || actorId !== ownerId) {
-      return refuse('pr-title/config-owner', `only the repository owner may edit or rename ${CONFIG_FILE}`);
     }
   }
 

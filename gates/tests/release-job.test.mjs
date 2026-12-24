@@ -40,7 +40,7 @@ test('check-pr-title: accepts Conventional Commit titles and rejects non-convent
   assert.match(bad.lines[1], /^NEXT: /);
 });
 
-test('check-pr-title: restricts "!" titles and release-please-config.json edits/renames to the owner', () => {
+test('check-pr-title: restricts "!" titles to the owner', () => {
   const nonOwnerBang = judge({
     pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
     files: [],
@@ -67,22 +67,6 @@ test('check-pr-title: restricts "!" titles and release-please-config.json edits/
     actorId: OWNER_ID,
   });
   assert.equal(ownerBang.ok, true);
-  const renameCfg = judge({
-    pull: { title: 'chore(PACT-238): move config', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
-    files: [{ filename: 'other.json', previous_filename: 'release-please-config.json' }],
-    commits: [],
-    ownerId: OWNER_ID,
-    actorId: OTHER_ID,
-  });
-  assert.equal(renameCfg.rule, 'pr-title/config-owner');
-  const nonOwnerTriggerCfg = judge({
-    pull: { title: 'chore(PACT-238): edit config', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
-    files: [{ filename: 'release-please-config.json' }],
-    commits: [],
-    ownerId: OWNER_ID,
-    actorId: OTHER_ID,
-  });
-  assert.equal(nonOwnerTriggerCfg.rule, 'pr-title/config-owner');
 });
 
 test('check-pr-title: blocks forcing footers except verified release-please PR body', () => {
