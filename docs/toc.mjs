@@ -10,11 +10,10 @@
 // TOC_CLOSE lines, just before its first top-level H2, and links each top-level
 // H2 and H3 by GitHub's anchor. Run the script after a heading change.
 //
-// The script is portable (PACT-84): another repo vendors this file
-// unchanged, and its own toc.config.json, beside the file, sets the threshold
-// and the exclusions. A copy carries a Source line at line 2, naming the pact
-// commit it came from, and then refuses to run without a config. The defaults
-// are the pact's own.
+// This repo's threshold and exclusions are in toc.config.json, beside this file:
+// change them there. A key set there replaces its default below whole, and with
+// no file the defaults hold. An exclude entry ending in / is a folder, and any
+// other is one file.
 //
 // Importing this module reads no file and starts no process. Run as a script,
 // it finds the repo root with git, from the folder the script sits in, and
@@ -24,10 +23,11 @@
 // line inside a fence is text and a YAML front matter block is not a heading,
 // as on GitHub. Anchors come from github-slugger, which follows GitHub's anchor
 // rules and counts every heading, a nested one too. The packages load from
-// pact/deps in the folder above the script's folder: pact/deps here, and in a
-// vendoring repo, whose script folder sits directly under its root, its own
-// copy of pact/deps/package.json and its lockfile. A run with no packages
-// exits 2.
+// pact/deps.
+//
+// Exit 1: a table is off under --check, or a table's opening marker has no
+// closing one. Exit 2, with nothing written: no packages, a bad or unreadable
+// config, or no git work tree.
 //
 // Node 24, ESM.
 import { execFileSync } from 'node:child_process';
@@ -51,20 +51,16 @@ export const MAX_UNCOVERED_LINES = 100;
  */
 export const EXCLUDED = Object.freeze(['docs/log/', 'docs/adr/', 'gates/tests/fixtures/', 'pact/rules.md', 'pact/agents/', 'pact/commands/', 'AGENTS.md', 'README.md']);
 
-/** What a config holds when a key is left out: this repo's own values. */
+/** What a config holds when a key is left out. */
 export const DEFAULTS = Object.freeze({ maxUncoveredLines: MAX_UNCOVERED_LINES, exclude: EXCLUDED });
 
 /** The config file's name, kept in the folder that holds the script. */
 export const CONFIG_FILE = 'toc.config.json';
 
-/** The line a vendored copy carries at line 2: the pact commit it came from. */
-export const SOURCE_LINE = /^\/\/ Source: the-pact [0-9a-f]{7,40}$/;
-
 /** What to do after each refusal and each kind of finding, printed on the line after it. */
 export const NEXT_FOR = Object.freeze({
-  'toc/deps': 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, with the script\'s folder directly under the root (a vendoring repo first copies pact/deps/package.json and its lockfile from the pact), then run again.',
+  'toc/deps': 'NEXT: run npm ci --prefix pact/deps --ignore-scripts at the repo root, then run again.',
   'toc/git': 'NEXT: run git rev-parse --show-toplevel in the script\'s folder, fix what it reports, then run again.',
-  'toc/config-missing': `NEXT: put a ${CONFIG_FILE} beside the script, {} for the pact's defaults or this repo's own maxUncoveredLines and exclude, then run again.`,
   'toc/config': `NEXT: correct ${CONFIG_FILE}, beside the script: one JSON object that may hold maxUncoveredLines (an integer of at least 1) and exclude (an array of path strings), and nothing else. Then run again.`,
   'toc/config-read': `NEXT: make ${CONFIG_FILE}, beside the script, a file this account can read, then run again.`,
   'toc/off': 'NEXT: run the script again without --check, which writes or removes these tables, then commit what it changed.',
@@ -199,8 +195,8 @@ const lineCount = text => {
   return /\r?\n$/.test(t) ? n - 1 : n;
 };
 
-/** Whether an exclude entry names the path: a folder prefix ends in '/', an entry that starts with two stars and a slash names a file in any folder, the root included, and any other entry is one file. */
-const excludes = (entry, path) => (entry.endsWith('/') ? path.startsWith(entry) : entry.startsWith('**/') ? path === entry.slice(3) || path.endsWith(entry.slice(2)) : path === entry);
+/** Whether an exclude entry names the path: a folder prefix ends in '/', and any other entry is one file. */
+const excludes = (entry, path) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry);
 
 /** Whether a tracked file gets a table: Markdown, over the config's maxUncoveredLines lines without its table, outside its exclude list. */
 export function covered(path, text, config = DEFAULTS) {
@@ -264,14 +260,13 @@ function repoRoot(folder) {
   }
 }
 
-/** The config beside the script: its file's, or the defaults when there is none and this is no vendored copy. Throws a Refusal. */
-function loadConfig(folder, script) {
+/** The config beside the script: its file's, or the defaults when there is none. Throws a Refusal. */
+function loadConfig(folder) {
   let text;
   try {
     text = readFileSync(join(folder, CONFIG_FILE), 'utf8');
   } catch (e) {
     if (e.code !== 'ENOENT') throw new Refusal('toc/config-read', `${CONFIG_FILE}: not readable: ${e.code ?? e.message}`);
-    if (SOURCE_LINE.test(linesOf(readFileSync(script, 'utf8'))[1] ?? '')) throw new Refusal('toc/config-missing', `${CONFIG_FILE}: missing in a vendored copy`);
     return DEFAULTS;
   }
   return parseConfig(text);
@@ -291,11 +286,10 @@ function main(argv) {
 /** The run itself: the exit code. Throws a Refusal before it writes anything. */
 function run(argv) {
   deps();
-  const script = fileURLToPath(import.meta.url);
-  const folder = dirname(script);
+  const folder = dirname(fileURLToPath(import.meta.url));
   const repo = repoRoot(folder);
   if (!repo) throw new Refusal('toc/git', "git finds no work tree at the script's folder");
-  const config = loadConfig(folder, script);
+  const config = loadConfig(folder);
   const check = argv.includes('--check');
   const files = trackedDocs(repo);
   if (check) {

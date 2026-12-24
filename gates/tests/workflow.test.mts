@@ -394,8 +394,6 @@ const UNREAD_LOADS = new Map([
   // PACT-290, PACT-297: the one package loader. createRequire rooted at a deps manifest beside it, loading a bare package
   // name its callers give as a literal; it refuses a relative or absolute specifier, so it loads no file by path.
   ['pact/deps-load.mts', "loads the pact's npm packages by bare name, through createRequire rooted at the deps folder beside it"],
-  // PACT-298: vendored unchanged by other repos, which have no deps-load.mjs, so it loads its packages itself,
-  // by literal bare names, through createRequire rooted at ../pact/deps/package.json.
   ['docs/toc.mjs', "loads its npm packages by literal bare name, through createRequire rooted at pact/deps in the folder above the script's folder"],
 ]);
 
