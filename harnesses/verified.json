@@ -100,7 +100,7 @@
       "rules": { "status": "checked", "claim": "codex debug prompt-input showed the global rules file loaded whole.", "date": "2026-12-20", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-codex-limits-re-verified.md", "form": [
         ".codex/AGENTS.md: text"
       ] },
-      "agents": { "status": "checked", "claim": "Each agent ran with its file's model and effort. Its features block took away the request_permissions tool, memories and plugins, which a copy without the block kept. features.apps needs a real sign-in and was not seen to act (PACT-435).", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
+      "agents": { "status": "checked", "claim": "Each agent ran with its file's model and effort. Its features block took away the request_permissions tool, memories and plugins, which a copy without the block kept. features.apps needs a real sign-in and was not seen to act.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/agents/<name>.toml: description: string",
         ".codex/agents/<name>.toml: developer_instructions: string",
         ".codex/agents/<name>.toml: features.apps: boolean",
@@ -162,7 +162,7 @@
         ".codex/rules/pact-identity.rules: host_executable(name, paths)",
         ".codex/rules/pact-identity.rules: prefix_rule(decision, justification, match, not_match, pattern)"
       ] },
-      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, and the shell loaded no profile. A live GitHub call was not made (PACT-435).", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
+      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, and the shell loaded no profile. A live GitHub call was not made.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/config.toml: allow_login_shell: boolean",
         ".codex/config.toml: shell_environment_policy.set.<name>: string"
       ] },
