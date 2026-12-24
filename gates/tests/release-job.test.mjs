@@ -58,6 +58,14 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
     actorId: OWNER_ID,
   });
   assert.equal(ownerAuthoredRenamedByOther.rule, 'pr-title/breaking-owner');
+  const ownerAuthoredRunByOther = judge({
+    pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
+    files: [],
+    commits: [],
+    ownerId: OWNER_ID,
+    actorId: OTHER_ID,
+  });
+  assert.equal(ownerAuthoredRunByOther.rule, 'pr-title/breaking-owner');
   const ownerBang = judge({
     pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
@@ -150,6 +158,27 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     headVersions: { 'package.json': '1.0.1' },
   });
   assert.equal(nonRelease.rule, 'pr-title/version-not-release');
+  const renamedAway = judge({
+    pull: { title: 'chore(PACT-412): move manifest', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
+    files: [{ filename: 'other.json', previous_filename: '.release-please-manifest.json' }],
+    commits: [],
+    ownerId: OWNER_ID,
+    actorId: OTHER_ID,
+    baseVersions: { '.release-please-manifest.json': '1.0.0' },
+    headVersions: { '.release-please-manifest.json': null },
+  });
+  assert.equal(renamedAway.rule, 'pr-title/version-not-release');
+  // The release pull request's title and branch, by someone other than the bot.
+  const lookAlike = judge({
+    pull: { ...rpPull('1.1.0'), user: { id: OTHER_ID, login: 'dev' } },
+    files: bothFiles,
+    commits: [verifiedCommit(OTHER_ID)],
+    ownerId: OWNER_ID,
+    actorId: OTHER_ID,
+    baseVersions: { 'package.json': '1.0.0', '.release-please-manifest.json': '1.0.0' },
+    headVersions: { 'package.json': '1.1.0', '.release-please-manifest.json': '1.1.0' },
+  });
+  assert.equal(lookAlike.rule, 'pr-title/version-not-release');
   // Unverified, empty commits, bad author alone, bad committer alone, missing ids.
   for (const commits of [
     [],
