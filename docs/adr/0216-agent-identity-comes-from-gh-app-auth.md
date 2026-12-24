@@ -39,7 +39,9 @@ PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; AD
 
 - gh-app-auth is code that runs with the owner's rights and reads every app's key.
 - Codex and Antigravity run the app's gh form and git's push, fetch and pull outside their own sandboxes with no prompt: the install writes Codex's rules file and Antigravity's two grants, and the guard reads each call first. Commits stay under each harness's own sandbox and approval, so Codex asks before a commit, and a pre-push hook in a repository the agent made itself runs outside the sandbox, which the owner accepts.
-- For another account the app must be public. Anyone can then install it on theirs, and a session that names such a repository posts or pushes there as the bot. In Antigravity, as in Codex, the app's gh form runs with no prompt on every repository the app is installed on.
+- gh-app-auth looks up the name in the address, so git gets no login as the app for a repository's wiki or for Git LFS.
+- The apply no longer checks that the app is the owner's; it prints the account that owns it.
+- For another account the app must be public. Anyone can then install it on theirs, and a session that names such a repository posts or pushes there as the bot, private code included. In Antigravity, as in Codex, the app's gh form runs with no prompt on every repository the app is installed on.
 - A token `exec` hands its child can be printed by that child, into the transcript and from there into a post body or an error line.
 - The install takes an app with whatever permissions the owner granted it, installed on all repositories or on selected ones; who holds that access is the owner's choice, made on the app's own page. The owner grants each app its permissions and installs it on all repositories, and accepts the risk: a token that leaks carries every permission the owner granted the app and reaches every repository the installation covers, for its lifetime, bounded by those permissions and the rulesets.
 - `wsl gh` and `wsl git` run with WSL's own login and config.

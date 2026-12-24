@@ -212,7 +212,7 @@ function world(t, opts = {}) {
   const app = { name: APP.slug, app_id: APP.app_id, installation_id: 77, private_key_source: opts.source ?? 'keyring', patterns: ['github.com/some-owner/'], priority: 5 };
   const answers = {
     [`users/${encodeURIComponent(APP.bot_login)}`]: { login: APP.bot_login, id: APP.bot_id, type: 'Bot' },
-    [`apps/${APP.slug}`]: { id: APP.app_id, slug: APP.slug, owner: opts.appOwner === undefined ? OWNER : opts.appOwner, events: opts.events ?? [], permissions: opts.permissions ?? { contents: 'write', pull_requests: 'write', metadata: 'read' } },
+    [`apps/${APP.slug}`]: { id: opts.idOnGitHub ?? APP.app_id, slug: APP.slug, owner: opts.appOwner === undefined ? OWNER : opts.appOwner, events: opts.events ?? [], permissions: opts.permissions ?? { contents: 'write', pull_requests: 'write', metadata: 'read' } },
   };
   const calls = [];
   const out = [];
@@ -224,8 +224,9 @@ function world(t, opts = {}) {
     const [a, b] = args;
     if (a === 'extension' && b === 'install') return putInstall(opts.installPins ?? true), done('');
     if (a === 'extension' && b === 'remove') return opts.removeFails ? done('', 1) : (rmSync(ext, { recursive: true, force: true }), done(''));
-    if (a === 'app-auth' && b === 'list') return done(JSON.stringify({ github_apps: opts.entries?.(app) ?? [app], pats: null }));
-    if (a === 'app-auth' && b === 'exec') return opts.installReadFails ? done('', 1) : done(JSON.stringify({ total_count: 1, repository_selection: 'selected', repositories: [] }));
+    if (a === 'app-auth' && b === 'list') return done(JSON.stringify({ github_apps: opts.entries?.(app) ?? [app], pats: opts.pats ?? null }));
+    if (a === 'app-auth' && b === 'exec') calls.at(-1).config = readFileSync(core.ghAppAuthConfigPath(home, provider), 'utf8');
+    if (a === 'app-auth' && b === 'exec') return opts.installReadFails ? done('', 1) : done(JSON.stringify({ total_count: 1, repository_selection: opts.selection ?? 'selected', repositories: [] }));
     if (a === 'api' && Object.hasOwn(answers, b)) return done(JSON.stringify(answers[b]));
     return done('', 1);
   };
@@ -388,10 +389,12 @@ test('PACT-309: the gh-app-auth config path the install writes for a harness is 
   assert.ok(other.out.some(l => /^WARN: your environment sets GH_APP_AUTH_CONFIG;/.test(l)), other.out.join('\n'));
 });
 
-test('PACT-287 claim 19: the step refuses an app whose owner GitHub doesn\'t name, one with an event, and a config with a second app', t => {
+test('PACT-287 claim 19: the step refuses an app whose owner GitHub doesn\'t name, one with an event or another id, and a config with a second app or a token', t => {
   for (const [opts, rule, says] of [
     [{ appOwner: null }, 'identity-read'],
     [{ events: ['push'] }, 'identity-app-events'],
+    [{ idOnGitHub: 5 }, 'identity-app-id', /app id|app's id/],
+    [{ pats: [{}] }, 'identity-config', /exactly one app and nothing else/],
     [{ entries: app => [app, { ...app, app_id: 5 }] }, 'identity-config'],
     [{ entries: app => [app, { ...app, private_key_source: 'filesystem' }] }, 'identity-key-storage'],
   ]) {
@@ -433,7 +436,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   for (const dash of ['--', '"--"']) assert.ok(ghGrant.test(`gh app-auth exec --repo github.com/some-owner/r ${dash} gh pr list`), dash);
   // It takes any one repository, whoever owns it, and nothing but one repository.
   assert.ok(ghGrant.test('gh app-auth exec --repo github.com/some-org/r -- gh pr list'));
-  for (const repo of ['some-org', 'some-org/r/x', 'some-org/r;x', '../r x']) assert.equal(ghGrant.test(`gh app-auth exec --repo github.com/${repo} -- gh pr list`), false, repo);
+  for (const repo of ['some-org', 'some-org/r/x', 'some-org/r;x', '../r']) assert.equal(ghGrant.test(`gh app-auth exec --repo github.com/${repo} -- gh pr list`), false, repo);
   assert.equal(ghGrant.test("gh app-auth exec --repo github.com/some-owner/r '-' gh pr list"), false);
   const gitGrant = new RegExp(core.antigravityIdentityGrants('/h/g')[1].slice('command(regex:'.length, -1));
   for (const ok of ['push origin x', 'fetch', 'pull --rebase']) assert.ok(gitGrant.test(`git -c "include.path=/h/g" ${ok}`), ok);
@@ -728,10 +731,13 @@ test('PACT-287 claim 19: the read as the app runs on the clone\'s own repository
   const own = world(t, { clone: clone(t, 'https://github.com/Some-Owner/my-pact.git') });
   assert.equal(own.step(), 0, own.out.join('\n'));
   assert.equal(own.gh('app-auth', 'exec')[0].args[3], 'github.com/Some-Owner/my-pact');
-  assert.ok(!own.out.some(l => l.includes('WARN: could not read')), own.out.join('\n'));
-  const other = world(t, { clone: clone(t, 'https://github.com/someone-else/fork.git') });
+  assert.ok(own.out.some(l => l.endsWith('read GitHub as pact-agent[bot] on Some-Owner/my-pact')), own.out.join('\n'));
+  // It tries the entry the step wrote, not setup's.
+  assert.match(own.gh('app-auth', 'exec')[0].config, /installation_id: 0\n/);
+  const other = world(t, { clone: clone(t, 'https://github.com/someone-else/fork.git'), selection: 'all' });
   assert.equal(other.step(), 0, other.out.join('\n'));
   assert.equal(other.gh('app-auth', 'exec')[0].args[3], 'github.com/Some-Owner/the-pact');
+  assert.ok(other.out.some(l => l.endsWith('the app is installed on all repositories there')), other.out.join('\n'));
   assert.equal(core.identityCheckRepo('git@github.com:some-owner/x.git', 'Some-Owner'), 'x');
   assert.equal(core.identityCheckRepo('https://example.org/some-owner/x.git', 'some-owner'), 'the-pact');
   // Where the app works is GitHub's to say, so a failed read is no refusal.
@@ -739,7 +745,7 @@ test('PACT-287 claim 19: the read as the app runs on the clone\'s own repository
   assert.equal(missing.step(), 0, missing.out.join('\n'));
   const at = missing.out.findIndex(l => l.includes('WARN: could not read GitHub as pact-agent[bot] on Some-Owner/my-pact.'));
   assert.ok(at >= 0, missing.out.join('\n'));
-  assert.match(missing.out[at + 1], /^NEXT: if the app should work on Some-Owner\/my-pact, install it there on GitHub; .*"Roll back to an older version"\.$/);
+  assert.match(missing.out[at + 1], /^NEXT: if there is no such repository, ignore this\. If the app should work on Some-Owner\/my-pact, install it there on GitHub; .*"Roll back to an older version"\.$/);
   assert.equal(existsSync(join(missing.home, '.pact', 'github.json')), true);
 });
 
@@ -747,7 +753,7 @@ test('PACT-287 claim 19: the read as the app runs on the clone\'s own repository
 for (const provider of ['claude', 'codex', 'antigravity']) {
   test(`PACT-304: for ${provider} the step writes one entry for all of github.com with no installation, records its bytes, and keeps what setup wrote for going back`, { skip: realGit === null && 'no git on PATH' }, t => {
     const file = home => core.ghAppAuthConfigPath(home, provider);
-    const kept = home => join(home, ...core.ghAppAuthSetupRel(provider).split('/'));
+    const kept = home => join(home, '.pact', 'gh-app-auth', 'setup', `${provider}.yml`); // as the guide's command names it
     const entry = (installation, pattern) => `version: "1"\ngithub_apps:\n  - name: "pact-agent"\n    app_id: ${APP.app_id}\n    installation_id: ${installation}\n    private_key_source: keyring\n    patterns:\n      - "${pattern}"\n`;
     // Setup run again adds its entry beside the install's: the two become one, and the newer setup entry is the one kept.
     let entries = app => [app];

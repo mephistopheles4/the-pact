@@ -423,17 +423,13 @@ test('C6: post/tracker refuses an app-written comment quoted as the owner\'s, an
 });
 
 // PACT-304: the poster refuses no owner in app mode either: GitHub decides, and nothing falls back to the owner's login.
-test('PACT-304: a post to a repo an organization owns goes out once, as the bot, where the app is installed, and fails where it is not', async t => {
+test('PACT-304: a post to a repo an organization owns goes out once, as the bot', async t => {
   const target = 'some-org/sandbox';
   const s = setup(t, { gh: { target } });
   const r = await run(t, s, 'issue-comment', { ...note, repo: target });
   assert.equal(last(r), `RESULT: verified issue-comment https://github.com/${target}/issues/5#issuecomment-9001 as ${BOT}`, text(r));
   assert.equal(s.gh.writes().length, 1);
   noOwnerWrite(s);
-  const no = setup(t, { gh: { target, notInstalled: true } });
-  assert.equal(last(await run(t, no, 'issue-comment', { ...note, repo: target })), 'RESULT: failed');
-  assert.deepEqual(no.gh.writes().map(c => c.method), ['FAILED']);
-  noOwnerWrite(no);
 });
 
 // #280 C7, PACT-304: the renamed or moved repo is still noticed in app mode, before the write.

@@ -94,9 +94,10 @@ repositories.
 
 GitHub installs a private app only on the account that owns it, so first make
 the app public, on its page under Advanced. Then anyone can install it on their
-own account. That gives them no key, no token and nothing of yours, but the app
-works there too: it could post or push there if a session names such a
-repository. You can't make the app private again while it is installed on
+own account. That gives them no key, no token and no access to your
+repositories, but the app works there too: a session that names such a
+repository can post or push there, your private code included, with no prompt in
+Codex and Antigravity, and you couldn't delete it. You can't make the app private again while it is installed on
 another account.
 
 ## Where the key is kept
@@ -157,17 +158,22 @@ token, a key or a file's content.
   keyring. Then, as you, it reads `users/<slug>[bot]` and `apps/<slug>`: the
   app's id must be the config's, with no webhook event. The account that owns
   the app is the owner the pact pins, and the step prints it. It takes whatever
-  permissions you granted the app.
+  permissions you granted the app. Nothing checks that the app is yours, so read
+  the account the step prints.
 - **Its config, rewritten.** Setup always records one account and the number of
   the app's installation there. The apply writes one entry in its place, for all
   of github.com with no number (`installation_id: 0`), so gh-app-auth asks
   GitHub for the repository's installation on every call, and fails where there
-  is none. What setup wrote is kept in `~/.pact/gh-app-auth/setup/`, for
+  is none. It looks up the name in the address, so git gets no login as the app
+  for a repository's wiki or for Git LFS, whose addresses GitHub knows no
+  repository by. What setup wrote is kept in `~/.pact/gh-app-auth/setup/`, for
   [rolling back](#rolling-back).
 - **One read as the app,** at the end, through `exec`, on the pact clone's own
-  repository (or `the-pact` under your account). If it fails, the step warns and
-  says what to do next, and the apply goes on: the app may not be installed
-  there, or its key or config doesn't work.
+  repository (or `the-pact` under your account). The step prints whether that
+  installation covers selected repositories or all of them. If the read fails,
+  it warns and says what to do next, and the apply goes on: there may be no such
+  repository, the app may not be installed there, or its key or config doesn't
+  work.
 - **The pin, `~/.pact/github.json`:** your login and id, and for each provider
   its app id, slug, bot login and bot id. The poster and the tracker-authors
   checker read it. Every provider's app must be under the same owner.
@@ -203,8 +209,8 @@ token, a key or a file's content.
   Antigravity it sets two grants in `~/.gemini/antigravity-cli/settings.json`
   (`permissions.allow`, as `command(regex:^...$)`) and in
   `~/.gemini/config/config.json` (in the legacy `command(unsandboxed(regex:^...$))`
-  form, since `command(regex:^...$)` there is unproved), for its gh form on a
-  repository under your account and for push, fetch and pull in its git form
+  form, since `command(regex:^...$)` there is unproved), for its gh form on any one
+  repository, whoever owns it, and for push, fetch and pull in its git form
   (plus the anchored `poster.mjs` grant when the poster tool is on, which takes
   the poster's path in straight quotes, or bare where your rules file gives it
   bare),
@@ -365,7 +371,9 @@ cd ~/.pact/gh-app-auth/setup && for p in claude codex; do [ ! -f $p.yml ] || cp 
 $s = "$HOME/.pact/gh-app-auth/setup"; foreach ($p in 'claude', 'codex') { if (Test-Path "$s/$p.yml") { Copy-Item "$s/$p.yml" "$s/../$p.yml" } }; if (Test-Path "$s/antigravity.yml") { Copy-Item "$s/antigravity.yml" "$HOME/.config/gh/extensions/gh-app-auth/config.yml" }
 ```
 
-The app then works on that one account only.
+The app then works on that one account only. If you installed the app again
+since you last ran setup, the kept number is old: run the older version's setup
+command instead.
 
 To go back to a commit from before gh-app-auth:
 
@@ -405,9 +413,9 @@ these steps while an old install's files remain.
 In this order:
 
 1. Uninstall the app on GitHub, on every account it is installed on. That cuts
-   every live token, the leaker's included. Where you can't, ask that account's
-   owner to, and go straight on: until they do, the key works there until step 3,
-   and a token already made for up to an hour.
+   every live token, the leaker's included. Where another account's owner must do
+   it, or you can't tell where the app is installed, go straight on: the key
+   works there until step 3, and a token already made for up to an hour.
 2. Generate a new key. GitHub needs one before the old one can go.
 3. Delete the old key on GitHub.
 4. Install the app again on each account, on selected repositories or on all of

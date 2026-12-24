@@ -13,6 +13,8 @@ already decides where an app works, by where it is installed.
   grant for the app's `gh` form.
 - **A check now warns:** the apply still reads GitHub as the app once, but a
   failure no longer stops it.
+- **Stops working:** git as the app on a repository's wiki and on Git LFS, since
+  GitHub knows no repository by those addresses.
 - **Going back:** the apply keeps what setup wrote, and one command puts it
   back.
 

@@ -305,10 +305,10 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const originRead = clone === null || git === null ? null : run(git, ['-C', clone, 'config', '--get', 'remote.origin.url'], { env: owners });
     const repo = `${owner.login}/${core.identityCheckRepo(originRead && !originRead.error && originRead.status === 0 ? originRead.stdout ?? '' : null, owner.login)}`;
     const tried = ghRun(['app-auth', 'exec', '--repo', `github.com/${repo}`, '--', 'gh', 'api', 'installation/repositories?per_page=1'], asApp);
-    if (!tried.error && tried.status === 0) say(`read GitHub as ${botLogin} on ${repo}`);
+    if (!tried.error && tried.status === 0) say(`read GitHub as ${botLogin} on ${repo}${/"repository_selection":\s*"all"/.test(tried.stdout ?? '') ? '; the app is installed on all repositories there' : ''}`);
     else {
-      say(`WARN: could not read GitHub as ${botLogin} on ${repo}. Either the app isn't installed there, or its key or its config doesn't work.`);
-      out(`NEXT: if the app should work on ${repo}, install it there on GitHub; nothing here needs to change for that. If it is installed there, run setup again with a fresh key, then the install; if that fails too, go back as docs/install.md says under "Roll back to an older version".`);
+      say(`WARN: could not read GitHub as ${botLogin} on ${repo}. Either there is no such repository, the app isn't installed there, or its key or its config doesn't work.`);
+      out(`NEXT: if there is no such repository, ignore this. If the app should work on ${repo}, install it there on GitHub; nothing here needs to change for that. If it is installed there, run setup again with a fresh key, then the install; if that fails too, go back as docs/install.md says under "Roll back to an older version".`);
     }
     return 0;
   } catch (e) {
