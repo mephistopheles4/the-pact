@@ -21,6 +21,6 @@ A row says which rule refused, never what reached the disk. Only a whole run sho
 
 ## How this was decided
 
-- **2026-10-10** in mephistopheles4/the-pact#189, spec revision 3, S7, signed off by the owner, and built in #210. The owner set a target of 20 to 30 cases left, as an aim and not a done-criterion. The first cut took 43 of 262, and 219 stayed: 128 checked that a refused install wrote nothing, and most of the rest were only a whole run's to decide. The review put back two of the 45 first cut: the bootstrap's own case check, and the one case that shows the dry run saying the gate changed.
+- **2026-10-10** in mephistopheles4/the-pact#189, spec revision 3, S7, signed off by the owner, and built in #210. The owner set a target of 20 to 30 cases left, as an aim and not a done-criterion. The first cut took 43 of 262, and 219 stayed: 128 checked that a refused install wrote nothing, and most of the rest were only a whole run's to decide. The review put back two of the 45 first cut: one for a check the bootstrap makes itself, which no row reaches, and the one that shows the dry run saying the gate changed.
 - **2026-11-26.** PACT-114: the owner dropped the rule that a case showing a refused install wrote nothing is never cut.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.

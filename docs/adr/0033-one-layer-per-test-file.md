@@ -2,9 +2,9 @@
 
 A gate test file holds install cases, or cases that never install, never both. The runner puts a whole file in the install tier when it imports the install harness ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)), so a case that never installs, written in such a file, waits on the installs around it and drops out of `fast`.
 
-- **Where a case goes.** A case that runs the install goes in a file that imports `install-harness.mjs`. Every other case goes in a file that doesn't.
-- **Building a repo is not an install.** A test that makes a repo and never runs the install belongs in a file that never installs.
-- **Reading the install's code is not running it.** A test of the install's decisions imports `gates/install-core.mjs`, or reads the file, from a file that never installs.
+- **Where a case goes.** A case that runs the install, or reads the install the harness shares between a file's tests, goes in a file that imports `install-harness.mjs`. Every other case goes in a file that doesn't.
+- **Building a repo is not an install.** A test that builds a repo without the harness, and never runs the install, belongs in a file that never installs.
+- **Reading the install's code is not running it.** A test of the install's decisions imports `gates/install-core.mjs` from a file that never installs. The test-hygiene lint refuses most tests that match shipped code as text.
 - **The harness refuses a call that isn't an install.** `spawnNodeInstall` and its async form throw unless an argument names the install script.
 - **Review holds the rule.** No test checks it.
 
@@ -29,5 +29,5 @@ The rule for someone writing a test is in [gate tests](../agents/gate-tests.md#w
 ## How this was decided
 
 - **2026-10-08** in mephistopheles4/the-pact#140: four files that mixed the two layers were split. A guard in the harness failed a test that neither installed nor skipped.
-- **2026-11-26.** PACT-114 cut that guard with the other checks on the test machinery itself, so review holds the rule.
+- **2026-11-26.** PACT-114 cut that guard, because it failed a test that only reads a shared install. Review holds the rule since.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.

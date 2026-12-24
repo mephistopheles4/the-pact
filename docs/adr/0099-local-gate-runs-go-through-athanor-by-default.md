@@ -9,7 +9,7 @@ Local runs of the gate's tests go through athanor by default (#369): `athanor ru
 
 ## What stays on the host
 
-Only a run athanor can't do: no Docker, or a copy older than 0.2.0, which the owner updates. It is then `fast` or `full`, with a reason given ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)).
+Only a run athanor can't do: no Docker, a copy older than 0.2.0, which the owner updates, or a run that ends 124, 125 or 137. It is then `fast` or `full`, with a reason given ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)).
 
 Test evidence is CI's three jobs ([ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md)), and nothing from athanor is posted.
 

@@ -1,6 +1,6 @@
 # The gate suite runs through one runner, in named tiers
 
-Every run of the gate's tests goes through one command, `node gates/tests/run.mjs <tier>`. The runner picks the tier's files, runs at most four at once, and never reports a pass it didn't earn. How to start it, and through what, is in [gate tests](../agents/gate-tests.md).
+Every run of a tier of the gate's tests goes through one command, `node gates/tests/run.mjs <tier>`. The runner picks the tier's files, runs at most four at once, and never reports a pass it didn't earn. How to start it, and through what, is in [gate tests](../agents/gate-tests.md).
 
 ## The tiers
 
@@ -11,7 +11,7 @@ Only top-level test files in `gates/tests/` count. Nothing under `fixtures/` is 
 - **`fast`:** `full` without the install tier.
 - **`changed`:** the everyday run while building. It is `fast` plus the tests the changed paths can reach, with the reason for each file.
 
-**The smoke file,** `install-smoke.test.mjs`, holds the install's happy path: a clean dry run, an apply checked byte for byte, and a quiet next dry run. It is in the install tier, and `changed` runs it for every change to a file the install ships.
+**The smoke file,** `install-smoke.test.mjs`, holds the install's happy path: a clean dry run, an apply checked byte for byte, and a quiet next dry run. It is in the install tier, and `changed` runs it for every change to a payload file: one the install reads, outside `gates/` (`gates/tests/copy-list.mjs` lists them).
 
 ## What `changed` picks
 
@@ -22,9 +22,9 @@ Only top-level test files in `gates/tests/` count. Nothing under `fixtures/` is 
   - a changed test file runs itself;
   - a changed module in the tests folder runs every test that imports it, through any chain, and every test that names its file;
   - a change to the gate's code, the install script included, runs `full`;
-  - a file the install ships runs the smoke file and every test that names it;
+  - a payload file runs the smoke file and every test that names it;
   - any other path runs the tests that name it. A test names a path when its source, or a helper it imports, holds the path's file name or a run of two or more of its segments.
-- **An unmapped path,** one no rule maps, runs `fast`, plus the smoke file when the install ships it, and is printed as unmapped.
+- **An unmapped path,** one no rule maps, runs `fast`, plus the smoke file when it is a payload file, and is printed as unmapped.
 - **A bound:** more than 2,000 changed paths select every test.
 - **`fast` is always in it.** The rule was to include it if it ran in 60 seconds or less on a quiet machine. It took 50.1.
 

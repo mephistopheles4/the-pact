@@ -38,6 +38,7 @@ A `skills` entry pins a repo by commit, and a pin is only as good as the read be
 
 - **2026-10-19** on #183: spec revision 7, signed off by the owner (D2 to D4, D12 and D13), with the default applying to every install (D3). A second part, which was to have the cloud setup read a configuration and fetch its skills, never shipped.
 - **2026-11-07.** #484 dropped the rule that a change to the default takes the sensitive route.
+- **2026-11-23.** PACT-96 took the six pinned skills out of the default.
 - **2026-12-05.** PACT-169 added `"base": "default"`.
 - **2026-12-06.** PACT-191 retired the cloud setup, the one thing that was to fetch skill sources.
 - **2026-12-23.** PACT-402: "Before a pin moves" took in the reads from ADR 0091, which is deleted.

@@ -15,9 +15,9 @@ Every install puts in place the `/pact:scriptorium` command and the builder kit 
 
 ## Presets, tiers and skills
 
-- **A preset is a builder file:** the parts it changes, its models and its agent files. Six ship in `builder/presets/`: Level 1 · Beginner, Level 2 · Intermediate, Level 3 · Full, Level 3 · Matt Pocock, Level 3 · Superpowers, and Ultra Code. The build checks each like any builder file. The Presets dialog, and a shared preset opened from a file, show a checklist, one row per section, before anything is taken, and Undo takes it back. Nothing is written until Save.
+- **A preset is a builder file:** the parts it changes, its models and its agent files. Six ship in `builder/presets/`: Level 1 · Beginner and Level 2 · Intermediate, on two tiers; Level 3 · Full, Level 3 · Matt Pocock skills and Level 3 · Superpowers skills; and Ultra Code. Each carries its own tiers and sensitive route. The build checks each like any builder file. The Presets dialog, and a shared preset opened from a file, show a checklist, one row per section, before anything is taken, and Undo takes it back. Nothing is written until Save.
 - **The page starts from Level 3 · Full.** A builder file that changes no part opens on it, and Reset comes back to it. A file that brings parts of its own opens on those.
-- **Skills bind to stages, never to moves.** The moves are upheld at all times. A skill or command is a node on a workflow stage, offered or used, at the tiers it names.
+- **Skills bind to stages, never to moves.** The moves are upheld at all times. A skill or command is a node on a workflow stage, offered or used, at the tiers it names. A builder file's old `presets` and `workflows` keys are refused.
 - **The tiers are a list,** one to six, lightest first, each with an id that the stages, the offers and the sensitive route point at. The pact's default has three.
 
 ## The commands

@@ -2,19 +2,19 @@
 
 A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every pull request and every push to `main`. A ruleset requires its checks before a merge, so `main` can't hold a pact that fails its own gate.
 
-- **What it runs.** Three jobs, `gate` on Linux, `gate-macos` and `gate-windows`, each run the install's dry run against an empty temporary home and then the `full` tier. Their steps, and why CI runs `full`, are in [ADR 0095](0095-ci-runs-the-gate-on-windows-too.md) and [ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md). `gate` alone also runs the checks that don't depend on the platform, after the suite: the tables of contents, the type check, the Markdown lint and the test-hygiene lint.
+- **What it runs.** Three jobs, `gate` on Linux, `gate-macos` and `gate-windows`, each run the install's dry run against an empty temporary home and then the `full` tier. Their steps, and why CI runs `full`, are in [ADR 0095](0095-ci-runs-the-gate-on-windows-too.md) and [ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md). `gate` alone also runs the checks that don't depend on the platform, after the suite: the tables of contents, the type check, the Markdown lint and the test-hygiene lint. Two more jobs, `audit` and `gate-node26`, are not required and are not Test evidence.
 - **How it is locked down:**
   - a read-only token (`permissions: contents: read`);
   - no secret, no deployment environment, and no `pull_request_target` or `workflow_run`;
-  - each action pinned by its full commit SHA;
+  - each action pinned by its full commit SHA, to a release at least two weeks old. The test checks the pin, not its age;
   - the checkout keeps no credentials (`persist-credentials: false`);
   - nothing uploaded or cached.
 - **Dependabot** proposes updates to the actions and to the packages in `pact/deps`, each held back 14 days after its release.
 - **The ruleset on `main`:**
   - `gate`, `gate-windows` and `pr-title` are required, with GitHub Actions as their expected source, so a status posted through the API under the same name doesn't count;
   - a branch need not be up to date with `main` to merge;
-  - changes come by pull request only, with no deletion, no force-push and no bypass.
-- **Every workflow file is gate code,** and so is `.github/dependabot.yml`: a change to one is read closely. Every workflow file keeps the same lockdown, but for the few that need a write permission, each held to an exact list of what it may do. Only `gate.yml` may define a job or check with the name of one of its gate jobs. `gates/tests/workflow.test.mjs` holds the folder to all of it.
+  - changes come by pull request only, with code owner review (`.github/CODEOWNERS` names the owner), no deletion, no force-push and no bypass.
+- **Every workflow file is gate code,** and so is `.github/dependabot.yml`: a change to one is read closely. Every workflow file keeps the same lockdown, but for the few that need another permission or a token, each held to an exact list of what it may do. Only `gate.yml` may define a job or check with the name of one of its gate jobs. `gates/tests/workflow.test.mjs` holds the folder to all of it.
 
 ## Why
 

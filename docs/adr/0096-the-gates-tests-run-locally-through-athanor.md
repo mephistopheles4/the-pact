@@ -4,11 +4,11 @@ athanor, the owner's local Docker test runner in its own repo, runs the gate's t
 
 - **The repo's `athanor.json`** names the image and three commands: `test`, athanor's default name, which runs `full`; `fast`; and `changed`, which carries its base with it ([ADR 0186](0186-the-changed-tier-runs-through-athanor-with-a-carried-base.md)). It needs athanor 0.2.0 or later.
 - **A file of its own, not a key in `package.json`.** The root `package.json` belongs to the package that `npx` runs, and says nothing about tests.
-- **One image.** athanor builds the Linux run's Dockerfile, in `gates/tests/fixtures/linux/`, and replaces its `CMD`. So one pin serves both runs, and the Linux run's own way in, from a git bundle of one commit, is unchanged.
+- **One image.** The repo has a Linux container run of its own, which tests a git bundle of one commit. athanor builds the same Dockerfile, in `gates/tests/fixtures/linux/`, and replaces its `CMD`. So one pin serves both, and the other run is unchanged.
 - **It tests the tracked working tree,** as one synthetic commit. A new file needs `git add` before a run, or `athanor run --untracked`.
 - **What a run counts for.** An athanor `full` is the local `full` that is due after a rebase or merge that brought in other work, and after a final change set. An install needs no local run ([ADR 0141](0141-an-install-relies-on-ci-not-a-host-full-run.md)).
 - **Never Test evidence.** The run tests the working tree, not a commit, and no record file comes back from the container. Test evidence is CI's three jobs on the reviewed head ([ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md)), and nothing from an athanor run is posted.
-- **Not the container for outsiders' code.** athanor ships the working tree, not a clone checked against a pull request's head commit, so it does not meet the tracker rule's one exception for running such code.
+- **Not the container for outsiders' code.** athanor ships the working tree, not a clone checked against a pull request's head commit, so it does not meet [the tracker rule's one exception](../agents/issue-tracker.md#whose-text-counts) for running such code.
 - **Its limits:** 4 CPUs, to match the runner's cap of four test files ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)), 4 GB of memory and 10 minutes. On the first runs `full` took 52 seconds and `fast` 20, so the limit ends a hung run early, with room to spare.
 
 ## Why

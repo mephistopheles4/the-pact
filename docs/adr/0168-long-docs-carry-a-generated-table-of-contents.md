@@ -4,7 +4,7 @@ In this repo, each tracked Markdown reference doc of over 100 lines, not countin
 
 - **Left out:** `docs/log/`, `docs/adr/` and `gates/tests/fixtures/`; the files sessions load whole, which are the rules file (`pact/rules.md`), `AGENTS.md`, `pact/agents/` and `pact/commands/`; and `README.md`, written for people.
 - **A heading change** in a covered doc needs `node docs/toc.mjs` in the same change.
-- **CI checks it.** The `gate` job runs `docs/toc.mjs --check`, which fails on a missing or stale table. The Markdown lint's MD051 checks each link to an anchor in the same file. Links into another file's anchors are not checked.
+- **CI checks it.** The `gate` job runs `docs/toc.mjs --check`, which fails on a missing or stale table, and on a table in a file that isn't covered. The Markdown lint's MD051 checks each link to an anchor in the same file. Links into another file's anchors are not checked.
 - **This is this repo's own choice.** It sets no rule for other repos, and the pact text carries none.
 
 ## Why

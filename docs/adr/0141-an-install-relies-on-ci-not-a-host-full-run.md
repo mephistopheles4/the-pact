@@ -8,7 +8,7 @@ A host run was once asked for because the install runs on the host's system, and
 
 ## What it costs
 
-Nothing in the installer checks that CI passed on the commit being installed, or that the checkout is `main`. The dry run warns only when the checkout is behind the last install. The owner decided not to build a check.
+Nothing in the installer checks that CI passed on the commit being installed, or that the checkout is `main`. The dry run warns only when the checkout is behind the last install. The owner decided not to build a check. The risk was left as a candidate to accept.
 
 ## How this was decided
 

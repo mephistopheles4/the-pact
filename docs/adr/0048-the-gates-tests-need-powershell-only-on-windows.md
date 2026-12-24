@@ -1,13 +1,13 @@
 # The gate's tests need PowerShell only on Windows
 
-No script in this repo is a PowerShell script, and the full suite passes on a Linux or macOS machine without PowerShell. On Windows a few tests start it, because it is what they test.
+No script in this repo is a PowerShell script, and no test starts PowerShell on Linux or macOS. On Windows a few do, to run a hook under it or to set up a case.
 
-- **On Linux, a run shows it.** The Linux image in `gates/tests/fixtures/linux/` is plain Node 24, and its `run.sh` refuses to run where `pwsh` is found.
+- **On Linux, a run shows it.** The Linux image in `gates/tests/fixtures/linux/` is plain Node 24, and its `run.sh` refuses to run where `pwsh` is found. No run shows it on macOS.
 - **On Windows, some tests start a PowerShell:**
   - the guard hook's tests run the hook under each shell a harness may use there, Windows PowerShell and PowerShell 7 among them. One of them fails, by name, where PowerShell 7 (`pwsh.exe`) is missing;
-  - one of the cleaner's tests uses PowerShell 7 to plant a junction;
+  - one of the cleaner's tests uses PowerShell 7 to plant a junction, in CI's `gate-windows` job only;
   - the usage hook's and the key store's tests use Windows PowerShell, which every Windows has.
-- **A documented command is run in its POSIX form or read as text.** Docs and rules give a PowerShell form beside it, since a session on Windows copies that one. `taught-commands.test.mjs` holds the poster's taught commands in both forms, as text.
+- **A documented command's PowerShell form is at most read as text.** Docs and rules give one beside the POSIX form, since a session on Windows copies it. `taught-commands.test.mjs` holds the poster's and the GitHub commands in both forms. No test holds the runner's two forms in `AGENTS.md`.
 - **No standing test keeps PowerShell scripts out.** The owner chose not to add one. Review, or the next Linux run, would catch a script the suite needs.
 
 ## Why
@@ -18,7 +18,7 @@ No script in this repo is a PowerShell script, and the full suite passes on a Li
 
 ## The accepted cost
 
-Where a PowerShell form is held only as text, nothing proves that PowerShell reads the line as intended.
+Where a PowerShell form is held only as text, or by no test, nothing proves that PowerShell reads the line as intended.
 
 ## How this was decided
 

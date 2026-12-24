@@ -14,7 +14,7 @@ The owner's words, in chat with the session leading the work: "i think all of th
 ## Consequences
 
 - **These steps are rules, not walls, and less stands behind them than the names suggest.** What stands without the session's cooperation, and what it does not do:
-  - Permission prompts exist only outside auto mode. The settings overlay pins auto mode, so on a default install they do not appear.
+  - Permission prompts exist only outside auto mode. The settings overlay pins auto mode, so on a default install they do not appear, but for the few ask rules the install adds ([ADR 0063](0063-the-pact-defers-to-the-harness-for-prompts.md)).
   - In auto mode the classifier is the brake, unless an installed mod approves the call. A mod can also approve a call a deny rule refuses (`docs/cleaner.md`). A start prompt a session writes can clear a soft block ([ADR 0063](0063-the-pact-defers-to-the-harness-for-prompts.md)).
   - Deny rules exist only behind the switches that own them: the cleaner, signet and the agent identity ([ADR 0148](0148-deny-rules-come-only-behind-a-switch-that-owns-them.md)). None covers merges, publishing, installs or mise trust, so the classifier is the only Claude Code brake on those.
   - The poster's refusals, of hidden characters and of a live environment secret's value, hold only for a body already sent through the poster. A steered session that posts with raw `gh` breaks a rule and is in this class. The refusals screen content, not approval.

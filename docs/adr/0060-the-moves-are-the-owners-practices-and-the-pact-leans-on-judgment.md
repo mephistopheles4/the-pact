@@ -16,7 +16,7 @@ The pact, `pact/`, holds only what every project needs. This repo's own rules li
 
 - **Rules were standing in for judgment.** The old file grew a rule for each failure seen, and sessions marched through moves the work didn't need. The owner wants the moves as practices a session follows the owner's lead on, not a process it owes.
 - **The harness and the model carry more each release.**
-- **What can run, and with what power, still gets a boundary.** The gate keeps checking that ([ADR 0069](0069-the-pact-is-vetted-like-a-skill.md)). The checks on wording went.
+- **What is installed still gets a boundary.** The gate keeps checking which files go in, where they go, and which settings they set ([ADR 0069](0069-the-pact-is-vetted-like-a-skill.md)). The checks on wording, and on each agent's tools, went.
 
 ## What is accepted
 

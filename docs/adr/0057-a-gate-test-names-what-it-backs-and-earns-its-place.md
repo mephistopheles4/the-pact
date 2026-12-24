@@ -24,5 +24,5 @@ A backing comment never writes a file path or a script name, because the runner 
 - **2026-10-10** on #215, with the owner's sign-off that no issue to prune the suite be filed.
 - **2026-10-12.** The owner closed #240 as moot. It held the follow-ups: a measure of the rule over the next five pull requests, a tool that breaks code on purpose to test a cover, and forms of the rule for the pact's own text. None was built.
 - **2026-10-19.** #272 swept the suite once and cut two tests ([ADR 0093](0093-installs-back-up-what-they-replace.md)).
-- **2026-11-26.** PACT-114 cut 303 tests that guarded against the owner's own agents or tested the test machinery.
+- **2026-11-26.** PACT-114 cut about 1,000 tests: guards against the owner's own agents and the test machinery, checks on wording and word counts, and planted cases for the workflow files.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
