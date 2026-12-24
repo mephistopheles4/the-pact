@@ -19,7 +19,7 @@ export function tempDir(t, prefix = 'pact-test-') {
 }
 
 /** Write { 'rel/path': text } under root. */
-export function writeTree(root, files) {
+export function writeTree(root, files: Record<string, string>) {
   for (const [rel, text] of Object.entries(files)) {
     const p = join(root, ...rel.split('/'));
     mkdirSync(dirname(p), { recursive: true });
@@ -37,13 +37,11 @@ export function read(p) {
  * mocks setTimeout steps a lease with no real wait (GRIM-527). It counts the
  * lease attempts: `mkdir` for each try, `eexist` for each one refused, and
  * `refused(n)` resolves once the n-th is refused.
- * @param {typeof import('node:fs')} fs
  */
-export function leaseFs(fs) {
+export function leaseFs(fs: typeof import('node:fs')) {
   const counts = { mkdir: 0, eexist: 0 };
-  /** @type {Array<{ n: number, done: () => void }>} */
-  const waiting = [];
-  const later = (/** @type {Function} */ cb, /** @type {() => unknown} */ work) => {
+  const waiting: { n: number, done: () => void }[] = [];
+  const later = (cb: Function, work: () => unknown) => {
     let err = null;
     let value;
     try {
@@ -53,13 +51,13 @@ export function leaseFs(fs) {
     }
     process.nextTick(() => cb(err, value));
   };
-  const lastCb = (/** @type {unknown[]} */ args) => /** @type {Function} */ (args.pop());
+  const lastCb = (args: unknown[]) => args.pop() as Function;
   const wrapped = {
     ...fs,
-    mkdir(/** @type {string} */ p, /** @type {unknown[]} */ ...rest) {
+    mkdir(p: string, ...rest: unknown[]) {
       counts.mkdir += 1;
       const cb = lastCb(rest);
-      later((/** @type {any} */ err, /** @type {unknown} */ v) => {
+      later((err: any, v: unknown) => {
         if (err?.code === 'EEXIST') {
           counts.eexist += 1;
           for (const w of waiting.filter(w => w.n <= counts.eexist)) w.done();
@@ -67,11 +65,11 @@ export function leaseFs(fs) {
         cb(err, v);
       }, () => fs.mkdirSync(p));
     },
-    stat: (/** @type {string} */ p, /** @type {unknown[]} */ ...rest) => later(lastCb(rest), () => fs.statSync(p)),
-    lstat: (/** @type {string} */ p, /** @type {unknown[]} */ ...rest) => later(lastCb(rest), () => fs.lstatSync(p)),
-    utimes: (/** @type {string} */ p, /** @type {any} */ a, /** @type {any} */ m, /** @type {Function} */ cb) => later(cb, () => fs.utimesSync(p, a, m)),
-    rmdir: (/** @type {string} */ p, /** @type {unknown[]} */ ...rest) => later(lastCb(rest), () => fs.rmdirSync(p)),
+    stat: (p: string, ...rest: unknown[]) => later(lastCb(rest), () => fs.statSync(p)),
+    lstat: (p: string, ...rest: unknown[]) => later(lastCb(rest), () => fs.lstatSync(p)),
+    utimes: (p: string, a: any, m: any, cb: Function) => later(cb, () => fs.utimesSync(p, a, m)),
+    rmdir: (p: string, ...rest: unknown[]) => later(lastCb(rest), () => fs.rmdirSync(p)),
   };
-  const refused = (/** @type {number} */ n = 1) => new Promise(done => (counts.eexist >= n ? done(undefined) : waiting.push({ n, done: () => done(undefined) })));
+  const refused = (n = 1) => new Promise(done => (counts.eexist >= n ? done(undefined) : waiting.push({ n, done: () => done(undefined) })));
   return { fs: wrapped, counts, refused };
 }

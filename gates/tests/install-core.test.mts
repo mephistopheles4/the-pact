@@ -1,7 +1,7 @@
 // The Node install's decisions (#153, T2), in-process: every refusal in
 // gates/install-core.mjs is a row seen to fail with its rule id, beside a
 // base that passes. The rest are plain cases over the pure functions. Nothing
-// here installs; install-node.test.mjs runs the whole script.
+// here installs; install-node.test.mts runs the whole script.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,8 +11,8 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mjs';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
-import { GATE, REPO, assertFails, assertPasses } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { GATE, REPO, assertFails, assertPasses } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const H = c => c.repeat(64);
@@ -1664,7 +1664,7 @@ test('PACT-315 claims 2, 7, 19: the plan reads escaped keys, multi-line strings 
     assert.ok(r.next.startsWith(`allow_login_shell = false\n${text}`), r.next);
   }
   assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).sort(), protoBefore);
-  assert.equal(/** @type {any} */ ({}).polluted, undefined);
+  assert.equal(({} as any).polluted, undefined);
 });
 
 test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers and install-core load, and the Codex plan refuses codex-env-deps', async t => {
@@ -2332,10 +2332,10 @@ test('C6: kitFolders bounds directory cleanup to builder subdirectories and plan
 test("PACT-152 C13: the pact's status line edited by hand is still the pact's: a field added is kept, text after --wrap goes, and off puts the owner's back", () => {
   const script = '/h/.pact/hooks/usage-pause.mjs';
   const overlay = core.readSettings('{"statusLine":{"type":"command","command":"node __PACT_USAGE_SCRIPT__ snapshot claude"}}');
-  const on = { on: true, script, platform: /** @type {NodeJS.Platform} */ ('linux'), weekly: '75', session: 'off' };
+  const on = { on: true, script, platform: 'linux' as NodeJS.Platform, weekly: '75', session: 'off' };
   const off = { ...on, on: false };
   const base = `node "${script}" snapshot claude`;
-  const plan = (/** @type {any} */ sl, /** @type {any} */ u) => {
+  const plan = (sl: any, u: any) => {
     const p = core.statusLinePlan(core.readSettings(JSON.stringify({ statusLine: sl })), overlay, u);
     return { op: p.op, value: p.value === undefined ? undefined : JSON.parse(core.settingsText(new Map([['v', p.value]]))).v };
   };
@@ -2357,7 +2357,7 @@ test("PACT-152 C13: the pact's status line edited by hand is still the pact's: a
 // PACT-264, C3: the Antigravity CLI runs its status line with no shell, split on spaces, so the path goes bare;
 // a path holding a space or a character outside the safe set gets no line.
 test('PACT-264 C3: an Antigravity status line path with a space or an unsafe character gets no line; a plain one goes bare', () => {
-  const plan = (/** @type {string} */ script) => core.statusLinePlan(core.readSettings('{}'), null, { on: true, script, platform: 'linux' }, 'antigravity');
+  const plan = (script: string) => core.statusLinePlan(core.readSettings('{}'), null, { on: true, script, platform: 'linux' }, 'antigravity');
   assert.equal(plan('/h/a b/.pact/hooks/usage-pause.mjs').op, 'unsafe-path');
   assert.equal(plan("/h/o'neil/.pact/hooks/usage-pause.mjs").op, 'unsafe-path');
   const ok = plan('/h/.pact/hooks/usage-pause.mjs');
@@ -2367,7 +2367,7 @@ test('PACT-264 C3: an Antigravity status line path with a space or an unsafe cha
 
 // PACT-361 C10: the two paths of the installing Node, over a table of what each path resolves to.
 test('PACT-361 C10: the hooks take a name that outlives a Node upgrade when one leads to the installing Node, and its real path otherwise', () => {
-  const node = (links, { execPath, path = '', platform = /** @type {NodeJS.Platform} */ ('linux') }) => core.installNode({
+  const node = (links, { execPath, path = '', platform = 'linux' as NodeJS.Platform }) => core.installNode({
     path, execPath, version: 'v26.1.0', platform,
     realpath: p => { if (!Object.hasOwn(links, p)) throw new Error('ENOENT'); return links[p]; },
     isFile: p => Object.hasOwn(links, p),
@@ -2385,7 +2385,7 @@ test('PACT-361 C10: the hooks take a name that outlives a Node upgrade when one 
   // Links beside the version folder, on Windows and elsewhere.
   const winAt = name => `C:\\m\\node\\${name}\\node.exe`;
   const posixAt = name => `/m/node/${name}/bin/node`;
-  for (const [platform, at] of /** @type {[NodeJS.Platform, (name: string) => string][]} */ ([['win32', winAt], ['linux', posixAt], ['darwin', posixAt]])) {
+  for (const [platform, at] of ([['win32', winAt], ['linux', posixAt], ['darwin', posixAt]] as [NodeJS.Platform, (name: string) => string][])) {
     const real = at('26.1.0');
     const pick = links => node({ [real]: real, ...links }, { execPath: real, platform }).stable;
     assert.equal(pick({}), real, 'no link: the versioned path');

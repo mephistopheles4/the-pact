@@ -10,10 +10,10 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { stage } from './payload.mjs';
-import { GATE, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withoutOpenMarks } from './text.mjs';
-import { read, tempDir, writeTree } from './tree.mjs';
-import { renderStage, runCore, runSeamA } from './gate-run.mjs';
+import { stage } from './payload.mts';
+import { GATE, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withoutOpenMarks } from './text.mts';
+import { read, tempDir, writeTree } from './tree.mts';
+import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { fillSensitive } from '../shared.mjs';
 
 const WIN = process.platform === 'win32';
@@ -54,7 +54,7 @@ function render(t, home, src = SOURCE, { fault, faultFile } = {}) {
   const pre = [];
   if (fault) {
     Object.assign(env, { PACT_FAULT: fault, PACT_FAULT_LOG: log, PACT_FAULT_FILE: faultFile ?? 'block' });
-    pre.push('--import', pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mjs')).href);
+    pre.push('--import', pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mts')).href);
   }
   const r = spawnSync(process.execPath, [...pre, RENDER, src, dir, home], { encoding: 'utf8', env, timeout: 60_000 });
   const get = n => {

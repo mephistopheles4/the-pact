@@ -103,7 +103,7 @@ const sortedSet = a => [...new Set(a)].sort();
  * FAIL rule ids equal to `ids` (equal, not includes), and the output matching
  * `says` when it is given.
  */
-export function assertFails(r, ids, says) {
+export function assertFails(r, ids, says?) {
   assert.equal(r.code, 1, r.out);
   assert.equal(r.last, 'RESULT: fail', r.out);
   assert.deepEqual(sortedSet(r.fails), sortedSet(ids), r.out);

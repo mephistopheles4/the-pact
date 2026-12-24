@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBoundInProcess, home, install, installInProcess, sharedRepo, total } from './install-harness.mjs';
+import { applyBoundInProcess, home, install, installInProcess, sharedRepo, total } from './install-harness.mts';
 
 const LENS = 'good-enough-lens';
 const SENTINEL = 'ZZSENTINELWORD';

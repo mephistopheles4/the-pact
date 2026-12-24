@@ -15,9 +15,9 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { programOf } from '../../pact/hooks/usage-pause.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
-import { until } from './wait.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
+import { until } from './wait.mts';
 
 const SOURCE = join(REPO, 'pact', 'hooks', 'usage-pause.mjs');
 const NOW = () => Math.floor(Date.now() / 1000);

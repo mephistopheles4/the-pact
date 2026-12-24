@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, git, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mjs';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, git, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mts';
 import { isStaged } from '../install-core.mjs';
-import { REPO } from './text.mjs';
+import { REPO } from './text.mts';
 
 // The leftover-folder note counts other test files' work folders, which come and go; a backup is named by the time.
 const steady = (r, h) => ({ code: r.code, stdout: r.stdout.replace(/^NOTE: \d+ other pact-install-\* folder\(s\).*\n/gm, '').replace(/\.pact\/backups\/\d{8}T\d{9}Z-/g, '.pact/backups/<time>-').split(h).join('<home>') });

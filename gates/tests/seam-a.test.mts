@@ -5,11 +5,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { copyGate, plantModule } from './gate-files.mjs';
-import { childSeamA, runSeamA } from './gate-run.mjs';
-import { realOverlay, realPayload, stage } from './payload.mjs';
-import { GATE, READ_ONLY, agent, failRules, lastLine, plainAgent } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { copyGate, plantModule } from './gate-files.mts';
+import { childSeamA, runSeamA } from './gate-run.mts';
+import { realOverlay, realPayload, stage } from './payload.mts';
+import { GATE, READ_ONLY, agent, failRules, lastLine, plainAgent } from './text.mts';
+import { tempDir } from './tree.mts';
 
 function expectFail(t, files, rule, prep?) {
   const root = stage(t, files);

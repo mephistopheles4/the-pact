@@ -9,8 +9,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NODE_FLOOR, nodeTooOld } from '../shared.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const KEYS = ['name', 'version', 'description', 'license', 'repository', 'bin', 'engines', 'files', 'publishConfig'];
 

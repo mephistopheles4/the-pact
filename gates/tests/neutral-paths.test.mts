@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { REPO } from './text.mjs';
+import { REPO } from './text.mts';
 
 // The old folder as a path or as joined path parts. `.claude/pact-clef` (the clef tool's own folder) and a
 // project's `.claude/pact-config.json` are other things and stay.

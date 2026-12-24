@@ -1,7 +1,7 @@
 // The shared guard: the rule table, the guard's matching, each
 // harness's wrapper run through the rendered hook's exact command, the failures
 // it answers closed (PACT-105 C12 to C14), and the hooks file merge (C16). The install
-// that writes them is in guard-install.test.mjs. The script and wrappers under
+// that writes them is in guard-install.test.mts. The script and wrappers under
 // test are pact/guard/.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -14,11 +14,11 @@ import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import * as core from '../install-core.mjs';
 import { check } from '../seam-a-core.mjs';
-import { runCore } from './gate-run.mjs';
-import { REPO, assertPasses, moduleResult } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
-import { ratioToLinear } from './wait.mjs';
-import { countWork } from './work.mjs';
+import { runCore } from './gate-run.mts';
+import { REPO, assertPasses, moduleResult } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
+import { ratioToLinear } from './wait.mts';
+import { countWork } from './work.mts';
 
 const WIN = process.platform === 'win32';
 const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mjs')).href);
@@ -420,7 +420,7 @@ const SHELL = { claude: 'cmd', codex: POWERSHELL, antigravity: 'cmd' };
 /** The hook run as the harness runs it: the rendered command's exact text, through the platform's shell, the call on standard input. */
 function runHook(at, format, stdin, { env = {}, shell = SHELL[format], path, cwd = at.cwd } = {}) {
   const command = core.guardCommand({ script: join(at.dir, `${format}.mjs`), platform: process.platform, systemRoot: process.env.SystemRoot });
-  const base = {};
+  const base: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (!['path', 'node_options', 'nodefaultcurrentdirectoryinexepath'].includes(k.toLowerCase())) base[k] = v;
   base.PATH = path ?? [dirname(process.execPath), process.env.PATH ?? process.env.Path].join(delimiter);
   const options = { cwd, input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin), encoding: 'utf8', env: { ...base, ...env }, timeout: 60_000 };
@@ -619,7 +619,7 @@ test('PACT-416: outside Windows Antigravity\'s hook denies when node is missing 
   const script = join(at.dir, 'antigravity.mjs');
   // Longer than a pipe holds.
   const call = CALLS.antigravity(`git status SECRET_TOKEN_abc123 ${'x'.repeat(1024 * 1024)}`);
-  const refused = (how, options) => {
+  const refused = (how, options?) => {
     const r = runHook(at, 'antigravity', call, options);
     denied(r, 'antigravity', core.AG_HOOK_FAILED);
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /SECRET_TOKEN_abc123/, how);
@@ -1181,7 +1181,7 @@ test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT:
 
 test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or a changed file is refused, naming it and never its value', t => {
   const DUMMY = 'dummy-value-7q';
-  const refused = (at, provider, name, env, next = /NEXT: stop and tell the owner; they run the install's dry run/) => {
+  const refused = (at, provider, name, env?, next = /NEXT: stop and tell the owner; they run the install's dry run/) => {
     const r = at.ask('ls', provider, env === undefined ? {} : { env });
     checkDeny(r, 'identity-state', `${provider}: ${name}`);
     assert.ok(r.reason.includes(name), `${name} in ${r.reason}`);
@@ -1351,7 +1351,7 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
   writeFileSync(at.codexConfig, `${body}[shell_environment_policy.filters]\n"__proto__" = "include"\n`);
   lost('include_only', 'a filters include named __proto__');
   assert.deepEqual(Object.getOwnPropertyNames(Object.prototype).sort(), protoBefore);
-  assert.equal(/** @type {any} */ ({}).polluted, undefined);
+  assert.equal(({} as any).polluted, undefined);
   writeFileSync(at.codexConfig, body);
   assert.equal(at.ask('ls', 'codex'), null);
   // Claim 6: a project config sets the environment when any key segment, at any depth and with escapes decoded, names
@@ -1562,7 +1562,7 @@ test('PACT-139: the claude wrapper refuses a lens call that names a model, and a
 });
 
 /** The guard folder of an identity home, its wrappers and launchers beside its table. */
-function identityInstalled(t, opts) {
+function identityInstalled(t, opts?) {
   const at = identityHome(t, opts);
   const dir = dirname(at.tableFile);
   for (const name of core.GUARD_SCRIPTS) copyFileSync(join(REPO, 'pact', 'guard', `${name}.mjs`), join(dir, `${name}.mjs`));
@@ -1579,7 +1579,7 @@ const hookEnv = env => ({ ...Object.fromEntries(Object.keys(process.env).filter(
 test('PACT-287: each wrapper gives the identity checks\' answers in its own shape, through the hook\'s exact command', t => {
   const at = identityInstalled(t);
   const claude = (command, env = at.envOf('claude'), tool_name = 'Bash') => runHook(at, 'claude', { tool_name, tool_input: { command }, cwd: at.cwd }, { env: hookEnv(env) });
-  const reasonOf = (provider, command, opts) => at.ask(command, provider, opts).reason;
+  const reasonOf = (provider, command, opts?) => at.ask(command, provider, opts).reason;
   // Claude Code: the state check reads the hook's own environment, and a check's reason passes through whole.
   assert.deepEqual(claude('git push'), SILENT);
   denied(claude('ls', { ...at.envOf('claude'), GIT_CONFIG_GLOBAL: '' }), 'claude', reasonOf('claude', 'ls', { env: { ...at.envOf('claude'), GIT_CONFIG_GLOBAL: '' } }));

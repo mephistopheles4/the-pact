@@ -13,7 +13,7 @@ import { test } from 'node:test';
 // #442: the new exports are reached through the namespace, so this file still loads on the base.
 import * as cleaner from '../../pact/tools/cleaner.mjs';
 import { clean, esc, findClaude, findGit, realOf, walkTree } from '../../pact/tools/cleaner.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 const cp = String.fromCodePoint;
 // #454: the two reasons the walk keeps a worktree for, word for word.

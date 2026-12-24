@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { plantModule } from './gate-files.mjs';
-import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, listTree, makeRepo, refused, sharedRepo } from './install-harness.mjs';
+import { plantModule } from './gate-files.mts';
+import { applyBound, applyBoundInProcess, commitAll, home, installInProcess, listTree, makeRepo, refused, sharedRepo } from './install-harness.mts';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mts';
 import { TERMINAL_ASK } from '../install-core.mjs';
 

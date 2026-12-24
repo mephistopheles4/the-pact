@@ -11,10 +11,10 @@ import { test } from 'node:test';
 import { DEFAULT_PARTS } from '../../builder/parts.mjs';
 import { BUILDER_KIT as INSTALL_KIT, BUILDER_KIT_PATTERNS as INSTALL_KIT_PATTERNS, DEFAULT_COMMANDS as INSTALL_DEFAULTS, PACT_COMMANDS as INSTALL_COMMANDS } from '../install-core.mjs';
 import { BUILDER_KIT, BUILDER_KIT_PATTERNS, DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mjs';
-import { renderStage, runCore, runSeamA } from './gate-run.mjs';
-import { stage } from './payload.mjs';
-import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { renderStage, runCore, runSeamA } from './gate-run.mts';
+import { stage } from './payload.mts';
+import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const CMD = 'pact/commands/finis.md';
 const GOOD = ['---', 'description: Wrap this session up.', 'disable-model-invocation: true', '---', '', 'Wrap the session up, step by step.', ''].join('\n');

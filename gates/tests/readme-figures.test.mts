@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FILES, renderFigure, render } from '../../docs/img/build.mjs';
-import { REPO } from './text.mjs';
+import { REPO } from './text.mts';
 
 const FIX = 'node docs/img/build.mjs';
 const THREE = [

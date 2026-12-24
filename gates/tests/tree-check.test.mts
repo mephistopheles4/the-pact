@@ -6,9 +6,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { childEnv } from './gate-run.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { childEnv } from './gate-run.mts';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const TEXT = readFileSync(join(REPO, 'pact', 'tree-check.md'), 'utf8').replaceAll('\r\n', '\n');
 

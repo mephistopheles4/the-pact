@@ -5,9 +5,9 @@
 // code can print to an entry there, and drive one refusal of each through its
 // real printer to see the NEXT line come after the refusal line. The install
 // harness's `refused` checks the NEXT line of every install a test refuses;
-// poster-app.test.mjs drives the poster into `as/not-app`, the refusal
-// that started this. The hooks' texts are held by guard.test.mjs (PACT-202 C1)
-// and athanor-guard.test.mjs.
+// poster-app.test.mts drives the poster into `as/not-app`, the refusal
+// that started this. The hooks' texts are held by guard.test.mts (PACT-202 C1)
+// and athanor-guard.test.mts.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -25,10 +25,10 @@ import * as bootstrap from '../../bin/pact.mjs';
 import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
 import * as core from '../install-core.mjs';
 import * as runner from './run.mjs';
-import { childEnv } from './gate-run.mjs';
-import { gateCode } from './gate-files.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { childEnv } from './gate-run.mts';
+import { gateCode } from './gate-files.mts';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const source = rel => readFileSync(join(REPO, ...rel.split('/')), 'utf8');
 
@@ -89,10 +89,10 @@ test('PACT-209: every cleaner refusal rule has a NEXT line, and a usage refusal 
   assert.deepEqual(missingNext(r.lines), [], r.lines.join('\n'));
 });
 
-for (const [name, mod, files] of [
+for (const [name, mod, files] of ([
   ['signet', signet, ['pact/tools/signet.mjs', 'pact/tools/keystore.mjs']],
   ['linear-app', linearApp, ['pact/tools/linear-app.mjs', 'pact/tools/keystore.mjs']],
-]) {
+] as [string, any, string[]][])) {
   test(`PACT-209: every ${name} refusal id has a NEXT line, printed straight after its reason`, async () => {
     // Every id the code refuses with is in REASONS, so none falls back to the bare `refused` line.
     const ids = files.flatMap(f => words(source(f), /\b(?:refuse|Refusal)\(\s*'([a-z]+(?:[/-][a-z-]+)?)'/g));
@@ -138,7 +138,7 @@ test('PACT-209: every install rule has a NEXT line, and the bootstrap prints one
   assert.ok(words(source('gates/install-identity.mjs'), /\bstop\(\s*'([a-z0-9-]+)'/g).length > 10);
   assert.ok(rules.length > 100, String(rules.length));
   assert.deepEqual(rules.filter(r => core.nextFor(r) === null), []);
-  for (const r of rules) assert.match(/** @type {string} */ (core.nextFor(r)), /^NEXT: \S/, r);
+  for (const r of rules) assert.match(core.nextFor(r) as string, /^NEXT: \S/, r);
   // PACT-387: "the install's own parts disagree" is chosen rule by rule, so a new rule of such a family has no next step until someone picks one.
   const own = rules.filter(r => /own parts disagree/.test(core.nextFor(r) ?? ''));
   assert.ok(own.length > 0);

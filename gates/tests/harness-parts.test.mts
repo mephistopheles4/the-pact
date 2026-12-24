@@ -9,9 +9,9 @@ import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import { SETTINGS } from '../render-core.mjs';
 import { check, partsOf } from './harness-parts.mts';
-import { applyBoundInProcess, home, passed, sharedRepo } from './install-harness.mjs';
-import { REPO } from './text.mjs';
-import { writeTree } from './tree.mjs';
+import { applyBoundInProcess, home, passed, sharedRepo } from './install-harness.mts';
+import { REPO } from './text.mts';
+import { writeTree } from './tree.mts';
 
 const json = rel => JSON.parse(readFileSync(join(REPO, ...rel.split('/')), 'utf8'));
 const KNOWN = json('harnesses/known.json');

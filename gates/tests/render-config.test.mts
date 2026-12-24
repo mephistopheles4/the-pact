@@ -9,11 +9,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { renderStage, runCore } from './gate-run.mjs';
-import { stage } from './payload.mjs';
+import { renderStage, runCore } from './gate-run.mts';
+import { stage } from './payload.mts';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
-import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mjs';
-import { read, tempDir, writeTree } from './tree.mjs';
+import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mts';
+import { read, tempDir, writeTree } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const SOURCE = join(REPO, 'pact', 'rules.md');
@@ -488,7 +488,7 @@ test('a configured render leaves its inputs unchanged, and writes only into its 
 
 // ------------------------------------------------------------ checks no plain input can reach, by test-only fault injection
 
-const FAULTS = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mjs')).href;
+const FAULTS = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mts')).href;
 
 /** The renderer run with the test-only fault preload; `log` collects what it observed. */
 function renderFault(t, home, fault) {

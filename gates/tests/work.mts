@@ -1,4 +1,4 @@
-// The count of work the gate's tests share (PACT-300): checks "it is fast" beside the time ratio in wait.mjs. The same code on
+// The count of work the gate's tests share (PACT-300): checks "it is fast" beside the time ratio in wait.mts. The same code on
 // the same input reads the same characters on every machine, and runs the same blocks to within a few percent, as V8
 // counts them, so a test compares the count at one size with the count at twice it.
 import { Session } from 'node:inspector';
@@ -20,12 +20,12 @@ const COSTS = [
  * native calls in COSTS and the regular expressions under it went through, and `blocks`, how often the module's own blocks
  * of code ran, loops included, as V8's block coverage counts them. The module takes no counter and is not changed. Not in
  * the count: the blocks of a module it imports; native work COSTS doesn't name, such as a list spread or two long strings
- * compared; and a regular expression that backtracks. Only ratioToLinear in wait.mjs can show those. End with `stop`.
+ * compared; and a regular expression that backtracks. Only ratioToLinear in wait.mts can show those. End with `stop`.
  */
 export async function countWork(url) {
   const session = new Session();
   session.connect();
-  const post = (method, params) => {
+  const post = (method, params?) => {
     let answer;
     session.post(method, params, (e, result) => {
       if (e) throw e;
@@ -59,7 +59,7 @@ export async function countWork(url) {
       // test, match, matchAll, replace and split with a regular expression all go through exec once it is replaced.
       replace(RegExp.prototype, 'exec', native => function (text) {
         const from = this.global || this.sticky ? this.lastIndex : 0;
-        const r = Reflect.apply(native, this, [text]);
+        const r: any = Reflect.apply(native, this, [text]);
         if (r) chars += r.index + r[0].length - from;
         else chars += this.sticky ? 1 : Math.max(0, String(text).length - from);
         return r;

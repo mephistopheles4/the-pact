@@ -11,10 +11,10 @@ import { test } from 'node:test';
 import { renderHarnesses } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
 import { expectedCopySet } from '../install-core.mjs';
-import { runCore } from './gate-run.mjs';
-import { realAgents } from './payload.mjs';
-import { REPO, WAIT_RULE, assertPasses, moduleResult, waitProblems } from './text.mjs';
-import { read, tempDir } from './tree.mjs';
+import { runCore } from './gate-run.mts';
+import { realAgents } from './payload.mts';
+import { REPO, WAIT_RULE, assertPasses, moduleResult, waitProblems } from './text.mts';
+import { read, tempDir } from './tree.mts';
 
 // Names of a project's or a skill's own files, which the pact's texts name and the install never writes.
 const NOT_PACT = new Set(['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md', 'SKILL.md', 'DESIGN.md', 'CONTRIBUTING.md']);

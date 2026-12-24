@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFile
 import { join } from 'node:path';
 import { installNode } from '../install-core.mjs';
 import { isFile } from '../install-io.mjs';
-import { nodeEnv } from './install-harness.mjs';
+import { nodeEnv } from './install-harness.mts';
 
 export const EVENTS = ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart'];
 

@@ -7,9 +7,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { REPO, forClaude } from './text.mjs';
-import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, total } from './install-harness.mjs';
+import { plantModule, plantNoDefault } from './gate-files.mts';
+import { REPO, forClaude } from './text.mts';
+import { home, install, installInProcess, listTree, makeRepo, refused, sharedRepo, total } from './install-harness.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const AGENT = readFileSync(join(REPO, 'pact', 'agents', 'integrity-lens.md'), 'utf8');

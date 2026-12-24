@@ -37,7 +37,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
       the install smoke file for a payload path.
     - **What an agent-file change picks.** The test helpers are split by
       what they touch, so an agent file picks only the tests that
-      read agents: those that import `payload.mjs` or read them themselves.
+      read agents: those that import `payload.mts` or read them themselves.
       Of the install files, only the smoke set and those are picked.
     - **Some changes still cost about a full suite.** The pact's rules file,
       `pact/rules.md`, is read by nearly every test. A fixture edit, or a
@@ -268,7 +268,7 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the pa
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mjs` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
+CI's `gate` job runs [`gates/eslint/check.mjs`](../../gates/eslint/check.mjs) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mts` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
 
 - **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
 
@@ -312,7 +312,7 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   }
   ```
 
-  `assertPasses`, `assertFails` and `moduleResult` are in `text.mjs`.
+  `assertPasses`, `assertFails` and `moduleResult` are in `text.mts`.
   `run` returns `{ code, fails, last, out }`, which `moduleResult` builds
   from an exit code and the output. `base()` builds a new input on every
   call, since nothing copies it before a plant. For an assertion every row
@@ -325,7 +325,7 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   set of rows its own `base`, `run` and `rows`. No guard checks the loop
   or the row shape: the review reads each new loop and row.
 - **How a case runs the module.** In-process, through its core: call
-  `runCore` from [`gates/tests/gate-run.mjs`](../../gates/tests/gate-run.mjs), or
+  `runCore` from [`gates/tests/gate-run.mts`](../../gates/tests/gate-run.mts), or
   `renderStage` and `runSeamA`, which use it. Keep a case a child run when it
   varies the environment, plants a copy of the module, or runs under a test
   preload. A test file or helper never imports a fault fixture, the contained
@@ -344,10 +344,10 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   makes its own with `makeRepo` and `home`. A home can't be copied: the
   installed `settings.json` holds the home's own path.
 - **Import helpers by what they touch,** and take only what the
-  test uses. `text.mjs` touches nothing; `tree.mjs` touches the files a test
-  names; `gate-files.mjs` reads the gate's own files; `payload.mjs` reads the
-  payload, agents included; `gate-run.mjs` runs gate modules; and
-  `install-harness.mjs` runs the install. A test that imports `payload.mjs`
+  test uses. `text.mts` touches nothing; `tree.mts` touches the files a test
+  names; `gate-files.mts` reads the gate's own files; `payload.mts` reads the
+  payload, agents included; `gate-run.mts` runs gate modules; and
+  `install-harness.mts` runs the install. A test that imports `payload.mts`
   is picked for every agent-file change, so import it only to read the
   payload. A helper touches no file and starts no process when imported.
 - **Wait for the event, not for a time.** A test that sleeps, times a step,
@@ -356,7 +356,7 @@ CI's `audit` job runs [`gates/audit.mjs`](../../gates/audit.mjs): `npm audit` ov
   reference, [`pact/references/tests.md`](../../pact/references/tests.md)
   (`~/.pact/references/tests.md` once installed); this section keeps this
   repo's own specifics.
-  Name a timer only in `gates/tests/wait.mjs`; its `until(check, what)` takes no
+  Name a timer only in `gates/tests/wait.mts`; its `until(check, what)` takes no
   time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
   [The test-hygiene lint](#the-test-hygiene-lint) refuses a timer, a
   stopwatch, a clock compared, a spawn or test timeout under 60 s, a local copy

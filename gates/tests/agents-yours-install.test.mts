@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, home, install, sharedRepo, total } from './install-harness.mjs';
-import { forClaude } from './text.mjs';
+import { applyBound, home, install, sharedRepo, total } from './install-harness.mts';
+import { forClaude } from './text.mts';
 
 const MINE = '---\nname: scout\ndescription: My own scout.\nmodel: haiku\n---\n\nFind things, briefly.\n';
 const recorded = h => JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(f => f.path);

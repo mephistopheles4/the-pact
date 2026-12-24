@@ -10,8 +10,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PACT_HOOKS as seamPactHooks } from '../seam-a-core.mjs';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'hooks', 'compact-handoff.mjs');
 const SID = 'abc-123';
