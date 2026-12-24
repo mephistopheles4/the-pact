@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-JFdhM3x+6ujuAEW70F8yoxdHtm/PDG7uHrJ69snFOaA='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-BgZ5ntsipUo8JHn4irfzACLrHKESHj+3M4zPRe7EX3s='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4401,7 +4401,7 @@ var GUARD_RULES = /* @__PURE__ */ Object.freeze([
   deny("op-exe", "signet", "op.exe", WHY_OP),
   rule2("signet-op-token", "deny", "signet", "contains", ["OP_SERVICE_ACCOUNT_TOKEN"], WHY_OP),
   rule2("signet-folder", "deny", "signet", "contains", ["the-pact-signet"], WHY_SIGNET_STORE),
-  // The store's own item names, the-pact/signet/<p>/token and the pin: the Keychain and Credential Manager hold no folder.
+  // The store's own item names, the-pact/signet/<p>/token and what an older signet saved: the Keychain and Credential Manager hold no folder.
   rule2("signet-store", "deny", "signet", "contains", ["the-pact/signet"], WHY_SIGNET_STORE),
   // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
   rule2(

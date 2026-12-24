@@ -79,9 +79,9 @@ Update `pass-cli` or `op` as you like: each call runs whatever program is at the
 
 Three of these are inferred, since no page of theirs says so outright: that `pass-cli update` writes to the same file, that Homebrew's link keeps its path, and that `apt`, `dnf` and `apk` do.
 
-A version manager such as mise keeps each version in a folder of its own, so an update can take the saved path away. Name its shim at setup instead, such as `--program ~/.local/share/mise/shims/op` (on Windows, `op.exe` in `%LOCALAPPDATA%\mise\shims`).
+With a version manager such as mise, point `--program` at the real program, not at the manager's shim. A shim picks the program at each call and may take one from `PATH`, a project's own copy included, which would then get the token. Each version sits in a folder of its own, so run setup once more when a new version lands in a new folder.
 
-When nothing is at the saved path, signet refuses `pass-cli/moved`. Run setup again for one provider, with `--program` naming a link or launcher from the table or your version manager's shim; every provider on that manager then uses the new path.
+When nothing is at the saved path, signet refuses `pass-cli/moved`. Run setup again for one provider, with `--manager` naming its manager and `--program` naming the program where it is now, or the installer's link from the table. Setup asks for that provider's token again. Every provider on that manager then uses the new path.
 
 ## Using it
 

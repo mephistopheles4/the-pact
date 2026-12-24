@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { join, parse } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -252,6 +252,23 @@ test('an updated pass-cli logs in, runs and lists with no setup', async t => {
   assert.ok([...w.spawns, ...w.runs].every(s => s.file === w.passCli));
 });
 
+// PACT-415: Homebrew, Scoop and winget update by pointing a link at the new version, so setup saves the link, not its target.
+test('a pass-cli reached through a link runs after the link moves to a new version and the old one is gone', async t => {
+  const w = world(t);
+  const [v1, v2, current] = ['v1', 'v2', 'current'].map(d => join(w.root, d));
+  for (const d of [v1, v2]) {
+    mkdirSync(d);
+    writeFileSync(join(d, NAME), d, { mode: 0o755 });
+  }
+  symlinkSync(v1, current, 'junction');
+  assert.equal(await main(['setup', '--provider', 'claude', '--program', join(current, NAME)], w.io), 0, refusal(w));
+  rmSync(current, { recursive: true });
+  symlinkSync(v2, current, 'junction');
+  rmSync(v1, { recursive: true });
+  assert.equal(await main(runArgs(), w.io), 0, refusal(w));
+  assert.equal(w.runs[0].file, join(current, NAME));
+});
+
 // PACT-415: the token and <program>.json as the version that compared hashes wrote them, with no setup by this one.
 test('a token and path saved by the version that compared hashes work with no setup, for both managers', async t => {
   for (const [make, name, token, target, args] of [[world, 'pass-cli', TOKEN, tokenTarget, runArgs], [opWorld, 'op', OPTOKEN, opTokenTarget, opRunArgs]]) {
@@ -286,6 +303,15 @@ test('a project\'s own pass-cli or op, first on PATH, is never run, and a saved 
     assert.equal(await main(args(), w.io), 125);
     assert.deepEqual(w.err.slice(-2).map(l => l.trim()), refusalLines('pass-cli/moved', BACKENDS[row]));
     assert.equal(w.spawns.length + w.runs.length, 0, file);
+    // linear-app reads this word to tell that signet isn't ready.
+    w.out.length = 0;
+    await main(['status', '--provider', 'claude'], w.io);
+    assert.match(w.out.join(''), new RegExp(`^${BACKENDS[row].program}: missing$`, 'm'));
+    // The printed step works when the setting names the other manager.
+    setManager(w, row === '1password' ? 'proton-pass' : '1password');
+    writeFileSync(saved, 'reinstalled', { mode: 0o755 });
+    assert.ok(refusalLines('pass-cli/moved', BACKENDS[row])[1].includes(`--manager ${row} --program`), row);
+    assert.equal(await main(['setup', '--provider', 'claude', '--manager', row, '--program', saved], w.io), 0, refusal(w));
   }
 });
 
@@ -1024,7 +1050,7 @@ test('with 1Password, setup refuses a bad token, a wrong program, an old op and 
     ['pass-cli/name', w => (w.extra = ['--program', w.passCli])],
     ['program/old', w => (w.state.opVersion = '2.17.9')],
     ['pass-cli/missing', w => (w.state.opVersion = 'op version 2.30.0')],
-    ['login', w => (w.state.whoamiOk = false)],
+    ['login', w => Object.assign(w.state, { whoamiOk: false, opVersion: '2.31.0' })],
   ];
   for (const [id, arrange] of cases) {
     const w = opWorld(t);
@@ -1135,6 +1161,17 @@ test('forget clears both managers\' state, runs every step past a failed one, an
   w.err.length = 0;
   assert.equal(await main(['forget', '--provider', 'codex'], w.io), 0, refusal(w));
   assert.equal(existsSync(opPinFile(w.io)), false);
+  // Another provider's token can't be read, so whether op.json is still in use is unknown: it stays, and the step is named.
+  const u = opWorld(t);
+  await setUp(u);
+  const read = u.credStore.read;
+  u.credStore.read = tg => {
+    if (tg === opTokenTarget('claude')) throw new Error('store down');
+    return read(tg);
+  };
+  assert.equal(await main(['forget', '--provider', 'codex'], u.io), 1);
+  assert.deepEqual(u.err.filter(l => l.startsWith('forget:')).map(l => l.trim()), ['forget: op.json failed']);
+  assert.ok(existsSync(opPinFile(u.io)));
 });
 
 // PACT-236 Test round 1, B1: on Windows, pass-cli's keyring key left by a part-failed forget is dropped by the retry.
