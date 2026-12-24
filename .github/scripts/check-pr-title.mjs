@@ -31,7 +31,7 @@ export const NEXT_FOR = Object.freeze({
   'pr-title/version-not-release': 'NEXT: revert version edits in package.json and .release-please-manifest.json; only a verified release-please pull request may bump versions.',
   'pr-title/version-commit': 'NEXT: do not push unverified or non-release commits onto a release-please branch; close and recreate the release pull request instead.',
   'pr-title/version-step': 'NEXT: adjust the release pull request so it moves package.json and .release-please-manifest.json by exactly one patch, minor or major step matching the title.',
-  'pr-title/lenses': 'NEXT: edit the pull request body so each of the four pairs has one line, such as "- QA pair: ran, <where>" or "- QA pair: skipped, <why>" (the block is in .github/pull_request_template.md); saving the edit runs this check again.',
+  'pr-title/lenses': 'NEXT: edit the pull request body so each of the four pairs has one line, such as "- QA pair: ran, <where its record is>" or "- QA pair: skipped, <why>" (the block is in .github/pull_request_template.md); saving the edit runs this check again.',
 });
 
 const refuse = (rule, message) => ({
@@ -181,15 +181,18 @@ const isVerifiedReleaseCommit = (commit, botId, ownerId) => {
 /**
  * The lens pairs a pull request body doesn't account for, each with what is
  * wrong. A pair needs exactly one line, so a copied example can't stand in for
- * the real one. Whether a reason is good is for the person merging.
+ * the real one, and text that opens with a tag, such as an unfilled <where>,
+ * is no answer: GitHub shows it as nothing. A link in angle brackets is one.
+ * Whether a reason is good is for the person merging.
  */
 function lensProblems(body) {
   const lines = body.split(/\r?\n/);
   return LENS_PAIRS.flatMap(pair => {
-    const own = lines.filter(l => l.toLowerCase().startsWith(`- ${pair.toLowerCase()}:`));
-    if (own.length === 0) return [`${pair} has no line`];
+    const start = new RegExp(`^\\s*[-*+]\\s+${pair}:`, 'i');
+    const own = lines.filter(l => start.test(l));
+    if (own.length === 0) return [`${pair} has no line starting "- ${pair}:"`];
     if (own.length > 1) return [`${pair} has ${own.length} lines`];
-    return /^\s*(?:ran|skipped),\s*\S/i.test(own[0].slice(pair.length + 3)) ? [] : [`${pair} doesn't say "ran, <where>" or "skipped, <why>"`];
+    return /^\s*(?:ran|skipped),\s*(?:<https?:|[^\s<])/i.test(own[0].replace(start, '')) ? [] : [`${pair} doesn't say "ran" and where its record is, or "skipped" and why`];
   });
 }
 

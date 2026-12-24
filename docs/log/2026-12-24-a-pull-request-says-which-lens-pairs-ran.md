@@ -1,6 +1,6 @@
 # 2026-12-24: A pull request says which lens pairs ran (PACT-73)
 
-Four pull requests merged in November without the standards pair, and nobody noticed. Now the body of every pull request here has one line for each of the four lens pairs, saying where it ran or why it was skipped, and `pr-title` refuses a ready pull request that leaves one out.
+Four pull requests merged in November without the standards pair, and nobody noticed. Now a pull request's body has one line for each of the four lens pairs, saying where the review's record is or why the pair was skipped, and `pr-title` refuses a ready pull request that leaves one out.
 
 - **Where it lives:** the block is in the pull request template, the rule in `AGENTS.md`, and the check in `.github/scripts/check-pr-title.mjs`. The `pr-title` job was already required on `main`, so no ruleset changed. Nothing in `pact/` changed, so no other repository has the duty.
 - **What it doesn't do:** it doesn't know which pairs a tier calls for, it can't tell a false "ran", and it doesn't judge a reason. The person merging does.
