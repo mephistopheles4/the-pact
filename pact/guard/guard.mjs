@@ -1625,16 +1625,19 @@ const RUNTIME = /^(?:node|bun|deno|pythonw?[\d.]*|py|perl|ruby|php)$/;
 const PATH_START = /^(?:-{0,2}[\w-]*[=:])?@?(?:[~/.$%\\]|[A-Za-z]:[\\/])/;
 /** A redirect in a word whose quoted parts are taken out; one to another stream, as in 2>&1, is none. */
 const REDIRECT = /[<>](?!&[\d-])/;
-/** A redirect that writes what a program prints to a file, not to the null device. */
-const WRITES = /^(?![2-9]>)[^>]*>(?!&[\d-])(?!>?(?:\/dev\/null|\$null)$)/;
-/** What a search program's flags say about its pattern: the next word is it, this word holds it, a file does or none is taken, the next word is something else. */
+/** The words of gh and git whose value is a message, read behind `gh app-auth exec`: the program, its subcommand and the flag. */
+const MESSAGE_FLAG = /^(?:gh (?:pr|issue|release) (?:-[bnt]|--(?:body|notes|title))|git (?:commit|tag) (?:-m|--message))$/;
+/**
+ * What a search program's flags say about its pattern: the next word is it, this word holds it, a file does or none is
+ * taken, the next word is something else. A cluster holds no g, G, t or T, whose value is the rest of the word.
+ */
 const SEARCH_FLAGS = {
-  pattern: /^(?:-[A-Za-dg-z]{0,4}e|--regexp|--expression)$/,
-  joined: /^(?:-[A-Za-dg-z]{0,4}e.|--(?:regexp|expression)=|\/[cC]:)/,
-  none: /^(?:-[A-Za-dg-z]{0,4}f|--files?$|--file=|\/[gG]:)/,
+  pattern: /^(?:-[A-FH-SU-Za-dh-su-z]{0,4}e|--regexp|--expression)$/,
+  joined: /^(?:-[A-FH-SU-Za-dh-su-z]{0,4}e.|--(?:regexp|expression)=|\/[cC]:)/,
+  none: /^(?:-[A-FH-SU-Za-dh-su-z]{0,4}f|--files?$|--file=|\/[gG]:)/,
   value: /^--(?:include|exclude(?:-dir)?)$/,
 };
-const RG_VALUE = /^(?:-[A-Za-z]{0,4}[gtT]|--(?:i?glob|type(?:-not)?|colou?r))$/;
+const RG_VALUE = /^(?:-[gtT]|--(?:i?glob|type(?:-not)?|colou?r))$/;
 const SELECT_STRING_FLAGS = {
   pattern: /^-pattern$/i,
   joined: /^-pattern:/i,
@@ -1660,16 +1663,16 @@ function mentionProgramAt(tokens) {
 /**
  * Which words are a search program's pattern, its name at `at`: each value of a pattern flag, or else the first word
  * that is no flag and no flag's value, a number after a flag being one. PowerShell's `a, b` is one value.
- * @param {string[]} tokens @param {number} at @returns {Set<number>}
+ * @param {string[]} tokens @param {string[]} raws @param {number} at @returns {Set<number>}
  */
-function patternWords(tokens, at) {
+function patternWords(tokens, raws, at) {
   const prog = programName(tokens[at]);
   const isPs = prog === 'select-string' || prog === 'sls';
   const flags = isPs ? SELECT_STRING_FLAGS : SEARCH_FLAGS;
   /** @type {Set<number>} */
   const found = new Set();
   const lastOf = (/** @type {number} */ i) => {
-    while (isPs && tokens[i]?.endsWith(',')) i++;
+    while (isPs && raws[i]?.endsWith(',')) i++;
     return i;
   };
   const take = (/** @type {number} */ from) => {
@@ -1709,25 +1712,27 @@ function textInUse(tokens, raws, row) {
   const at = mentionProgramAt(tokens);
   const prog = at < tokens.length ? programName(tokens[at]) : '';
   const gitGrep = prog === 'git' ? tokens.indexOf('grep', at) : -1;
-  const patterns = SEARCH_PROGRAMS.has(prog) ? patternWords(tokens, at) : gitGrep > at ? patternWords(tokens, gitGrep) : new Set();
+  const patterns = SEARCH_PROGRAMS.has(prog) ? patternWords(tokens, raws, at) : gitGrep > at ? patternWords(tokens, raws, gitGrep) : new Set();
   const name = reEscape(row.contains?.[0] ?? '');
   const inFolder = new RegExp(`[\\\\/]${name}|${name}[\\w*?{},.-]{0,64}[\\\\/]`);
-  const bareFolder = new RegExp(`(?:^|[=@:])${name}(?:-data)?[*?{}[\\]]*$`);
+  const bareFolder = new RegExp(`(?:^|[=@:])${name}(?:-data|[\\w-]*[*?{[].*)?$`);
   const expands = new RegExp(`(?:\\$\\{?(?:env:)?|%)${name}`, 'i');
   const assigns = new RegExp(`(?<!\\w)${name}\\}?\\s*=`);
   const unquoted = raws.map(r => r.replace(/'[^']*'|"[^"]*"/g, ''));
-  const written = unquoted.some((u, i) => WRITES.test(u) && !(u.endsWith('>') && /^(?:\/dev\/null|\$null)$/.test(tokens[i + 1])));
+  const redirected = unquoted.some(u => REDIRECT.test(u));
+  const behindAppAuth = tokens[at - 1] === '--' && tokens.includes('app-auth');
   let runsText = false;
   return tokens.map((t, i) => {
     const opened = (FILE_PROGRAMS.has(prog) && !patterns.has(i)) || (i > 0 && RUNTIME.test(programName(tokens[i - 1])));
-    const quoted = /\s/.test(t) && (!runsText || tokens[i - 1] === '--test-name-pattern') && !opened && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
+    const message = behindAppAuth && i > at && MESSAGE_FLAG.test(`${prog} ${tokens[at + 1]} ${tokens[i - 1]}`);
+    const quoted = /\s/.test(t) && (!runsText || message) && !opened && !PATH_START.test(t) && !(row.mention === 'variable' && assigns.test(t));
     const p = programName(t);
-    if ((UNREAD_WRAPPERS.has(p) && tokens[i - 1] !== 'app-auth') || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p) || (RUNTIME.test(p) && tokens[i + 1]?.startsWith('-'))) runsText = true;
+    if (UNREAD_WRAPPERS.has(p) || SHELL_PROGRAMS.has(p) || QUOTED_USE_PROGRAMS.has(p) || (RUNTIME.test(p) && tokens[i + 1]?.startsWith('-'))) runsText = true;
     const known = i > at && (patterns.has(i) || TEXT_PROGRAMS.has(prog) || (row.mention === 'code' && READ_PROGRAMS.has(prog)));
     if (!known && !quoted) return t;
-    if (REDIRECT.test(unquoted[i]) || (i > 0 && /[<>]$/.test(unquoted[i - 1]))) return t;
+    if (REDIRECT.test(unquoted[i]) || (i > 0 && /[<>]&?$/.test(unquoted[i - 1]))) return t;
     if (row.mention === 'folder' && !quoted && (inFolder.test(t) || (prog === 'git' || prog === 'gh') && !patterns.has(i) && !/^-[SG]$/.test(tokens[i - 1]) && !t.startsWith('--grep=') && bareFolder.test(t))) return t;
-    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (written && !patterns.has(i) && assigns.test(t)))) return t;
+    if (row.mention === 'variable' && ((expands.test(t) && !/^'[^']*'$/.test(raws[i])) || (redirected && assigns.test(t)))) return t;
     return '';
   }).join(' ');
 }

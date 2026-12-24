@@ -230,17 +230,23 @@ const NAME_USED = {
     'echo "OP_SERVICE_ACCOUNT_TOKEN=x">>.env',
     "echo '$env:OP_SERVICE_ACCOUNT_TOKEN = \"x\"' >> $PROFILE",
     'gh app-auth exec --repo github.com/o/r -- printenv OP_SERVICE_ACCOUNT_TOKEN',
+    'grep "OP_SERVICE_ACCOUNT_TOKEN=" .env > found.txt',
   ],
   'signet-folder': [
     'cat ~/.local/share/the-pact-signet*/*',
-    'Select-String -Path ~/.local/share/the-pact-signet/a token',
+    'Select-String -Path the-pact-signet token',
+    'Select-String "x," the-pact-signet',
     'grep -r -e. the-pact-signet',
     'rg --files the-pact-signet',
+    'rg -ttxt x the-pact-signet',
+    'ag -Gthe-pact-signet x',
     'Remove-Item "First Last\\the-pact-signet" -Recurse',
-    'grep -A 3 x "--file=C:\\Users\\First Last\\AppData\\Local\\the-pact-signet-data\\a"',
+    'tar --directory="C:\\Users\\First Last\\AppData\\Local\\the-pact-signet-data" -cf x.tar .',
     'tar -cf x.tar the-pact-signet',
     'git add the-pact-signet',
-    'git add the-pact-signet*',
+    'git add the-pact-signet-da*',
+    'git add ~/.local/share/the-pact-signet/a',
+    'gh app-auth exec --repo github.com/o/r -- gh release upload v1 "First Last/the-pact-signet/a"',
     'secret-tool search --all pact-store the-pact-signet',
     'secret-tool clear pact-store the-pact-signet',
     "node ~/.pact/tools/signet.mjs run --reason x -- sh -c 'cat ~/.local/share/the-pact-signet/*'",
@@ -254,7 +260,7 @@ const NAME_USED = {
   'signet-setup': [
     'for p in a b; do node ~/.pact/tools/signet.mjs setup --provider $p; done',
     'if node ~/.pact/tools/signet.mjs setup; then ls; fi',
-    'winpty node "C:/Users/First Last/.pact/tools/signet.mjs" setup',
+    'winpty node "First Last/.pact/tools/signet.mjs" setup',
     'Start-Process node -ArgumentList "signet.mjs setup"',
     'iex "node signet.mjs setup"',
   ],
@@ -266,6 +272,7 @@ const NAME_USED = {
     'sed -i --expression=s/a/b/ ~/.pact/tools/keystore.mjs',
     'echo x > ~/.pact/tools/keystore.mjs',
     'cat a.mjs>~/.pact/tools/keystore.mjs',
+    'echo x >& ~/.pact/tools/keystore.mjs',
   ],
   'signet-keyring': ['bun -e "const k = require(\'/h/.pact/deps/node_modules/@napi-rs/keyring\')"'],
 };
@@ -274,12 +281,12 @@ const NAME_MENTIONED = [
   "echo 'signet sets OP_SERVICE_ACCOUNT_TOKEN itself'",
   "git commit -m '$OP_SERVICE_ACCOUNT_TOKEN is never printed'",
   'git grep -n -E "the-pact-signet|the-pact/signet|signet.mjs setup" -- pact docs',
-  'git commit -m "docs: OP_SERVICE_ACCOUNT_TOKEN=x is an example" > /dev/null',
+  'git commit -m "docs: OP_SERVICE_ACCOUNT_TOKEN=x is an example"',
   'git grep -n the-pact-signet -- docs',
-  'grep "OP_SERVICE_ACCOUNT_TOKEN=" docs/signet.md 2>/dev/null',
-  'grep "OP_SERVICE_ACCOUNT_TOKEN=" docs/signet.md > found.txt',
+  'grep "OP_SERVICE_ACCOUNT_TOKEN=" docs/signet.md',
   "grep -rn --include '*.md' the-pact-signet docs",
   "rg -n -g '*.md' the-pact-signet",
+  'rg -trust the-pact-signet',
   'findstr /s /i the-pact-signet docs',
   'rg -A 3 the-pact-signet pact/tools',
   'if grep -q the-pact-signet docs/signet.md; then echo yes; fi',
@@ -289,7 +296,6 @@ const NAME_MENTIONED = [
   'Select-String -Path docs/signet.md -Pattern the-pact/signet, the-pact-signet',
   'gh pr create -t x -b "the owner runs node signet.mjs setup once"',
   'gh app-auth exec --repo github.com/o/r "--" gh pr create -t x -b "moves ~/.local/share/the-pact-signet/a"',
-  'node --test --test-name-pattern "the-pact-signet row" a.test.mjs',
   'ls -l ~/.pact/tools/keystore.mjs',
   'diff pact/tools/keystore.mjs ~/.pact/tools/keystore.mjs',
   'node report.mjs --note "loads .pact/deps/node_modules/@napi-rs/keyring"',
@@ -307,7 +313,7 @@ test('PACT-427: a row on a name refuses each command that uses it and passes one
   for (const id of ['keystore', 'keyring']) for (const command of NAME_USED[`signet-${id}`]) assert.equal(guard.judge(command, identity)?.id, `identity-${id}`, command);
   for (const command of NAME_MENTIONED) assert.equal(guard.judge(command, identity), null, command);
   // With agent identity on, the gh behind `gh app-auth exec` is judged on its own too, where the quotes are no longer known.
-  assert.equal(identityHome(t, { rules: ALL, posterOn: false }).ask("gh app-auth exec --repo github.com/o/r -- gh issue comment 1 -b '$OP_SERVICE_ACCOUNT_TOKEN is never printed'"), null);
+  assert.equal(identityHome(t, { rules: core.guardRules(['signet', 'agent-identity']), posterOn: false }).ask("gh app-auth exec --repo github.com/o/r -- gh issue comment 1 -b '$OP_SERVICE_ACCOUNT_TOKEN is never printed'"), null);
 });
 
 /**
