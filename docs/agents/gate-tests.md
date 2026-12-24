@@ -176,7 +176,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 - **What it passes, silently:** `--list`, which runs nothing; a `fast` or
   `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
   runner rejects the flag there), and a `node --test` run with it as a word
-  after the files; `athanor run -- node --test gates/tests/<file>`; every other
+  after the files; any `athanor run`, one file included; every other
   command; non-typing `manage_task` actions (`list`, `status`, `kill`); and
   everything while athanor is missing, a shim dangles, or the probe fails or
   hangs. A bare `node --test` is out of its reach, as it is out of the runner's
