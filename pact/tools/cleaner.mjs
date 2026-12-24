@@ -642,7 +642,8 @@ export function sessionCwds(home, platform = process.platform, gone = () => fals
   if (!entry) return [];
   const dir = join(claude, entry.name);
   const files = list(dir);
-  if (!files) return [];
+  // A sessions folder that can't be listed stops the run.
+  if (!files) throw fail();
   const status = files.filter(e => e.name.endsWith('.json'));
   return status.map(e => {
     let doc;

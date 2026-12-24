@@ -385,6 +385,10 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       rmSync(sessions, { recursive: true, force: true });
       writeFileSync(sessions, 'not a folder');
     }],
+    ['another folder that cannot be listed', () => {
+      rmSync(sessions, { force: true });
+      symlinkSync(join(f.home, 'no-such-folder'), sessions, process.platform === 'win32' ? 'junction' : 'dir');
+    }],
   ]) {
     plant();
     const u = f.run(['show'], { cwd: here });
