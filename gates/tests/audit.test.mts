@@ -6,8 +6,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { LOCK_DIRS, auditProblems } from '../audit.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const GHSA = 'GHSA-9wv6-86v2-598j';
 // npm audit --json (v2) with one high advisory in yaml, and one moderate in another package.

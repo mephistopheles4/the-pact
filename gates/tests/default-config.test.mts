@@ -14,11 +14,11 @@ import { buildPage, checkBuilder } from '../../builder/build.mjs';
 import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mjs';
 import { skillsProblems } from '../../builder/parts.mjs';
 import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mjs';
-import { runCore } from './gate-run.mjs';
+import { runCore } from './gate-run.mts';
 import { SENSITIVE_OWN } from '../shared.mjs';
-import { gateCode } from './gate-files.mjs';
-import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { gateCode } from './gate-files.mts';
+import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, 'builder', 'scriptorium.html'), 'utf8');
 const SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;

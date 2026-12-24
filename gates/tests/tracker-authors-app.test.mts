@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PROVIDERS } from '../../pact/tools/poster.mjs';
 import { APP_PROVIDERS, SLUG, check, checkAtHome, ghEnv, makeRun, pinInputFrom, tableCheck } from '../tracker-authors-core.mjs';
-import { GATE, assertFails, assertPasses } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { GATE, assertFails, assertPasses } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const OWNER = 'the-owner';
 const OWNER_ID = 1000001;
@@ -65,7 +65,7 @@ const FAIL = '!fail';
 const fakeRun = w => path => (path in w && w[FAIL] !== path ? { ok: true, stdout: w[path] } : { ok: false, stdout: 'CANARY-gh-stdout' });
 
 /** The checker's answer on a pinned PR read, with the world's paths a test overrides. */
-const run = (recs, over, pin = pinInput()) => check(['pr', '7'], fakeRun(world(recs, over)), pin);
+const run = (recs, over?, pin = pinInput()) => check(['pr', '7'], fakeRun(world(recs, over)), pin);
 const insiders = r => r.out.split('\n').some(l => l.startsWith('SUMMARY:') && l.includes(`pull:7@${SHA}`));
 
 // ------------------------------------------------------------ what counts: C7
@@ -173,7 +173,7 @@ test('agent app checker: with two apps pinned, a mismatched one is dropped and t
 
 // #599 C7: the table adapter judges with the apps it is handed.
 test('agent app checker: the table adapter counts a pinned app only when the input names it', () => {
-  const input = apps => ({ owner: OWNER, records: prRecords(bot()), ...(apps ? { apps } : {}) });
+  const input = (apps?) => ({ owner: OWNER, records: prRecords(bot()), ...(apps ? { apps } : {}) });
   assertPasses(tableCheck(['pull'], input([{ provider: 'claude', bot_id: BOT_ID }])));
   assertFails(tableCheck(['pull'], input()), ['commit-not-owner', 'opener-not-owner']);
 });
@@ -229,7 +229,7 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
   for (const row of rows) {
     test(`agent app checker stops on a pin file: ${row.id}`, () => {
       const seen = [];
-      const r = check(['pr', '7'], path => (seen.push(path), { ok: false, stdout: 'CANARY' }), pinInput(row.plant));
+      const r = check(['pr', '7'], path => (seen.push(path), { ok: false, stdout: 'CANARY' }), pinInput(row.plant as any));
       assertFails(r, row.fails);
       assert.deepEqual(seen, [], `${row.why}: the file is read before any call`);
       assert.equal(r.out, 'FAIL stop/pin\nRESULT: fail\n');
@@ -322,14 +322,14 @@ test('agent app checker: the pin input is the file\'s text and whether a provide
 // ------------------------------------------------------------ the command line, as a child
 
 /** The command line in a child whose home holds `files`, with no gh on its PATH and no token. */
-function cli(t, files, args = ['pr', '7']) {
+function cli(t, files: Record<string, string>, args = ['pr', '7']) {
   const home = tempDir(t, 'pact-home-');
   for (const [rel, text] of Object.entries(files)) {
     const p = join(home, ...rel.split('/'));
     mkdirSync(join(p, '..'), { recursive: true });
     writeFileSync(p, text);
   }
-  const env = {};
+  const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (!['NODE_OPTIONS', 'GH_TOKEN', 'GITHUB_TOKEN', 'PATH', 'HOME', 'USERPROFILE'].includes(k.toUpperCase())) env[k] = v;
   env.PATH = tempDir(t, 'pact-no-gh-');
   env.HOME = home;

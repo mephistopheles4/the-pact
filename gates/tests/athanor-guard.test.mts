@@ -8,8 +8,8 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as core from '../install-core.mjs';
-import { REPO } from './text.mjs';
-import { read, tempDir, writeTree } from './tree.mjs';
+import { REPO } from './text.mts';
+import { read, tempDir, writeTree } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const GUARD_REL = ['.claude', 'hooks', 'athanor-guard.mjs'];
@@ -115,12 +115,12 @@ test('decide refuses guarded host runs for Claude Code Bash and PowerShell witho
     ['Bash', `node gates/tests/run.mjs fast # ${CANARY}`],
     ['Bash', `env -u FOO node gates/tests/run.mjs full -- ${CANARY}`],
     ['Bash', `mise x -- node gates/tests/run.mjs changed --base main`],
-    ['Bash', `cd sub && npx node --test gates/tests/guard.test.mjs`],
+    ['Bash', `cd sub && npx node --test gates/tests/guard.test.mts`],
     ['Bash', `echo $(node gates/tests/run.mjs fast)`],
     ['PowerShell', `& node gates/tests/run.mjs fast; echo ${CANARY}`],
     ['PowerShell', `node gates\\tests\\run.mjs fast`],
-    ['PowerShell', `node --test gates\\tests\\guard.test.mjs`],
-    ['PowerShell', `call node --test gates/tests/guard.test.mjs`],
+    ['PowerShell', `node --test gates\\tests\\guard.test.mts`],
+    ['PowerShell', `call node --test gates/tests/guard.test.mts`],
     ['PowerShell', `timeout 10s node gates/tests/run.mjs full`],
   ]) {
     const res = await guard.decide(claudeCall(cmd, tool), { athanorPresent: always });
@@ -153,11 +153,11 @@ test('decide refuses guarded host runs for Antigravity run_command, manage_task 
     [agyCall('run_command', { CommandLine: `echo $(node gates/tests/run.mjs full)` }), 'darwin'],
     [agyCall('run_command', { CommandLine: `node gates/tests/run.mjs fast` }), 'win32'],
     [agyCall('run_command', { CommandLine: `node gates\\tests\\run.mjs fast` }), 'win32'],
-    [agyCall('run_command', { CommandLine: `node --test gates\\tests\\guard.test.mjs` }), 'win32'],
-    [agyCall('run_command', { CommandLine: `node --test gates/tests/guard.test.mjs` }), 'win32'],
+    [agyCall('run_command', { CommandLine: `node --test gates\\tests\\guard.test.mts` }), 'win32'],
+    [agyCall('run_command', { CommandLine: `node --test gates/tests/guard.test.mts` }), 'win32'],
     [agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: `node gates/tests/run.mjs fast\n# ${CANARY}` }), 'linux'],
     [agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: `& node gates/tests/run.mjs full\n` }), 'win32'],
-    [agyCall('send_command_input', { CommandId: 'c1', Input: `node --test gates/tests/guard.test.mjs # ${CANARY}\n` }), 'linux'],
+    [agyCall('send_command_input', { CommandId: 'c1', Input: `node --test gates/tests/guard.test.mts # ${CANARY}\n` }), 'linux'],
   ];
 
   for (const [call, platform] of agyCases) {
@@ -217,7 +217,7 @@ test('decide allows fallbacks, --list, athanor run, non-matching actions, bad in
   const allowedInputs = [
     claudeCall(`node gates/tests/run.mjs fast --host-fallback=docker_down # ${CANARY}`, 'Bash'),
     claudeCall(`node gates/tests/run.mjs full --host-fallback=offline`, 'PowerShell'),
-    claudeCall(`node --test gates/tests/guard.test.mjs --host-fallback=offline`, 'Bash'),
+    claudeCall(`node --test gates/tests/guard.test.mts --host-fallback=offline`, 'Bash'),
     claudeCall(`node gates/tests/run.mjs changed --list`, 'Bash'),
     claudeCall(`athanor run fast`, 'Bash'),
     claudeCall(`node --test`, 'Bash'),
@@ -255,8 +255,8 @@ test('bad cases: --host-fallback on changed, empty reason, space syntax, or sepa
     'node gates/tests/run.mjs changed --host-fallback=offline',
     'node gates/tests/run.mjs fast --host-fallback=',
     'node gates/tests/run.mjs fast --host-fallback=   ',
-    'node --test gates/tests/guard.test.mjs --host-fallback=',
-    'node --test gates/tests/guard.test.mjs --host-fallback=   ',
+    'node --test gates/tests/guard.test.mts --host-fallback=',
+    'node --test gates/tests/guard.test.mts --host-fallback=   ',
     'node gates/tests/run.mjs fast --host-fallback offline',
     'echo --host-fallback=offline && node gates/tests/run.mjs fast',
     'node gates/tests/run.mjs fast # --host-fallback=offline',
@@ -296,7 +296,7 @@ test('main() formats Claude Code and Antigravity denials and stays silent (empty
   for (const call of [
     agyCall('run_command', { CommandLine: `node gates/tests/run.mjs fast # ${CANARY}` }),
     agyCall('manage_task', { Action: 'send_input', TaskId: 't1', Input: `node gates/tests/run.mjs full # ${CANARY}` }),
-    agyCall('send_command_input', { CommandId: 'c1', Input: `node --test gates/tests/guard.test.mjs # ${CANARY}` }),
+    agyCall('send_command_input', { CommandId: 'c1', Input: `node --test gates/tests/guard.test.mts # ${CANARY}` }),
   ]) {
     const agyDeny = runDirect(call, stubEnv);
     assert.equal(agyDeny.status, 0, agyDeny.stderr);

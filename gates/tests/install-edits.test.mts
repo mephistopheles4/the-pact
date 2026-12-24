@@ -7,10 +7,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { home, install, applyBoundInProcess, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mjs';
-import { plantModule, plantNoDefault } from './gate-files.mjs';
-import { applyDiff, editPart, claudeCut, forClaude, withoutOpenMarks } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { home, install, applyBoundInProcess, installInProcess, listTree, makeRepo, refused, sharedRepo, wrapCheck } from './install-harness.mts';
+import { plantModule, plantNoDefault } from './gate-files.mts';
+import { applyDiff, editPart, claudeCut, forClaude, withoutOpenMarks } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 

@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import { literalHomePath } from '../harness-render.mjs';
 import { findProgram, identityStep, parseStepArgs, strayDataFiles } from '../install-identity.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const GH = WIN ? 'C:\\fake-gh\\gh.exe' : '/fake-gh/gh';

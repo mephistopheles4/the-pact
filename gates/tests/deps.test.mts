@@ -9,8 +9,8 @@ import test from 'node:test';
 import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, KEYRING_PLATFORMS, lockProblems, nativeFile, NPM_ENV_KEYS, npmArgs, npmEnv, npmErrorCode, rootDepsProblems, shownRegistry, treeHash, treeMatchesLock } from '../deps.mjs';
 import * as core from '../install-core.mjs';
 import * as io from '../install-io.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const lockFile = () => JSON.parse(readFileSync(join(REPO, DEPS_DIR_REL, 'package-lock.json'), 'utf8'));
 

@@ -9,9 +9,9 @@ import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { copyGate, plantModule } from './gate-files.mjs';
-import { RENDER, assertFails, assertPasses, lastLine, moduleResult } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { copyGate, plantModule } from './gate-files.mts';
+import { RENDER, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const PROJECT_REL = ['.claude', 'pact-config.json'];

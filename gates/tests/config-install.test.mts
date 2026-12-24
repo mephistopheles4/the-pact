@@ -7,11 +7,11 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mjs';
-import { runCore } from './gate-run.mjs';
-import { plantModule } from './gate-files.mjs';
-import { REPO, claudeCut, forClaude, withoutOpenMarks } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, nodeEnv, refused, sharedInstall, sharedRepo, spawnNodeInstall, total, WIN } from './install-harness.mts';
+import { runCore } from './gate-run.mts';
+import { plantModule } from './gate-files.mts';
+import { REPO, claudeCut, forClaude, withoutOpenMarks } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const CONFIG_REL = ['.pact', 'config.json'];
 const EXAMPLE = readFileSync(join(REPO, 'examples', 'pact-config', 'config.json'));
@@ -307,7 +307,7 @@ test('after an install of the pact\'s default, the dry run says so, and a new fi
 
 // The -Apply binding's bad cases, through whole runs in this process (PACT-307): that the runner binds the
 // hash it rendered, before it writes. How the hash is compared (cut, capitals, spaces, empty) is
-// install-core.test.mjs's binding rows.
+// install-core.test.mts's binding rows.
 // Each refuses with nothing of the install written.
 const BINDING = 'the hash given with --rendered-hash is not the full hash of the rules this run rendered';
 const NEEDS_HASH = 'a configuration applies, so --apply needs the full rendered hash the dry run showed';
@@ -501,7 +501,7 @@ function plantRenderer(root, from, to) {
   plantModule(join(root, 'gates'), 'render', from, to);
 }
 
-// What each line may hold is parseRenderLines' rows in install-core.test.mjs; this holds that the install refuses on one.
+// What each line may hold is parseRenderLines' rows in install-core.test.mts; this holds that the install refuses on one.
 test('bad case: a renderer that reports one setting twice refuses', async t => {
   const repo = makeRepo(t, root => plantRenderer(root, R_USER, `${R_USER}, 'VALUE usage-pause 90'`));
   const h = home(t);

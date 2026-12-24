@@ -7,10 +7,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBoundInProcess, git, home, install, installInProcess, listTree, makeRepo, NPM_HOOK, refused, renderedHash, sharedRepo, total, WIN } from './install-harness.mjs';
+import { applyBoundInProcess, git, home, install, installInProcess, listTree, makeRepo, NPM_HOOK, refused, renderedHash, sharedRepo, total, WIN } from './install-harness.mts';
 import { treeHash } from '../deps.mjs';
 import { parseKnown } from '../harnesses.mjs';
-import { forClaude, lowestRulesCap, REPO, underRulesCap } from './text.mjs';
+import { forClaude, lowestRulesCap, REPO, underRulesCap } from './text.mts';
 
 // #261 C7
 test('dry run on a clean tree passes and shows Node, the check and the gate', t => {

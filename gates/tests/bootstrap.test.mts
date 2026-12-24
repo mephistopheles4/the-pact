@@ -7,8 +7,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSy
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const BOOT = join(REPO, 'bin', 'pact.mjs');
 const boot = () => import(pathToFileURL(BOOT).href);

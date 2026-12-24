@@ -15,8 +15,8 @@ import { spawnSync } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { crc32, deflateRawSync, gzipSync } from 'node:zlib';
 import * as clef from '../../pact/tools/clef.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 

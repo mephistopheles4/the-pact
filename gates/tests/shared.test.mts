@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as shared from '../shared.mjs';
 import * as strictJson from '../strict-json.mjs';
-import { moduleFiles } from './gate-files.mjs';
-import { GATE } from './text.mjs';
+import { moduleFiles } from './gate-files.mts';
+import { GATE } from './text.mts';
 
 const SHARED = join(GATE, 'shared.mjs');
 const STRICT_JSON = join(GATE, 'strict-json.mjs');

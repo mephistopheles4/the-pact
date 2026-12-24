@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EXAMPLES, SURFACES } from '../../pact/tools/poster.mjs';
 import { postDoc } from './poster-post.mts';
-import { tempDir, writeTree } from './tree.mjs';
+import { tempDir, writeTree } from './tree.mts';
 
 const ME = 'tester';
 const TARGET = `${ME}/sandbox`;

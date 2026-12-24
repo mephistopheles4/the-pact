@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pick, readTests, skipList } from './run.mjs';
-import { tempDir } from './tree.mjs';
+import { tempDir } from './tree.mts';
 
 const entries = (...names: string[]) => names.map(name => ({ name, file: true }));
 const copyList = { dirs: ['pact'], files: [] };

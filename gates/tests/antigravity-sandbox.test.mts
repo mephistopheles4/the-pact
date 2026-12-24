@@ -1,12 +1,12 @@
 // Phase 1 (S2) of PACT-351: Antigravity auto-mode terminal sandbox access for node and pact tools.
-// Pure planning/parsing/safety-guard tests run on all three OSes; refusal-next.test.mjs holds antigravity-acl.
+// Pure planning/parsing/safety-guard tests run on all three OSes; refusal-next.test.mts holds antigravity-acl.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
 import { grantWindowsAcl } from '../install-io.mjs';
-import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepoFor, WIN } from './install-harness.mjs';
+import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepoFor, WIN } from './install-harness.mts';
 
 test('PACT-351 S2: isUnsafeNodeDir blocks home, root, drive roots, ancestors of sensitive folders, and shared user bin dirs', () => {
   const winHome = 'C:\\Users\\alice';

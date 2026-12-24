@@ -11,9 +11,9 @@ import { cpSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } 
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEXT_FOR, SCHEMA, appConfigFile, ghConfigDir, hasHeard, identityFile, pinFile, post, postAsApp, readText, realApp } from '../../pact/tools/poster.mjs';
-import { childEnv } from './gate-run.mjs';
-import { REPO } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { childEnv } from './gate-run.mts';
+import { REPO } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 const POSTER = join(REPO, 'pact', 'tools', 'poster.mjs');
 // The pinned owner's login as GitHub writes it, and as the exec form and the config's pattern name it.

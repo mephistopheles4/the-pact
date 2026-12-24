@@ -13,9 +13,9 @@ import * as linearApp from '../../pact/tools/linear-app.mjs';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mjs';
 import { Refusal, timeLeft } from '../../pact/tools/keystore.mjs';
 import { BACKENDS } from '../../pact/tools/signet.mjs';
-import { REPO } from './text.mjs';
-import { leaseFs, tempDir } from './tree.mjs';
-import { afterImmediates, until } from './wait.mjs';
+import { REPO } from './text.mts';
+import { leaseFs, tempDir } from './tree.mts';
+import { afterImmediates, until } from './wait.mts';
 
 const TOOL = join(REPO, 'pact', 'tools', 'linear-app.mjs');
 // The three fixed URLs, written out: a tool that sent anywhere else would get the fake's 404.

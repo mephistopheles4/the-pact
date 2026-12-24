@@ -10,9 +10,9 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { test } from 'node:test';
-import { git, install, installInProcess, makeRepo, passed, refused, sharedRepo, WIN, wrapCheck } from './install-harness.mjs';
-import { skipUnlessLinuxCi } from './text.mjs';
-import { longTmp, tempDir } from './tree.mjs';
+import { git, install, installInProcess, makeRepo, passed, refused, sharedRepo, WIN, wrapCheck } from './install-harness.mts';
+import { skipUnlessLinuxCi } from './text.mts';
+import { longTmp, tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const RULES = ['.claude', 'rules', 'pact-project.md'];

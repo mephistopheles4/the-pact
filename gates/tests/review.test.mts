@@ -9,12 +9,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { GATE, REPO, lastLine } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { GATE, REPO, lastLine } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const REVIEW = join(GATE, 'review.mjs');
-const FAULTS = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mjs')).href;
+const FAULTS = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mts')).href;
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 
 /** The two inputs, as the install script hands them over. */

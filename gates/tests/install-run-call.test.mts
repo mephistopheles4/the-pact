@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { BOOT_KEEP, BOOT_NPM_KEEP, bootStaged, git, home, nodeEnv, sharedRepo, spawnNodeInstall } from './install-harness.mjs';
-import { REPO } from './text.mjs';
+import { BOOT_KEEP, BOOT_NPM_KEEP, bootStaged, git, home, nodeEnv, sharedRepo, spawnNodeInstall } from './install-harness.mts';
+import { REPO } from './text.mts';
 
 // The bootstrap's KEEP and NPM_KEEP (gates/install.mjs): what a spawned runner gets.
 const ALLOWED = BOOT_KEEP.concat(BOOT_NPM_KEEP);

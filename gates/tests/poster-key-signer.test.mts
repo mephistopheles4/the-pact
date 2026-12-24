@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { SCHEMA, post } from '../../pact/tools/poster.mjs';
 import { withRoles } from './poster-roles.mts';
-import { tempDir, writeTree } from './tree.mjs';
+import { tempDir, writeTree } from './tree.mts';
 
 const ME = 'tester';
 const TARGET = `${ME}/sandbox`;

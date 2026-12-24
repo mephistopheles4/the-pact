@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { DEFAULT_PARTS, acrossRows, compileParts, compilePlaybook, copyParts, dropFromCells, partsProblems, unknownInCells } from '../../builder/parts.mjs';
 import { renderHarnesses, tierRows } from '../harness-render.mjs';
 import { parseKnown, resolveHarnesses } from '../harnesses.mjs';
-import { REPO } from './text.mjs';
+import { REPO } from './text.mts';
 
 const KNOWN = parseKnown(readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8'));
 const HARNESSES: any[] = resolveHarnesses({ known: KNOWN, own: [], home: '/home/me', platform: 'linux', inWorkTree: null });

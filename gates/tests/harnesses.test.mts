@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as h from '../harnesses.mjs';
 import { Refusal } from '../install-core.mjs';
-import { REPO } from './text.mjs';
+import { REPO } from './text.mts';
 
 const KNOWN_TEXT = readFileSync(join(REPO, 'harnesses', 'known.json'), 'utf8');
 const HOME = '/home/user';

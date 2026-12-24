@@ -14,7 +14,7 @@
 agent-settings.test.mts bad case: an agent file that is a link is refused
 clef-run.test.mts ensure: the orphan sweep runs only while it holds run.lock
 clef-run.test.mts sweepOrphans: ends a process whose exe lies under runtime/ and whose parent is not the live supervisor, and nothing else
-config-install.test.mjs bad case: an unreadable configuration file refuses, and -Apply writes nothing
+config-install.test.mts bad case: an unreadable configuration file refuses, and -Apply writes nothing
 install-node.test.mts node: a configuration blocks folder that cannot be read refuses
 install-node.test.mts node: a signal stops the runner and removes the work folder
 install-project.test.mts bad case: a special-file configuration refuses
@@ -33,4 +33,4 @@ signet.test.mts the --child shim passes SIGTERM on to the command
 signet.test.mts a SIGTERM that reaches the --child shim just before its program starts leaves no program running
 signet.test.mts a SIGINT that reaches the --child shim just after its program starts leaves no program running
 signet.test.mts a SIGHUP that reaches the --child shim just after its program starts leaves no program running
-guard.test.mjs PACT-416: outside Windows Antigravity's hook denies when node is missing or the wrapper ends any other way, and says what to do
+guard.test.mts PACT-416: outside Windows Antigravity's hook denies when node is missing or the wrapper ends any other way, and says what to do

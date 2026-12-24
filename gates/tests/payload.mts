@@ -4,8 +4,8 @@
 // at import.
 import { cpSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO } from './text.mjs';
-import { read, tempDir, writeTree } from './tree.mjs';
+import { REPO } from './text.mts';
+import { read, tempDir, writeTree } from './tree.mts';
 
 /** Today's payload, copied from the repo, as the stage holds it. */
 export function realPayload(root) {
@@ -25,7 +25,7 @@ export function realHook(name = 'compact-handoff') {
 
 /** The pact's own agent files, as { 'pact/agents/<file>': text }. */
 export function realAgents() {
-  const out = {};
+  const out: Record<string, string> = {};
   for (const f of readdirSync(join(REPO, 'pact', 'agents')).sort()) {
     if (f.endsWith('.md')) out[`pact/agents/${f}`] = read(join(REPO, 'pact', 'agents', f));
   }
@@ -34,7 +34,7 @@ export function realAgents() {
 
 /** The pact's own workflow playbooks, as { 'pact/workflows/<file>': text }. */
 export function realWorkflows() {
-  const out = {};
+  const out: Record<string, string> = {};
   for (const f of readdirSync(join(REPO, 'pact', 'workflows')).sort()) {
     if (f.endsWith('.md')) out[`pact/workflows/${f}`] = read(join(REPO, 'pact', 'workflows', f));
   }

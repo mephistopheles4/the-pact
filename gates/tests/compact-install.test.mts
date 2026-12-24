@@ -7,7 +7,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { EVENTS, config, files, live, oldGroups, pactGroup, runScript, script, usageScript, windowCfg, writeLive } from './compact-harness.mts';
-import { applyBound, applyBoundInProcess, home, install, installInProcess, sharedRepo } from './install-harness.mjs';
+import { applyBound, applyBoundInProcess, home, install, installInProcess, sharedRepo } from './install-harness.mts';
 
 const passed = r => assert.equal(r.code, 0, r.out);
 

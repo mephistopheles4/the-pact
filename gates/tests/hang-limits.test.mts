@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { QUIET_MS, SPAWN_TIMEOUT_MS } from './hang-limits.mts';
 import { nodeArgs, TEST_TIMEOUT_MS } from './run.mjs';
-import { tempDir } from './tree.mjs';
-import { alive, until } from './wait.mjs';
+import { tempDir } from './tree.mts';
+import { alive, until } from './wait.mts';
 
 const PRELOAD = pathToFileURL(join(import.meta.dirname, 'hang-limits.mts')).href;
 /** A child that runs 60 s, 200 times the limit it meets, so the limit, not a race, ends it; a child left behind by a killed shell on Windows still ends. */

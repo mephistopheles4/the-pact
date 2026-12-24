@@ -3,7 +3,7 @@
 //   node gates/tests/run.mjs <changed|fast|full> [--base <ref>] [--reporter <spec|tap|dot|junit>] [--record <file>] [--skips <file>] [--list] [--host-fallback=<reason>]
 //
 // full is every top-level test file in this folder. The install tier is every
-// test file that reaches install-harness.mjs through its imports; fast is full
+// test file that reaches install-harness.mts through its imports; fast is full
 // minus the install tier.
 // changed is the everyday run (#145): the tests the changed paths can reach,
 // by the mapping rules in pick, with the reason for each file. Its changed set
@@ -40,7 +40,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
 import { readArgs } from '../../pact/tools/args.mjs';
 import { treeMatchesLock } from '../deps.mjs';
-import { COPY_DIRS, COPY_FILES } from './copy-list.mjs';
+import { COPY_DIRS, COPY_FILES } from './copy-list.mts';
 
 export const TIERS = Object.freeze(['changed', 'fast', 'full']);
 export const REPORTERS = Object.freeze(['spec', 'tap', 'dot', 'junit']);

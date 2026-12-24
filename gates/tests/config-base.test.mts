@@ -2,15 +2,15 @@
 // takes each section it leaves alone from the pact's default configuration,
 // read beside it on a home install, and a block that copies the default's is
 // named. Driven through the renderer as the install runs it; the install's
-// side (record, staleness, dry run) is in install-core.test.mjs.
+// side (record, staleness, dry run) is in install-core.test.mts.
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DEFAULT_CONFIG_DIR } from '../install-core.mjs';
-import { runCore } from './gate-run.mjs';
-import { REPO, assertFails, assertPasses, moduleResult } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { runCore } from './gate-run.mts';
+import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const DEF = join(REPO, DEFAULT_CONFIG_DIR);
 const defBlock = name => readFileSync(join(DEF, 'blocks', name));

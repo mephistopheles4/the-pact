@@ -19,7 +19,7 @@ import { check as project } from '../project-core.mjs';
 import { check as render } from '../render-core.mjs';
 import { check as review } from '../review-core.mjs';
 import { check as seamA } from '../seam-a-core.mjs';
-import { SEAM_A, lastLine } from './text.mjs';
+import { SEAM_A, lastLine } from './text.mts';
 
 const CORES = Object.freeze({ project, render, review, 'seam-a': seamA });
 
@@ -74,7 +74,7 @@ export function runCore(name, argv) {
  * test-runner context, in any letter case (Windows reads names either way).
  */
 export function childEnv(env = process.env) {
-  const out = {};
+  const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) if (!/^(?:NODE_OPTIONS|NODE_TEST_CONTEXT)$/i.test(k)) out[k] = v;
   return out;
 }
@@ -89,7 +89,7 @@ export function childEnv(env = process.env) {
  * is for seam A to judge. Throws when the renderer refuses, since the install
  * would stop there.
  */
-export function renderStage(root, claudeHome) {
+export function renderStage(root, claudeHome?) {
   const md = join(root, 'pact', 'rules.md');
   let st;
   try {
@@ -98,7 +98,7 @@ export function renderStage(root, claudeHome) {
     return;
   }
   if (!st.isFile()) return;
-  // The temp folder by its long name, as tree.mjs's tempDir makes it (#351).
+  // The temp folder by its long name, as tree.mts's tempDir makes it (#351).
   const tmp = realpathSync.native(tmpdir());
   const out = mkdtempSync(join(tmp, 'pact-render-'));
   const empty = claudeHome ? null : mkdtempSync(join(tmp, 'pact-render-home-'));

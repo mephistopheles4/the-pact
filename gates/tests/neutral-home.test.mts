@@ -1,13 +1,13 @@
 // The neutral home and a list of harnesses, end to end:
 // PACT-105 C2-C4, C17, C18, C30 and C31, with an own harness of the claude-md format in
-// a throwaway home. harnesses.test.mjs holds the pure checks on descriptions.
+// a throwaway home. harnesses.test.mts holds the pure checks on descriptions.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, applyBoundInProcess, commitAll, git, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mjs';
-import { REPO, claudeCut, forClaude, withoutOpenMarks } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { applyBound, applyBoundInProcess, commitAll, git, home, installInProcess, makeRepo, passed, refused, sharedRepo } from './install-harness.mts';
+import { REPO, claudeCut, forClaude, withoutOpenMarks } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const MINE = Object.freeze({
   id: 'mine',

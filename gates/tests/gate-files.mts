@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GATE } from './text.mjs';
+import { GATE } from './text.mts';
 
 // ------------------------------------------------------------ a gate module's own text (#155)
 

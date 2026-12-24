@@ -6,16 +6,16 @@ import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { applyBound, applyBoundInProcess, basePath, commitAll, git, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mjs';
-import { plantModule } from './gate-files.mjs';
-import { runCore } from './gate-run.mjs';
-import { READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mjs';
-import { tempDir, writeTree } from './tree.mjs';
+import { applyBound, applyBoundInProcess, basePath, commitAll, git, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, starts, total, WIN, wrapCheck } from './install-harness.mts';
+import { plantModule } from './gate-files.mts';
+import { runCore } from './gate-run.mts';
+import { READ_ONLY, agent, claudeCut, forClaude, plainAgent, withoutOpenMarks } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 // The throwaway-repo builder, install runner and the small helpers are the harness's.
 //
 // These cases run the Node install (#153, S13). A decision the install makes
-// in a pure function is a row in install-core.test.mjs; a case stays here when
+// in a pure function is a row in install-core.test.mts; a case stays here when
 // only a whole run can show it, or when it checks that a refused install wrote
 // nothing (#210).
 
@@ -180,7 +180,7 @@ test('a node.cmd shim first on PATH is never run', { skip: !WIN && 'a .cmd shim 
 });
 
 // The bootstrap's own case check, before anything is staged; the runner's
-// copy in parseTree is a row in install-core.test.mjs (#210, at Test). The
+// copy in parseTree is a row in install-core.test.mts (#210, at Test). The
 // runner's copy refuses in the same words, so a marker the planted runner
 // prints first shows which one refused (#210, round 2).
 test('bad case: two paths in the commit that differ only in case refuse', t => {

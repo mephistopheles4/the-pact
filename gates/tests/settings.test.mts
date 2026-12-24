@@ -7,11 +7,11 @@ import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import * as core from '../install-core.mjs';
-import { gateCode, moduleMatch } from './gate-files.mjs';
-import { renderStage, runCore, runSeamA } from './gate-run.mjs';
-import { realHook, realOverlay, stage } from './payload.mjs';
-import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { gateCode, moduleMatch } from './gate-files.mts';
+import { renderStage, runCore, runSeamA } from './gate-run.mts';
+import { realHook, realOverlay, stage } from './payload.mts';
+import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mts';
+import { tempDir } from './tree.mts';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mts';
 
 // Command-running settings, refused by name in seam A's own code.

@@ -13,8 +13,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../../pact/tools/keystore.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const isStore = e => e instanceof Refusal && e.id === 'store' && e.message === 'store';
 const isMigrate = e => e instanceof Refusal && e.id === 'store-migrate' && e.message === 'store-migrate';

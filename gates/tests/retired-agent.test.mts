@@ -12,8 +12,8 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { AGENT_NAMES, RETIRED_AGENTS } from '../install-core.mjs';
 import { RETIRED_AGENTS as RENDER_RETIRED } from '../render-core.mjs';
-import { RENDER, REPO, lastLine } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { RENDER, REPO, lastLine } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'rules.md');
 const LENS = 'good-enough-lens';

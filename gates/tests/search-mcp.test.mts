@@ -10,8 +10,8 @@ import { dirname, join, parse, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import * as mcp from '../../pact/tools/search-mcp.mjs';
-import { REPO } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { REPO } from './text.mts';
+import { tempDir } from './tree.mts';
 
 type Tool = 'grep' | 'glob';
 type Over = Partial<Parameters<typeof mcp.search>[2]>;

@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { workerData } from 'node:worker_threads';
-import { untilStill } from './wait.mjs';
+import { untilStill } from './wait.mts';
 
 type Row = { pid: number; parent: number; command: string };
 

@@ -10,9 +10,9 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { AGENT_EFFORTS, AGENT_MODEL_RE, AGENT_NAMES } from '../install-core.mjs';
-import { copyGate, moduleMatch, plantModule } from './gate-files.mjs';
-import { GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mjs';
-import { tempDir } from './tree.mjs';
+import { copyGate, moduleMatch, plantModule } from './gate-files.mts';
+import { GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
+import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const sha256 = b => createHash('sha256').update(b).digest('hex');

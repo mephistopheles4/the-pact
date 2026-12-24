@@ -12,9 +12,9 @@ import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, configFile, dataDir, insideHere, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, realIo, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mjs';
 import { Refusal } from '../../pact/tools/keystore.mjs';
-import { REPO } from './text.mjs';
-import { leaseFs, tempDir, writeTree } from './tree.mjs';
-import { afterImmediates, alive } from './wait.mjs';
+import { REPO } from './text.mts';
+import { leaseFs, tempDir, writeTree } from './tree.mts';
+import { afterImmediates, alive } from './wait.mts';
 
 const SIGNET = join(REPO, 'pact', 'tools', 'signet.mjs');
 const TOKEN = 'pst_abcdefghijklmnop::KEYabcdefghijkl';
