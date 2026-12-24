@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import * as now from './gates/tests/install-harness.mts';
 const HERE = import.meta.dirname;
 if (!existsSync(join(HERE, 'old130/pact/deps/node_modules'))) symlinkSync(join(HERE, 'pact/deps/node_modules'), join(HERE, 'old130/pact/deps/node_modules'), 'junction');
-const old: any = await import(['mts', 'mjs'].map(e => join(HERE, `old130/gates/tests/install-harness.${e}`)).find(f => existsSync(f)));
+const old: any = await import(pathToFileURL(['mts', 'mjs'].map(e => join(HERE, `old130/gates/tests/install-harness.${e}`)).find(f => existsSync(f))!).href);
 const ALL = ['poster', 'cleaner', 'clef', 'signet', 'linear-app'];
 test('1.3.0, this, back, and this again', t => {
   const h = now.home(t);
