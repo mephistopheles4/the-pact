@@ -45,6 +45,7 @@ Claude Code session on your machine.
 - [The auto-compact window and its hooks](#the-auto-compact-window-and-its-hooks)
 - [The usage hook](#the-usage-hook)
 - [The guard across harnesses](#the-guard-across-harnesses)
+  - [When the guard blocks every call](#when-the-guard-blocks-every-call)
 - [What Antigravity doesn't do](#what-antigravity-doesnt-do)
 - [Roll back to an older version](#roll-back-to-an-older-version)
   - [Roll back to a release](#roll-back-to-a-release)
@@ -1387,8 +1388,9 @@ format, get the active rules from a `pact-guard` hook the install adds.
   holds `AppData` is a Windows one, and Windows couldn't run that hook.
 - **Trust it in Codex.** Codex runs a hook only once you trust it: open
   `/hooks` and trust `pact-guard`, the one from `~/.codex/hooks.json`: another
-  hooks file can use the name. Until then `codex exec` skips it and says
-  nothing. The dry run and the apply say so when the entry
+  hooks file can use the name. Until then Codex runs unguarded, and `codex exec`
+  says nothing about it, so do this right after the apply, before any other
+  Codex session. The dry run and the apply say so when the entry
   is new or changed. An update to the guard or its rules needs no new
   trust, and trust never checks them.
 - **What it answers.** It refuses a command a rule denies. Cleaner `ask` rules
@@ -1416,9 +1418,10 @@ format, get the active rules from a `pact-guard` hook the install adds.
   so an install made with `--home` reads that home's. A harness of your own
   that uses the Codex or Antigravity hook format is judged as that provider's
   app, and its rules file doesn't get the "Use your pinned GitHub App" line.
-- **Long commands.** The guard refuses a command over 1 MiB. A gate test holds one
-  of that size to under 3 seconds, since a hook that runs past 15
-  seconds lets the command through.
+- **Long commands.** The guard refuses a command over 1 MiB. Gate tests check that its
+  time and work grow in line with the command's length, since a hook that runs past 15
+  seconds blocks the command in Claude Code and Codex, and lets it through in
+  Antigravity.
 - **A lens keeps its own model.** In Claude Code, an `Agent` call's `model`
   overrides the one in the agent's file. So while `agent-identity` is on, the
   hook refuses a call to an agent whose name ends in `-lens` if it names any
@@ -1427,11 +1430,17 @@ format, get the active rules from a `pact-guard` hook the install adds.
 - **A speed bump, not a gate.** Another spelling gets past it, a command inside
   `bash -c "..."` included, and so does one typed into a shell that is already
   running, which Codex runs no hook for; Antigravity's hook reads a typed line,
-  though not one sent a few characters at a time. A hook that can't start or
-  runs past 15 seconds lets the command through. Outside Windows, a missing
-  `node` or a crash the wrapper doesn't catch lets it through too; on Windows
-  the launcher denies both, so there only a missing `cmd.exe` or launcher stops
-  the hook from starting.
+  though not one sent a few characters at a time. **When the hook itself fails,**
+  Claude Code and Codex block the call: the pact's entry sets
+  `"onFailure": "block"`, so a hook that can't start, crashes or runs past 15
+  seconds stops every call it matches: every shell call, and in Claude Code
+  every `Agent` call too. [The way out](#when-the-guard-blocks-every-call) is
+  yours to take, in your own terminal. That holds from Claude Code 2.1.295 and
+  Codex 0.173.0; an older Claude Code ignores the field and lets the call
+  through. Antigravity has no such field: there a hook
+  that can't start or runs past 15 seconds lets the command through, and so,
+  outside Windows, does a missing `node` or a crash the wrapper doesn't catch;
+  on Windows the launcher denies both.
 - **Refusals.** A hooks file that is not strict JSON, holds its hooks in another
   shape, or sits behind a link refuses the dry run, and `settings.json` refuses
   `hooks-shape` if `hooks` is not a map or `hooks.PreToolUse` is not a list. A
@@ -1442,6 +1451,40 @@ format, get the active rules from a `pact-guard` hook the install adds.
   `settings.json` before deleting `.pact/guard/` files), and removes
   `.pact/guard/` once no harness takes it. Do that and apply at the newer commit
   before you roll back to a commit without the guard or without `claude.mjs`.
+
+### When the guard blocks every call
+
+A session whose guard hook fails can't repair it, and the message it shows
+doesn't say what to do:
+
+- Claude Code: `failed; blocking because onFailure is "block"`;
+- Codex: `PreToolUse hook failed. This hook is configured to block continuation
+  on failure.`;
+- on Windows, with no Node on the app's `PATH`: `The pact's guard could not
+  start` in Claude Code, `The pact's guard failed (launch)` in Codex, each with
+  `run the pact's dry run`, which doesn't fix this case.
+
+Open your own terminal, outside the app, in your home folder:
+
+1. **Run `node --version` first.** The hook starts plain `node`, from the `PATH`
+   the app was started with. If Node is gone, or the app was started without it
+   on its `PATH`, put it back there and restart the app. Installing the pact
+   again doesn't fix this: it finds nothing to do, or writes the same entry.
+2. **Run the install,** and answer `y` if it asks:
+
+   ```sh
+   npx @mephistopheles4/the-pact@latest
+   ```
+
+   If you install from a clone, run its dry run and apply there instead.
+3. **If it reports drift,** it asks nothing and changes nothing: a guard file was
+   changed or deleted. [Updating later](#updating-later) says how to clear that;
+   then run the install again.
+4. **Start a new session.** If Codex's entry changed, trust it again in `/hooks`.
+
+To work in one session meanwhile, start it with its hooks off, yours included:
+`claude --settings '{"disableAllHooks":true}'` or `codex --disable hooks`. That
+session runs unguarded.
 
 ## What Antigravity doesn't do
 
@@ -1495,6 +1538,15 @@ installer leaves the pact's `statusLine` and usage hook entries in
 their entries, take `usage-pause-session` out, and apply at the newer commit:
 that removes them and puts your own status line command back. Then take both
 keys out of the configuration and roll back.
+
+**To a release or commit before the guard blocked on failure (PACT-356), 1.2.0
+included.** An older installer doesn't recognise the guard's entry in Claude
+Code's `settings.json`. Turning the guard off there would delete its scripts and
+leave the entry, which then blocks every shell call. Take `signet` out of
+`tools`, set `agent-identity` to `false`, and apply at the newer version first.
+Then roll back and turn on what you want there. If you already rolled back, take
+the `PreToolUse` hook that calls `.pact/guard/claude` out of
+`~/.claude/settings.json` by hand.
 
 **To a commit before gh-app-auth.** Turn `agent-identity` off and apply at the
 newer commit first, keep the old gh-app keys until the app has worked in every
@@ -1776,8 +1828,9 @@ back your own copies of your rules file, settings and agents. With no copy of
 `settings.json`, edit it instead: remove the keys the dry run listed under
 `settings.json:` and the lines of the `auto-compact-window:` block, or set them
 back, `permissions.defaultMode` above all, and take out the hook entries that
-call `.pact/hooks/run.mjs` or `.pact/hooks/compact-handoff.mjs`, and
-`autoCompactWindow`. Then
+call `.pact/hooks/run.mjs`, `.pact/hooks/compact-handoff.mjs` or
+`.pact/guard/claude` (that one blocks every shell call once its script is gone),
+and `autoCompactWindow`. Then
 remove what your record lists, as for a full uninstall, but no file you just put
 back.
 

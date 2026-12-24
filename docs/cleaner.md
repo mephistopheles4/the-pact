@@ -404,8 +404,9 @@ branch named in `--yes`: a local `worktree-<folder>` with nothing at
 `stranded branch <name> at <tip>: its worktree is gone`, with a tag when every
 commit is on a remote. `--worktree <folder>` narrows to one.
 
-`git branch -d` runs first. It refuses a branch that isn't merged into its
-upstream or the main worktree's `HEAD`, so a local `main` behind its remote
+A branch a worktree, rebase or bisect uses stays, in any letter case where the
+file system folds case. Then `git branch -d` runs. It refuses a branch that
+isn't merged into its upstream or the main worktree's `HEAD`, so a local `main` behind its remote
 makes it refuse a branch already pushed. Then the branch still goes, by `git
 update-ref -d` with the tip that was read, when a remote-tracking ref holds the
 tip and no worktree, rebase or bisect uses it. The report gives the full tip:
@@ -505,7 +506,11 @@ worktree as changed. A jobs folder, job folder or `state.json` that is a link
 or the wrong kind, one over 64 KiB, or one that doesn't parse leaves every
 session on the list; the run goes on.
 
-Claude Code documents neither that file nor its fields. The cleaner takes a job
+Claude Code documents neither that file nor its fields, and points scripts to
+`claude agents --json` instead. That list can't make the match: it names no
+worktree and no branch, and a job's `cwd` there is the folder it was started
+from, the repository's. So the cleaner reads the file for the match alone, and
+takes the session's state from `claude agents --json --all`. The cleaner takes a job
 only when its folder name is 8 hex digits equal to `daemonShort`, its `template`
 is `bg` and its `sessionId` starts with those digits. If the form changes,
 sessions stay on the list and worktrees still go.
