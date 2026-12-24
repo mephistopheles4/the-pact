@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-Af5rHcqt+xZXxtBS5Zw9ooShvFUdbrWPmw8RVomYuFo='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-ajFv1/kYGcB0S53F0g74kd8Asl5RohRp/YUcVvvjmLc='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4692,9 +4692,10 @@ var LAUNCH_ANSWERS_NODE = /* @__PURE__ */ Object.freeze({
   ...LAUNCH_ANSWERS,
   claude: [`echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The pact's guard could not start; run the pact's dry run. After a Node upgrade or move, run the install's apply from your own terminal."}}`, "exit /b 0"]
 });
+var BLOCK_ON_FAILURE = ["onFailure", "block"];
 var shape = (o) => /* @__PURE__ */ Object.freeze({ ...o, path: /* @__PURE__ */ Object.freeze(o.path), more: /* @__PURE__ */ Object.freeze(o.more) });
 var HOOK_SHAPES = /* @__PURE__ */ Object.freeze({
-  "guard.codex": shape({ format: "codex", path: ["hooks", "PreToolUse"], matcher: "^Bash$", more: [["statusMessage", "pact-guard"]], name: "pact-guard", script: "codex.mjs" }),
+  "guard.codex": shape({ format: "codex", path: ["hooks", "PreToolUse"], matcher: "^Bash$", more: [["statusMessage", "pact-guard"], BLOCK_ON_FAILURE], name: "pact-guard", script: "codex.mjs" }),
   "guard.antigravity": shape({ format: "antigravity", path: ["pact-guard", "PreToolUse"], matcher: "run_command|manage_task|send_command_input", more: [], name: "pact-guard", script: "antigravity.mjs" }),
   // Legacy drop-only usage.* entries MUST stay ahead of session.* so guardMerge drops them before checking `others`.
   "usage.codex.UserPromptSubmit": shape({ format: "codex", path: ["hooks", "UserPromptSubmit"], matcher: null, more: [["statusMessage", "pact-usage"]], name: "pact-usage", script: "run.mjs" }),

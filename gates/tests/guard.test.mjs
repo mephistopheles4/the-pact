@@ -500,7 +500,7 @@ const want = (format, command = COMMAND) => ({ format, group: core.guardGroup(fo
 const read = text => core.readSettings(text);
 const shown = m => JSON.parse(core.settingsText(m));
 const OWNER = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
-const entry = (command, extra = { statusMessage: 'pact-guard' }) => ({ matcher: '^Bash$', hooks: [{ type: 'command', command, timeout: 15, ...extra }] });
+const entry = (command, extra = { statusMessage: 'pact-guard', onFailure: 'block' }) => ({ matcher: '^Bash$', hooks: [{ type: 'command', command, timeout: 15, ...extra }] });
 
 test('C16: the merge adds the pact\'s group beside the person\'s, in each harness\'s shape, with a 15 s timeout', () => {
   const codex = core.guardMerge(read(JSON.stringify({ description: 'd', hooks: { PreToolUse: [OWNER], Stop: [OWNER] } })), { want: [want('codex')] });
@@ -546,7 +546,7 @@ test('C16: removing takes only the pact\'s hook, and the keys the removal emptie
 
 test('bad case: a hook can\'t go into a PreToolUse of another shape; a look-alike and a switched-off group draw a warning', () => {
   for (const text of ['{"hooks": []}', '{"hooks": {"PreToolUse": {}}}']) assert.throws(() => core.guardMerge(read(text), { want: [want('codex')] }), { rule: 'hooks-shape' }, text);
-  const mine = entry(COMMAND, { statusMessage: 'pact-guard', async: true });
+  const mine = entry(COMMAND, { statusMessage: 'pact-guard', onFailure: 'block', async: true });
   const near = core.guardMerge(read(JSON.stringify({ hooks: { PreToolUse: [mine] } })), { want: [want('codex')] });
   assert.deepEqual(shown(near.merged).hooks.PreToolUse, [mine, entry(COMMAND)]);
   assert.match(near.warnings.join('\n'), /another hook there names the pact's codex\.mjs/);
@@ -565,6 +565,15 @@ test('a recorded hook is found in the live file, and a changed or removed one is
   const [last] = core.guardPlans(entries, []);
   assert.deepEqual(core.guardDrift(last, merged), []);
   for (const text of ['{}', JSON.stringify({ hooks: { PreToolUse: [entry('other')] } }), JSON.stringify({ hooks: { PreToolUse: [{ ...entry(COMMAND), matcher: 'x' }] } })]) assert.equal(core.guardDrift(last, read(text)).length, 1, text);
+});
+
+// PACT-356 C7
+test('PACT-356: a recorded Codex entry with no onFailure is replaced in place by one with it, beside the person\'s own', () => {
+  const old = entry(COMMAND, { statusMessage: 'pact-guard' });
+  const live = read(JSON.stringify({ hooks: { PreToolUse: [old, OWNER] } }));
+  const [plan] = core.guardPlans([{ harness: 'codex', path: '.codex/hooks.json', key: 'guard.codex', value: old, sha256: 'h' }], [{ harness: 'codex', path: '.codex/hooks.json', format: 'codex', command: COMMAND }]);
+  assert.deepEqual(core.guardDrift(plan, live), []);
+  assert.deepEqual(shown(core.guardMerge(live, plan).merged).hooks.PreToolUse, [entry(COMMAND), OWNER]);
 });
 
 // #PACT-247: Antigravity flat lifecycle hooks install flat, detect drift, migrate legacy wrapped entries without drift, preserve sibling hooks, and remove cleanly.

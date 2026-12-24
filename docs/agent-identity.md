@@ -302,8 +302,9 @@ Your own login and credentials stay on the machine, and these routes stay open:
   unchecked; the state check denies the next shell call once one changed.
 - **Your own `gh` login and git credentials,** and the app's key, can be read
   by any program running as you.
-- **While the hook can't start,** times out or crashes, no row stands in front
-  of a call.
+- **While Antigravity's hook can't start,** times out or crashes, no row stands
+  in front of a call. In Claude Code (2.1.295 or later) and Codex (0.173.0 or
+  later) the call is blocked instead.
 
 [The threat model](threat-model.md#what-leaves-the-machine) lists them in full
 under `Who counts as you`.
