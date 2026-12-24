@@ -2,7 +2,7 @@
 
 In this repo, each tracked Markdown reference doc of over 100 lines, not counting its table, carries a table of contents. The table sits between `<!-- toc -->` and `<!-- /toc -->`, just before the doc's first H2. `docs/toc.mjs` writes it from the doc's H2 and H3 headings and links each by its GitHub anchor.
 
-- **Left out:** `docs/log/`, `docs/adr/` and `gates/tests/fixtures/`; the files sessions load whole, which are the rules file (`pact/rules.md`), `AGENTS.md`, `pact/agents/` and `pact/commands/`; and `README.md`, written for people.
+- **Left out:** `docs/log/`, `docs/adr/` and `gates/tests/fixtures/`; the files sessions load whole, which are the rules file (`pact/rules.md`), `AGENTS.md`, `pact/agents/` and `pact/commands/`; `README.md`, written for people; and `CHANGELOG.md`.
 - **A heading change** in a covered doc needs `node docs/toc.mjs` in the same change.
 - **CI checks it.** The `gate` job runs `docs/toc.mjs --check`, which fails on a missing or stale table, and on a table in a file that isn't covered. The Markdown lint's MD051 checks each link to an anchor in the same file. Links into another file's anchors are not checked.
 - **This is this repo's own choice.** It sets no rule for other repos, and the pact text carries none.
@@ -16,7 +16,7 @@ In this repo, each tracked Markdown reference doc of over 100 lines, not countin
 
 ## Not chosen
 
-- **Every file over 100 lines, including those loaded whole:** see Why. Adding one back is one line in `EXCLUDED`.
+- **Every file over 100 lines, including those loaded whole:** see Why. Adding one back is one line in `docs/toc.config.json`.
 - **A rule in the pact text or for every repo.** The owner: "Please don't overcorrect this as if it's a blanket rule".
 - **A table in SKILL.md bodies,** which are loaded whole.
 - **Handing the script out to other repos.** The check is a test of one repo's own docs, so each repo owns its own.

@@ -10,8 +10,10 @@
 // TOC_CLOSE lines, just before its first top-level H2, and links each top-level
 // H2 and H3 by GitHub's anchor. Run the script after a heading change.
 //
-// toc.config.json, beside the file, sets the threshold and the exclusions; the
-// defaults below hold when it is missing.
+// This repo's threshold and exclusions are in toc.config.json, beside this file:
+// change them there. A key set there replaces its default below whole, and with
+// no file the defaults hold. An exclude entry ending in / is a folder, and any
+// other is one file.
 //
 // Importing this module reads no file and starts no process. Run as a script,
 // it finds the repo root with git, from the folder the script sits in, and
@@ -21,7 +23,11 @@
 // line inside a fence is text and a YAML front matter block is not a heading,
 // as on GitHub. Anchors come from github-slugger, which follows GitHub's anchor
 // rules and counts every heading, a nested one too. The packages load from
-// pact/deps. A run with no packages exits 2.
+// pact/deps.
+//
+// Exit 1: a table is off under --check, or a table's opening marker has no
+// closing one. Exit 2, with nothing written: no packages, a bad or unreadable
+// config, or no git work tree.
 //
 // Node 24, ESM.
 import { execFileSync } from 'node:child_process';
@@ -45,7 +51,7 @@ export const MAX_UNCOVERED_LINES = 100;
  */
 export const EXCLUDED = Object.freeze(['docs/log/', 'docs/adr/', 'gates/tests/fixtures/', 'pact/rules.md', 'pact/agents/', 'pact/commands/', 'AGENTS.md', 'README.md']);
 
-/** What a config holds when a key is left out: this repo's own values. */
+/** What a config holds when a key is left out. */
 export const DEFAULTS = Object.freeze({ maxUncoveredLines: MAX_UNCOVERED_LINES, exclude: EXCLUDED });
 
 /** The config file's name, kept in the folder that holds the script. */
@@ -189,8 +195,8 @@ const lineCount = text => {
   return /\r?\n$/.test(t) ? n - 1 : n;
 };
 
-/** Whether an exclude entry names the path: a folder prefix ends in '/', an entry that starts with two stars and a slash names a file in any folder, the root included, and any other entry is one file. */
-const excludes = (entry, path) => (entry.endsWith('/') ? path.startsWith(entry) : entry.startsWith('**/') ? path === entry.slice(3) || path.endsWith(entry.slice(2)) : path === entry);
+/** Whether an exclude entry names the path: a folder prefix ends in '/', and any other entry is one file. */
+const excludes = (entry, path) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry);
 
 /** Whether a tracked file gets a table: Markdown, over the config's maxUncoveredLines lines without its table, outside its exclude list. */
 export function covered(path, text, config = DEFAULTS) {
