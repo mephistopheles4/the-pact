@@ -42,6 +42,8 @@ const SHELLS = Object.freeze(['bash', 'powershell', 'unknown']);
 const GIT_GLOBAL_VALUE_OPTS = Object.freeze(new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path', '--list-cmds', '--attr-source']));
 const CONTROL_KEYWORDS = Object.freeze(new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'select', 'do', 'done', 'case', 'esac', 'function', 'coproc']));
 const CONTROL_OPENERS = Object.freeze(new Set(['then', 'elif', 'else', 'do']));
+/** The shell words a command follows in the same segment. After `for`, `case`, `select` or `function` comes a name, so those stay out. */
+const COMMAND_OPENERS = Object.freeze(new Set([...CONTROL_OPENERS, 'if', 'while', 'until', 'coproc', '!']));
 const PS_ENV_ITEM_CMDS = Object.freeze(new Set([
   'remove-item', 'set-item', 'clear-item', 'new-item', 'rename-item', 'move-item', 'copy-item',
   'del', 'rm', 'ri', 'si', 'cli', 'ni', 'erase', 'ren', 'rni', 'mv', 'mi', 'move', 'cpi', 'cp', 'copy',
@@ -1483,12 +1485,16 @@ function scanPsAssign(tokens, i) {
 
 const FAST_LOWER_PROG_RE = /^[a-z0-9-]+$/;
 const FAST_WRAPPER_WORDS = new Set(['env', 'time', 'timeout', 'mise', 'npx', 'call']);
-/** The index of the program a segment runs, past its wrappers; the segment's length when there is none. */
+/** The index of the program a segment runs, past its wrappers and the shell keywords before it; the segment's length when there is none. */
 export function programAt(tokens) {
   let i = 0;
   for (;;) {
     const t = tokens[i];
     if (t === undefined) return tokens.length;
+    if (COMMAND_OPENERS.has(t)) {
+      i++;
+      continue;
+    }
     if (FAST_LOWER_PROG_RE.test(t) && !FAST_WRAPPER_WORDS.has(t)) return i;
     const redirNext = scanLeadingRedir(tokens, i);
     if (redirNext > i) {
@@ -1648,11 +1654,9 @@ const SELECT_STRING_FLAGS = {
 };
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The index of the program a mention is read by: past leading shell keywords, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
+/** The index of the program a mention is read by: past what programAt passes, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
 function mentionProgramAt(tokens) {
-  let k = 0;
-  while (k < tokens.length && (tokens[k] === '!' || CONTROL_KEYWORDS.has(tokens[k]))) k++;
-  const at = k + programAt(tokens.slice(k));
+  const at = programAt(tokens);
   if (at < tokens.length && programName(tokens[at]) === 'gh' && tokens[at + 1] === 'app-auth' && tokens[at + 2] === 'exec') {
     const dashes = tokens.indexOf('--', at);
     return dashes === -1 ? tokens.length : dashes + 1;
