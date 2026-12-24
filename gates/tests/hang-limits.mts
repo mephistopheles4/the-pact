@@ -7,9 +7,17 @@
 // misread; one that runs out of its caller's own timeout returns its result as before, for the caller to handle. The
 // gate's own code that a test calls in-process is held the same way, as it uses the same module.
 //
-// Both limits only end a hang and claim nothing. Each states beside it what it was measured from (PACT-328).
+// Neither limit reaches a file whose process is blocked for good, or stays alive after its tests: the runner prints nothing for
+// it and waits. So each test file also gets a thread that ends it once no test has started or ended for QUIET_MS (hang-watch.mts).
+//
+// One hang is not covered: a process that a test's own child left behind, and that still holds this file's output. The file
+// ends, its thread with it, and the runner waits for that output to close.
+//
+// All three limits only end a hang and claim nothing. Each states beside it what it was measured from (PACT-328).
 
 import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { basename } from 'node:path';
+import { Worker } from 'node:worker_threads';
 
 /**
  * A synchronous child's limit when its caller set none: a minute under run.mjs's TEST_TIMEOUT_MS, so the child's own error
@@ -48,3 +56,35 @@ childProcess.execSync = function heldExecSync(command, options) {
 };
 // The ESM named exports (`import { spawnSync } from 'node:child_process'`) take the new functions too.
 syncBuiltinESMExports();
+
+/**
+ * How long a test file may go with no test starting or ending: half a minute past run.mjs's TEST_TIMEOUT_MS, by which a test
+ * that can be ended has been ended and named, so no healthy file meets it.
+ */
+export const QUIET_MS = Number(process.env.PACT_TEST_QUIET_MS) || 330_000;
+const NAME_BYTES = 400;
+
+/** Starts the thread that watches this file, and tells it of each test's start and end. */
+async function watchFile(file: string) {
+  const { afterEach, beforeEach } = await import('node:test');
+  const shared = new SharedArrayBuffer(8 + NAME_BYTES);
+  const ticks = new Int32Array(shared, 0, 2);
+  const name = new Uint8Array(shared, 8);
+  const tick = (event: string, test: string) => {
+    // encodeInto stops at the last whole character that fits.
+    const text = Buffer.alloc(NAME_BYTES);
+    const { written } = new TextEncoder().encodeInto(`${event} ${test}`, text);
+    name.set(text);
+    Atomics.store(ticks, 1, written);
+    Atomics.add(ticks, 0, 1);
+    Atomics.notify(ticks, 0);
+  };
+  beforeEach(t => tick('started', t.name));
+  afterEach(t => tick('ended', t.name));
+  // No execArgv: the thread must not load this preload again. Unref'd, so it never keeps a finished file alive.
+  new Worker(new URL('./hang-watch.mts', import.meta.url), { workerData: { shared, file, quietMs: QUIET_MS }, execArgv: [] }).unref();
+}
+
+// Only in a test file's own process: node loads the preload into the runner too, and a test may load it into a script.
+const script = basename(process.argv[1] ?? '');
+if (/\.test\.m[jt]s$/.test(script)) await watchFile(script);

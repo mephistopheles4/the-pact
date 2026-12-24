@@ -2,21 +2,24 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, execSync, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { SPAWN_TIMEOUT_MS } from './hang-limits.mts';
+import { QUIET_MS, SPAWN_TIMEOUT_MS } from './hang-limits.mts';
 import { nodeArgs, TEST_TIMEOUT_MS } from './run.mjs';
+import { tempDir } from './tree.mjs';
+import { alive, until } from './wait.mjs';
 
 const PRELOAD = pathToFileURL(join(import.meta.dirname, 'hang-limits.mts')).href;
 /** A child that runs 60 s, 200 times the limit it meets, so the limit, not a race, ends it; a child left behind by a killed shell on Windows still ends. */
 const FOREVER = JSON.stringify([process.execPath, ['-e', 'setTimeout(() => {}, 60_000)']]);
 
 /** Runs `body` in a node with the preload, with a short default unless `short` is false, and returns what it printed. */
-function underPreload(body, short = true) {
+function underPreload(body, short = true, more = {}) {
   const r = spawnSync(process.execPath, [`--import=${PRELOAD}`, '--input-type=module', '-e', `import * as cp from 'node:child_process';\nconst [cmd, args] = ${FOREVER};\n${body}`], {
     encoding: 'utf8',
-    env: { ...process.env, NODE_OPTIONS: '', PACT_TEST_SPAWN_TIMEOUT_MS: short ? '300' : '' },
+    env: { ...process.env, NODE_OPTIONS: '', PACT_TEST_SPAWN_TIMEOUT_MS: short ? '300' : '', ...more },
     timeout: 120_000,
   });
   return { code: r.status, out: r.stdout + r.stderr };
@@ -62,4 +65,52 @@ test('execFileSync and execSync given no timeout are ended at the default too, w
 test('a child that ends in time gives its result as before', () => {
   const r = underPreload('const x = cp.spawnSync(process.execPath, ["-e", "process.stdout.write(String(6 * 7))"], { encoding: "utf8" }); process.stdout.write(`${x.status} ${x.stdout}`);', false);
   assert.equal(r.out, '0 42');
+});
+
+/** Runs a test file holding `body` as the runner does, with a short quiet limit; `dir` is where it may leave files. */
+function watched(t, body, ext = 'mjs') {
+  const dir = tempDir(t, 'pact-hang-watch-');
+  const file = join(dir, `planted.test.${ext}`);
+  writeFileSync(file, `import { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nimport { test } from 'node:test';\nconst dir = ${JSON.stringify(dir)};\n${body}`);
+  const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '', PACT_TEST_QUIET_MS: '10000' };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [`--import=${PRELOAD}`, '--test', '--test-reporter=spec', file], { encoding: 'utf8', env, timeout: 120_000 });
+  return { code: r.status, out: r.stdout + r.stderr, dir };
+}
+/** A child that outlives the test that starts it, with its pid left in the folder; it ends itself after a minute. */
+const LEAVE_CHILD = "const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' }); writeFileSync(dir + '/pid', String(c.pid));";
+/** Blocks the planted file's thread, using no processor time, and only for so long, so a failed case leaves nothing running. */
+const block = ms => `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});`;
+
+test('PACT-445: a test file whose process is blocked is ended and named, with its last test and its next step', t => {
+  const r = watched(t, `test('fine', () => {});\ntest('blocks here', () => { ${block(180_000)} });`, 'mts');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /HUNG: planted\.test\.mts: /);
+  assert.match(r.out, /last test event: started blocks here/);
+  assert.match(r.out, /its processes: none/);
+  assert.match(r.out, /NEXT: /);
+});
+
+test('PACT-445: a test file kept alive after its tests is ended and named, and the child it left is listed and ended', async t => {
+  const r = watched(t, `test('leaves a child', () => { ${LEAVE_CHILD} });`);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /last test event: ended leaves a child/);
+  assert.ok(existsSync(join(r.dir, 'pid')), r.out);
+  const pid = Number(readFileSync(join(r.dir, 'pid'), 'utf8'));
+  assert.match(r.out, new RegExp(`^\\W*${pid} \\(parent \\d+\\) `, 'm'));
+  if (process.platform === 'darwin') assert.match(r.out, /stacks of \d+:\s+Analysis of sampling [^]*?Call graph:\n.*Thread_/);
+  await until(() => !alive(pid), 'the left child to be ended');
+});
+
+test('PACT-445: a healthy test file that runs past the quiet limit passes, and the limit sits past the runner\'s limit for one test', t => {
+  // Six tests of 2.5 s: past the 10 s limit together, a quarter of it each.
+  const r = watched(t, `for (let i = 0; i < 6; i++) test('fine ' + i, () => { ${block(2500)} });`);
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /HUNG/);
+  if (!process.env.PACT_TEST_QUIET_MS) assert.ok(QUIET_MS > TEST_TIMEOUT_MS);
+});
+
+test('PACT-445: a script that is no test file is not watched, so it may block past the quiet limit', () => {
+  const r = underPreload(`${block(4000)} process.stdout.write('done');`, false, { PACT_TEST_QUIET_MS: '1000' });
+  assert.deepEqual(r, { code: 0, out: 'done' });
 });
