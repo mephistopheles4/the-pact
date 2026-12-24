@@ -16,9 +16,10 @@
 // lock Claude Code wrote for a stopped background session (#492) is unlocked
 // just before its removal and put back if git refuses; any other lock stands.
 //
-// The branch (PACT-267). `git branch -d` runs first. When git refuses,
-// the branch still goes if a remote-tracking ref holds its tip and no worktree,
-// rebase or bisect uses it, with `git update-ref -d <ref> <tip>`, which git
+// The branch (PACT-267). One a worktree, rebase or bisect uses stays: that is
+// asked first, in any letter case where the file system folds case (PACT-268).
+// Then `git branch -d` runs. When git refuses, the branch still goes if a
+// remote-tracking ref holds its tip and no worktree, rebase or bisect uses it, with `git update-ref -d <ref> <tip>`, which git
 // refuses once the ref has moved. Otherwise it stays, with the reason, and the
 // worktree counts as removed. show also offers each `worktree-*` branch left
 // with no worktree (stranded), by tag, when a remote-tracking ref holds its tip.
@@ -790,15 +791,37 @@ function branchGoneIn(git, main, branch) {
 }
 
 /**
- * The full ref of every branch something uses: checked out in a worktree of `records`, or named by a
- * rebase or bisect under way in the main worktree or a linked one, which git's worktree list shows as detached. null
- * when a read fails, or the main worktree's `.git` is no folder. `update-refs` also holds hashes, which match no ref.
+ * Whether two branch names that differ only in letter case are one branch in this repository, asked of its own file
+ * system: `.GIT` opens `.git`. A read that fails goes by the platform's usual file system. Git's `reftable` storage keeps
+ * two such branches apart even there; reading them as one only keeps a branch.
+ * @param {string} main
+ * @param {string} platform
+ */
+function foldsCase(main, platform) {
+  try {
+    lstatSync(join(main, '.git'));
+    return present(join(main, '.GIT'));
+  } catch {
+    return FOLDS(platform);
+  }
+}
+
+/**
+ * What uses the repository's branches: `has(ref)` says whether a worktree of `records` has it checked out, or a rebase
+ * or bisect under way in the main worktree or a linked one names it, which git's worktree list shows as detached. Names
+ * that are one branch on this file system match in any letter case. `unread` is true when a rebase or bisect read
+ * fails, or the main worktree's `.git` is no folder: `has` may then miss a rebase or bisect. `update-refs` also holds
+ * hashes, which match no ref.
  * @param {Record<string, string>[]} records
  * @param {string} main
- * @returns {Set<string> | null}
+ * @param {string} platform
+ * @returns {{ has: (ref: string) => boolean, unread: boolean }}
  */
-function usedBranches(records, main) {
-  const used = new Set(records.map(r => r.branch).filter(Boolean));
+function usedBranches(records, main, platform) {
+  const folds = foldsCase(main, platform);
+  const key = /** @param {string} ref */ ref => (folds ? ref.toLowerCase() : ref);
+  const used = new Set(records.map(r => r.branch).filter(Boolean).map(key));
+  const has = /** @param {string} ref */ ref => used.has(key(ref));
   /** @param {() => any} get */
   const unlessMissing = get => {
     try {
@@ -811,17 +834,17 @@ function usedBranches(records, main) {
   try {
     const gitDir = join(main, '.git');
     // In a submodule or with a separate git folder, rebase and bisect state sits elsewhere, so nothing can be told.
-    if (!lstatSync(gitDir).isDirectory()) return null;
+    if (!lstatSync(gitDir).isDirectory()) return { has, unread: true };
     const linked = unlessMissing(() => readdirSync(join(gitDir, 'worktrees'))) ?? [];
     for (const dir of [gitDir, ...linked.map(/** @param {string} n */ n => join(gitDir, 'worktrees', n))]) {
       for (const file of [join('rebase-merge', 'head-name'), join('rebase-apply', 'head-name'), join('rebase-merge', 'update-refs'), 'BISECT_START']) {
         const text = unlessMissing(() => readFileSync(join(dir, file), 'utf8'));
-        for (const line of (text ?? '').split('\n').map(/** @param {string} l */ l => l.trim()).filter(Boolean)) used.add(line.startsWith('refs/') ? line : `refs/heads/${line}`);
+        for (const line of (text ?? '').split('\n').map(/** @param {string} l */ l => l.trim()).filter(Boolean)) used.add(key(line.startsWith('refs/') ? line : `refs/heads/${line}`));
       }
     }
-    return used;
+    return { has, unread: false };
   } catch {
-    return null;
+    return { has, unread: true };
   }
 }
 
@@ -832,26 +855,33 @@ const BRANCH_USED = 'another worktree, a rebase or a bisect uses it';
 const GIT_REFUSED = 'git refused it';
 
 /**
- * Deletes one branch read at `tip`: by `git branch -d`, else, when git refuses, by `update-ref` pinned
- * to the tip, once a remote-tracking ref holds it and nothing uses the branch. Returns `{ ok, pinned }`, `pinned` when
+ * Deletes one branch read at `tip`, unless something uses it. That is asked first, since git's own check misses a
+ * checkout under another letter case; when the worktree list can't be read, `git branch -d` decides. That runs next.
+ * When git refuses, `update-ref` pinned to the tip deletes the branch, once a remote-tracking ref holds the tip and
+ * nothing uses the branch. Returns `{ ok, pinned }`, `pinned` when
  * the second way took it, or `{ ok: false, why }`, with git's `stderr` when git itself refused the second way.
  * @param {(dir: string, args: string[]) => { ok: boolean, stdout: string, stderr?: string }} git
  * @param {string} main
  * @param {string} branch
  * @param {string} tip
+ * @param {string} platform
  * @returns {{ ok: boolean, pinned?: boolean, why?: string, stderr?: string }}
  */
-function deleteBranch(git, main, branch, tip) {
+function deleteBranch(git, main, branch, tip, platform) {
   const ref = `refs/heads/${branch}`;
   const now = git(main, ['rev-parse', '--verify', '--end-of-options', ref]);
   if (!now.ok || now.stdout.trim() !== tip) return { ok: false, why: MOVED };
+  const uses = () => {
+    const list = git(main, ['worktree', 'list', '--porcelain', '-z']);
+    return list.ok ? usedBranches(parseWorktrees(list.stdout), main, platform) : null;
+  };
+  if (uses()?.has(ref)) return { ok: false, why: BRANCH_USED };
   if (git(main, ['branch', '-d', branch]).ok) return { ok: true };
   const off = git(main, ['rev-list', '--max-count=1', '--not', '--remotes', '--not', '--end-of-options', tip]);
   if (!off.ok) return { ok: false, why: REMOTES_UNREAD };
   if (off.stdout.trim()) return { ok: false, why: UNMERGED };
-  const list = git(main, ['worktree', 'list', '--porcelain', '-z']);
-  const used = list.ok ? usedBranches(parseWorktrees(list.stdout), main) : null;
-  if (used === null || used.has(ref)) return { ok: false, why: BRANCH_USED };
+  const used = uses();
+  if (used === null || used.unread || used.has(ref)) return { ok: false, why: BRANCH_USED };
   const r = git(main, ['update-ref', '--no-deref', '-d', ref, tip]);
   if (!r.ok) return { ok: false, why: GIT_REFUSED, stderr: r.stderr ?? '' };
   // What `branch -d` does for the branch's own settings; a branch with none has no section, so the result says nothing.
@@ -872,7 +902,7 @@ const NO_REMOTE = 'it holds commits on no remote';
 function strandedOf(git, { records, main, container, worktrees, defaults, recoverable, held, platform }) {
   const refs = read(git, main, ['for-each-ref', '--format=%(refname) %(objectname) %(symref)', `refs/heads/${STRANDED}*`]).split('\n').filter(Boolean);
   if (!refs.length) return [];
-  const used = usedBranches(records, main);
+  const used = usedBranches(records, main, platform);
   // Every commit of these branches that no remote-tracking ref holds: a tip missing here is on a remote.
   const off = new Set(read(git, main, ['rev-list', '--not', '--remotes', '--not', `--branches=${STRANDED}*`]).split('\n'));
   const listed = new Set(records.map(r => fold(resolve(r.worktree), platform)));
@@ -882,7 +912,7 @@ function strandedOf(git, { records, main, container, worktrees, defaults, recove
     const [ref, tip, symref] = line.split(' ');
     const branch = ref.slice('refs/heads/'.length);
     const folder = branch.slice(STRANDED.length);
-    if (symref || used?.has(ref) || defaults.includes(branch) || !NAME_RE.test(folder) || (worktrees.length && !worktrees.includes(folder))) continue;
+    if (symref || used.has(ref) || defaults.includes(branch) || !NAME_RE.test(folder) || (worktrees.length && !worktrees.includes(folder))) continue;
     const path = join(container, folder);
     if (listed.has(fold(path, platform))) continue;
     try {
@@ -891,7 +921,7 @@ function strandedOf(git, { records, main, container, worktrees, defaults, recove
       continue; // a path that can't be checked may hold a folder
     }
     const onRemote = !off.has(tip);
-    const keep = held ?? (used === null ? READ_FAILED : onRemote ? null : NO_REMOTE);
+    const keep = held ?? (used.unread ? READ_FAILED : onRemote ? null : NO_REMOTE);
     items.push({ name: branch, path, main, branch, tip, stranded: true, onRemote, keep, tag: keep ? null : tagOf({ main, stranded: branch, tip, ...(recoverable ? { recoverable } : {}) }) });
   }
   return items;
@@ -2037,7 +2067,7 @@ function removeAll(git, items, { yes, override }, platform, again, stopper) {
     if (item.stranded) {
       if (!item.tag || !wanted.delete(item.tag)) continue;
       const head = `stranded branch ${esc(item.name)}`;
-      const d = stopped ? { ok: false, why: 'the run stopped before it' } : deleteBranch(git, /** @type {string} */ (item.main), item.name, item.tip ?? '');
+      const d = stopped ? { ok: false, why: 'the run stopped before it' } : deleteBranch(git, /** @type {string} */ (item.main), item.name, item.tip ?? '', platform);
       counts[d.ok ? 'removed' : 'left'] += 1;
       lines.push(d.ok ? `${head}: deleted; it was at ${item.tip}` : `${head}: left: ${d.why}`, ...(d.stderr === undefined ? [] : [gitSaid(d.stderr, [[/** @type {string} */ (item.main), '<repo>']], platform)]));
       continue;
@@ -2198,7 +2228,7 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
   }
   if (!ok) return left(refusedFor(f), [...note, ...relock]);
   // The folder and git's record went, so the worktree counts as removed, whatever its branch does (PACT-267).
-  const deleted = f.branch === null || f.branchKept ? { ok: true } : deleteBranch(git, main, f.branch, f.tip);
+  const deleted = f.branch === null || f.branchKept ? { ok: true } : deleteBranch(git, main, f.branch, f.tip, platform);
   const tail = !deleted.ok ? `; branch ${esc(f.branch)} kept: ${deleted.why}` : deleted.pinned ? `; branch ${esc(f.branch)} was at ${f.tip}` : '';
   const why = deleted.stderr === undefined ? [] : said({ stderr: deleted.stderr });
   if (again) {

@@ -2408,7 +2408,8 @@ export const CODEX_HOOKS_TRUST_LINE = "Codex: open /hooks and trust pact-hooks a
 /**
  * Refuses a guard hook a node that is not Windows's would write into a Windows
  * home (one that holds AppData, as a WSL node sees it): the harness there runs
- * Windows commands, and a hook it can't run lets every call through.
+ * Windows commands, and a hook it can't run guards nothing: it lets every call
+ * through, or blocks every one where the entry says so.
  */
 export function checkGuardHome({ platform, windowsHome }) {
   if (platform !== 'win32' && windowsHome) refuse('guard-windows-home', `this home holds AppData, so it is a Windows one, and this node runs on ${formatPlain(platform)}: it would write a guard hook Windows can't run. Run the install with Windows' node, or turn the guard's rules off.`);
@@ -2568,19 +2569,27 @@ export const hookNodeGoneLines = path => [
 export const HOOK_NODE_NOTE = "NOTE: your Node's path holds a character a shell could misread, so the pact's hooks here start plain node, looked up on the PATH each time.";
 
 /**
+ * Makes a guard hook that can't start, crashes or runs past its timeout block the call; Claude Code and Codex let it
+ * through without this. Claude Code reads it from 2.1.295 (an older one ignores it) and Codex from 0.173.0. Antigravity has no
+ * such field.
+ * @type {[string, string]}
+ */
+const BLOCK_ON_FAILURE = ['onFailure', 'block'];
+
+/**
  * The hardened Claude Code PreToolUse hook entry for `claude.cmd` (win32) or `claude.mjs` (POSIX).
- * PACT-260: off Windows, with Claude Code's gh environment written, `node` names the install's Node by full path,
- * since the environment's `PATH` is a snapshot: a Node that later leaves it would stop the hook, and Claude Code runs a
- * call whose hook can't start. On Windows `claude.cmd` names it the same way.
+ * Off Windows, `node` names a Node by full path. The install passes none, so the entry starts plain `node`, looked up on
+ * the app's `PATH` at each call: with no Node there every call blocks, and an apply writes the same entry. A full path
+ * would block the same way once a Node upgrade removed its folder.
  * @param {{ script: string, platform: string, systemRoot?: string, node?: string | null }} opts
  */
 export function claudeGuardHookEntry({ script, platform, systemRoot, node = null }) {
   const folder = checkGuardScriptPath({ script, platform, systemRoot });
   if (platform === 'win32') {
-    return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')]]));
+    return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', `${folder}\\System32\\cmd.exe`], ['args', ['/d', '/c', 'call', script.replace(/\.mjs$/, '.cmd')]], ['timeout', new Num('15')], BLOCK_ON_FAILURE]));
   }
   if (node !== null && !POSIX_HOOK_NODE_RE.test(node)) refuse('hook-command-path', "the install's Node is not an absolute path to a program called node, so Claude Code's guard hook cannot name it.");
-  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', node ?? 'node', script]], ['timeout', new Num('15')]]));
+  return new Map(/** @type {[string, any][]} */ ([['type', 'command'], ['command', '/usr/bin/env'], ['args', ['-u', 'NODE_OPTIONS', node ?? 'node', script]], ['timeout', new Num('15')], BLOCK_ON_FAILURE]));
 }
 
 export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
@@ -2588,10 +2597,10 @@ export const CLAUDE_GUARD_MATCHER = 'Bash|PowerShell|Agent';
 /**
  * Recognizes the pact's Claude Code PreToolUse inner hook: exact type, timeout 15,
  * exact command (or System32\cmd.exe on win32), and exact args prefix + normalized
- * pathKey on the script/launcher arg. Leaves user PreToolUse hooks untouched.
+ * pathKey on the script/launcher arg, with any `onFailure` or, as older installs wrote it, none. Leaves user PreToolUse hooks untouched.
  */
 export function isClaudeGuardHook(h, claudeGuardKey, platform, expectedCommand = null) {
-  if (!isMap(h) || h.size !== 4 || h.get('type') !== 'command') return false;
+  if (!isMap(h) || h.size !== (h.has('onFailure') ? 5 : 4) || h.get('type') !== 'command') return false;
   const t = h.get('timeout');
   if (!(t instanceof Num) || t.raw !== '15') return false;
   const cmd = h.get('command');
@@ -2677,7 +2686,7 @@ export function claudeGuardPlan(live, wantEntry, { key, platform, command = null
 const shape = (/** @type {HookShape} */ o) => Object.freeze({ ...o, path: Object.freeze(o.path), more: Object.freeze(o.more) });
 /** @type {Readonly<Record<string, HookShape>>} */
 const HOOK_SHAPES = Object.freeze({
-  'guard.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-guard']], name: 'pact-guard', script: 'codex.mjs' }),
+  'guard.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-guard'], BLOCK_ON_FAILURE], name: 'pact-guard', script: 'codex.mjs' }),
   'guard.antigravity': shape({ format: 'antigravity', path: ['pact-guard', 'PreToolUse'], matcher: 'run_command|manage_task|send_command_input', more: [], name: 'pact-guard', script: 'antigravity.mjs' }),
   // Legacy drop-only usage.* entries MUST stay ahead of session.* so guardMerge drops them before checking `others`.
   'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),

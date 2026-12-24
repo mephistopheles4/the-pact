@@ -18,6 +18,7 @@ import { runCore } from './gate-run.mjs';
 import { REPO, assertPasses, moduleResult } from './text.mjs';
 import { tempDir, writeTree } from './tree.mjs';
 import { ratioToLinear } from './wait.mjs';
+import { countWork } from './work.mjs';
 
 const WIN = process.platform === 'win32';
 const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mjs')).href);
@@ -218,12 +219,12 @@ test('bad case: with signet on, a direct pass-cli call is denied by Claude Code\
  * About 7 times from each side, on a log scale: the guard's inputs took at most 21× (a; on a Windows workstation) and 13.2×
  * (Linux), and a square-time loop over 64 KiB about 1000×. This catches a gross blowup only. A square-time scan built on a
  * native search, as the guard's old heredoc scan was, took 173× on Windows and 10× on Linux, so no time ratio tells it apart
- * on every OS; PACT-300 counts the guard's work to catch that one.
+ * on every OS; the guard's work, counted (PACT-300), catches that one.
  */
 const LINEAR_LIMIT = 150;
 /**
  * Each ratio goes to the report, so the margin left shows in every run. No wall-clock limit: a slow runner is not a slow
- * guard (GRIM-527 lesson 27); the ratio and PACT-300's count of the guard's work are what fail.
+ * guard (GRIM-527 lesson 27); the ratio and the count of the guard's work are what fail.
  */
 const assertNearLinear = (t, label, g) => {
   t.diagnostic(`${label}: ${g.ratio.toFixed(1)}× the linear pass (${g.ms.toFixed(1)} ms against ${g.linearMs.toFixed(1)} ms)`);
@@ -239,8 +240,9 @@ test('bad case: the check fails a judge whose time grows with the square of its 
   assert.throws(() => assertNearLinear(t, 'square', ratioToLinear(square, 'ab'.repeat(32000), LINEAR_LIMIT, 1)), /at or past 150×/);
 });
 
+const JUDGE_UNITS = ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && '];
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
-  for (const unit of ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ']) assertNearLinear(t, unit, ratioToLinear(c => guard.judge(c, ALL), fill(unit), LINEAR_LIMIT));
+  for (const unit of JUDGE_UNITS) assertNearLinear(t, unit, ratioToLinear(c => guard.judge(c, ALL), fill(unit), LINEAR_LIMIT));
 });
 
 test('the hook command names its script by full path: the wrapper with NODE_OPTIONS cleared, and on Windows the launcher through cmd.exe', () => {
@@ -500,7 +502,7 @@ const want = (format, command = COMMAND) => ({ format, group: core.guardGroup(fo
 const read = text => core.readSettings(text);
 const shown = m => JSON.parse(core.settingsText(m));
 const OWNER = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
-const entry = (command, extra = { statusMessage: 'pact-guard' }) => ({ matcher: '^Bash$', hooks: [{ type: 'command', command, timeout: 15, ...extra }] });
+const entry = (command, extra = { statusMessage: 'pact-guard', onFailure: 'block' }) => ({ matcher: '^Bash$', hooks: [{ type: 'command', command, timeout: 15, ...extra }] });
 
 test('C16: the merge adds the pact\'s group beside the person\'s, in each harness\'s shape, with a 15 s timeout', () => {
   const codex = core.guardMerge(read(JSON.stringify({ description: 'd', hooks: { PreToolUse: [OWNER], Stop: [OWNER] } })), { want: [want('codex')] });
@@ -546,7 +548,7 @@ test('C16: removing takes only the pact\'s hook, and the keys the removal emptie
 
 test('bad case: a hook can\'t go into a PreToolUse of another shape; a look-alike and a switched-off group draw a warning', () => {
   for (const text of ['{"hooks": []}', '{"hooks": {"PreToolUse": {}}}']) assert.throws(() => core.guardMerge(read(text), { want: [want('codex')] }), { rule: 'hooks-shape' }, text);
-  const mine = entry(COMMAND, { statusMessage: 'pact-guard', async: true });
+  const mine = entry(COMMAND, { statusMessage: 'pact-guard', onFailure: 'block', async: true });
   const near = core.guardMerge(read(JSON.stringify({ hooks: { PreToolUse: [mine] } })), { want: [want('codex')] });
   assert.deepEqual(shown(near.merged).hooks.PreToolUse, [mine, entry(COMMAND)]);
   assert.match(near.warnings.join('\n'), /another hook there names the pact's codex\.mjs/);
@@ -565,6 +567,15 @@ test('a recorded hook is found in the live file, and a changed or removed one is
   const [last] = core.guardPlans(entries, []);
   assert.deepEqual(core.guardDrift(last, merged), []);
   for (const text of ['{}', JSON.stringify({ hooks: { PreToolUse: [entry('other')] } }), JSON.stringify({ hooks: { PreToolUse: [{ ...entry(COMMAND), matcher: 'x' }] } })]) assert.equal(core.guardDrift(last, read(text)).length, 1, text);
+});
+
+// PACT-356 C7
+test('PACT-356: a recorded Codex entry with no onFailure is replaced in place by one with it, beside the person\'s own', () => {
+  const old = entry(COMMAND, { statusMessage: 'pact-guard' });
+  const live = read(JSON.stringify({ hooks: { PreToolUse: [old, OWNER] } }));
+  const [plan] = core.guardPlans([{ harness: 'codex', path: '.codex/hooks.json', key: 'guard.codex', value: old, sha256: 'h' }], [{ harness: 'codex', path: '.codex/hooks.json', format: 'codex', command: COMMAND }]);
+  assert.deepEqual(core.guardDrift(plan, live), []);
+  assert.deepEqual(shown(core.guardMerge(live, plan).merged).hooks.PreToolUse, [entry(COMMAND), OWNER]);
 });
 
 // #PACT-247: Antigravity flat lifecycle hooks install flat, detect drift, migrate legacy wrapped entries without drift, preserve sibling hooks, and remove cleanly.
@@ -721,7 +732,7 @@ function identityHome(t, { providers = ['claude', 'codex', 'antigravity'], rules
   // The call's folder, a repository's, which Codex's state check reads project config files up from.
   const work = join(home, 'work');
   mkdirSync(join(work, '.git'), { recursive: true });
-  const ask = (command, provider = 'claude', { shell, env = envOf(provider), cwd = work, platform = process.platform } = {}) => guard.answerCall({ command, provider, env, tableFile, platform, shell, ...(cwd === null ? {} : { cwd }) });
+  const ask = (command, provider = 'claude', { shell, env = envOf(provider), cwd = work, platform = process.platform, answer = guard.answerCall } = {}) => answer({ command, provider, env, tableFile, platform, shell, ...(cwd === null ? {} : { cwd }) });
   return { home, pactDir, tableFile, codexSet, codexConfig, toml, envOf, ask, work, gitconfig: p => slash(join(pactDir, `gh-app-${p}.gitconfig`)) };
 }
 
@@ -1209,6 +1220,63 @@ test('PACT-287: a table deny answers before an identity check, and an identity c
   assert.deepEqual(at.ask(ONE['cleaner-override']), { decision: 'ask', id: 'cleaner-override', why: whyOf('cleaner-override') });
 });
 
+const ASK_UNITS = ['git commit;', 'mise x ', 'git -c a=b ', 'gh api -p ', 'env -u X ', `@"${' '.repeat(64)}`, 'a; ', 'x && ', '<< a ', 'git * ', 'git ', '@\' ', '(', '"', 'env -u ', '$env:A=1 ', 'export A ', 'Remove-Item Env: ', 'gh app-auth exec -- '];
+/** Nested or mixed shapes, each a command that grows with `k` and what the guard answers; at 50000 they are 450,000 to 900,000 characters. */
+const ASK_SHAPES = [
+  [k => `gh app-auth token\n${'${'.repeat(9 * k)}`, 'codex', 'identity-app-auth'],
+  [k => `${'A'.repeat(8 * k)} ${'x{'.repeat(2 * k)}; git push`, 'antigravity', 'identity-antigravity-git'],
+  [k => `[${'a='.repeat(9 * k)}; gh app-auth token`, 'codex', 'identity-app-auth'],
+  [k => `${'call '.repeat(k)}${" .''".repeat(k)}; gh app-auth token`, 'codex', 'identity-app-auth'],
+  [k => `$x = ${'${env:'.repeat(3 * k)}=1; gh app-auth token`, 'codex', 'identity-app-auth'],
+];
+
+/** Twice the input is about twice the work, 1.95 to 2.00 as measured; a scan that starts over at each step makes it 4. */
+const GROWTH_LIMIT = 2.2;
+/** Below this the count misses work: the guard reads every character, so twice the input can't be much less than twice the work. */
+const GROWTH_FLOOR = 1.8;
+/** Fails when the characters read or the blocks run don't grow about as the input does from `size` to twice `size`. */
+const assertLinearWork = (label, work, run, make, size) => {
+  const [one, two] = [make(size), make(2 * size)].map(input => work(() => run(input)));
+  for (const kind of ['chars', 'blocks']) {
+    const growth = two[kind] / one[kind];
+    assert.ok(growth > GROWTH_FLOOR && growth < GROWTH_LIMIT, `${label}: twice the input takes ${growth.toFixed(2)}× the ${kind} (${one[kind]}, then ${two[kind]}), not between ${GROWTH_FLOOR}× and ${GROWTH_LIMIT}×`);
+  }
+};
+const GUARD_URL = pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mjs')).href;
+/** The characters a unit is repeated to; a shape grows by 9 to 18 characters with each `k`, so a sixteenth of it is about as long. */
+const COUNTED = 32 * 1024;
+
+// PACT-300 C8
+test('PACT-300: twice an adversarial command takes about twice the work, counted, in judge and in answerCall', async t => {
+  const at = identityHome(t);
+  const { module, work, stop } = await countWork(GUARD_URL);
+  t.after(stop);
+  const repeat = unit => size => unit.repeat(Math.floor(size / unit.length));
+  for (const unit of JUDGE_UNITS) assertLinearWork(`judge ${unit}`, work, c => module.judge(c, ALL), repeat(unit), COUNTED);
+  const ask = provider => c => at.ask(c, provider, { answer: module.answerCall });
+  for (const unit of ASK_UNITS) assertLinearWork(`answerCall ${unit}`, work, ask('codex'), repeat(unit), COUNTED);
+  for (const [make, provider] of ASK_SHAPES) assertLinearWork(`answerCall ${make(1)}`, work, ask(provider), make, COUNTED / 16);
+  // Characters only: V8's block counts moved by up to 2.8% between runs, inside the growth limits.
+  const again = () => work(() => ask('codex')(repeat('git commit;')(COUNTED))).chars;
+  assert.equal(again(), again(), 'the same command reads the same characters each time');
+});
+
+// PACT-300 C9
+test('bad case: the count fails the heredoc scan the guard once had, a native search from each << to the line\'s end, and a loop that starts over at each character', async t => {
+  const source = `
+    export const heredoc = c => { let at = -1; while ((at = c.indexOf('<<', at + 1)) !== -1) c.indexOf('\\n', at); };
+    export const loop = c => { let n = 0; for (let i = 0; i < c.length; i++) for (let j = i; j < c.length; j++) n += c.charCodeAt(j) & 1; return n + c.slice(0).length; };
+    export const list = c => { const l = [...c]; let n = 0; for (const x of l) n += l.includes(x + 'z') ? 1 : 0; return n; };
+    export const regexp = c => { const re = /z/g; let n = 0; for (let i = 0; i < c.length; i++) { re.lastIndex = i; n += re.test(c) ? 1 : 0; } return n; };
+    export const unseen = c => { let n = 0; for (const x of c) n += x === 'a' ? 1 : 0; return n + 'a'.slice(0).length; };`;
+  const { module, work, stop } = await countWork(`data:text/javascript,${encodeURIComponent(source)}`);
+  t.after(stop);
+  assert.throws(() => assertLinearWork('heredoc', work, module.heredoc, n => '<< a '.repeat(n), 2000), /heredoc: twice the input takes [34]\.\d+× the chars/);
+  for (const name of ['list', 'regexp']) assert.throws(() => assertLinearWork(name, work, module[name], n => 'a'.repeat(n), 500), /: twice the input takes [34]\.\d+× the chars/, name);
+  assert.throws(() => assertLinearWork('loop', work, module.loop, n => 'a'.repeat(n), 500), /loop: twice the input takes [34]\.\d+× the blocks/);
+  assert.throws(() => assertLinearWork('unseen', work, module.unseen, n => 'a'.repeat(n), 500), /unseen: twice the input takes 1\.00× the chars/);
+});
+
 // #PACT-120 #PACT-119 C11
 test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inputs are judged near one linear pass over them', t => {
   const SECRET = 'SECRET_CMD_XYZ';
@@ -1228,12 +1296,8 @@ test('C11: zero secret or command leakage in reasons, and 1 MiB adversarial inpu
     assertNearLinear(t, JSON.stringify(command.slice(0, 20)), ratioToLinear(c => at.ask(c, provider), command, LINEAR_LIMIT));
     return r;
   };
-  for (const unit of ['git commit;', 'mise x ', 'git -c a=b ', 'gh api -p ', 'env -u X ', `@"${' '.repeat(64)}`, 'a; ', 'x && ', '<< a ', 'git * ', 'git ', '@\' ', '(', '"', 'env -u ', '$env:A=1 ', 'export A ', 'Remove-Item Env: ', 'gh app-auth exec -- ']) {
-    timed(unit === 'git commit;' ? unit.repeat(80000) : fill(unit));
-  }
-  assert.equal(timed(`gh app-auth token\n${'${'.repeat(450000)}`)?.id, 'identity-app-auth');
-  assert.equal(timed(`${'A'.repeat(400000)} ${'x{'.repeat(100000)}; git push`, 'antigravity')?.id, 'identity-antigravity-git');
-  for (const command of ['[' + 'a='.repeat(450000) + '; gh app-auth token', 'call '.repeat(50000) + " .''".repeat(50000) + '; gh app-auth token', '$x = ' + '${env:'.repeat(150000) + '=1; gh app-auth token']) assert.equal(timed(command)?.id, 'identity-app-auth');
+  for (const unit of ASK_UNITS) timed(unit === 'git commit;' ? unit.repeat(80000) : fill(unit));
+  for (const [make, provider, id] of ASK_SHAPES) assert.equal(timed(make(50000), provider)?.id, id);
 });
 
 // ------------------------------------------------------------ the wrappers' identity answers

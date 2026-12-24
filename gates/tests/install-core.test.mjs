@@ -2151,9 +2151,9 @@ test('the identity gitconfig split finds the owner\'s lines below the marker, an
 // #PACT-122 #PACT-119 C8: exact entry shapes on Windows and POSIX, matcher matching, in-place updates preserving owner hooks, and clean removal.
 test('hardened hook entry shapes, planner transitions, and live settings checks behave cleanly across platforms', () => {
   const posix = core.claudeGuardHookEntry({ script: '/home/u/.pact/guard/claude.mjs', platform: 'linux', systemRoot: null });
-  assert.deepEqual(JSON.parse(core.settingsText(posix)), { type: 'command', command: '/usr/bin/env', args: ['-u', 'NODE_OPTIONS', 'node', '/home/u/.pact/guard/claude.mjs'], timeout: 15 });
+  assert.deepEqual(JSON.parse(core.settingsText(posix)), { type: 'command', command: '/usr/bin/env', args: ['-u', 'NODE_OPTIONS', 'node', '/home/u/.pact/guard/claude.mjs'], timeout: 15, onFailure: 'block' });
   const win = core.claudeGuardHookEntry({ script: 'C:\\Users\\u\\.pact\\guard\\claude.mjs', platform: 'win32', systemRoot: 'c:\\WINDOWS\\' });
-  assert.deepEqual(JSON.parse(core.settingsText(win)), { type: 'command', command: 'C:\\Windows\\System32\\cmd.exe', args: ['/d', '/c', 'call', 'C:\\Users\\u\\.pact\\guard\\claude.cmd'], timeout: 15 });
+  assert.deepEqual(JSON.parse(core.settingsText(win)), { type: 'command', command: 'C:\\Windows\\System32\\cmd.exe', args: ['/d', '/c', 'call', 'C:\\Users\\u\\.pact\\guard\\claude.cmd'], timeout: 15, onFailure: 'block' });
 
   const posixKey = '/home/u/.pact/guard/claude.mjs';
   const winKey = 'c:/users/u/.pact/guard/claude.cmd';
@@ -2199,6 +2199,15 @@ test('hardened hook entry shapes, planner transitions, and live settings checks 
   const renamed = core.claudeGuardPlan(older, posix, { key: posixKey, platform: 'linux' });
   assert.equal(renamed.op, 'updated');
   assert.deepEqual(JSON.parse(core.settingsText(renamed.hooks)).PreToolUse, [{ matcher: 'Bash|PowerShell|Agent', hooks: [ours] }, { matcher: 'Edit', hooks: [userHook] }]);
+
+  // PACT-356: an entry with no onFailure, as older installs wrote it, or with another one is the pact's: updated in place, and removed.
+  for (const onFailure of [undefined, 'continue']) {
+    const was = core.readSettings(json({ hooks: { PreToolUse: [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [{ ...ours, onFailure }] }] } }));
+    const closed = core.claudeGuardPlan(was, posix, { key: posixKey, platform: 'linux' });
+    assert.equal(closed.op, 'updated');
+    assert.deepEqual(JSON.parse(core.settingsText(closed.hooks)).PreToolUse, [{ matcher: core.CLAUDE_GUARD_MATCHER, hooks: [ours] }]);
+    assert.deepEqual(core.claudeGuardPlan(was, null, { key: posixKey, platform: 'linux' }), { hooks: undefined, op: 'removed' });
+  }
 
   // Removal drops only our hook and removes the root hooks map if nothing remains.
   const removed = core.claudeGuardPlan(new Map([['hooks', fixed.hooks]]), null, { key: posixKey, platform: 'linux', command: '/usr/bin/env' });

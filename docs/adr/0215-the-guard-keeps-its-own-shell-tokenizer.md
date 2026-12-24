@@ -18,7 +18,7 @@ The faults found go upstream as reports the owner files. The question reopens on
   - on deep backtick nesting, its recovered tree loses a `gh pr create`.
 
   It also adds 40 to 50 ms to every hook call. The guard loads in about 5 ms.
-- **Adopting both parsers, as the scan proposed.** Not taken. `tree-sitter-powershell` misses 43 commands in PowerShell that pwsh parses without error, such as `/usr/bin/git …`, `-\u` in a parameter and the command after `$env:X = …;`. It also ran past 60 s on one 900 KB input, against the hook's 15 s timeout. A timed-out hook lets the call through, so this would loosen the guard.
+- **Adopting both parsers, as the scan proposed.** Not taken. `tree-sitter-powershell` misses 43 commands in PowerShell that pwsh parses without error, such as `/usr/bin/git …`, `-\u` in a parameter and the command after `$env:X = …;`. It also ran past 60 s on one 900 KB input, against the hook's 15 s timeout. A timed-out hook blocks the call in Claude Code and Codex, so this would stop a call the guard now judges, and in Antigravity it lets the call through, so there it would loosen the guard.
 - **`tree-sitter-bash`.** Not a candidate. It drops the words after a mid-command redirect and loses commands after some heredocs.
 - **pwsh's own parser at runtime.** Out: the guard spawns nothing.
 
@@ -65,3 +65,7 @@ Today's results against Coverage:
 | The guard | 0 missed | 0 missed; 672 of 902 commands match it exactly |
 | sh-syntax | 3 missed; it also rejects 36 inputs | not a PowerShell reader |
 | tree-sitter-powershell | not a bash reader | 43 missed; one parse runs past 60 s |
+
+## How this was decided
+
+- **2026-12-23.** PACT-356: a timed-out hook blocks the call in Claude Code and Codex. Only the reason about the timeout changed; the decision stands.

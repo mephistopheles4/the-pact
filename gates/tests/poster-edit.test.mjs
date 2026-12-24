@@ -57,8 +57,8 @@ function items(body = SIGNED, user = ME) {
   };
 }
 
-/** A gh that answers the login and repo reads, item reads and PATCHes, recording each call. `tamper` changes a read made after a PATCH. */
-function world({ store = items(), tamper = x => x, fail = {} } = {}) {
+/** A gh that answers the login and repo reads, item reads and PATCHes, recording each call. `tamper` changes a read made after a PATCH; `repo` is the one repo there is, and `owner` the owner GitHub gives for it. */
+function world({ repo = TARGET, owner = repo.split('/')[0], store = items(), tamper = x => x, fail = {} } = {}) {
   const calls = [];
   let patched = false;
   const gh = (args, input) => {
@@ -69,7 +69,7 @@ function world({ store = items(), tamper = x => x, fail = {} } = {}) {
     const failed = fail[`${method} ${after}`] ?? fail[`${method} ${path} ${after}`];
     if (failed) return { ok: false, stdout: '', stderr: failed };
     if (method === 'GET' && path === 'user') return { ok: true, stdout: JSON.stringify({ login: ME }), stderr: '' };
-    if (method === 'GET' && path === `repos/${TARGET}`) return { ok: true, stdout: JSON.stringify({ owner: { login: ME } }), stderr: '' };
+    if (method === 'GET' && path === `repos/${repo}`) return { ok: true, stdout: JSON.stringify({ owner: { login: owner } }), stderr: '' };
     if (!Object.hasOwn(store, path)) return { ok: false, stdout: '', stderr: 'HTTP 404: Not Found' };
     if (method === 'PATCH') {
       patched = true;
@@ -111,6 +111,22 @@ test('C1: each edit surface takes its fields with a signer, edits with its docum
     assert.ok(refusedBy(old, 'post/unknown', 'reason'), `${surface} with a reason: ${text(old)}`);
     assert.equal(w.calls.length, 0);
   }
+});
+
+// PACT-304: an edit goes by the same owner check as a post
+test('PACT-304: an edit on a repo an organization owns goes out once, and one on a repo GitHub now gives another owner is refused before the item is read', t => {
+  const repo = 'some-org/sandbox';
+  const surface = 'issue-comment-edit';
+  const change = d => ({ ...d, repo });
+  const store = { [`repos/${repo}/issues/comments/9001`]: { id: 9001, body: SIGNED, user: { login: ME }, issue_url: `https://api.github.com/repos/${repo}/issues/5` } };
+  const w = world({ repo, store });
+  const r = edit(t, surface, w, { change });
+  assert.equal(last(r), `RESULT: verified ${surface} https://github.com/${repo}/issues/5#issuecomment-9001 as ${ME}`, text(r));
+  assert.equal(patches(w).length, 1);
+  const moved = world({ repo, store, owner: 'someone' });
+  const m = edit(t, surface, moved, { change });
+  assert.ok(refusedBy(m, 'owner/github', 'repo'), text(m));
+  assert.deepEqual(moved.calls.map(c => c.args.at(-1)), ['user', `repos/${repo}`]);
 });
 
 // #524 C2: fields an edit does not take (quote and intent are an ask item's)

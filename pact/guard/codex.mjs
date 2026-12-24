@@ -33,7 +33,7 @@ for (const event of ['uncaughtException', 'unhandledRejection']) {
 let code = 'input';
 try {
   // Read to the end even when it is too long: Codex counts a hook that closes
-  // its input early as failed, and lets the call through.
+  // its input early as failed, and the guard's own answer would be lost.
   const chunks = [];
   let size = 0;
   for await (const chunk of process.stdin) {

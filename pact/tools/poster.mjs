@@ -41,9 +41,10 @@
 // text, as written and as normalised copies; it refuses no token shape,
 // email address, path or session id (#326, #364, #366, #441). It runs no table,
 // fence, wrap or link check, and never rewrites the body. Before it posts, it
-// checks that the repo's owner is the gh login, by name and again by what
-// GitHub returns for the repo (owner/repo, owner/github), and reads each
-// tracker comment a quote cites (post/tracker). The scans are a backstop for
+// checks that GitHub still gives the repo the owner the post names, so a repo
+// that changed owner is noticed (owner/github), and reads each tracker comment a
+// quote cites (post/tracker). Whoever owns the repo, GitHub decides whether the
+// login or the app may write there. The scans are a backstop for
 // accidents, not a guard against a session that sets out to get past them.
 //
 // App mode (#599, T3, PACT-104, PACT-287): with an app pinned in
@@ -1797,7 +1798,7 @@ export function compare(plan, request, back, login, id, key) {
   if (plan.surface === 'pull-request') {
     text('base', plan.base, back.base?.ref);
     text('head', plan.head.branch, back.head?.ref);
-    // A repo name is matched without regard to case, as GitHub matches it; the owner was checked exactly before posting.
+    // A repo name is matched without regard to case, as GitHub matches it.
     const repo = back.head?.repo?.full_name;
     text('head repo', `${plan.repo.owner}/${plan.repo.name}`.toLowerCase(), typeof repo === 'string' ? repo.toLowerCase() : repo);
     if (typeof back.draft !== 'boolean') unusable.push('draft');
@@ -1961,8 +1962,7 @@ export const NEXT_FOR = Object.freeze({
   'as/not-app': "NEXT: an agent app is pinned, so a post goes out as the app alone. Set `as` to the app's bot login, `<slug>[bot]`, as ~/.pact/github.json names it for your provider, and post again.",
   'as/missing': "NEXT: GH_TOKEN or GITHUB_TOKEN is set, so the post must name who it posts as. Set `as` to the login that token belongs to and post again, or unset the token to post as your gh login.",
   'as/differs': "NEXT: `as` must be the login gh posts as. Set `as` to that login (`gh api user` names it), or drop `as`, and post again; never switch gh's login to make it fit.",
-  'owner/repo': "NEXT: the poster posts only to a repo the posting identity's owner owns. Check `repo` against the item's page; for a repo someone else owns, tell the owner, and post nothing.",
-  'owner/github': "NEXT: GitHub says the repo has another owner now (a rename or a transfer). Check `repo` against the item's page and post again with the right name; if it moved to someone else, tell the owner, and post nothing.",
+  'owner/github': "NEXT: GitHub says the repo has another owner now (a rename or a transfer). Check `repo` against the item's page and post again with the right name; if it isn't the repo you meant any more, tell the owner, and post nothing.",
   'owner/head': "NEXT: a pull request's `head` names a branch in the post's own repo: drop the `<owner>:` part, or make it the repo's owner, and post again.",
   'pin/programs': "NEXT: the install's record of where gh and gh-app-auth are is missing, or names a path that is not a regular file, so nothing was sent. Tell the owner, who runs the install's dry run and then the apply it prints; post nothing meanwhile.",
   'pin/check': "NEXT: the pinned app's gh-app-auth config doesn't match ~/.pact/github.json, or couldn't be read, so nothing was sent. Tell the owner, who runs the install's dry run and reruns setup with the command the dry run printed; post nothing meanwhile.",
@@ -2071,7 +2071,6 @@ function send(s, io, app) {
     if (app) {
       login = app.bot;
       who = { post: login, owner: app.owner.login, bot: login };
-      if (plan.repo.owner !== app.owner.login) return refused([{ rule: 'owner/repo', where: 'repo' }]);
     } else {
       const token = envValue(io.env, 'GH_TOKEN') || envValue(io.env, 'GITHUB_TOKEN');
       if (token && plan.as === undefined) return refused([{ rule: 'as/missing', where: 'as' }]);
@@ -2079,21 +2078,18 @@ function send(s, io, app) {
       const me = io.gh(ghArgs('GET', 'user', false));
       login = me.ok ? parseJson(me.stdout)?.login : undefined;
       if (!isLogin(login)) return { code: 4, lines: [...(me.ok ? ['the login read gave no login'] : [saidLine(me.stderr, ctx)]), 'RESULT: unavailable'] };
-      const wrong = [];
-      if (plan.as !== undefined && plan.as !== login) wrong.push({ rule: 'as/differs', where: 'as' });
-      if (plan.repo.owner !== login) wrong.push({ rule: 'owner/repo', where: 'repo' });
-      if (wrong.length) return refused(wrong);
+      if (plan.as !== undefined && plan.as !== login) return refused([{ rule: 'as/differs', where: 'as' }]);
       who = { post: login, owner: login };
     }
 
-    // The owner GitHub gives for the repo, which follows a rename or a
-    // transfer, so a name the login once owned can't carry a post elsewhere.
-    // In app mode the owner is the pinned one, by id.
+    // The owner GitHub gives for the repo, which follows a transfer or an
+    // owner's rename. It misses a repo renamed under the same owner, and an
+    // old owner name someone else has taken since. GitHub's logins ignore
+    // capitals, so this does too.
     const repoRead = get(ghArgs('GET', `repos/${plan.repo.owner}/${plan.repo.name}`, false));
-    const repoOwner = repoRead.ok ? parseJson(repoRead.stdout)?.owner : undefined;
-    const owner = app ? repoOwner?.id : repoOwner?.login;
-    if (app ? !Number.isSafeInteger(owner) : !isLogin(owner)) return { code: 4, lines: [...(repoRead.ok ? ['the repo read gave no owner'] : [saidLine(repoRead.stderr, ctx)]), 'RESULT: unavailable'] };
-    if (owner !== (app ? app.owner.id : login)) return refused([{ rule: 'owner/github', where: 'repo' }]);
+    const owner = repoRead.ok ? parseJson(repoRead.stdout)?.owner?.login : undefined;
+    if (!isLogin(owner)) return { code: 4, lines: [...(repoRead.ok ? ['the repo read gave no owner'] : [saidLine(repoRead.stderr, ctx)]), 'RESULT: unavailable'] };
+    if (owner.toLowerCase() !== plan.repo.owner.toLowerCase()) return refused([{ rule: 'owner/github', where: 'repo' }]);
     checkedLogin = login;
     if (edit) return editItem(plan, p, args, who, io, ctx, st => { phase = st; });
     if (tracked) {

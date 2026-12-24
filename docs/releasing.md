@@ -75,10 +75,12 @@ request opens.
 
 ## The first npm publish
 
-It waits for the first release whose launcher takes `--main`. `v1.1.0` has no
-`--main`, so it is out on GitHub only.
+`1.2.0` is the first version on npm. `v1.1.0` is out on GitHub only, because its
+launcher has no `--main`. A later publish follows
+[Publish the launcher](#publish-the-launcher).
 
-Do it all in one sitting. Before you merge that release's pull request:
+These are the first publish's steps, all in one sitting. Before you merge that
+release's pull request:
 
 1. Check that your GitHub account signs in with a passkey or security key, and
    that you keep its recovery codes offline.
@@ -105,8 +107,6 @@ Then, in this order:
    `npx @mephistopheles4/the-pact@latest --default --home <that folder>`: that
    release's dry run, then the question. Answer no. Run it once more with
    `--main` added: it says that main is untested, then asks. Answer no.
-5. Have a session take the "It works once the launcher is on npm" sentence out
-   of [the install how-to](install.md#install-from-a-release).
 
 ## Publish the launcher
 

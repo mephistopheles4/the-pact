@@ -20,7 +20,8 @@ A check the threat model names as a control stays: the threat model relies on it
 | The read-back compare and every exit code | The poster's core job |
 | The poster never rewrites a body | A rewrite would post text the session never wrote; what lands is what it wrote and checked |
 | `as/not-app`, `pin/check`, `app/token` | A control with an app |
-| `owner/repo`, `owner/github`, `as/missing`, `as/differs` | An app's token covers the repo, but nothing else does without one. GitHub follows a renamed or transferred repo, so the poster asks it who owns the repo: a name the login once owned can't carry a post to its new owner |
+| `as/missing`, `as/differs` | With no app, nothing else says which login a post goes out as |
+| `owner/github` | GitHub follows a renamed or transferred repo, so the poster asks it who owns the repo and refuses one whose owner changed. It misses a repo renamed under the same owner, and an old owner name someone else has taken since. Who owns the repo is otherwise no reason to refuse; the login's or the app's own access decides |
 | The decision mark and owned lines (`edit/decision`, `post/owned-line`), read as plain text and after NFKC | With no app, a forged "Owner decision, from chat." under the owner's login counts as the owner's decision |
 | The `file/` rules and `text/body-length` | Small, and no read of the wrong file |
 | The ask and read-back machinery | It carries out `review.md`'s record rules, which neither the threat model nor an app does |
@@ -60,3 +61,4 @@ It can't see a live value, so it can't replace `secret/env`. Matching token shap
 
 - **2026-11-26.** PACT-115, Standard tier. The owner picked from the audit: keep, slim the scan, cut the six accident checks, no gitleaks, no security pair. The spec had two rounds of the spec pair. The lead relayed the owner's answer on the scan's floor, and confirmed the build's pick on encoded hidden characters, flagged for the owner. At Test, after a high finding, the lead picked a run of the security pair on the scan, flagged for the owner.
 - **2026-12-23.** PACT-401: the scan's names and its one npm package are written as PACT-294 left them.
+- **2026-12-24.** PACT-304: `owner/repo`, which refused a repo the login or the pinned owner doesn't own, goes on the owner's word. `owner/github` compares GitHub's answer with the owner the post names.
