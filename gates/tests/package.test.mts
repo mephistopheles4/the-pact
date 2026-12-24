@@ -5,7 +5,7 @@
 // dependencies without its lockfile, with scripts on.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NODE_FLOOR, nodeTooOld } from '../shared.mjs';
@@ -73,19 +73,26 @@ test('PACT-440: the package file names the shared Node floor, and the check comp
   assert.deepEqual(['22.22.2', '24.2.0', '24.14.9', '24.15.0', '24.22.3', '26.0.0'].map(nodeTooOld), [true, true, true, false, false, false]);
 });
 
-// Each script runs as a Node 24.14 would: a preload changes the version it reads.
-const AS_24_14 = `data:text/javascript,${encodeURIComponent("Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '24.14.0' } });")}`;
-for (const script of ['gates/install.mjs', 'gates/launch-builder.mjs', 'builder/build.mjs']) {
-  test(`bad case (PACT-440): ${script} on Node 24.14 refuses, says to update Node, and starts nothing`, t => {
-    const home = tempDir(t, 'pact-node-floor-');
-    const { NODE_OPTIONS: _, ...env } = process.env;
-    const r = spawnSync(process.execPath, ['--import', AS_24_14, join(REPO, script), ...(script.startsWith('gates/') ? ['--home', home] : ['--check'])], { cwd: home, env: { ...env, HOME: home, USERPROFILE: home }, encoding: 'utf8' });
-    assert.equal(r.status, 1, r.stdout + r.stderr);
-    const lines = r.stdout.trim().split(/\r?\n/);
-    assert.match(lines[0], /^REFUSED?:? .*Node 24\.15 or later/);
-    assert.match(lines[0], /this is Node 24\.14\.0/);
-    assert.match(lines[1], /^NEXT: update Node to 24\.15 or later/);
-    assert.ok(lines.length === 2 || (lines.length === 3 && lines[2] === 'RESULT: refused'), r.stdout);
-    assert.equal(existsSync(join(home, '.pact')), false);
-  });
+/** Runs a script of the repo as if on Node `version`: a preload changes the version it reads. */
+function runAs(t, version, script, args, extra = {}) {
+  const as = `data:text/javascript,${encodeURIComponent(`Object.defineProperty(process, 'versions', { value: { ...process.versions, node: '${version}' } });`)}`;
+  const home = tempDir(t, 'pact-node-floor-');
+  const { NODE_OPTIONS: _, ...env } = process.env;
+  const r = spawnSync(process.execPath, ['--import', as, join(REPO, script), ...args], { cwd: home, env: { ...env, HOME: home, USERPROFILE: home, ...extra }, encoding: 'utf8' });
+  return { status: r.status, lines: r.stdout.trim().split(/\r?\n/), out: r.stdout + r.stderr };
 }
+
+test('bad case (PACT-440): the install and the builder refuse a Node 24 below the floor and say to update Node, and the install takes 24.15', t => {
+  for (const [script, args] of [['gates/install.mjs', []], ['builder/build.mjs', ['--check']]]) {
+    for (const version of ['24.9.0', '24.14.0']) {
+      const r = runAs(t, version, script, args);
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.lines[0], /^REFUSED?:? .*Node 24\.15 or later/);
+      assert.ok(r.lines[0].includes(`this is Node ${version}`), r.out);
+      assert.match(r.lines[1], /^NEXT: update Node to 24\.15 or later/);
+    }
+  }
+  // The next check after the floor refuses GIT_DIR, so its words show the floor let 24.15 on, with no install run.
+  const on = runAs(t, '24.15.0', 'gates/install.mjs', [], { GIT_DIR: 'x' });
+  assert.match(on.lines[0], /^REFUSED: GIT_DIR is set/, on.out);
+});

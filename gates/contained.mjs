@@ -15,7 +15,7 @@
 // a link, so this one look at what is there stays.
 //
 // Messages name only the caller's fixed file names, never a path or content.
-// Node 20 or later, ESM.
+// Node 24.15 or later, ESM.
 
 import { closeSync, constants, lstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';

@@ -36,7 +36,7 @@
 // It prints "REVIEW <sha256 of the rules written> <sha256 of the diff
 // written>[ <sha256 of the work file written>]" and "RESULT: pass", or FAIL lines and "RESULT: fail" with exit 1.
 // Like seam A, it never echoes a path from the command line or a file's
-// content. No switch turns a check off. Node 20 or later, ESM.
+// content. No switch turns a check off. Node 24.15 or later, ESM.
 
 import { createHash } from 'node:crypto';
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';

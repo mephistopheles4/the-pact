@@ -428,10 +428,19 @@ const processListeners = () => [...['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'e
 // The prompt starts on its next immediate after it is called, and drops keys that come sooner; this waits for that start.
 const listening = () => afterImmediates();
 
-test('setup reads the token with echo off: raw mode on before the prompt renders or reads a key, nothing typed written back, raw mode off and no listener left after', async () => {
+test('setup reads the token with echo off: raw mode on before the prompt renders or reads a key, nothing typed written back, raw mode off and no listener left after', async t => {
   const { s, log } = ttyInput();
   const before = [listeners(s), processListeners()];
   const written = [];
+  // What reaches the real terminal while the prompt runs, passed on, since the test runner writes there too.
+  const shown = [];
+  for (const out of [process.stdout, process.stderr]) {
+    const { write } = out;
+    t.mock.method(out, 'write', function (...args) {
+      shown.push(String(args[0]));
+      return write.apply(out, args);
+    });
+  }
   const read = readHidden(s, w => written.push(w));
   assert.deepEqual(log, ['raw true, read false'], 'raw mode is on before readHidden returns, so before the first render');
   await listening();
@@ -440,6 +449,7 @@ test('setup reads the token with echo off: raw mode on before the prompt renders
   assert.equal(await read, 'pst_abd::key');
   assert.equal(log.at(-1), 'raw false, read false');
   assert.deepEqual(written, ['\n'], 'nothing typed is echoed');
+  assert.deepEqual(shown.filter(w => /pst_|input is masked/.test(w)), [], 'the package draws nothing on the real terminal');
   assert.deepEqual([listeners(s), processListeners()], before, 'no listener is left on the input or the process');
   const notTty = ttyInput().s;
   notTty.setRawMode = () => { throw new Error('not a terminal'); };
@@ -458,7 +468,7 @@ test('setup refuses the token on Ctrl+D, at the start of a line or after text, o
     assert.equal(log.at(-1), 'raw false, read false', name);
     assert.deepEqual([listeners(s), processListeners()], before, name);
   }
-  // Control: Ctrl+T, the package's mask toggle, is off, so it neither shows the token nor stops the read.
+  // Control: Ctrl+T, the package's mask toggle, doesn't stop the read.
   const { s } = ttyInput();
   const read = readHidden(s, () => {});
   await listening();

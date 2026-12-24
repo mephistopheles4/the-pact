@@ -2,7 +2,7 @@
 // and the project install (gates/project.mjs), so both compare folders the same
 // way: real paths (links, junctions and short names resolved by the system),
 // case-folded on Windows and macOS, matched on whole segments, never as a
-// string prefix. Nothing here runs on import. Node 20 or later, ESM.
+// string prefix. Nothing here runs on import. Node 24.15 or later, ESM.
 
 import { realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';

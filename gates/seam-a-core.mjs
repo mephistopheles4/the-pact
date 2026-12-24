@@ -55,7 +55,7 @@
 // The strict JSON reader, the text scanner, the safe-path test, the name
 // filter and the report and refusal types live in shared.mjs (#91).
 //
-// Node 20 or later, ESM; packages load through pact/deps-load.mjs.
+// Node 24.15 or later, ESM; packages load through pact/deps-load.mjs.
 
 import { createHash } from 'node:crypto';
 import * as nodeFs from 'node:fs';
