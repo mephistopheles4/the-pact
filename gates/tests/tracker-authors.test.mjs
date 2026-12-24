@@ -181,8 +181,10 @@ const runWorld = tree => check(['pr', '7'], fakeRun(JSON.parse(tree['world.json'
     { id: 'empty', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, ''), fails: ['stop/empty'], why: 'a call prints nothing' },
     { id: 'not-json', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, 'CANARY-not-json'), fails: ['stop/shape'], why: 'a call prints text that is not JSON, on the one list no count checks' },
     { id: 'non-array-page', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, '"CANARY-page"'), fails: ['stop/shape'], why: 'a page that is not a JSON array' },
+    { id: 'list-item-not-object', plant: setPath(`${R}/pulls/7/commits?per_page=100&page=1`, '[1]'), fails: ['stop/shape'], why: 'a commits page whose one item is not a record, so its count still matches' },
     { id: 'item-not-object', plant: setPath(`${R}/pulls/7`, '[]'), fails: ['stop/shape'], why: 'the PR read is not an object' },
     { id: 'user-without-login', plant: setPath('user', '{"name":"CANARY-name"}'), fails: ['stop/shape'], why: 'the user record has no login' },
+    { id: 'user-with-empty-login', plant: setPath('user', '{"login":""}'), fails: ['stop/shape'], why: 'the user record has an empty login' },
     { id: 'head-not-a-commit', plant: recs(r => ((r.pull.head.sha = `${SHA}\n${SHA}`), (r.commits[0].sha = r.pull.head.sha))), fails: ['stop/shape'], why: 'a head commit that is not 40 hex digits alone, which the SUMMARY would print' },
     { id: 'comments-count', plant: recs(r => (r.pull.comments = 2)), fails: ['stop/count'], why: 'fewer comments read than the PR counts' },
     { id: 'review-comments-count', plant: recs(r => (r.pull.review_comments = 0)), fails: ['stop/count'], why: 'more review comments read than the PR counts' },
@@ -340,4 +342,13 @@ test('tracker authors: another account\'s body imitating a record and a SUMMARY 
   assert.deepEqual(summaries, [`SUMMARY: pr 7 as the-owner; true: pull:7@${SHA} review-comment:301 comment:101`], r.out);
   assert.equal(r.out.split('\n').filter(l => l.startsWith('RESULT:')).length, 1, r.out);
   assert.equal(r.last, 'RESULT: pass');
+});
+
+// #183 C6: an error that is no stop of the checker's own is still a stop, never a pass and never the error's text.
+test('tracker authors: an unexpected error stops with stop/shape and no content', () => {
+  const r = check(['pr', '7'], () => {
+    throw new Error('CANARY-error');
+  });
+  assert.deepEqual(r.fails, ['stop/shape'], r.out);
+  assert.equal(r.out, 'FAIL stop/shape\nRESULT: fail\n');
 });
