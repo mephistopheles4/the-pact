@@ -701,8 +701,11 @@ source; no test holds them.
 - **The decision mark and owned lines in disguise.** The checks read the source
   text, plain and after NFKC, not GitHub's rendered page, so a decision mark or
   an owned line written with a look-alike letter, markup such as bold, or an
-  entity passes. These gaps are accepted by class (threat model, Who counts as
-  you); reading GitHub's rendered page instead is #419.
+  entity passes. So does a fold opened after an escaped backtick, or one closed
+  only inside a fence. A comment opener in a closed fence, a fence marker in an
+  HTML block and a decision mark quoted in a fence are refused though the page
+  hides nothing. These gaps are accepted by class (threat model, Who counts as
+  you).
 - **A change between the read and the write.** The poster reads the item, then
   writes it; a change made between the two is overwritten unseen. An edit with no
   `read_at` widens that window to its drafting time, so a change made since, a
