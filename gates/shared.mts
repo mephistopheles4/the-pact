@@ -65,9 +65,9 @@ const WORK_DEST = '.pact/work.md';
 // The form of a harness's id.
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 // Settings that run a command, load code or reach a tool server. Seam A refuses each by name as an object key at any
-// depth of the overlay, whatever the settings allow-list says, and the install takes each out of the live file but
-// LIVE_OWN_SETTINGS. Hard-coded here so an allow-list edit cannot unban one. `hooks` left this list in #482: the overlay
-// carries the pact's own hooks block, which the allow-list holds exactly, tokens included.
+// depth of the overlay, whatever the settings allow-list says. The install leaves one it finds in the live file and
+// warns about it, but for LIVE_OWN_SETTINGS. Hard-coded here so an allow-list edit cannot unban one. `hooks` left this
+// list in #482: the overlay carries the pact's own hooks block, which the allow-list holds exactly, tokens included.
 const BANNED_SETTINGS = Object.freeze(['mcpServers', 'statusLine', 'fileSuggestion', 'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'otelHeadersHelper', 'enabledPlugins', 'extraKnownMarketplaces', 'enableAllProjectMcpServers', 'enabledMcpjsonServers']);
 // The agents the pact retired (#302). A setting that names one is refused with a message that says so, a block or a
 // project qualities list that names one draws a warning, a live agent file named for one is reported and never deleted,

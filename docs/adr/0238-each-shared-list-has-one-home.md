@@ -4,12 +4,12 @@ PACT-450. The installer, seam A, the renderer and the builder each kept their ow
 
 ## Decision
 
-- **A list, value or pattern that two of the gate's scripts use is declared once,** in `gates/shared.mts`, and each script imports it from there. No script exports another's list again. The cleaner's deny and ask rules live in `gates/install-core.mts`, with the other rules the install writes.
+- **A list, value or pattern that two of the gate's scripts use is declared once,** in `gates/shared.mts`, and each script imports it from there. No script exports another's list again, and a test fails when one of them declares its own copy or passes one on. The cleaner's deny and ask rules live in `gates/install-core.mts`, with the other rules the install writes.
 - **The two readings stay apart.** Seam A's `classify` and the install's `expectedCopySet` each still work out where a file goes, and `matchCopySet` still refuses when they disagree. They now read the same names.
 - **Three places keep their own copies.** `gates/install.mjs` runs before anything is staged, the shared guard runs on its own once installed, and `WINDOWS_RESERVED_RE` differs between its users on purpose.
 - **A merged value keeps a check that can fail.** Each was changed once on purpose, and the test that failed is named in PACT-450's Test record. A value no test caught has its expected value written out in a test.
 
-This amends [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md), [ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md) and [ADR 0074](0074-pact-tools-are-opt-in.md), which had the install and the checks hold equal copies.
+This amends [ADR 0070](0070-the-builder-is-part-of-the-pact.md) and [ADR 0074](0074-pact-tools-are-opt-in.md), which described two copies held equal. It adds to [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md) and [ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md): the install's core and the checks' cores import the same lists.
 
 ## Why
 

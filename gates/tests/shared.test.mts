@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import * as shared from '../shared.mts';
 import * as strictJson from '../strict-json.mts';
 import { moduleFiles } from './gate-files.mts';
-import { GATE } from './text.mts';
+import { GATE, REPO } from './text.mts';
 
 const SHARED = join(GATE, 'shared.mts');
 const STRICT_JSON = join(GATE, 'strict-json.mts');
@@ -39,7 +39,9 @@ const MOVED = [
   'Refused',
   // the marker pattern
   'MARKER_RE',
-  // the lists, values and patterns the installer, seam A, the renderer and the builder share (PACT-450)
+];
+// The lists, values and patterns the installer, seam A, the renderer and the builder share (PACT-450).
+const LISTS = [
   'DEFAULT_COMMANDS',
   'PACT_COMMANDS',
   'PACT_TOOLS',
@@ -71,10 +73,13 @@ const MOVED = [
   'BUILDER_KIT_PATTERNS',
   'inKit',
 ];
+MOVED.push(...LISTS);
+// The other scripts that use the lists. harnesses.mts has a SEGMENT_RE of its own, so only the lists are looked for here.
+const SHARERS = ['gates/install-core.mts', 'gates/install-run.mts', 'gates/harnesses.mts', 'gates/harness-render.mts', 'builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.mjs'];
 
-/** The moved names `text` declares at its top level: its own copies. */
-function ownCopies(text) {
-  return MOVED.filter(name => new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+${name}\\b`, 'm').test(text));
+/** The names among `names` that `text` declares at its top level: its own copies. */
+function ownCopies(text, names = MOVED) {
+  return names.filter(name => new RegExp(`^(?:export\\s+)?(?:async\\s+)?(?:function\\*?|class|const|let|var)\\s+${name}\\b`, 'm').test(text));
 }
 
 test('the shared module exports every moved piece', () => {
@@ -95,6 +100,17 @@ for (const file of USERS) {
   });
 }
 
+const RE_EXPORT = /^export\s*(?:\*|\{[^}]*\})\s*from\b/m;
+test('the installer and the builder hold no copy of a shared list, and no script passes one on', () => {
+  const read = rel => readFileSync(join(REPO, rel), 'utf8');
+  for (const rel of SHARERS) assert.deepEqual(ownCopies(read(rel), LISTS), [], rel);
+  for (const rel of [...SHARERS, 'gates/seam-a-core.mts', 'gates/render-core.mjs']) assert.doesNotMatch(read(rel), RE_EXPORT, rel);
+  // Bad cases: a copy planted back into the install, and a list passed on.
+  const core = read('gates/install-core.mts');
+  assert.deepEqual(ownCopies(`${core}\nexport const PACT_TOOLS = Object.freeze(['poster']);\n`, LISTS), ['PACT_TOOLS']);
+  assert.match(`${core}\nexport { PACT_TOOLS } from './shared.mts';\n`, RE_EXPORT);
+});
+
 test('bad case: a copy planted back into seam A is caught', () => {
   const planted = `${readFileSync(join(GATE, 'seam-a.mts'), 'utf8')}\nfunction scanText(buf) {\n  return buf;\n}\nconst MAX_BYTES = 1;\n`;
   assert.deepEqual(ownCopies(planted), ['MAX_BYTES', 'scanText']);
@@ -105,6 +121,10 @@ test('the shared values with no other check are the fixed ones', () => {
   assert.deepEqual(shared.PACT_MODULES, { keystore: ['signet', 'linear-app'], args: ['poster', 'cleaner', 'signet', 'linear-app'], program: ['cleaner', 'signet', 'linear-app'] });
   assert.deepEqual(shared.SEARCH_FILES, ['search-mcp', 'program']);
   assert.equal(shared.WORK_DEST, '.pact/work.md');
+  assert.equal(shared.WORKFLOWS_MAX, 12);
+  assert.match('m'.repeat(128), shared.AGENT_MODEL_RE);
+  assert.deepEqual(shared.BUILDER_KIT, ['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gates/harness-render.mjs', 'gates/harnesses.mjs', 'gates/install-core.mjs', 'gates/render-core.mjs', 'gates/render.mjs', 'gates/shared.mjs', 'gates/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
+  assert.ok(Object.isFrozen(shared.BUILDER_KIT) && Object.isFrozen(shared.BUILDER_KIT_PATTERNS));
   for (const id of ['claude', 'a', 'a-1', 'a'.repeat(32)]) assert.match(id, shared.HARNESS_ID_RE);
   for (const id of ['', '1a', '-a', 'A', 'a.b', 'a/b', 'a_b', 'a'.repeat(33), 'a\n']) assert.doesNotMatch(id, shared.HARNESS_ID_RE);
   for (const rel of ['pact/agents/a.md', 'pact/commands/a.md', 'pact/workflows/a.md', 'pact/review.md', 'pact/posting.md', 'pact/settings.overlay.json', 'builder/presets/a.json', 'builder/default-config/config.json', 'builder/default-config/blocks/a.md']) assert.ok(shared.inKit(rel), rel);

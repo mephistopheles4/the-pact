@@ -197,7 +197,7 @@ how every session in every repo behaves. So:
   share them by verdict and counts only; the installed notice names a model
   other than those five aliases only as "a custom model".
 - **Tools.** The pact's tools live in `pact/tools/`, one file each, on the
-  gate's list of tools, which the install core keeps a copy of. A tool
+  gate's list of tools, `PACT_TOOLS` in `gates/shared.mts`. A tool
   is off unless the home configuration's `tools` list names it, as
   `"tools": ["poster"]`; a project configuration may not hold the list, and
   no preset or shared builder file turns one on. A tool that is on installs

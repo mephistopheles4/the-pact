@@ -10,7 +10,6 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { AGENT_NAMES } from '../install-core.mts';
 import { RENDER, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -88,10 +87,6 @@ test('the retired name is spelled exactly: a longer name that contains it gets t
   assert.equal(r.code, 1, r.all);
   assert.match(r.stdout, /cannot set/, r.all);
   assert.doesNotMatch(r.stdout, /was retired/, r.all);
-});
-
-test('the install keeps no copy of the lens in its agent names', () => {
-  assert.ok(!AGENT_NAMES.includes(LENS));
 });
 
 // ------------------------------------------------------------ an edit block

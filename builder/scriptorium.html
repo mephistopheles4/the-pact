@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-MZESqG6tWW1kFOZFWOdGS9OyKBGz8vsHHawtQOTGoao='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-MzYF0WTE6+y4snBACJERLca6IhAspVaQWbsQcIzaE30='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -10907,7 +10907,7 @@ function harnessProblems(state) {
     const models = rows.find((r) => r.id === id).models;
     for (const role of ROLES2) {
       if (role === "light" && !models[role]) continue;
-      if (!/^\S{1,128}$/.test(models[role])) out.push({ where: id, level: "error", text: `the ${MODEL_LABELS[role].toLowerCase()} must be one word of at most 128 characters` });
+      if (!AGENT_MODEL_RE.test(models[role])) out.push({ where: id, level: "error", text: `the ${MODEL_LABELS[role].toLowerCase()} must be one word of at most 128 characters` });
     }
   }
   return out;
