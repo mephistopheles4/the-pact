@@ -11,22 +11,22 @@
 # so the plant can't take there; it runs on Linux and on Windows unelevated
 # (a reviewed skip of an installer file guard, the owner's q10). render-config's
 # unreadable-file case skips there for the same reason (q11).
-agent-settings.test.mjs bad case: an agent file that is a link is refused
-clef-run.test.mjs ensure: the orphan sweep runs only while it holds run.lock
-clef-run.test.mjs sweepOrphans: ends a process whose exe lies under runtime/ and whose parent is not the live supervisor, and nothing else
+agent-settings.test.mts bad case: an agent file that is a link is refused
+clef-run.test.mts ensure: the orphan sweep runs only while it holds run.lock
+clef-run.test.mts sweepOrphans: ends a process whose exe lies under runtime/ and whose parent is not the live supervisor, and nothing else
 config-install.test.mjs bad case: an unreadable configuration file refuses, and -Apply writes nothing
-install-node.test.mjs node: a configuration blocks folder that cannot be read refuses
-install-node.test.mjs node: a signal stops the runner and removes the work folder
-install-project.test.mjs bad case: a special-file configuration refuses
-install-project.test.mjs bad case: a special-file record refuses
-render-config.test.mjs bad case: a Claude home folder that is a file refuses, never read as no configuration
-render-config.test.mjs bad case: a Claude home path through a file refuses, never read as no configuration
-render-config.test.mjs bad case: an unreadable configuration file refuses
-seam-a.test.mjs bad case: two agents whose names differ only in case
-clef-run.test.mjs main: on macOS, serve from the runtime folder named in another case is accepted
-clef-run.test.mjs serve on the keeper line: a stop sends the server no signal from the supervisor, and a server that ignores SIGTERM is still ended
-clef.test.mjs unpack: on macOS the executable gets mode 0755
-clef-run.test.mjs Linux without setpriv: a sweep leaves a live supervisor's server, and a supervisor killed outright leaves no server behind
-clef-run.test.mjs Linux without setpriv: with the keeper sent SIGKILL, the supervisor ends the server, records run.fail and stops
-clef-run.test.mjs Linux without setpriv: with the supervisor and the keeper both killed, ensure under another's lock leaves the orphan, the keyed probe finds it, and the next ensure ends it through the /proc sweep
-signet.test.mjs the --child shim passes SIGTERM on to the command
+install-node.test.mts node: a configuration blocks folder that cannot be read refuses
+install-node.test.mts node: a signal stops the runner and removes the work folder
+install-project.test.mts bad case: a special-file configuration refuses
+install-project.test.mts bad case: a special-file record refuses
+render-config.test.mts bad case: a Claude home folder that is a file refuses, never read as no configuration
+render-config.test.mts bad case: a Claude home path through a file refuses, never read as no configuration
+render-config.test.mts bad case: an unreadable configuration file refuses
+seam-a.test.mts bad case: two agents whose names differ only in case
+clef-run.test.mts main: on macOS, serve from the runtime folder named in another case is accepted
+clef-run.test.mts serve on the keeper line: a stop sends the server no signal from the supervisor, and a server that ignores SIGTERM is still ended
+clef.test.mts unpack: on macOS the executable gets mode 0755
+clef-run.test.mts Linux without setpriv: a sweep leaves a live supervisor's server, and a supervisor killed outright leaves no server behind
+clef-run.test.mts Linux without setpriv: with the keeper sent SIGKILL, the supervisor ends the server, records run.fail and stops
+clef-run.test.mts Linux without setpriv: with the supervisor and the keeper both killed, ensure under another's lock leaves the orphan, the keyed probe finds it, and the next ensure ends it through the /proc sweep
+signet.test.mts the --child shim passes SIGTERM on to the command

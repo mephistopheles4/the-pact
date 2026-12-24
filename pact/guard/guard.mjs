@@ -42,6 +42,8 @@ const SHELLS = Object.freeze(['bash', 'powershell', 'unknown']);
 const GIT_GLOBAL_VALUE_OPTS = Object.freeze(new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix', '--exec-path', '--list-cmds', '--attr-source']));
 const CONTROL_KEYWORDS = Object.freeze(new Set(['if', 'then', 'elif', 'else', 'fi', 'for', 'while', 'until', 'select', 'do', 'done', 'case', 'esac', 'function', 'coproc']));
 const CONTROL_OPENERS = Object.freeze(new Set(['then', 'elif', 'else', 'do']));
+/** The shell words a command follows in the same segment. After `for`, `case`, `select` or `function` comes a name, so those stay out. */
+const COMMAND_OPENERS = Object.freeze(new Set([...CONTROL_OPENERS, 'if', 'while', 'until', 'coproc', '!']));
 const PS_ENV_ITEM_CMDS = Object.freeze(new Set([
   'remove-item', 'set-item', 'clear-item', 'new-item', 'rename-item', 'move-item', 'copy-item',
   'del', 'rm', 'ri', 'si', 'cli', 'ni', 'erase', 'ren', 'rni', 'mv', 'mi', 'move', 'cpi', 'cp', 'copy',
@@ -1483,12 +1485,16 @@ function scanPsAssign(tokens, i) {
 
 const FAST_LOWER_PROG_RE = /^[a-z0-9-]+$/;
 const FAST_WRAPPER_WORDS = new Set(['env', 'time', 'timeout', 'mise', 'npx', 'call']);
-/** The index of the program a segment runs, past its wrappers; the segment's length when there is none. */
+/** The index of the program a segment runs, past its wrappers and the shell keywords before it; the segment's length when there is none. */
 export function programAt(tokens) {
   let i = 0;
   for (;;) {
     const t = tokens[i];
     if (t === undefined) return tokens.length;
+    if (COMMAND_OPENERS.has(t)) {
+      i++;
+      continue;
+    }
     if (FAST_LOWER_PROG_RE.test(t) && !FAST_WRAPPER_WORDS.has(t)) return i;
     const redirNext = scanLeadingRedir(tokens, i);
     if (redirNext > i) {
@@ -1648,8 +1654,10 @@ const SELECT_STRING_FLAGS = {
 };
 const reEscape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The index of the program a mention is read by: past leading shell keywords, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
+/** The index of the program a mention is read by: past leading shell keywords and what programAt passes, past `gh app-auth exec` to the command it runs, and past an unread wrapper to a search program. @param {string[]} tokens */
 function mentionProgramAt(tokens) {
+  // A step of its own, over every shell keyword, so these rows refuse all they did before programAt had one. programAt can't
+  // take this wider step: the word after `for` is a name, which a program row would refuse wrongly.
   let k = 0;
   while (k < tokens.length && (tokens[k] === '!' || CONTROL_KEYWORDS.has(tokens[k]))) k++;
   const at = k + programAt(tokens.slice(k));
@@ -2399,6 +2407,8 @@ function projectPolicySet(cwd, home) {
 
 /** The fixed reason for a call refused by the state check: the keys and files, never a value. */
 const STATE_NEXT = "NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.";
+/** For Antigravity's one lost name an install can't mend: it sets no GH_APP_AUTH_CONFIG there, so another app's session passed it on. */
+const INHERITED_NEXT = 'NEXT: GH_APP_AUTH_CONFIG came from the program that started this session, and an install cannot clear it. Stop and tell the owner; they start Antigravity on its own, not from another app.';
 const stateReason = (/** @type {string[]} */ lost, /** @type {string} */ provider, next = STATE_NEXT) => `The pact's guard blocks this call: ${HARNESS_NAMES[/** @type {'claude'} */ (provider)]}'s agent identity is not as the install wrote it (${lost.join(', ')}). ${next}`;
 
 // ------------------------------------------------------------ rule table parsing
@@ -2828,7 +2838,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       if (!(e instanceof TomlMissing)) throw e;
       return { decision: 'deny', id: 'identity-state', reason: stateReason(['config.toml'], provider, e.next) };
     }
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider) };
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider, provider === 'antigravity' && lost.join() === 'GH_APP_AUTH_CONFIG' ? INHERITED_NEXT : STATE_NEXT) };
   }
   if (identityDeny) return identityDeny;
   if (sawChainedTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {

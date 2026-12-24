@@ -17,7 +17,7 @@
 //
 // <p> is claude, codex or antigravity. The client id and secret stay in the
 // password manager: ~/.pact/linear-app.json keeps their references, and the dates
-// of a failed revoke. No mode prints a value or a token, but header, whose one line is the header itself;
+// of a token a mint left working. No mode prints a value or a token, but header, whose one line is the header itself;
 // bridge relays Linear's MCP replies, and adds none of its own to them.
 // Every refusal prints `linear-app: <words>`, then a NEXT: line, on stderr.
 // Exit 2 for a usage fault, 1 for any other refusal.
@@ -92,8 +92,8 @@ export const REASONS = Object.freeze({
   'child/env': 'the mint ran without the client id and secret in its environment',
   'grant/refused': 'Linear refused the grant',
   'grant/shape': "Linear's answer to the grant was not the expected shape; the new token, if any, was not kept",
-  'grant/scopes': 'Linear granted other scopes than the ones asked for, so the token was revoked and not kept',
-  'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was revoked and not kept',
+  'grant/scopes': 'Linear granted other scopes than the ones asked for, so the token was not kept',
+  'grant/lifetime': 'Linear granted a token with under 29 days to run, so it was not kept',
   net: 'Linear could not be reached',
   'lock/held': 'another mint for this provider is running',
   'lock/lost': 'this mint lost its lock to another mint, so it kept no token',
@@ -288,7 +288,7 @@ function say(io, line, stream = 'out') {
 
 /**
  * The references, the server name and any `unrevoked` dates per provider: ~/.pact/linear-app.json, written by setup,
- * by forget, and by a mint whose revoke of the old token failed.
+ * by forget, and by a mint that left a token working that nothing uses.
  */
 export const configFile = io => join(io.home, '.pact', 'linear-app.json');
 /** The lock folder, never inside the key store's own folder, whose existence would switch Linux to the file store. */
@@ -344,7 +344,8 @@ const NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /**
  * linear-app.json's entries, each with both references in one manager's scheme, either manager: a
  * provider's manager is signet's, and no mode but setup and guide asks signet for it. A file that is missing reads as
- * none; one that is not the shape refuses. An `unrevoked` record is left out once its token has expired.
+ * none; one that is not the shape refuses. An `unrevoked` record is left out once its token has expired;
+ * one whose token came with no lifetime stays until forget.
  * @param {any} io
  */
 function readConfig(io) {
@@ -368,8 +369,8 @@ function readConfig(io) {
     if (e === undefined) continue;
     if (isObject(e) && typeof e.name === 'string' && NAME_RE.test(e.name) && Object.values(MANAGERS).some(m => isRef(e.client_id_ref, m) && isRef(e.client_secret_ref, m))) {
       out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
-      const u = e.unrevoked;
-      if (isObject(u) && timeOf(u.on, DAY_RE) > 0 && timeOf(u.until, ISO_RE) > io.now()) out[p].unrevoked = { on: u.on, until: u.until };
+      const u = unrevokedOf(io, e);
+      if (u) out[p].unrevoked = u;
     }
   }
   return out;
@@ -380,32 +381,52 @@ function entryFor(io, p) {
   return e ?? refuse('config/missing');
 }
 
-/** Record that a provider's old token could not be revoked: the day, and when that token expires. Never the token. */
-function noteUnrevoked(io, p, until) {
+/** What an `unrevoked` record, or the child's line, says for a token Linear gave no readable lifetime. */
+const NO_LIFETIME = 'unknown';
+
+/** An entry's `unrevoked` record while its token may still work, else null. */
+function unrevokedOf(io, e) {
+  const u = e.unrevoked;
+  return isObject(u) && timeOf(u.on, DAY_RE) > 0 && (u.until === NO_LIFETIME || timeOf(u.until, ISO_RE) > io.now()) ? { on: u.on, until: u.until, ...(u.fresh === true && { fresh: true }) } : null;
+}
+
+/**
+ * Record that a mint left a token working that nothing uses: the day, and when that token expires. Never the token. The
+ * one record covers every such token: it takes the latest day and the latest expiry, and one with no lifetime outlasts any date.
+ * `fresh` says one of them is a new token a mint refused: it was made with the secret in use, so a rotation before that
+ * mint does not cancel it, as it does an old token.
+ */
+function noteUnrevoked(io, p, until, fresh) {
+  if (until !== NO_LIFETIME && !(timeOf(until, ISO_RE) > io.now())) return;
   try {
     // The file as it stands, not readConfig's: another provider's entry that readConfig leaves out stays in it.
     const cfg = JSON.parse(io.fs.readFileSync(configFile(io), 'utf8'));
     if (!isObject(cfg?.[p])) return;
-    cfg[p].unrevoked = { on: new Date(io.now()).toISOString().slice(0, 10), until };
+    const old = unrevokedOf(io, cfg[p]);
+    const was = old?.until;
+    const longest = [until, was].includes(NO_LIFETIME) ? NO_LIFETIME : was && Date.parse(was) > Date.parse(until) ? was : until;
+    cfg[p].unrevoked = { on: new Date(io.now()).toISOString().slice(0, 10), until: longest, ...((fresh || old?.fresh) && { fresh: true }) };
     writeConfig(io, cfg);
   } catch {
-    say(io, 'linear-app: the failed revoke could not be recorded in linear-app.json', 'err');
+    say(io, 'linear-app: the token left working could not be recorded in linear-app.json', 'err');
   }
 }
 
 /**
- * The way out for an old token that still works: another mint would not cancel it, a rotated client secret does. A
+ * The way out for a token that still works and nothing uses: another mint would not cancel it, a rotated client secret does. A
  * secret rotated just before the mint has done so already, and Linear may still answer that revoke with a 400.
  */
-const rotateNext = (p, entry) =>
-  `NEXT: unless you already have for this token, rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
+const rotateNext = (p, entry, fresh = false) =>
+  `NEXT: unless you ${fresh ? 'have since that day' : 'already have for this token'}, rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
 
-/** Say that an earlier mint left an old token working, while it still does. */
+/** Say that an earlier mint left a token working that nothing uses, while it may still work. */
 function sayUnrevoked(io, p, entry, stream) {
   if (!entry.unrevoked) return;
-  const { on, until } = entry.unrevoked;
-  say(io, `linear-app: ${p}: an old token could not be revoked on ${on}; it works until ${until.slice(0, 10)}, unless the client secret was rotated just before that or since`, stream);
-  say(io, rotateNext(p, entry), stream);
+  const { on, until, fresh } = entry.unrevoked;
+  const works = until === NO_LIFETIME ? 'Linear gave it no usable lifetime, so when it stops working is not known' : `it can work until ${until.slice(0, 10)}`;
+  say(io, `linear-app: ${p}: a token no longer in use was not revoked on ${on}; ${works}, unless the client secret was rotated ${fresh ? 'after that' : 'just before that or since'}`, stream);
+  if (until === NO_LIFETIME) say(io, `linear-app: once the secret is rotated, linear-app.mjs forget --provider ${p} and a new setup clear this warning`, stream);
+  say(io, rotateNext(p, entry, fresh), stream);
 }
 
 function writeConfig(io, cfg) {
@@ -565,6 +586,13 @@ async function takeLock(io, p, ms) {
 /** One status line for the parent, on standard output: fixed words, never a value. */
 const childSay = (io, words) => say(io, `${CHILD} ${words}`);
 
+/** When a token with `life` seconds to run expires, or null when that is no lifetime, or no date this tool's lines hold. */
+function expiryOf(io, life) {
+  if (typeof life !== 'number' || !(life > 0)) return null;
+  const at = new Date(io.now() + life * 1000);
+  return Number.isFinite(at.getTime()) && at.getUTCFullYear() <= 9999 ? at.toISOString() : null;
+}
+
 /** --child-mint: the request, the checks, the store write and the old token's revoke. */
 async function childMint(io, p) {
   const id = envGet(io.env, ID_VAR);
@@ -619,20 +647,23 @@ async function childMint(io, p) {
     const token = isObject(v) && typeof v.access_token === 'string' && TOKEN_RE.test(v.access_token) ? v.access_token : null;
     if (token) guard(io, token);
     const life = isObject(v) ? v.expires_in : undefined;
+    const expiresAt = expiryOf(io, life);
+    /** Revoke the new token this mint refuses; the words for the child's line, with its expiry when it still works. */
+    const dropNew = async () => {
+      const gone = await revoke(io, token);
+      return `revoke=${gone}${gone === 'failed' ? ` until=${expiresAt ?? NO_LIFETIME}` : ''}`;
+    };
     let failed = null;
     if (!token) failed = 'grant/shape';
     else if (!sameSet(scopeSet(v.scope), [...SCOPES].sort())) failed = 'grant/scopes';
-    else if (typeof life !== 'number' || !Number.isFinite(life) || life < MIN_LIFE_S) failed = 'grant/lifetime';
+    else if (expiresAt === null || life < MIN_LIFE_S) failed = 'grant/lifetime';
     if (failed) {
-      const gone = token ? await revoke(io, token) : 'none';
-      childSay(io, `refused ${failed} revoke=${gone}`);
+      childSay(io, `refused ${failed} ${token ? await dropNew() : 'revoke=none'}`);
       return 1;
     }
-    const expiresAt = new Date(io.now() + life * 1000).toISOString();
     // A lease lost to another minter stores nothing: the token just minted, which nothing will hold, is revoked.
     if (lease.lost()) {
-      const gone = await revoke(io, token);
-      childSay(io, `refused lock/lost revoke=${gone}`);
+      childSay(io, `refused lock/lost ${await dropNew()}`);
       return 1;
     }
     try {
@@ -644,13 +675,12 @@ async function childMint(io, p) {
         childSay(io, 'refused store/slow');
         return 1;
       }
-      const gone = await revoke(io, token);
-      childSay(io, `refused store revoke=${gone}`);
+      childSay(io, `refused store ${await dropNew()}`);
       return 1;
     }
     // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
     const oldState = old && old.token !== token ? (lease.lost() ? 'left' : await revoke(io, old.token)) : 'none';
-    const until = old && oldState === 'failed' ? ` until=${new Date(old.expires).toISOString()}` : '';
+    const until = old && ['failed', 'left'].includes(oldState) ? ` until=${new Date(old.expires).toISOString()}` : '';
     childSay(io, `ok ${expiresAt} old=${oldState}${until}`);
     return 0;
   } catch (e) {
@@ -676,7 +706,7 @@ function childEnv(io, wait) {
 }
 
 const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
-const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?$/;
+const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?$/;
 
 /** The signet command line that runs the child, with references only. */
 export function signetArgs(io, p, entry) {
@@ -726,14 +756,17 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
     if (ok[2] === 'failed') {
       say(io, 'linear-app: old token revoke failed', 'err');
       say(io, rotateNext(p, entry), 'err');
-      if (ok[3]) noteUnrevoked(io, p, ok[3]);
     }
+    if (ok[3]) noteUnrevoked(io, p, ok[3], false);
     return true;
   }
   const no = lines.map(l => CHILD_NO_RE.exec(l)).find(Boolean);
   if (no && Object.hasOwn(REASONS, no[1])) {
     if (no[1] === 'grant/refused' && no[2]) say(io, `linear-app: Linear refused the grant: HTTP ${no[2]}, ${no[3] ?? 'unexpected'}`, 'err');
-    if (no[4] === 'failed') say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
+    if (no[4] === 'failed') {
+      say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
+      if (no[5]) noteUnrevoked(io, p, no[5], true);
+    }
     refuse(no[1]);
   }
   if (r?.status === 125) {
@@ -1404,7 +1437,8 @@ async function guide(io, only, { vault, item }) {
     }
     say(io, '    Run setup from a new empty folder (it refuses one that holds its Node):');
     say(io, `    ${TOOL} setup --provider ${p} --name ${SERVER} --client-id "${refs[0]}" --client-secret "${refs[1]}"`);
-    if (refs.some(r => r.endsWith('/'))) {
+    if (fields?.length === 0) say(io, `    The item has no field to name, so both references end in /, and setup refuses them as they are. Add "${FIELDS[0]}" and "${FIELDS[1]}" to the item in ${io.manager.label}, then run this guide again.`);
+    else if (refs.some(r => r.endsWith('/'))) {
       say(io, `    The guide can't tell which field is which, so a reference there ends in /, and setup refuses it as it is. After that /, add the field's name from the list, without its quotes, but never one marked "rename the field"${io.manager.id === '1password' ? '; where a line ends in [ ], add only what the quotes hold' : ''}. If the right field is a marked one, rename it, then run this guide again.`);
     }
     say(io, `    It mints the first token and writes ${HARNESS[p]}'s server entry "${SERVER}". If an entry of that name is there and isn't linear-app's, it leaves it: give another --name, or add --replace.`);

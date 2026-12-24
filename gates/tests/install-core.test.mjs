@@ -280,7 +280,9 @@ test('the gate block: changed, added and removed lines, compared without regard 
   const run = t => decided(() => core.checkVerdict(JSON.parse(t.in), 'the check'));
   const rows = [
     { id: 'failed-with-pass-line', plant: rep('"failed":false', '"failed":true'), fails: ['verdict-failed'], why: 'a non-zero exit refuses even with a RESULT: pass line' },
-    { id: 'failed-on-the-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'the mistake is in the person\'s own file, so its next step is to fix that file' },
+    { id: 'failed-on-the-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: .pact/config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'the mistake is in the person\'s own file, so its next step is to fix that file' },
+    { id: 'failed-on-a-project-file', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL project-json: .claude/pact-config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'a project\'s own configuration is the person\'s file too' },
+    { id: 'failed-on-the-default-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: builder/default-config/config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-failed'], why: 'the pact\'s own default is no file of the person\'s, whatever the id' },
     { id: 'no-result-line', plant: rep('"RESULT: pass"', '"done"'), fails: ['verdict-last-line'], why: 'no RESULT line' },
     { id: 'result-not-last', plant: rep('"RESULT: pass"]', '"RESULT: pass","x"]'), fails: ['verdict-last-line'], why: 'anything after the pass' },
     { id: 'pass-line-split', plant: rep('"RESULT: pass"', '"RESULT: pass\\nRESULT: fail"'), fails: ['verdict-last-line'], why: 'a line holding a newline is read as two, as the wrapper prints it' },
@@ -614,7 +616,7 @@ const projCheckBase = () => ({ in: json({ lines: ['ROOT C:\\work\\proj', 'STATE 
   const run = t => decided(() => core.parseProjectCheck(JSON.parse(t.in), 'win32'));
   const rows = [
     { id: 'failed', plant: rep('"failed":false', '"failed":true'), fails: ['project-check'], why: 'the project module refused the folder' },
-    { id: 'no-pass-line', plant: rep('"RESULT: pass"', '"RESULT: fail"'), fails: ['project-check'], why: 'both parts of the verdict' },
+    { id: 'no-pass-line', plant: rep('"RESULT: pass"', '"RESULT: fail"'), fails: ['project-check-lines'], why: 'both parts of the verdict' },
     { id: 'extra-line', plant: rep('"STATE new",', '"STATE new","NOTE x",'), fails: ['project-check-lines'], why: 'exactly three lines' },
     { id: 'no-root-line', plant: rep('"ROOT C:\\\\work\\\\proj"', '"PATH C:\\\\work\\\\proj"'), fails: ['project-check-lines'], why: 'the folder first' },
     { id: 'root-not-full', plant: rep('ROOT C:\\\\work', 'ROOT work'), fails: ['project-check-root'], why: 'a real path is a full path' },
@@ -1023,7 +1025,7 @@ const noLink = () => false;
     { id: 'protected', plant: rep('".claude/agents/a.md"', '".claude/settings.json"'), fails: ['dest-skip'], why: "the owner's settings" },
     { id: 'protected-alias', plant: rep('".claude/agents/a.md"', '".claude/Settings.json. "'), fails: ['dest-skip'], why: 'Windows drops trailing dots and spaces' },
     { id: 'non-canonical', plant: rep('".claude/agents/a.md"', '".claude/agents/a.md."'), fails: ['dest-skip'], why: 'a name that is not plain' },
-    { id: 'through-link', plant: set('.claude/agents/a.md', 'link'), fails: ['dest-skip'], why: 'a live agents folder that is a link' },
+    { id: 'through-link', plant: set('.claude/agents/a.md', 'link'), fails: ['dest-link'], why: 'a live agents folder that is a link' },
     { id: 'two-sources', plant: rep('".claude/agents/a.md"', '".claude/claude.md"'), fails: ['dest-twice'], why: 'two sources for one live path, folded' },
   ];
   test('install destinations: base passes', async t => assertPasses(await run(base(), t)));

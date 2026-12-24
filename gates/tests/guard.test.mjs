@@ -154,6 +154,15 @@ test('a command behind quotes, wrappers, separators, paths or either shell\'s co
   for (const command of ['npx git worktree remove w', 'npx -y git worktree remove w', 'git.cmd worktree remove w']) assert.equal(guard.judge(command, ALL)?.id, 'worktree-remove', command);
 });
 
+test('PACT-433: a command\'s program is read after a shell keyword that a command follows, and not after one that a name follows', () => {
+  const rules = core.guardRules(['cleaner', 'signet']);
+  const byProgram = rules.filter(r => r.words);
+  for (const keyword of ['if', 'then', 'elif', 'else', 'while', 'until', 'do', 'coproc', '!', 'if !', 'do time', 'time if', 'then A=1']) {
+    for (const r of byProgram) assert.equal(guard.judge(`${keyword} ${ONE[r.id]}`, rules)?.id, MET_BY[r.id] ?? r.id, `${keyword} ${ONE[r.id]}`);
+  }
+  for (const command of ['for op in a b; do echo $op; done', 'case op in op) ls;; esac', 'select op in a b; do ls; done', 'if grep op x; then echo op; fi']) assert.equal(guard.judge(command, rules), null, command);
+});
+
 test('a command no rule matches gets no answer, words inside data included', () => {
   for (const command of [
     '',
@@ -347,7 +356,7 @@ test('bad case: the check fails a judge whose time grows with the square of its 
   assert.throws(() => assertNearLinear(t, 'square', ratioToLinear(square, 'ab'.repeat(32000), LINEAR_LIMIT, 1)), /at or past 150×/);
 });
 
-const JUDGE_UNITS = ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && '];
+const JUDGE_UNITS = ['mise x ', 'git * ', 'git ', '<< a ', '@\' ', '(', '"', 'a; ', 'env -u ', 'x && ', 'if '];
 test('a long adversarial command is judged in time near one linear pass over it, at the largest size', t => {
   for (const unit of JUDGE_UNITS) assertNearLinear(t, unit, ratioToLinear(c => guard.judge(c, ALL), fill(unit), LINEAR_LIMIT));
 });
@@ -1041,7 +1050,7 @@ test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT:
   const at = identityHome(t);
   for (const shell of [undefined, 'bash', 'powershell']) {
     const ask = command => at.ask(command, 'antigravity', { shell });
-    for (const command of ['git push', 'git fetch', 'git commit -m x', 'git pushf', 'git -C sub status', 'ls && git push', 'bash -c "git push"', 'git.exe push']) {
+    for (const command of ['git push', 'git fetch', 'git commit -m x', 'git pushf', 'git -C sub status', 'ls && git push', 'if git push; then ls; fi', 'bash -c "git push"', 'git.exe push']) {
       const r = ask(command);
       checkDeny(r, 'identity-antigravity-git', `${shell}: ${command}`);
       // The form the reason hands out, run as it says, passes.
@@ -1064,12 +1073,12 @@ test('PACT-287 claim 17: in Antigravity bare git and gh are refused with a NEXT:
 
 test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or a changed file is refused, naming it and never its value', t => {
   const DUMMY = 'dummy-value-7q';
-  const refused = (at, provider, name, env) => {
+  const refused = (at, provider, name, env, next = /NEXT: stop and tell the owner; they run the install's dry run/) => {
     const r = at.ask('ls', provider, env === undefined ? {} : { env });
     checkDeny(r, 'identity-state', `${provider}: ${name}`);
     assert.ok(r.reason.includes(name), `${name} in ${r.reason}`);
     assert.ok(!r.reason.includes(DUMMY) && !r.reason.includes(slash(at.home)), r.reason);
-    assert.match(r.reason, /NEXT: stop and tell the owner; they run the install's dry run/);
+    assert.match(r.reason, next);
   };
   const at = identityHome(t);
   for (const provider of ['claude', 'codex', 'antigravity']) assert.equal(at.ask('ls', provider), null, `${provider}: as written`);
@@ -1164,7 +1173,9 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   checkDeny(at.ask('ls', 'codex', { cwd: 'relative/folder' }), 'identity-state', 'a folder that is not absolute');
   assert.throws(() => at.ask('ls', 'codex', { cwd: 7 }), { code: 'call' });
   // Antigravity, which has no environment of the install's: no GH_APP_ key, the gitconfig as in the others, the default config as recorded.
-  refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY });
+  // PACT-387: alone, the variable came from the app that started this one, which no install can clear; with more wrong, the install's step stays.
+  refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY }, /NEXT: GH_APP_AUTH_CONFIG came from the program that started this session.* start Antigravity on its own/);
+  refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY, GH_APP_OTHER_KEY: DUMMY });
   refused(at, 'antigravity', 'a GH_APP_ key besides GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_OTHER_KEY: DUMMY });
   swap('gh-app-antigravity.gitconfig', null, 'gh-app-antigravity.gitconfig', 'antigravity');
   const agCfg = keep('gh-app-antigravity.gitconfig').toString('utf8');
@@ -1605,6 +1616,7 @@ const RUN_REFUSED = [
   ['GH.exe config get OAuth_Token', 'identity-gh-config-oauth-token'],
   ['sudo git --config-env=a=B push', 'identity-git-config-env'],
   ['gh auth status -athgithub.com', 'identity-gh-auth-status-token'],
+  ['if gh auth token; then ls; fi', 'identity-gh-auth-token'],
 ];
 test('PACT-258: in Claude Code and Codex the kept rows refuse a command a shell runs, and let text that names it through', t => {
   const at = identityHome(t);
@@ -1615,7 +1627,7 @@ test('PACT-258: in Claude Code and Codex the kept rows refuse a command a shell 
       for (const command of ['gh app-auth exec --repo github.com/o/r -- gh pr create -t x -b "never run gh auth token"', 'gh app-auth exec --repo github.com/o/r -- gh auth status', `git -c "include.path=${at.gitconfig('antigravity')}" commit -m "gh auth token"`, "grep -n 'gh auth status --show-token' docs"]) assert.equal(at.ask(command, provider), null, `${provider}: ${JSON.stringify(command)}`);
       continue;
     }
-    for (const command of [...TEXT_ALLOWED, 'gh auth status', 'gh auth status -h github.com', 'gh auth tokens', 'gh issue create --title "fix auth login"']) assert.equal(at.ask(command, provider), null, `${provider}: ${JSON.stringify(command)}`);
+    for (const command of [...TEXT_ALLOWED, 'if git push; then gh app-auth exec --repo github.com/o/r -- gh pr list; fi', 'gh auth status', 'gh auth status -h github.com', 'gh auth tokens', 'gh issue create --title "fix auth login"']) assert.equal(at.ask(command, provider), null, `${provider}: ${JSON.stringify(command)}`);
   }
 });
 
@@ -1680,6 +1692,8 @@ test('PACT-369: Antigravity denies chained gh form and git fetch/pull/push inclu
     `cd /tmp/scratch && ${gitForm} fetch origin`,
     `cd /tmp/scratch && ${gitForm} pull --ff-only`,
     `cd /tmp/scratch && ${gitForm} push origin main`,
+    `for r in a b; do ${ghForm}; done`,
+    `if ${gitForm} push origin main; then ls; fi`,
     `${gitForm} 2>/dev/null fetch origin; echo done`,
   ]) {
     const res = ask(chained, { shell: 'bash', platform: 'linux' });

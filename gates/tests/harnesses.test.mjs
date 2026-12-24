@@ -172,6 +172,13 @@ test('bad case: a known.json that is not a list of descriptions refuses', () => 
   for (const bad of ['nope', '{}', '[1]', '[{"id": "Bad"}]']) assert.equal(rule(() => h.parseKnown(bad)), 'harness-known', bad);
 });
 
+test('PACT-387: a wrong field in the pact\'s own known.json refuses as harness-known, and the same field in an own entry under its own rule', () => {
+  const bad = { agentModelNames: { 'a b': 'x' } };
+  const known = h.parseKnown(KNOWN_TEXT).map(e => (e.id === 'antigravity' ? { ...e, ...bad } : e));
+  assert.equal(rule(() => resolve([], { known })), 'harness-known');
+  assert.equal(rule(() => resolve([{ id: 'antigravity', ...bad }])), 'harness-shape');
+});
+
 test('bad case: an own path inside a git work tree refuses, and so does an overridden known path', () => {
   const inWorkTree = p => p.startsWith('/home/user/repo');
   assert.equal(rule(() => resolve([{ ...OWN, rules: { path: '~/repo/RULES.md' } }], { inWorkTree })), 'harness-path');
