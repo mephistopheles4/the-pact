@@ -95,6 +95,15 @@ This section covers installing the pact itself, not other packages or tools.
   contents.
 - A PR that changes `docs/toc.mjs` names, in its body, each repo in
   `docs/reference.md`'s vendoring list as behind.
+- **Write a new script in TypeScript,** as an `.mts` file, which Node runs with
+  no build. Move an old one only when you are changing it anyway: the rename
+  changes no behaviour, and no other open pull request changes that file. The
+  guard, `pact/guard/`, stays as it is.
+- **Still `.mjs`:** `bin/pact.mjs`, because `npx` runs it from `node_modules`,
+  where Node takes no TypeScript. `gates/tests/`, `pact/tools/`, `pact/hooks/`
+  and `builder/scriptorium.mjs` stay `.mjs` until the test runner, the gate or
+  the page's build accepts `.mts`. A tool that moves then keeps a small `.mjs`
+  under its old name that loads the new file.
 
 ## Reviewing a change here
 
