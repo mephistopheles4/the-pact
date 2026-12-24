@@ -82,7 +82,7 @@ function world(t, { env = {} } = {}) {
         return { status: state.open ? 0 : 1, stdout: 'logged in as someone' };
       }
       if (verb === 'logout') return (state.open = false), { status: 0, stdout: '' };
-      if (verb === 'vault' || verb === 'item') return { status: 0, stdout: state.listOut };
+      if (verb === 'vault' || verb === 'item') return state.answer ?? { status: 0, stdout: state.listOut };
       return { status: 2, stdout: '' };
     },
     dropPassCliKey: target => {
@@ -939,7 +939,7 @@ function opWorld(t, { env = {} } = {}) {
     const [verb] = args;
     if (verb === '--version') return { status: 0, stdout: `${w.state.opVersion}\n` };
     if (verb === 'whoami') return { status: w.state.whoamiOk && opts.env.OP_SERVICE_ACCOUNT_TOKEN === OPTOKEN ? 0 : 1, stdout: 'URL: https://x\nIntegration ID: y' };
-    if (verb === 'vault' || verb === 'item') return { status: 0, stdout: w.state.listOut };
+    if (verb === 'vault' || verb === 'item') return w.state.answer ?? { status: 0, stdout: w.state.listOut };
     return { status: 2, stdout: '' };
   };
   return w;
@@ -1352,6 +1352,165 @@ test('forgetting a harness provider keeps op.json while a custom provider holds 
   assert.ok(existsSync(opPinFile(w.io)));
   assert.equal(await main(['forget', '--provider', 'test-1p'], w.io), 0, refusal(w));
   assert.equal(existsSync(opPinFile(w.io)), false);
+});
+
+// ---------------------------------------------------------------- one item's field names (PACT-234)
+
+const LIST_ITEM = ['list', '--provider', 'claude', '--reason', REASON, '--vault', 'Agents', '--item', 'Linear client'];
+/** A Proton Pass item with a marker in every value; content is its type's, as `{ Login: {...} }`. */
+const protonItem = (content, { note = 'MARK-note', extra = [] } = {}) => ({
+  item: {
+    id: 'i1',
+    share_id: 's1',
+    content: { title: 'Linear client', note, item_uuid: 'u1', content, extra_fields: extra, platform_specific: null, custom_icon: null },
+    state: 'Active',
+    alias_email: 'MARK-alias',
+    password_history: [{ value: 'MARK-history' }],
+  },
+  attachments: [{ id: 'a1', content: { name: 'MARK-file' } }],
+});
+const protonLogin = () =>
+  protonItem(
+    {
+      Login: {
+        email: 'MARK-email',
+        username: 'MARK-username',
+        password: 'MARK-password',
+        urls: ['https://MARK-url'],
+        totp_uri: 'otpauth://totp/x?secret=MARK-totp',
+        passkeys: [{ key_id: 'MARK-key', content: [1, 2], user_name: 'MARK-user', note: 'MARK-passkey' }],
+        autofill_urls: [{ url: 'https://MARK-autofill' }],
+      },
+    },
+    { extra: [{ name: 'Client ID', content: { Text: 'MARK-text' } }, { name: 'Client Secret', content: { Hidden: 'MARK-hidden' } }, { name: 'Second factor', content: { Totp: 'MARK-extra-totp' } }] },
+  );
+/** A 1Password item with a marker in every value. */
+const opItem = () => ({
+  id: 'i1',
+  title: 'Linear client',
+  urls: [{ href: 'https://MARK-url' }],
+  sections: [{ id: 's1', label: 'creds' }],
+  fields: [
+    { id: 'username', type: 'STRING', purpose: 'USERNAME', label: 'username', value: 'MARK-username', reference: 'op://MARK-reference' },
+    { id: 'password', type: 'CONCEALED', purpose: 'PASSWORD', label: 'password', value: 'MARK-password', password_details: { history: ['MARK-history'] } },
+    { id: 'notesPlain', type: 'STRING', purpose: 'NOTES', label: 'notesPlain', value: 'MARK-note' },
+    { id: 'TOTP_1', type: 'OTP', label: 'one-time password', value: 'otpauth://MARK-totp', totp: 'MARK-code' },
+    { id: 'f1', type: 'STRING', label: 'client_id', section: { id: 's1', label: 'creds' }, value: 'MARK-text' },
+    { id: 'f2', type: 'CONCEALED', label: 'Client Secret:', section: { id: 's1', label: 'creds' }, value: 'MARK-hidden' },
+    { id: 'f3', type: 'STRING', label: 'region', section: { id: 'add more' }, value: 'MARK-region' },
+    { id: 'f4', type: 'STRING', value: 'MARK-unlabelled' },
+  ],
+  passkey: { privateKey: 'MARK-passkey' },
+});
+
+/** No marker on either stream, in a call's arguments or environment, or in any file under the world. */
+function noMarker(w, what) {
+  assert.doesNotMatch(w.out.join(''), /MARK-/, what);
+  assert.doesNotMatch(w.err.join(''), /MARK-/, what);
+  assert.doesNotMatch(JSON.stringify(w.spawns.map(c => [c.args, c.opts.env])), /MARK-/, what);
+  assert.equal(w.runs.length, 0, what);
+  for (const e of readdirSync(w.root, { recursive: true, withFileTypes: true })) {
+    if (e.isFile()) assert.doesNotMatch(readFileSync(join(e.parentPath, e.name), 'utf8'), /MARK-/, `${what}: ${e.name}`);
+  }
+}
+const printed = w => w.out.join('').split('\n').filter(Boolean);
+
+test('with Proton Pass, list --item prints an item\'s field names as a reference takes them, and no value goes anywhere', async t => {
+  const section = (section_name, name) => ({ section_name, section_fields: [{ name, content: { Hidden: `MARK-${name}` } }] });
+  const cases = [
+    ['login', protonLogin(), ['username', 'email', 'password', 'totp', 'note', 'Client ID', 'Client Secret', 'Second factor']],
+    ['empty built-ins', protonItem({ Login: { email: '', username: '', password: 'MARK-password', urls: [], totp_uri: '', passkeys: [], autofill_urls: [] } }, { note: '' }), ['password']],
+    ['custom', protonItem({ Custom: { sections: [section('Staging', 'token'), section('Production', 'token')] } }, { note: '' }), ['Staging.token', 'Production.token']],
+    ['identity', protonItem({ Identity: { full_name: 'MARK-name', extra_sections: [section('Work', 'badge')] } }, { note: '' }), ['Work.badge']],
+    ['note', protonItem({ Note: null }, { extra: [{ name: 'a\u202eb', content: { Text: 'MARK-text' } }] }), ['note', 'a?b']],
+  ];
+  for (const [what, item, names] of cases) {
+    const w = world(t);
+    await setUp(w);
+    w.state.open = true;
+    w.state.answer = { status: 0, stdout: JSON.stringify(item, null, 2) };
+    assert.equal(await main(LIST_ITEM, w.io), 0, refusal(w));
+    assert.deepEqual(printed(w), names, what);
+    assert.deepEqual(w.err, [], what);
+    assert.deepEqual(w.spawns.map(c => c.args), [['info'], ['item', 'view', '--vault-name', 'Agents', '--item-title', 'Linear client', '--output', 'json']], what);
+    noMarker(w, what);
+    // The use log names the vault and the item.
+    const { mode, vault, item: logged } = JSON.parse(readFileSync(logFile(w.io), 'utf8').trim());
+    assert.deepEqual([mode, vault, logged], ['list', 'Agents', 'Linear client']);
+  }
+});
+
+test('with 1Password, list --item prints an item\'s field names as a reference takes them, and no value goes anywhere', async t => {
+  const w = opWorld(t);
+  await setUp(w);
+  w.state.answer = { status: 0, stdout: JSON.stringify(opItem(), null, 2) };
+  assert.equal(await main(LIST_ITEM, w.io), 0, refusal(w));
+  // A part whose label no reference can hold, or that has none, goes by its ID, with the labels after it.
+  assert.deepEqual(printed(w), ['username', 'password', 'notesPlain', 'one-time password', 'creds/client_id', 'creds/f2  [creds/Client Secret:]', 'add more/region', 'f4']);
+  assert.deepEqual(w.err, []);
+  assert.deepEqual(w.spawns.map(c => c.args), [['whoami'], ['item', 'get', 'Linear client', '--vault', 'Agents', '--format', 'json']]);
+  noMarker(w, 'item');
+  noTokenOnALine(w);
+  const { mode, vault, item } = JSON.parse(readFileSync(logFile(w.io), 'utf8').trim());
+  assert.deepEqual([mode, vault, item], ['list', 'Agents', 'Linear client']);
+});
+
+test('list --item prints only the two fixed refusal lines when the manager fails or its answer has another shape', async t => {
+  const timedOut = Object.assign(new Error('MARK-error'), { code: 'ETIMEDOUT' });
+  const tooBig = Object.assign(new Error('MARK-error'), { code: 'ENOBUFS' });
+  const managers = [
+    ['proton-pass', world, protonLogin, [
+      ['an extra field', v => { v.item.content.extra_fields[1].name = { is: 'MARK-shape' }; }],
+      ['a section field', v => { v.item.content.content = { Custom: { sections: [{ section_name: 'S', section_fields: [{ name: ['MARK-shape'] }] }] } }; }],
+      ['sections', v => { v.item.content.content = { Custom: { sections: 'MARK-shape' } }; }],
+      ['a built-in', v => { v.item.content.content.Login.password = { is: 'MARK-shape' }; }],
+      ['the envelope', v => { v.item = 'MARK-shape'; }],
+    ]],
+    ['1password', opWorld, opItem, [
+      ['a label', v => { v.fields[4].label = { is: 'MARK-shape' }; }],
+      ['a section', v => { v.fields[4].section = 'MARK-shape'; }],
+      ['an ID', v => { v.fields[7].id = ['MARK-shape']; }],
+      ['the fields', v => { v.fields = 'MARK-shape'; }],
+    ]],
+  ];
+  for (const [id, make, item, shapes] of managers) {
+    const whole = JSON.stringify(item());
+    const rows = [
+      ['fails after the whole item', 'list', { status: 1, stdout: whole, stderr: 'MARK-stderr' }],
+      ['fails after part of it', 'list', { status: 1, stdout: whole.slice(0, 200), stderr: 'MARK-stderr' }],
+      ['runs past its time', 'list', { status: null, error: timedOut, stdout: whole, stderr: 'MARK-stderr' }],
+      ['prints too much', 'list', { status: null, error: tooBig, stdout: whole, stderr: 'MARK-stderr' }],
+      ['is cut short', 'list/shape', { status: 0, stdout: whole.slice(0, -20), stderr: 'MARK-stderr' }],
+      // Node's own parse message quotes this text.
+      ['is not JSON', 'list/shape', { status: 0, stdout: 'MARK-password', stderr: 'MARK-stderr' }],
+      ...shapes.map(([part, spoil]) => {
+        const v = item();
+        spoil(v);
+        return [`another shape: ${part}`, 'list/shape', { status: 0, stdout: JSON.stringify(v) }];
+      }),
+    ];
+    for (const [what, reason, answer] of rows) {
+      const w = make(t);
+      await setUp(w);
+      w.state.open = true;
+      w.state.answer = answer;
+      assert.equal(await main(LIST_ITEM, w.io), 1, `${id}: ${what}`);
+      assert.deepEqual(w.out, [], `${id}: ${what}`);
+      assert.deepEqual(w.err, refusalLines(reason, BACKENDS[id]).map(l => `${l}\n`), `${id}: ${what}`);
+      noMarker(w, `${id}: ${what}`);
+    }
+  }
+});
+
+test('list --item needs --vault and a name a reference can hold, and refuses usage before any spawn', async t => {
+  for (const [make, bad] of [[world, 'a/b'], [opWorld, 'a$b']]) {
+    const w = make(t);
+    await setUp(w);
+    for (const tail of [['--item', 'Linear client'], ['--vault', 'Agents', '--item', bad], ['--vault', 'Agents', '--item', '-x']]) {
+      assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, ...tail], w.io), 2, tail.join(' '));
+    }
+    assert.equal(w.spawns.length, 0);
+  }
 });
 
 // one help text, both reference forms, whatever the setting.

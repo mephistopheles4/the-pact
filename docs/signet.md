@@ -4,10 +4,10 @@
 
 **What leaves the machine.** signet fetches secrets from your password manager.
 
-- With Proton Pass, each use's reason, and which items it used, go there with it. `pass-cli`'s own telemetry is not documented.
-- With 1Password, each provider's service-account token goes to 1Password on every `op` call, with the items each `run` reads and the device and client details `op` sends. The reason stays on this machine. `op`'s own telemetry is not documented.
+- With Proton Pass, each use's reason, and which items it used or listed the fields of, go there with it. `pass-cli`'s own telemetry is not documented.
+- With 1Password, each provider's service-account token goes to 1Password on every `op` call, with the items each `run` reads or `list --item` names and the device and client details `op` sends. The reason stays on this machine. `op`'s own telemetry is not documented.
 
-Each provider has an identity in your own account. What a session sees goes to its model provider (Anthropic, OpenAI or Google) with the rest of the session: the references it names, the vault and item names `list` prints, and any value that gets past masking. So turn it on yourself.
+Each provider has an identity in your own account. What a session sees goes to its model provider (Anthropic, OpenAI or Google) with the rest of the session: the references it names, the vault, item and field names `list` prints, and any value that gets past masking. So turn it on yourself.
 
 The commands here are for a POSIX shell. In PowerShell, write the script's path in quotes from `$HOME`: `node "$HOME/.pact/tools/signet.mjs" help`.
 
@@ -61,7 +61,7 @@ An OS keyring that doesn't answer (headless Linux, WSL without one) makes the lo
 4. **Run setup yourself, in your own terminal,** as for Proton Pass, naming the manager: `node ~/.pact/tools/signet.mjs setup --provider claude --manager 1password` (or set `password-manager` to `1password` and leave `--manager` out), with `--program <full path>` to name `op` yourself (`op.exe` on Windows). It finds `op` and saves its path the same way, reads the service account's token (it starts `ops_`) with echo off, keeps it in your platform's secret store, and runs `op whoami` with it. There is no login and no session: setup again only replaces the token.
 5. **Check it** with `status`, as above.
 
-**Rate limits.** Each `run` and `list` makes one `op whoami` call and the reads of `op run`. Those count against the service account's hourly read limit and your account-wide daily one, which your other service accounts share. A session that loops can use them up. A throttled call looks like any failed `whoami`, so it refuses `login`. `op service-account ratelimit`, run by you, shows what is left.
+**Rate limits.** Each `run` and `list` makes one `op whoami` call, and then the reads of `op run` or of the list. Listing one item's fields can count as up to three reads. Those count against the service account's hourly read limit and your account-wide daily one, which your other service accounts share. A session that loops can use them up. A throttled call looks like any failed `whoami`, so it refuses `login`. `op service-account ratelimit`, run by you, shows what is left.
 
 ## After an update
 
@@ -86,7 +86,12 @@ When nothing is at the saved path, signet refuses `pass-cli/moved`. Run setup ag
 ## Using it
 
 - `run --provider <p> --reason "<text>" --secret NAME=<reference> [--secret ...] -- <command> [args...]` runs one command with each named secret in its environment. A command name with no folder is found on `PATH`, passing over `PATH` folders inside the working folder unless that is your home folder or a drive's root, and runs with no shell: name the shell to run a shell line (`sh -c ...`, `pwsh -NoProfile -Command ...`).
-- `list --provider <p> --reason "<text>" [--vault <name>]` prints vault names, or one vault's item titles with their ids. A name with a control or format character is printed with `?` in its place.
+- `list --provider <p> --reason "<text>" [--vault <name> [--item <name>]]` prints vault names, one vault's item titles with their ids, or one item's field names. A name with a control or format character is printed with `?` in its place.
+- **An item's field names** are printed as a reference takes them, never with a value. One function reads the item and hands back only the names; if the manager fails or its answer isn't the shape signet expects, it prints none. `--item` takes what a reference's item part takes.
+  - With Proton Pass, a field in a section is `<section>.<field>`. A login's `username`, `email`, `password` and `totp`, and an item's `note`, are listed when they are filled in. A vault whose policy hides its contents refuses `list`.
+  - With 1Password, a field in a section is `<section>/<field>`. A part with other characters than a reference takes is given by its ID, with the names after it in brackets: `<field ID>  [<name>]`.
+  - Attached files, the built-in fields of cards, identities, Wi-Fi and SSH items, and the details added to an identity outside a section are not listed.
+  - A secret typed as a field's name is printed, because it is a name.
 - `status`, `forget` and `help` print no value. No mode prints a value or a token, for you or a session: to read one, use your own login.
 
 **Exit status.** `run` exits with the command's own status. signet's own refusals exit 125, with a `signet:` line and a `NEXT:` line on standard error. A command can exit 125 too, so the `signet:` line is the mark. The other modes exit 2 for a bad option, mode or provider name, and 1 for any other refusal.
@@ -104,7 +109,7 @@ Your `NODE_OPTIONS` is kept from the manager and signet's helper, and given back
 A reference takes the scheme of the provider's manager; the other scheme refuses `secret`. Either scheme, in any letter case, refuses anywhere but in `--secret`: in the reason, in a word of the command, and in any variable of your shell.
 
 - **Proton Pass:** `pass://<vault>/<item>/<field>`. A part may hold any character but `/` and a control or format character, may not start with `-`, and may not be empty or only spaces.
-- **1Password:** `op://<vault>/<item>/[<section>/]<field>`. A part holds only letters, digits, spaces, `.`, `_` and `-`, and may not start with `-` or be only spaces. **A name with any other character needs an ID:** give that vault, item, section or field by its ID instead. `list` prints each item's ID.
+- **1Password:** `op://<vault>/<item>/[<section>/]<field>`. A part holds only letters, digits, spaces, `.`, `_` and `-`, and may not start with `-` or be only spaces. **A name with any other character needs an ID:** give that vault, item, section or field by its ID instead. `list` prints each item's ID, and `list --item` a field's when it needs one.
 
 Every use needs a reason, in the session's own words: `<issue or session>: <what for>`. It holds no secret, reference or outside text. With Proton Pass it goes to Proton Pass. 1Password records no reason, so with 1Password it stays in signet's use log on this machine.
 
@@ -124,12 +129,12 @@ The guard (in Codex and Antigravity) and Claude Code's deny rules stop direct `p
 
 Avoid logging in to `pass-cli` or `op` as yourself on a machine where agent sessions run: a session could use your login. If you must use `pass-cli`, set `PROTON_PASS_SESSION_DIR` to a folder of your own for that login, so it is not `pass-cli`'s default folder. signet sets its own folder for each provider, so that setting doesn't reach it.
 
-Grant agents no vault other users write to: `list` brings those names into a session.
+Grant agents no vault other users write to: `list` brings its vault, item and field names into a session, and any of them could be worded as an instruction.
 
 ## The records
 
-- **The use log,** `uses.jsonl` in signet's data folder (`~/.local/share/the-pact-signet-data/`, or `%LOCALAPPDATA%\the-pact-signet-data\` on Windows), gets one line per `run` and `list` before anything runs: the time, the mode, the provider, the manager, the reason, for `run` the secret names, their references and the command's name, and for `list --vault` the vault's name. Never a value. A session can edit it, and a use that skips signet never reaches it. Prune it when you like.
-- **`pass-cli agent monitor`,** in your own Proton Pass account, is the record a session can't edit. It records each `run` as an `ItemRead` of the item, with signet's reason, as it does item views and edits.
+- **The use log,** `uses.jsonl` in signet's data folder (`~/.local/share/the-pact-signet-data/`, or `%LOCALAPPDATA%\the-pact-signet-data\` on Windows), gets one line per `run` and `list` before anything runs: the time, the mode, the provider, the manager, the reason, for `run` the secret names, their references and the command's name, for `list --vault` the vault's name, and for `list --item` the item's too. Never a value. A session can edit it, and a use that skips signet never reaches it. Prune it when you like.
+- **`pass-cli agent monitor`,** in your own Proton Pass account, is the record a session can't edit. It records each `run` and `list --item` as an `ItemRead` of the item, with signet's reason, as it does item views and edits.
 - **1Password's own record** of the service account's use, if your plan keeps one, is the only record off the machine. It holds no reason.
 
 ## Forgetting and revoking

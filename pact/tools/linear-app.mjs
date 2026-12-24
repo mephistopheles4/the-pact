@@ -1239,13 +1239,40 @@ const APPS_URL = 'https://linear.app/settings/api/applications/new';
 const FIELDS = Object.freeze(['Client ID', 'Client Secret']);
 const SERVER = 'linear';
 
-/** signet list for the provider: vault names, or one vault's item titles with their ids; a refusal names its way out. */
-async function signetList(io, p, vault) {
+/** signet list for the provider: vault names, one vault's item titles with their ids, or one item's field names; a refusal names its way out. */
+async function signetList(io, p, vault, item) {
   const args = [signetScript(io), 'list', '--provider', p, '--reason', `linear-app guide: find the ${p} Linear client item`];
   if (vault !== undefined) args.push('--vault', vault);
+  if (item !== undefined) args.push('--item', item);
   const r = await inEmptyFolder(io, cwd => io.run(io.execPath, args, { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 2 * 60 * 1000 }));
   if (r?.status !== 0) refuse('guide/list');
   return String(r?.stdout ?? '').split(/\r?\n/).filter(l => l.trim() !== '');
+}
+
+/**
+ * An item's field names as signet lists them, or null when it can't read them. Each has the line signet printed; ref,
+ * the part a reference takes; safe, whether the setup command can hold it; and kind, its last part without case, spaces
+ * and punctuation. With 1Password a field no reference can name by its label comes as `<IDs>  [<labels>]`.
+ * @param {any} io @param {string} p @param {string} where @param {string} named
+ */
+async function fieldNames(io, p, where, named) {
+  let lines;
+  try {
+    lines = await signetList(io, p, where, named);
+  } catch (e) {
+    if (e instanceof Refusal && e.id === 'guide/list') return null;
+    throw e;
+  }
+  const op = io.manager.id === '1password';
+  return lines.map(line => {
+    const [, ref, label] = (op && /^([^[\]]*) {2}\[(.*)\]$/.exec(line)) || ['', line, line];
+    return {
+      line,
+      ref,
+      safe: isRef(`${io.manager.scheme}${where}/${named}/${ref}`, io.manager) && ref.split('/').every(s => SHELL_SAFE_RE.test(s)),
+      kind: String(label.split(op ? '/' : '.').at(-1)).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, ''),
+    };
+  });
 }
 
 /**
@@ -1316,8 +1343,22 @@ async function guide(io, only, { vault, item }) {
       say(io, `  4. "${title}" in ${where} can't be named in a reference: rename the vault or item with ${rule}, then run this guide again.`);
       continue;
     }
-    say(io, `  4. Found "${title}" in ${where}. Run setup from a new empty folder (it refuses one that holds its Node):`);
-    say(io, `    ${TOOL} setup --provider ${p} --name ${SERVER} --client-id "${idRef}" --client-secret "${secretRef}"`);
+    const fields = await fieldNames(io, p, where, named);
+    // One field alone of a kind, with a name the command can hold, fills its reference; else the reference ends in `/`, which setup refuses.
+    const refs = fields === null ? [idRef, secretRef] : ['clientid', 'clientsecret'].map(kind => {
+      const alike = fields.filter(f => f.kind === kind);
+      return `${io.manager.scheme}${where}/${named}/${alike.length === 1 && alike[0].safe ? alike[0].ref : ''}`;
+    });
+    if (fields === null) say(io, `  4. Found "${title}" in ${where}. signet could not read its field names, so the command names "${FIELDS[0]}" and "${FIELDS[1]}": put in the item's own if they differ.`);
+    else {
+      say(io, `  4. Found "${title}" in ${where}. ${fields.length ? 'Its field names:' : 'signet lists no field in it.'}`);
+      for (const f of fields) say(io, `    ${f.line}${f.safe ? '' : `   (can't go in the command: rename the field with only ${SHELL_SAFE_WORDS})`}`);
+    }
+    say(io, '    Run setup from a new empty folder (it refuses one that holds its Node):');
+    say(io, `    ${TOOL} setup --provider ${p} --name ${SERVER} --client-id "${refs[0]}" --client-secret "${refs[1]}"`);
+    if (refs.some(r => r.endsWith('/'))) {
+      say(io, `    The guide can't tell which field is which, so a reference there ends in /, and setup refuses it as it is. After that /, add the field's name from the list, but never one marked "rename the field"${io.manager.id === '1password' ? '; where a line ends in [ ], add only what comes before it' : ''}.`);
+    }
     say(io, `    It mints the first token and writes ${HARNESS[p]}'s server entry "${SERVER}". If an entry of that name is there and isn't linear-app's, it leaves it: give another --name, or add --replace.`);
     say(io, `  5. Then run ${TOOL} status --provider ${p}, and reconnect ${HARNESS[p]}'s Linear connector. To undo: ${TOOL} forget --provider ${p}, or remove the app in Linear's settings.`);
   }
@@ -1395,8 +1436,9 @@ only linear-app's own.
 signet set the provider up with: pass://<vault>/<item>/<field> for Proton Pass, or
 op://<vault>/<item>/[<section>/]<field> for 1Password. The client id and secret stay
 there, and each mint reads them through signet. guide
-prints the Linear app's settings, the item and field names to save, and the setup command
-with the references it found through signet list; it runs no setup itself.
+prints the Linear app's settings, the item and field names to save, the field names of the
+item it found through signet list, never a value, and the setup command with its
+references; it runs no setup itself.
 
 Rules for an agent:
 - Reach Linear through your harness's Linear connector. Never run header or bridge.
