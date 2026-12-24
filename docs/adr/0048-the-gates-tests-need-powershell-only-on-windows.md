@@ -13,7 +13,7 @@ No script in this repo is a PowerShell script, and no test starts PowerShell on 
 ## Why
 
 - **One fewer tool to install.** PowerShell 7 was once needed on every system, for a handful of tests. A contributor on Linux or macOS needed it for nothing else.
-- **A check that skips where its tool is missing can go unrun.** A case that runs everywhere, through a shell every supported machine has, keeps running.
+- **A check that skips where its tool is missing can go unrun.** The tests that once ran a documented command through PowerShell skipped or failed wherever it was absent.
 - **A hook runs under the shell its harness picks.** On Windows that can be PowerShell, so only a run under it shows that the hook's answer gets through.
 
 ## The accepted cost

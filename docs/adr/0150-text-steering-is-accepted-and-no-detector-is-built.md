@@ -39,3 +39,4 @@ The owner's words, in chat with the session leading the work: "i think all of th
 ## How this was decided
 
 - **2026-12-23.** PACT-404: the page listed installs, `mise trust`, merges and removals as steps kept for the owner, and gave them to a goal's holder. They are checkpoints now, except the installs this repo's `AGENTS.md` keeps for the owner.
+- **2026-12-23.** PACT-406: the page named the removed stop switch as a source of deny rules, and left out the ask rules the install adds.

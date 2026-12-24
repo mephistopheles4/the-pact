@@ -26,7 +26,7 @@ Only top-level test files in `gates/tests/` count. Nothing under `fixtures/` is 
   - any other path runs the tests that name it. A test names a path when its source, or a helper it imports, holds the path's file name or a run of two or more of its segments.
 - **An unmapped path,** one no rule maps, runs `fast`, plus the smoke file when it is a payload file, and is printed as unmapped.
 - **A bound:** more than 2,000 changed paths select every test.
-- **`fast` is always in it.** The rule was to include it if it ran in 60 seconds or less on a quiet machine. It took 50.1.
+- **`fast` is always in it.** The spec's rule was to include it if it ran in 60 seconds or less on a quiet machine. It took 50.1.
 
 ## How it starts Node
 

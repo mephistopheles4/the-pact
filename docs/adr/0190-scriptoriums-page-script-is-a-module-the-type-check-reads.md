@@ -3,7 +3,7 @@
 The Scriptorium page's own script is a module, `builder/scriptorium.mjs`, so the type check reads it with the browser's types. `builder/build.mjs` bundles it into the page ([ADR 0218](0218-the-scriptorium-page-script-is-bundled-with-esbuild-wasm.md)). The page stays one offline file with hashed scripts, and `builder/scriptorium.html` stays committed, built from the module.
 
 - **The module holds the page's own code.** It imports what it shares with the build and the installer, and exports nothing.
-- **Types that name another module sit above its `'use strict'` line.** The page's content policy refuses the text `import(` anywhere in the page.
+- **Types that name another module sit above its `'use strict'` line.** The page's content policy refuses the text `import(` anywhere in the page, and the comments up there don't reach it.
 - **The page data's type comes from the build's own functions,** so a field the build stops writing is a complaint in the page.
 - **A second project, `gates/typecheck/tsconfig.page.json`,** adds the browser's types for the module alone, and `check.mjs` counts only the module's complaints from it. The Node scripts never see `document`, and no shared file is counted twice.
 - **The kit carries the module,** since the installed kit builds a person's page.

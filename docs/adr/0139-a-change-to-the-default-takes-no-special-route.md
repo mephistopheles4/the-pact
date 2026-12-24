@@ -12,7 +12,7 @@ The owner: "I keep fighting it when I ask for edits and when I accept it, it cre
 
 - The sensitive route still applies where a change matches the sensitive-work list, and the owner can still ask for the security pair on any change.
 - The gate's checks on the default stay: `--check` on a stale copy, the equality test between the page and the generator.
-- The rule was not in the protected set, so this is not a spec change under [changing rules](../agents/changing-rules.md).
+- The rule was not in the protected set, so this is not a spec change under the change rules of that day.
 
 ## What it costs
 

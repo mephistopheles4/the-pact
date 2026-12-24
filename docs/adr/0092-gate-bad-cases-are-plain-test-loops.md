@@ -25,5 +25,5 @@ A gate module's bad cases are still rows: one plant on a base input that passes,
 
 ## How this was decided
 
-- **2026-10-18** on #272: spec revision 5, its threat-model texts and the ticket cut, approved by the owner on the sensitive route and relayed by the head chef; this ADR for T1 on its own, by the owner's q2. It replaces ADR 0031, and supersedes in part [ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) and [ADR 0047](0047-install-cases-are-cut-by-covering-row.md), where they describe the table module.
+- **2026-10-18** on #272: spec revision 5, its threat-model texts and the ticket cut, approved by the owner on the sensitive route and relayed by the head chef; this ADR for T1 on its own, by the owner's q2. It replaces ADR 0031. [ADR 0045](0045-agent-and-rule-changes-are-proved-by-review-not-by-probe.md) and [ADR 0047](0047-install-cases-are-cut-by-covering-row.md) once described the table module too.
 - **2026-12-23.** PACT-402: why the base must pass and only the plant may differ moved here from ADR 0031, which is deleted.
