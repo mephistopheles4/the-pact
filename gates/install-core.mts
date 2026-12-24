@@ -4107,8 +4107,12 @@ export function installDestinations(checked, throughLink, merged = []) {
 
 // ------------------------------------------------------------ the skill links
 
-/** Each skill folder the harnesses are to hold: one per path, for the first harness that reads it, a copy when any that reads it takes copies. */
-export function skillsWanted(harnesses, names) {
+/**
+ * Each skill folder the harnesses are to hold: one per path, for the first harness that reads it, a copy when any
+ * that reads it takes copies. `skill-copies-posix` takes them outside Windows alone: on Windows it gets a link, and
+ * `relink` lets a copy an older install made become one (PACT-398).
+ */
+export function skillsWanted(harnesses, names, platform: NodeJS.Platform = 'linux') {
   const out = new Map();
   for (const h of harnesses) {
     if (!builtParts(h).skills) continue;
@@ -4118,6 +4122,7 @@ export function skillsWanted(harnesses, names) {
       const key = path.toLowerCase();
       if (!out.has(key)) out.set(key, { harness: h.id, path, target: `${SKILLS_DEST}${skill}` });
       if (h.capabilities.includes('skill-copies')) out.get(key).copy = true;
+      if (h.capabilities.includes('skill-copies-posix')) out.get(key)[platform === 'win32' ? 'relink' : 'copy'] = true;
     }
   }
   return [...out.values()];
@@ -4138,13 +4143,14 @@ function linkReason(l, targets, throughLink, merged) {
  * What the skill folders need. `state(path, target)` is the live answer:
  * 'absent', 'ours' (a link to the target) or 'other'. `add` is linked, `copy`
  * copied (the harness takes copies, no link can be made, or the record already
- * lists one), `keep`
+ * lists one that may not become a link: only a `relink` folder that `onlyOurs(path)`
+ * says holds nothing but the recorded files may), `keep`
  * linked already, `remove` a recorded link no harness takes, `yours` a path the
  * record doesn't list, left as is, `drift` a recorded link that became
  * something else, and `blocked` a wanted path the install may not act on, for
  * checkLinks. A recorded link that is gone is made again.
  */
-export function linkPlan({ wanted, record, targets, state, canLink, throughLink, merged = [] }) {
+export function linkPlan({ wanted, record, targets, state, canLink, throughLink, merged = [], onlyOurs = (_path: string) => false }) {
   const out = { add: [], copy: [], keep: [], remove: [], yours: [], drift: [], blocked: [], warnings: [] };
   const files = record ? record.files : [];
   const copied = path => files.some(f => f.path?.toLowerCase().startsWith(`${path.toLowerCase()}/`));
@@ -4168,7 +4174,7 @@ export function linkPlan({ wanted, record, targets, state, canLink, throughLink,
     if (recorded.has(key) && now !== 'absent') {
       if (now === 'ours') out.keep.push(w);
       else changed(w);
-    } else if (copied(w.path)) out.copy.push(w);
+    } else if (copied(w.path)) (w.relink && !w.copy && canLink && onlyOurs(w.path) ? out.add : out.copy).push(w);
     else if (now !== 'absent') out.yours.push(w);
     else (canLink && !w.copy ? out.add : out.copy).push(w);
   }
@@ -4980,7 +4986,9 @@ export function backupEntries({ copy, add, live, settings = [], record, harnessO
     out.push({ path: rel, harness: harnessOf(rel), was: 'file', sha256: s.sha256 });
   }
   for (const rel of add) out.push({ path: rel, harness: harnessOf(rel), was: 'absent' });
-  for (const l of links.add) out.push({ path: l.path, harness: l.harness, was: 'absent' });
+  // A copied skill folder that becomes a link was there: its files are listed above, so the folder is not listed as absent.
+  const wasCopy = out.map(e => e.path);
+  for (const l of links.add) if (!wasCopy.some(rel => rel.startsWith(`${l.path}/`))) out.push({ path: l.path, harness: l.harness, was: 'absent' });
   for (const l of links.remove) out.push({ path: l.path, harness: l.harness, was: 'link', target: l.target });
   const one = (path, harness, sha) => (sha === null ? { path, harness, was: 'absent' } : { path, harness, was: 'file', sha256: sha });
   for (const f of settings) out.push(one(f.path, f.harness, f.sha256));

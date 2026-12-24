@@ -179,7 +179,7 @@
     "hook-ask": { "claim": "A PreToolUse hook can ask by answering force_ask; headless agy -p refuses it, and the question a person sees was not observed.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "hook-trust": { "claim": "Absent: a hooks-file hook runs with no trust step from a person.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
     "explicit-skills": { "claim": "A skill with disable-model-invocation: true is kept from the model, but runs when the owner types it.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
-    "skill-copies": { "claim": "A linked skill folder isn't listed and a real one is, so skills are copied into ~/.gemini/config/skills.", "date": "2026-12-20", "version": "agy 1.6.1", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-20-antigravity-limits-re-verified.md" },
+    "skill-copies-posix": { "claim": "On Windows a skill folder linked by a junction is listed and used, since 1.6.2, so skills are linked there. No one has seen a linked folder listed on macOS or Linux, so they are copied there.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md" },
     "parts": {
       "rules": { "status": "checked", "claim": "The global rules file loaded.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
         ".gemini/AGENTS.md: text"
@@ -193,7 +193,7 @@
         ".gemini/config/agents/<name>.md: name: string",
         ".gemini/config/agents/<name>.md: tools[]: string"
       ] },
-      "commands": { "status": "unproved", "claim": "A real skill folder was listed and ran. With disable-model-invocation: true it was kept from the model, and ran when typed. No log says what agents/openai.yaml does there.", "issue": "PACT-423", "form": [
+      "commands": { "status": "checked", "claim": "A skill in a linked folder was listed and used. One with disable-model-invocation: true was kept from the model, and ran when typed. agents/openai.yaml alone kept nothing from the model.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": [
         ".gemini/config/skills/<name> (folder)/SKILL.md: description: string",
         ".gemini/config/skills/<name> (folder)/SKILL.md: disable-model-invocation: boolean",
         ".gemini/config/skills/<name> (folder)/SKILL.md: name: string",
@@ -205,12 +205,12 @@
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].type: string",
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].matcher: string"
       ] },
-      "usage": { "status": "unproved", "claim": "The flat form comes from the docs. No real session has run the installed hook.", "issue": "PACT-423", "form": [
+      "usage": { "status": "checked", "claim": "The hook ran from its flat entry, and its note reached the model once.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": [
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].command: string",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].timeout: number",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].type: string"
       ] },
-      "hand-off": { "status": "unproved", "claim": "PreInvocation was seen to fire. The installed hook was not run. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "issue": "PACT-423", "form": [
+      "hand-off": { "status": "checked", "claim": "The nudge reached the model, and after /compact the hook put the hand-off file back into context. It has no PreCompact, which the pact wires in Claude Code alone, for the reason docs/install.md gives.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": [
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].command: string",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].timeout: number",
         ".gemini/config/hooks.json: pact-hooks.PreInvocation[].type: string",

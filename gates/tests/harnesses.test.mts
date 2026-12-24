@@ -53,7 +53,7 @@ test('known.json describes claude, codex and antigravity exactly as tabled here'
   const four = ['Low', 'Medium', 'High', 'XHigh'];
   assert.deepEqual(anti.agentModelNames, Object.fromEntries([...names('gemini-4-neon', 'Gemini Neon', four), ...names('gemini-helium', 'Gemini Helium', four), ...names('gemini-4-hydrogen', 'Gemini Hydrogen', four), ...names('gemini-4-carbon', 'Gemini Carbon', four.slice(0, 3))]));
   assert.deepEqual([claude.agentModelNames, codex.agentModelNames], [null, null]);
-  assert.deepEqual(anti.capabilities, ['subagents', 'tool-limits', 'cleaner', 'hook-ask', 'explicit-skills', 'skill-copies']);
+  assert.deepEqual(anti.capabilities, ['subagents', 'tool-limits', 'cleaner', 'hook-ask', 'explicit-skills', 'skill-copies-posix']);
 });
 
 test('an own harness is described from the pact\'s formats, its paths turned home-relative', () => {

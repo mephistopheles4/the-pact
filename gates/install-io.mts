@@ -183,6 +183,24 @@ export function folderEntries(dir) {
 }
 
 /**
+ * Whether `dir` is a real folder, not a link, and every file and link under it is one of `files`, full paths. An empty
+ * folder in it, which taking `files` out would leave behind, is false, and so is one that can't be read.
+ */
+export function holdsOnly(dir: string, files: string[]) {
+  const known = new Set(files.map(f => fold(resolve(f))));
+  try {
+    if (!lstatSync(dir).isDirectory()) return false;
+    const entries = readdirSync(dir, { withFileTypes: true });
+    return entries.length > 0 && entries.every(e => {
+      const p = join(dir, e.name);
+      return e.isDirectory() ? holdsOnly(p, files) : known.has(fold(resolve(p)));
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Writes `bytes` over `dest` atomically (write-file-atomic, PACT-293): a temp
  * file beside it, then a rename. The file keeps `dest`'s current mode, when
  * there is one and no `mode` is given; a hard link at `dest` loses only its own name, and a symlink

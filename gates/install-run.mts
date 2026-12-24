@@ -469,9 +469,9 @@ async function main() {
     }
   }
   // The skill folders: a link each, or the files copied where no link can be made.
-  const wanted = core.skillsWanted(taken, on);
+  const wanted = core.skillsWanted(taken, on, process.platform);
   const linkable = !wanted.length || io.canLink(work);
-  const links = core.linkPlan({ wanted, record, targets, state: (rel, target) => io.linkState(live(home, rel), live(home, target)), canLink: linkable, throughLink: linkIn, merged: mergedFiles });
+  const links = core.linkPlan({ wanted, record, targets, state: (rel, target) => io.linkState(live(home, rel), live(home, target)), canLink: linkable, throughLink: linkIn, merged: mergedFiles, onlyOurs: rel => io.holdsOnly(live(home, rel), (record?.files ?? []).filter(e => e.path?.startsWith(`${rel}/`)).map(e => live(home, e.path))) });
   const neutral = destinations.filter(([, d]) => d.harness === core.PACT_ID);
   destinations.push(...core.copyDestinations(links.copy, neutral));
   const { repoFiles, sourceOf, harnessOf } = core.installDestinations(destinations, linkIn, mergedFiles);
@@ -1097,8 +1097,8 @@ async function main() {
     try {
       io.makeLink(live(home, l.target), live(home, l.path));
     } catch (e) {
-      // The folder is copied only where nothing came to be at its path.
-      if (io.present(live(home, l.path))) throw e;
+      // The folder is copied only where nothing came to be at its path, or where the pact's own copy stood before the link.
+      if (io.present(live(home, l.path)) && !p.delete.some(rel => rel.startsWith(`${l.path}/`))) throw e;
       say(`copied ${l.path}: a link could not be made`);
       for (const [source, d] of core.copyDestinations([l], neutral)) put(d.dest, source, d.sha256, d.harness);
       continue;
@@ -1147,7 +1147,8 @@ async function main() {
       bad++;
     }
   }
-  for (const rel of p.delete) {
+  // A deleted copy's path leads through the link that took its folder's place, checked below, or was copied again where no link could be made.
+  for (const rel of p.delete.filter(rel => !files.has(rel) && !linked.some(l => rel.startsWith(`${l.path}/`)))) {
     if (io.liveState(live(home, rel)).exists) {
       say(`MISMATCH ${rel} (should be deleted)`);
       bad++;

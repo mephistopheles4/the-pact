@@ -197,6 +197,7 @@ and the dry run warns with each field's name. `agentModels` and
 | `archive` | a session can be archived, which `finis` does |
 | `explicit-skills` | a skill can be kept from the model's own use |
 | `skill-copies` | it finds no linked skill folder, so skills are copied |
+| `skill-copies-posix` | it finds a linked skill folder on Windows, and no one has seen it do so on macOS or Linux, so skills are copied there alone |
 | `native-rules`, `settings-env`, `hook-ask`, `hook-trust` | they describe the harness only; nothing reads them |
 
 ### Skill links and copies
@@ -204,9 +205,12 @@ and the dry run warns with each field's name. `agentModels` and
 Codex and Antigravity get each command that is on as a skill. The pact keeps the
 skill in `~/.pact/skills/pact-<name>`. In Codex's skills folder
 (`~/.agents/skills`) `pact-<name>` is a link to it: a directory junction on
-Windows, a symlink elsewhere. Into Antigravity's
-(`~/.gemini/config/skills`) the apply copies the folder's files, since
-Antigravity lists no linked folder. The dry run lists each link it makes or
+Windows, a symlink elsewhere. In Antigravity's
+(`~/.gemini/config/skills`) it is the same junction on Windows, which needs
+Antigravity 1.6.2 or later. On macOS and Linux the apply copies the folder's
+files there, since no one has seen Antigravity list a linked folder on either.
+On Windows, a copy an older install made becomes a link at the next install, if
+it holds nothing but the pact's unchanged files. The dry run lists each link it makes or
 removes. Where no link can be made, it warns, and the apply copies the files
 instead. A folder of yours with a skill's name is left as it is,
 listed under `Yours, left as is:`. A link the pact made that you have since
@@ -818,8 +822,8 @@ It installs these files in your home folder:
   any of these files or `work.md`, unlisted in the install record, is already there, the install refuses and changes nothing: move your file out of the way;
 - `.claude/commands/pact/scriptorium.md`, always, `.claude/commands/pact/<name>.md` for
   each default command not in `commandsOff` and each opt-in command in `commands`,
-  and `~/.pact/skills/pact-<name>/` (linked into Codex's skills folder or copied into
-  Antigravity's). Listing a default command in `commandsOff` or removing `make-it-so`
+  and `~/.pact/skills/pact-<name>/` (linked into Codex's skills folder, and linked or
+  copied into Antigravity's). Listing a default command in `commandsOff` or removing `make-it-so`
   from `commands` deletes its files at the next install;
 - `.pact/tools/poster.mjs`, only while your `tools` list turns the poster on.
   It posts and edits on GitHub as your `gh` account. Taking it out of the
@@ -1139,7 +1143,7 @@ reads, and ranks below the stable release of the same number.
 Every install installs a small hook that carries a session through compaction
 across Claude Code, Codex, and Antigravity, and sets Claude Code's
 auto-compact window. It needs Claude Code 2.1.318 or later, Codex CLI 0.173.0
-or later, Antigravity 1.6.1 or later, and Node 24.15 or later (the installer's own
+or later, Antigravity 1.6.2 or later, and Node 24.15 or later (the installer's own
 floor).
 
 - **The setting.** `auto-compact-window` in `~/.pact/config.json` is
@@ -1832,7 +1836,9 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
      A hooks file is listed even if it already held your hooks, so step 5
      keeps one that holds more than the pact's.
 4. **Copy back each `was: file` entry:** `<backup>/<path>` to
-   `~/<path>`. Keep `settings.json`
+   `~/<path>`. If the skill folder a file goes into is a link now, take the
+   link out first, as step 5 removes one, or the copy lands in
+   `~/.pact/skills/`. Keep `settings.json`
    readable only by you: copy with `cp -p`, or run `chmod 600` after, on Linux
    and macOS. Don't copy Codex's `config.toml` back, which would undo what you or
    Codex wrote to it since, such as a tighter approval setting: change only the

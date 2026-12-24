@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-0sTX3CSoc5kNkF8D5IUpjDkpgjdjStVKrPXU5JchNa8='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-2OSyjpymGE/3gyGHUyu2oQ+YCmE/Fw6PRQM8J1OpEf4='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4794,7 +4794,7 @@ var MANIFEST_CAP = 1024 * 1024;
 var KNOWN_REL = "harnesses/known.json";
 var AGENT_FORMATS = /* @__PURE__ */ Object.freeze(["claude-md", "codex-toml", "antigravity-md"]);
 var HOOK_FORMATS = /* @__PURE__ */ Object.freeze(["claude", "codex", "antigravity"]);
-var CAPABILITIES = /* @__PURE__ */ Object.freeze(["subagents", "tool-limits", "cleaner", "archive", "native-rules", "settings-env", "hook-ask", "hook-trust", "explicit-skills", "skill-copies"]);
+var CAPABILITIES = /* @__PURE__ */ Object.freeze(["subagents", "tool-limits", "cleaner", "archive", "native-rules", "settings-env", "hook-ask", "hook-trust", "explicit-skills", "skill-copies", "skill-copies-posix"]);
 var SEGMENT_RE = /^\.?[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$/;
 var MODEL_RE2 = /^\S{1,128}$/;
 var EFFORT_SLOT = "<effort>";
@@ -6785,7 +6785,7 @@ var PACT = (
      "cleaner",
      "hook-ask",
      "explicit-skills",
-     "skill-copies"
+     "skill-copies-posix"
     ]
    }
   ],
