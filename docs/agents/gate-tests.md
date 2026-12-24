@@ -122,7 +122,7 @@ runs only, never a host run of `gates/tests/run.mjs`.
   `base`, which `changed` needs. An older copy stops with exit 125, saying
   `commands.changed` must be an array of strings or, before `4121c28`, asking for an `athanor` key in
   `package.json`: never add one, and ask the owner to update athanor,
-  since an install is the owner's. Run on the host when athanor can't run:
+  since an install is the owner's. Run `fast` or `full` on the host when athanor can't run:
   no Docker, or an older copy.
 - **It passes when athanor exits 0 and the runner's result line ends in
   `pass`.** athanor prints one line of its own after the runner's result
@@ -184,7 +184,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
   `exec`, a script run directly without `--test`, or started from inside
   `gates/tests/`.
 - **The fallback:** `--host-fallback='<reason>'`, in the `=` form only, on
-  `fast` and `full`. Use it for any run when athanor can't run: no Docker, a copy older than
+  `fast` and `full`. Use it when athanor can't run: no Docker, a copy older than
   0.2.0, or a run that ends 124, 125 or 137. The probe can't tell those from a working athanor,
   since it checks only that `athanor --version` answers. Quote the reason, in either shell:
   unquoted, PowerShell splits it into separate arguments and the runner

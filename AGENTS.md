@@ -32,8 +32,9 @@ This section covers installing the pact itself, not other packages or tools.
   `full` is the full suite; `fast` leaves out the install tests; `changed`
   adds what your change can reach (`--base <ref>`, `--list`).
 - **Local runs go through athanor** (`athanor run`, `athanor run fast`,
-  `athanor run changed`, with `-- --list` to list its pick); run on
-  the host only when athanor can't, with the fallback reason its hook asks for.
+  `athanor run changed`, with `-- --list` to list its pick). When athanor
+  can't run, run `fast` or `full` on the host, with the fallback reason its
+  hook asks for. `changed` never runs there: run `fast` instead.
 - **The full suite runs** at Test, by CI's three jobs on the reviewed head; and
   locally after a rebase or merge that brought in other work, and after a
   final change set (through athanor). An install relies on CI's three jobs

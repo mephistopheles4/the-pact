@@ -4024,7 +4024,7 @@ function boot() {
       // A key given twice can read one way here and another to Claude Code, so it is named, never guessed at.
       const twice = ['tools', 'model', 'effort'].filter(k => (head.match(new RegExp(`^${k}[ \\t]*:`, 'gm')) || []).length > 1);
       return {
-        count: `${pact ? `replaces the pact's ${n}${pact.security || n === 'scout' ? `, ${pact.security ? 'a security-set lens' : 'called for every lookup'}` : ''}` : 'a new agent'} · ${twice.length ? `${twice.join(', ')} given twice: read the file` : tools ? `tools: ${tools}` : 'every tool'}`,
+        count: `${pact ? `replaces the pact's ${n}${pact.security || n === 'scout' ? `, ${pact.security ? 'a security-set lens' : 'called for wide searches'}` : ''}` : 'a new agent'} · ${twice.length ? `${twice.join(', ')} given twice: read the file` : tools ? `tools: ${tools}` : 'every tool'}`,
         lines: [...(twice.length ? [`${twice.join(', ')} given twice, which Claude Code may read differently from this summary: read the file below.`] : []), `Tools: ${twice.includes('tools') ? 'given twice' : tools || 'none named, so every tool'}.`, `Model: ${twice.includes('model') ? 'given twice' : set.model}, effort ${twice.includes('effort') ? 'given twice' : set.effort}.`, ...(desc ? [`Description: ${desc}`] : [])],
       };
     };
