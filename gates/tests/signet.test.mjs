@@ -1413,6 +1413,11 @@ function noMarker(w, what) {
     if (e.isFile()) assert.doesNotMatch(readFileSync(join(e.parentPath, e.name), 'utf8'), /MARK-/, `${what}: ${e.name}`);
   }
 }
+/** The call that reads the item, the last one: every stream captured, no shell, 60 s and 16 MB at most. */
+function captured(w) {
+  const { timeout, maxBuffer, stdio, shell } = w.spawns.at(-1).opts;
+  assert.deepEqual({ timeout, maxBuffer, stdio, shell }, { timeout: 60_000, maxBuffer: 16 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+}
 const printed = w => w.out.join('').split('\n').filter(Boolean);
 
 test('with Proton Pass, list --item prints an item\'s field names as a reference takes them, and no value goes anywhere', async t => {
@@ -1422,7 +1427,7 @@ test('with Proton Pass, list --item prints an item\'s field names as a reference
     ['empty built-ins', protonItem({ Login: { email: '', username: '', password: 'MARK-password', urls: [], totp_uri: '', passkeys: [], autofill_urls: [] } }, { note: '' }), ['password']],
     ['custom', protonItem({ Custom: { sections: [section('Staging', 'token'), section('Production', 'token')] } }, { note: '' }), ['Staging.token', 'Production.token']],
     ['identity', protonItem({ Identity: { full_name: 'MARK-name', extra_sections: [section('Work', 'badge')] } }, { note: '' }), ['Work.badge']],
-    ['note', protonItem({ Note: null }, { extra: [{ name: 'a\u202eb', content: { Text: 'MARK-text' } }] }), ['note', 'a?b']],
+    ['note', protonItem({ Note: null }, { extra: [{ name: 'a\u202eb', content: { Text: 'MARK-text' } }, { name: 'c\ufe01d\u3164', content: { Text: 'MARK-text' } }] }), ['note', 'a?b', 'c?d?']],
   ];
   for (const [what, item, names] of cases) {
     const w = world(t);
@@ -1433,10 +1438,19 @@ test('with Proton Pass, list --item prints an item\'s field names as a reference
     assert.deepEqual(printed(w), names, what);
     assert.deepEqual(w.err, [], what);
     assert.deepEqual(w.spawns.map(c => c.args), [['info'], ['item', 'view', '--vault-name', 'Agents', '--item-title', 'Linear client', '--output', 'json']], what);
+    captured(w);
     noMarker(w, what);
     // The use log names the vault and the item.
     const { mode, vault, item: logged } = JSON.parse(readFileSync(logFile(w.io), 'utf8').trim());
     assert.deepEqual([mode, vault, logged], ['list', 'Agents', 'Linear client']);
+  }
+  // Every other call still refuses the forbidden words, written out, so one dropped from the code's list is caught.
+  const { forbidden, checkArgs } = BACKENDS['proton-pass'];
+  assert.deepEqual([...forbidden].sort(), ['view', 'totp', 'inject', 'export', 'agent', 'personal-access-token', 'create', 'update', 'trash', '--pat', '--show-secrets', '--no-masking'].sort());
+  for (const word of forbidden) {
+    assert.throws(() => checkArgs(['item', word, 'x']), word);
+    checkArgs(['run', '--', 'probe', word]);
+    checkArgs(['item', 'list', '--vault-name', word]);
   }
 });
 
@@ -1449,6 +1463,8 @@ test('with 1Password, list --item prints an item\'s field names as a reference t
   assert.deepEqual(printed(w), ['username', 'password', 'notesPlain', 'one-time password', 'creds/client_id', 'creds/f2  [creds/Client Secret:]', 'add more/region', 'f4']);
   assert.deepEqual(w.err, []);
   assert.deepEqual(w.spawns.map(c => c.args), [['whoami'], ['item', 'get', 'Linear client', '--vault', 'Agents', '--format', 'json']]);
+  captured(w);
+  assert.equal(w.spawns.at(-1).opts.env.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);
   noMarker(w, 'item');
   noTokenOnALine(w);
   const { mode, vault, item } = JSON.parse(readFileSync(logFile(w.io), 'utf8').trim());
@@ -1462,6 +1478,7 @@ test('list --item prints only the two fixed refusal lines when the manager fails
     ['proton-pass', world, protonLogin, [
       ['an extra field', v => { v.item.content.extra_fields[1].name = { is: 'MARK-shape' }; }],
       ['a section field', v => { v.item.content.content = { Custom: { sections: [{ section_name: 'S', section_fields: [{ name: ['MARK-shape'] }] }] } }; }],
+      ['a section name', v => { v.item.content.content = { Custom: { sections: [{ section_name: ['MARK-shape'], section_fields: [{ name: 'x', content: { Text: 'MARK-text' } }] }] } }; }],
       ['sections', v => { v.item.content.content = { Custom: { sections: 'MARK-shape' } }; }],
       ['a built-in', v => { v.item.content.content.Login.password = { is: 'MARK-shape' }; }],
       ['the envelope', v => { v.item = 'MARK-shape'; }],

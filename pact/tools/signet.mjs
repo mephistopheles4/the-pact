@@ -857,7 +857,8 @@ function readFieldNames(io, b, pin, env, vault, item) {
   } catch {
     names = null;
   }
-  return names === null ? refuse('list/shape') : names.map(plain);
+  // An invisible character plain lets through could hide text in a name, or make one look like another.
+  return names === null ? refuse('list/shape') : names.map(n => plain(n).replace(/\p{Default_Ignorable_Code_Point}/gu, '?'));
 }
 
 // A login's own fields: the name a reference takes, and its key in the JSON.

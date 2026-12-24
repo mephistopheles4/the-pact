@@ -1499,39 +1499,43 @@ async function guideFields(w, fields) {
 test('guide lists a found item\'s field names and fills the setup command with its own two, for both managers', async t => {
   const w = world(t);
   const p = await guideFields(w, ['username', 'client_id', 'oauth.CLIENT-SECRET']);
-  for (const name of ['username', 'client_id', 'oauth.CLIENT-SECRET']) assert.ok(p.text.split('\n').includes(`    ${name}`), p.text);
+  for (const name of ['username', 'client_id', 'oauth.CLIENT-SECRET']) assert.ok(p.text.split('\n').includes(`      - "${name}"`), p.text);
   assert.deepEqual([p.id, p.secret], ['pass://Agents/linear-app-claude/client_id', 'pass://Agents/linear-app-claude/oauth.CLIENT-SECRET']);
   assert.ok(isRef(p.id) && isRef(p.secret));
-  assert.deepEqual(w.spawns.at(-1).args.slice(-4), ['--vault', 'Agents', '--item', 'linear-app-claude']);
+  assert.deepEqual(w.spawns.at(-1).args.slice(-6), ['--reason', 'linear-app guide: read the field names of the claude Linear client item', '--vault', 'Agents', '--item', 'linear-app-claude']);
   // With 1Password, a field in a section, and one named by its ID with its label after it.
   w.state.statusOut = OP_STATUS;
   const o = await guideFields(w, ['username', 'creds/client_id', 'creds/f2  [creds/Client Secret:]']);
-  assert.ok(o.text.split('\n').includes('    creds/f2  [creds/Client Secret:]'), o.text);
+  assert.ok(o.text.split('\n').includes('      - "creds/f2"  [creds/Client Secret:]'), o.text);
   assert.deepEqual([o.id, o.secret], ['op://Agents/linear-app-claude/creds/client_id', 'op://Agents/linear-app-claude/creds/f2']);
   assert.ok(isRef(o.id, MANAGERS['1password']) && isRef(o.secret, MANAGERS['1password']));
 });
 
 test('guide never fills in a field it can\'t tell or a shell could read, and the command as printed changes nothing', async t => {
-  const base = 'pass://Agents/linear-app-claude/';
-  for (const [fields, id, secret, marked] of [
+  for (const [fields, id, secret, marked, op] of [
     [['key', 'Client Secret'], '', 'Client Secret', []],
     [['Client ID', 'client_id', 'Client Secret'], '', 'Client Secret', []],
+    [['Client ID', 'Client ID', 'Client Secret'], '', 'Client Secret', []],
     [['Client ID`', 'Client Secret'], '', 'Client Secret', ['Client ID`']],
     // An unsafe name beside a safe one is still two alike.
     [['Client ID', 'Client Secret', 'Client Secret"'], 'Client ID', '', ['Client Secret"']],
     [['Client?ID', 'client/secret', '$(id)'], '', '', ['Client?ID', 'client/secret', '$(id)']],
     [[], '', '', []],
+    [['key', 'creds/Client Secret'], '', 'creds/Client Secret', [], true],
   ]) {
     const w = world(t);
+    if (op) w.state.statusOut = OP_STATUS;
+    const base = `${op ? 'op' : 'pass'}://Agents/linear-app-claude/`;
     const r = await guideFields(w, fields);
     const what = JSON.stringify(fields);
     assert.deepEqual([r.id, r.secret], [base + id, base + secret], what);
-    for (const name of fields) assert.equal(r.text.split('\n').find(l => l.startsWith(`    ${name}`) && (l === `    ${name}` || l.includes('rename the field')))?.includes('rename the field'), marked.includes(name), `${what}: ${name}`);
-    assert.match(r.text, /add the field's name from the list, but never one marked "rename the field"/, what);
+    for (const name of fields) assert.equal(r.text.split('\n').find(l => l.startsWith(`      - "${name}"`))?.includes('rename the field'), marked.includes(name), `${what}: ${name}`);
+    assert.match(r.text, /add the field's name from the list, without its quotes, but never one marked "rename the field"/, what);
+    assert.equal(/where a line ends in \[ \]/.test(r.text), op === true, what);
     // Pasted unedited, setup refuses before it starts signet, mints or writes.
     clear(w);
     assert.equal(await main(r.args, w.io), 1, what);
-    assert.equal(refusal(w), 'ref', what);
+    assert.equal(op ? opRefusal(w) : refusal(w), 'ref', what);
     assert.deepEqual([w.spawns.length, w.fetches.length, w.store.size, fs.existsSync(configFile(w.io))], [0, 0, 0, false], what);
   }
 });

@@ -91,6 +91,8 @@ When nothing is at the saved path, signet refuses `pass-cli/moved`. Run setup ag
   - With Proton Pass, a field in a section is `<section>.<field>`. A login's `username`, `email`, `password` and `totp`, and an item's `note`, are listed when they are filled in. A vault whose policy hides its contents refuses `list`.
   - With 1Password, a field in a section is `<section>/<field>`. A part with other characters than a reference takes is given by its ID, with the names after it in brackets: `<field ID>  [<name>]`.
   - Attached files, the built-in fields of cards, identities, Wi-Fi and SSH items, and the details added to an identity outside a section are not listed.
+  - Two fields with one name print as the same line, and a reference can't tell them apart: rename one.
+  - An invisible character in a field's name is printed as `?`.
   - A secret typed as a field's name is printed, because it is a name.
 - `status`, `forget` and `help` print no value. No mode prints a value or a token, for you or a session: to read one, use your own login.
 
