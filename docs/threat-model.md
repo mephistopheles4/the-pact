@@ -274,7 +274,7 @@ flowchart LR
     - an assignment put together from parts, made in place by `sed`, written in another form than `NAME=`, or saved by a redirect that stands apart from it, as on a group or a loop;
     - quoted text, code or an item's label given to a program the guard doesn't know;
     - a command that `git`, `gh` or a search program runs from its own words, a file a `sed` script opens, and one `git` or `gh` opens at a quoted relative path with a space;
-    - signet's folder by its bare name, given to a search program after a flag the guard doesn't read;
+    - signet's folder, by its bare name or a quoted relative path with a space, given to a search program after a flag the guard doesn't read;
     - a variable that `git` or `gh` reads by its bare name, with no shell expanding it;
     - giving a value under the name to `git` or `gh`: a GitHub secret or variable, a workflow input, a post or a commit message;
     - the body of a heredoc or here-string, which the hook doesn't read.

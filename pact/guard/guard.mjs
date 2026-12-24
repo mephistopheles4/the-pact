@@ -1634,7 +1634,7 @@ const MESSAGE_FLAG = /^(?:gh (?:pr|issue|release) (?:-[bnt]|--(?:body|notes|titl
 const SEARCH_FLAGS = {
   pattern: /^(?:-[A-Za-z]{0,4}e|--regexp)$/,
   joined: /^(?:-e.|--regexp=|\/[cC]:)/,
-  none: /^(?:-[A-Za-z]*[ef]|--(?:reg|exp)[a-z]*=|--files?(?:=|$)|\/[gG]:)/,
+  none: /^(?:-[A-Za-z\d]*[ef]|--(?:reg|exp)[a-z]*=|--files?(?:=|$)|\/[A-Za-z]*[cCgG]:)/,
   value: /^--(?:include|exclude(?:-dir)?)$/,
 };
 /** In rg and ag, a short flag whose value is the rest of the word, so an e or f in it is no flag. */
