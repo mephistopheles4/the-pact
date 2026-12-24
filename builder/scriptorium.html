@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-2rKpHIWyAMZPTWTuInsH2NgiWDIdto8zTg85kaKRWiY='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-QHeuNxi78DsH1PF1pS4wrCvZRppz/SOyqWJEvtrob88='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -10397,9 +10397,10 @@ function utf8Length(text) {
   }
   return n;
 }
-function blockProblems(text) {
+function blockProblems(raw) {
   const out = [];
-  if (utf8Length(text) > BLOCK_MAX) out.push("the block is larger than 16 KiB");
+  const text = raw.replaceAll("\r\n", "\n");
+  if (utf8Length(raw) > BLOCK_MAX) out.push("the block is larger than 16 KiB");
   if (text.includes("\r")) out.push("a carriage return");
   const body = text.endsWith("\n") ? text.slice(0, -1) : text;
   if (body.trim() === "") return ["the block is empty"];
