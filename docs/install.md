@@ -1296,6 +1296,9 @@ share used, the line and the reset. It never stops a turn
   sets `statusLine` in its `settings.json` to the pact's snapshot command,
   stacked below the CLI's own line (`stack_with_default`). A status line
   command of yours there is wrapped and put back as it is in Claude Code.
+  The script's path goes in quotes on Windows. On macOS and Linux it goes bare,
+  since no one has seen Antigravity run a quoted one there, so a home path with a
+  space gets no status line on either.
   Off, or with the harness taken out, the install takes these entries out,
   before it deletes the script.
 - **Where their figures come from.** Antigravity names its quota buckets itself:

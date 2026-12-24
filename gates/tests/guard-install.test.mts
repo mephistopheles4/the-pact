@@ -12,6 +12,9 @@ import * as core from '../install-core.mts';
 import { applyBound, applyBoundInProcess, commitAll, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { REPO } from './text.mts';
 
+/** A grant in the form older installs wrote to config.json. */
+const oldForm = g => g.replace(/^command\((.*)\)$/s, 'command(unsandboxed($1))');
+
 const TRUST = /^(?: )*Codex: open \/hooks and trust pact-guard; until then Codex runs unguarded\.\r?$/m;
 const CODEX = '.codex/hooks.json';
 const AG = '.gemini/config/hooks.json';
@@ -1028,9 +1031,8 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   const h = await seedIdentityHome(t);
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   put(h, core.CODEX_IDENTITY_RULES_REL, core.codexIdentityRulesText());
-  const grantsLegacy = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig', { legacy: true });
   const grantsCli = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig');
-  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsLegacy] } } });
+  put(h, core.ANTIGRAVITY_CONFIG_REL, { userSettings: { globalPermissionGrants: { allow: ['read_url(github.com)', ...grantsCli, ...grantsCli.map(oldForm)] } } });
   put(h, core.AG_CLI_SETTINGS, { permissions: { allow: ['command(regex:^athanor run changed$)', ...grantsCli], deny: ['d'] }, model: 'auto' });
   // A gitconfig already gone does not stop the switch turning off.
   rmSync(at(h, '.pact/gh-app-claude.gitconfig'));
@@ -1070,9 +1072,8 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   config(h, { ...OFF, tools: ['poster'], settings: { 'usage-pause': 95, 'auto-compact-window': 0 } });
   passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
   const [posterCli] = core.antigravityPosterGrant(posterPath);
-  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
-  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, [posterLegacy, ...(process.platform === 'win32' ? [] : s2.wanted)]);
+  assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, [posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
   const cliAfter = json(h, core.AG_CLI_SETTINGS);
   assert.deepEqual(cliAfter.permissions.allow, [athanor1, athanor2, otherTool, posterCli, ...(process.platform === 'win32' ? [] : s2.wanted)]);
   assert.ok(cliAfter.statusLine, 'statusLine preserved alongside poster rule');
@@ -1095,7 +1096,7 @@ test('PACT-370: poster rule writes to both files, keeps owner athanor rules, rem
   passed(await applyBoundInProcess(repo, spaced, { env: NO_SESSION }));
   const posterRules = allow => allow.filter(core.isPosterGrant);
   assert.deepEqual(posterRules(json(spaced, core.AG_CLI_SETTINGS).permissions.allow), core.antigravityPosterGrant(posterAt(spaced)));
-  assert.deepEqual(posterRules(json(spaced, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow), core.antigravityPosterGrant(posterAt(spaced), { legacy: true }));
+  assert.deepEqual(posterRules(json(spaced, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow), core.antigravityPosterGrant(posterAt(spaced)));
   // Invalid JSON in settings.json during main install (with usage-pause never recorded on this file) warns and leaves it untouched.
   const hBad = await seedIdentityHome(t);
   mkdirSync(join(hBad, '.gemini', 'config'), { recursive: true });

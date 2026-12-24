@@ -1931,16 +1931,15 @@ for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) t
   const { files } = renderHarnesses({ rules: readFileSync(join(src, 'out', 'CLAUDE.md'), 'utf8'), agents: new Map(), commands: new Map(), harnesses, home: at.home });
   const posting = readFileSync(join(REPO, 'pact', 'posting.md'), 'utf8').replace(/\s*\n\s*/g, ' ');
 
-  const grantRe = g => new RegExp(g.replace(/^command\((?:unsandboxed\()?regex:/, '').replace(g.includes('unsandboxed') ? /\)\)$/ : /\)$/, ''));
+  const grantRe = g => new RegExp(g.replace(/^command\(regex:/, '').replace(/\)$/, ''));
   const posterPath = `${slash(at.home)}/.pact/tools/poster.mjs`;
-  // Both of Antigravity's files: the current grants and the ones its config file still takes.
-  const grants = [false, true].map(legacy => [...core.antigravityIdentityGrants(at.gitconfig('antigravity'), { legacy }), ...core.antigravityPosterGrant(posterPath, { legacy })].map(grantRe));
+  const grants = [...core.antigravityIdentityGrants(at.gitconfig('antigravity')), ...core.antigravityPosterGrant(posterPath)].map(grantRe);
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   assert.deepEqual(overlay.permissions?.allow ?? [], [], 'the settings overlay now has allow rules: match them in `allows.claude`');
   const allows = {
     claude: () => false,
     codex: (_, tokens) => codexAllows(core.codexIdentityRulesText(), tokens),
-    antigravity: command => grants.every(set => set.some(re => re.test(command))),
+    antigravity: command => grants.some(re => re.test(command)),
   };
 
   const wrong = [];

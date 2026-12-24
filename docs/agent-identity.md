@@ -198,7 +198,7 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   compares before each call, and under `programs` the absolute paths of the gh
   (the file its links lead to) and the gh-app-auth the step ran, which the
   poster runs.
-- **Outside each sandbox, with no prompt.** Inside Codex's sandbox gh and
+- **With no prompt, and in Codex outside the sandbox.** Inside Codex's sandbox gh and
   git's credential helper can't reach gh-app-auth, so for Codex the install
   writes `~/.codex/rules/pact-identity.rules`: `gh app-auth exec --repo …` and
   `git push`, `git fetch` and `git pull` run outside the sandbox. The file
@@ -207,10 +207,10 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   cover a path to it, `./git` or `git.exe`: add a pattern for each spelling it
   must cover, on Windows with each slash. A copy of the program elsewhere still
   isn't covered. For
-  Antigravity it sets two grants in `~/.gemini/antigravity-cli/settings.json`
-  (`permissions.allow`, as `command(regex:^...$)`) and in
-  `~/.gemini/config/config.json` (in the legacy `command(unsandboxed(regex:^...$))`
-  form, since `command(regex:^...$)` there is unproved), for its gh form on any one
+  Antigravity it sets two grants, as `command(regex:^...$)`, in
+  `~/.gemini/antigravity-cli/settings.json` (`permissions.allow`) and in
+  `~/.gemini/config/config.json`. They take away the prompt, and don't take a
+  command out of the sandbox Antigravity's auto mode uses. They are for its gh form on any one
   repository, whoever owns it, and for push, fetch and pull in its git form
   (plus the anchored `poster.mjs` grant when the poster tool is on, which takes
   the poster's path in straight quotes, or bare where your rules file gives it

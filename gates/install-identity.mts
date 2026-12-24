@@ -252,10 +252,8 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
       const there = existsSync(agFile);
       if (there && (lstatSync(agFile).isSymbolicLink() || !lstatSync(agFile).isFile())) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain file.`);
       const literal = literalHomePath(home, '.pact/gh-app-antigravity.gitconfig', platform);
-      // config.json keeps the legacy unsandboxed(regex:^...$) form until command(regex:^...$) there is live-proved.
-      const legacyWanted = core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null, { legacy: true });
-      const cliWanted = core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null);
-      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', legacyWanted);
+      const wanted = core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null);
+      const next = core.antigravityGrantsNext(there ? readFileSync(agFile, 'utf8') : '{}\n', wanted);
       if (next === null) stop('identity-antigravity-config', `Antigravity's config ~/${core.ANTIGRAVITY_CONFIG_REL} is not a JSON object the install reads.`);
       if (next.changed) writeWhole(agFile, next.text);
       const retired = next.removed.filter((g: unknown) => typeof g === 'string' && /gh-app\\?\.mjs/.test(g));
@@ -285,7 +283,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
           say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a regular file; leaving it untouched.`);
         } else {
           const cliText = cliExists ? readFileSync(agCliFile, 'utf8') : '{}\n';
-          const cliNext = core.antigravitySettingsAllowNext(cliText, cliWanted, core.isIdentityGrant);
+          const cliNext = core.antigravitySettingsAllowNext(cliText, wanted, core.isIdentityGrant);
           if (cliNext === null) say(`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object; leaving it untouched.`);
           else {
             if (cliNext.changed) writeReplacing(agCliFile, Buffer.from(cliNext.text, 'utf8'));
@@ -293,7 +291,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
           }
         }
       }
-      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}${cliNote}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} outside its sandbox${gone}; Antigravity reads its grants when a session starts, so restart open Antigravity sessions`);
+      say(`Antigravity's grants in ~/${core.ANTIGRAVITY_CONFIG_REL}${cliNote}: its gh${literal.isLiteral ? ' and git forms run' : ' form runs'} with no prompt${gone}; Antigravity reads its grants when a session starts, so restart open Antigravity sessions`);
     }
     // One read as the app, with gh finding no login of its own, to try the key and the entry. Where the app works is
     // GitHub's to say, so a failure warns.

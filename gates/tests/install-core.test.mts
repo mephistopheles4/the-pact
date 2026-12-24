@@ -2354,15 +2354,32 @@ test("PACT-152 C13: the pact's status line edited by hand is still the pact's: a
   assert.equal(plan({ type: 'command', command: `${base}x` }, on).op, 'wrapped');
 });
 
-// PACT-264, C3: the Antigravity CLI runs its status line with no shell, split on spaces, so the path goes bare;
+// PACT-264, C3: off Windows, no one has seen the Antigravity CLI run a quoted path, so it goes bare there;
 // a path holding a space or a character outside the safe set gets no line.
-test('PACT-264 C3: an Antigravity status line path with a space or an unsafe character gets no line; a plain one goes bare', () => {
+test('PACT-264 C3: off Windows, an Antigravity status line path with a space or an unsafe character gets no line; a plain one goes bare', () => {
   const plan = (script: string) => core.statusLinePlan(core.readSettings('{}'), null, { on: true, script, platform: 'linux' }, 'antigravity');
   assert.equal(plan('/h/a b/.pact/hooks/usage-pause.mjs').op, 'unsafe-path');
   assert.equal(plan("/h/o'neil/.pact/hooks/usage-pause.mjs").op, 'unsafe-path');
   const ok = plan('/h/.pact/hooks/usage-pause.mjs');
   assert.equal(ok.op, 'set');
   assert.equal(ok.value.get('command'), 'node /h/.pact/hooks/usage-pause.mjs snapshot antigravity');
+});
+
+// PACT-398: agy 1.6.4 ran the quoted path on Windows, one with a space included.
+test('PACT-398: on Windows an Antigravity status line path goes in quotes, a bare one an older install wrote is updated, and off takes it out', () => {
+  const script = 'C:\\Users\\John Smith\\.pact\\hooks\\usage-pause.mjs';
+  const plan = (live: string, on = true, path = script) => core.statusLinePlan(core.readSettings(live), null, { on, script: path, platform: 'win32' }, 'antigravity');
+  const set = plan('{}');
+  assert.equal(set.op, 'set');
+  const command = 'node "C:/Users/John Smith/.pact/hooks/usage-pause.mjs" snapshot antigravity';
+  assert.equal(set.value.get('command'), command);
+  const line = (c: string) => JSON.stringify({ statusLine: { type: 'command', command: c, stack_with_default: true } });
+  assert.equal(plan(line(command)).op, 'kept');
+  assert.equal(plan(line(command), false).op, 'removed');
+  const plain = 'C:\\h\\.pact\\hooks\\usage-pause.mjs';
+  const old = plan(line('node C:/h/.pact/hooks/usage-pause.mjs snapshot antigravity'), true, plain);
+  assert.deepEqual([old.op, old.value.get('command')], ['updated', 'node "C:/h/.pact/hooks/usage-pause.mjs" snapshot antigravity']);
+  assert.equal(plan('{}', true, 'C:\\a%b\\usage-pause.mjs').op, 'unsafe-path');
 });
 
 // PACT-361 C10: the two paths of the installing Node, over a table of what each path resolves to.

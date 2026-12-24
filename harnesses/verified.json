@@ -218,12 +218,12 @@
         ".gemini/config/hooks.json: pact-hooks.Stop[].timeout: number",
         ".gemini/config/hooks.json: pact-hooks.Stop[].type: string"
       ] },
-      "status-line": { "status": "unproved", "claim": "Not settled: in a fresh home the CLI ran neither form of the command before it was stopped.", "issue": "PACT-423", "form": [
+      "status-line": { "status": "checked", "claim": "The CLI ran the command with its path bare, in quotes, and in quotes with a space in it, and the script wrote the usage figures each time.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": [
         ".gemini/antigravity-cli/settings.json: statusLine.command: string",
         ".gemini/antigravity-cli/settings.json: statusLine.stack_with_default: boolean",
         ".gemini/antigravity-cli/settings.json: statusLine.type: string"
       ] },
-      "allow-rules": { "status": "unproved", "claim": "agy acp reads the CLI's settings.json. Whether config.json honours command(regex:^...$) is unproved, so that file gets the older command(unsandboxed(regex:...)) form.", "issue": "PACT-423", "form": [
+      "allow-rules": { "status": "unproved", "claim": "In default mode a command(regex:^...$) rule in config.json let its command run, and the older command(unsandboxed(regex:...)) form was refused. The rules the install writes were not tried.", "issue": "PACT-423", "form": [
         ".gemini/antigravity-cli/settings.json: permissions.allow[]: string",
         ".gemini/config/config.json: userSettings.globalPermissionGrants.allow[]: string"
       ] },

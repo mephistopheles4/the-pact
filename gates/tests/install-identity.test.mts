@@ -429,7 +429,7 @@ test('PACT-287 decision 253: for Antigravity the step sets its two grants, drops
   const text = readFileSync(file, 'utf8');
   const doc = JSON.parse(text);
   const literal = literalHomePath(w.home, '.pact/gh-app-antigravity.gitconfig', process.platform);
-  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null, { legacy: true })]);
+  assert.deepEqual(doc.userSettings.globalPermissionGrants.allow, [...mine, ...core.antigravityIdentityGrants(literal.isLiteral ? literal.text : null)]);
   // The git grant runs push, fetch or pull right after the form, and nothing else.
   // The gh grant takes the form with `--` bare or double-quoted, the way Codex on Windows needs it.
   const ghGrant = new RegExp(core.antigravityIdentityGrants(null)[0].slice('command(regex:'.length, -1));
@@ -508,22 +508,16 @@ test('PACT-370: antigravitySettingsAllowNext and antigravityGrantsNext take over
   assert.equal(core.antigravitySettingsAllowNext(exactCli, [ghRule, gitRule], core.isIdentityGrant)?.changed, false);
   assert.equal(core.antigravitySettingsAllowNext(exactCli, [posterRule], core.isPosterGrant)?.changed, false);
 
-  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants(gitconfigPath, { legacy: true });
-  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
-  // Non-tautological literal prefix/suffix assertions for legacy config.json form.
-  for (const r of [ghLegacy, gitLegacy, posterLegacy]) {
-    assert.ok(r.startsWith('command(unsandboxed(regex:^') && r.endsWith('$))'), r);
-  }
   // Old/duplicate variants (including backslash poster path & duplicate gh) are normalized with no duplicates; plain owner rules stay.
   const ownerPlainGh = 'command(gh pr list)';
   const dupGh = 'command(regex:^gh app-auth exec --repo github\\.com/some-owner/[A-Za-z0-9._-]+ (?:--|"--") gh [^;&|`$()<>\\r\\n]+$)';
   const backslashPoster = 'command(regex:^node C:\\\\Users\\\\alice\\\\.pact\\\\tools\\\\poster\\.mjs [^;&|`$()<>\\r\\n]+$)';
   const messyConfig = `\uFEFF${JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [ownerPlain, ownerPlainGh, oldUnsandboxedGh, dupGh, oldUnsandboxedGit, oldPosterVariant1, oldPosterVariant2, backslashPoster] } } }, null, 2)}\n`;
-  const c1 = core.antigravityGrantsNext(messyConfig, [ghLegacy, gitLegacy], core.isIdentityGrant);
+  const c1 = core.antigravityGrantsNext(messyConfig, [ghRule, gitRule], core.isIdentityGrant);
   assert.equal(c1?.changed, true);
-  const c2 = core.antigravityGrantsNext(c1.text, [posterLegacy], core.isPosterGrant);
+  const c2 = core.antigravityGrantsNext(c1.text, [posterRule], core.isPosterGrant);
   assert.equal(c2?.changed, true);
-  assert.deepEqual(JSON.parse(c2.text).userSettings.globalPermissionGrants.allow, [ownerPlain, ownerPlainGh, ghLegacy, gitLegacy, posterLegacy]);
+  assert.deepEqual(JSON.parse(c2.text).userSettings.globalPermissionGrants.allow, [ownerPlain, ownerPlainGh, ghRule, gitRule, posterRule]);
 
   // Removing all pact rules leaves only owner rules and other keys intact.
   const r1 = core.antigravitySettingsAllowNext(exactCli, [], core.isIdentityGrant);
@@ -557,10 +551,8 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   const posterPath = 'C:/Users/alice/.pact/tools/poster.mjs';
   const [ghRule, gitRule] = core.antigravityIdentityGrants(gitconfigPath);
   const [posterRule] = core.antigravityPosterGrant(posterPath);
-  const [ghLegacy, gitLegacy] = core.antigravityIdentityGrants(gitconfigPath, { legacy: true });
-  const [posterLegacy] = core.antigravityPosterGrant(posterPath, { legacy: true });
 
-  for (const r of [ghRule, gitRule, posterRule, ghLegacy, gitLegacy, posterLegacy]) {
+  for (const r of [ghRule, gitRule, posterRule]) {
     // Go RE2 rejects \uXXXX escapes and lookahead/lookbehind.
     assert.equal(/\\u[0-9a-fA-F]{4}|\(\?[=!<]/.test(r), false, r);
   }
@@ -568,9 +560,6 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   const ghRe = new RegExp(ghRule.slice('command(regex:'.length, -1));
   const gitRe = new RegExp(gitRule.slice('command(regex:'.length, -1));
   const posterRe = new RegExp(posterRule.slice('command(regex:'.length, -1));
-  const ghLegRe = new RegExp(ghLegacy.slice('command(unsandboxed(regex:'.length, -2));
-  const gitLegRe = new RegExp(gitLegacy.slice('command(unsandboxed(regex:'.length, -2));
-  const posterLegRe = new RegExp(posterLegacy.slice('command(unsandboxed(regex:'.length, -2));
 
   const ghPrefix = 'gh app-auth exec --repo github.com/some-owner/repo "--" gh ';
   const gitPrefix = `git -c "include.path=${gitconfigPath}" push `;
@@ -594,11 +583,8 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   ];
   for (const a of okArgs) {
     assert.equal(ghRe.test(ghPrefix + a), true, `gh ok: ${a}`);
-    assert.equal(ghLegRe.test(ghPrefix + a), true, `gh legacy ok: ${a}`);
     assert.equal(gitRe.test(gitPrefix + a), true, `git ok: ${a}`);
-    assert.equal(gitLegRe.test(gitPrefix + a), true, `git legacy ok: ${a}`);
     assert.equal(posterRe.test(posterPrefix + a), true, `poster ok: ${a}`);
-    assert.equal(posterLegRe.test(posterPrefix + a), true, `poster legacy ok: ${a}`);
   }
 
   // Rejected: unquoted parens, forbidden chars (inside quotes too), escaped quotes with parens,
@@ -636,11 +622,8 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   ];
   for (const a of badArgs) {
     assert.equal(ghRe.test(ghPrefix + a), false, `gh bad: ${JSON.stringify(a)}`);
-    assert.equal(ghLegRe.test(ghPrefix + a), false, `gh legacy bad: ${JSON.stringify(a)}`);
     assert.equal(gitRe.test(gitPrefix + a), false, `git bad: ${JSON.stringify(a)}`);
-    assert.equal(gitLegRe.test(gitPrefix + a), false, `git legacy bad: ${JSON.stringify(a)}`);
     assert.equal(posterRe.test(posterPrefix + a), false, `poster bad: ${JSON.stringify(a)}`);
-    assert.equal(posterLegRe.test(posterPrefix + a), false, `poster legacy bad: ${JSON.stringify(a)}`);
   }
 
   // Old PACT-370 rules are replaced with the new rules in both files, leaving no copy of the old ones.
@@ -659,11 +642,11 @@ test('PACT-372: antigravity allow rules accept quoted parentheses, reject unquot
   assert.deepEqual(JSON.parse(cli2.text).permissions.allow, [ghRule, gitRule, posterRule]);
 
   const cfgBefore = JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [oldGhLeg, oldGitLeg, oldPosterLeg] } } });
-  const cfg1 = core.antigravityGrantsNext(cfgBefore, [ghLegacy, gitLegacy], core.isIdentityGrant);
+  const cfg1 = core.antigravityGrantsNext(cfgBefore, [ghRule, gitRule], core.isIdentityGrant);
   assert.equal(cfg1?.changed, true);
-  const cfg2 = core.antigravityGrantsNext(cfg1.text, [posterLegacy], core.isPosterGrant);
+  const cfg2 = core.antigravityGrantsNext(cfg1.text, [posterRule], core.isPosterGrant);
   assert.equal(cfg2?.changed, true);
-  assert.deepEqual(JSON.parse(cfg2.text).userSettings.globalPermissionGrants.allow, [ghLegacy, gitLegacy, posterLegacy]);
+  assert.deepEqual(JSON.parse(cfg2.text).userSettings.globalPermissionGrants.allow, [ghRule, gitRule, posterRule]);
 
   // Removing removes the new rules from both files.
   const cliRm1 = core.antigravitySettingsAllowNext(cli2.text, [], core.isIdentityGrant);
@@ -679,39 +662,36 @@ test('PACT-390: the poster rule takes the quoted path, only of the same tool in 
   const plain = 'C:/Users/alice/.pact/tools/poster.mjs';
   for (const path of [plain, 'C:/Users/John Smith/.pact/tools/poster.mjs', '/Users/John (b) Smith/.pact/tools/poster.mjs', '/home/zoé/.pact/tools/poster.mjs']) {
     const [current] = core.antigravityPosterGrant(path);
-    const [legacy] = core.antigravityPosterGrant(path, { legacy: true });
     const others = [path.replace('.pact/', 'other/'), path.replace('tools/', 'tools/sub/'), path.replace('poster.mjs', 'cleaner.mjs'), path.replace('poster.mjs', 'posterxmjs'), `${path}.mjs`, `/x${path}`];
     const args = 'issue-comment --post C:/scratch/p.json';
-    for (const [rule, end] of [[current, -1], [legacy, -2]]) {
-      const re = new RegExp(rule.slice(rule.indexOf('regex:') + 6, end));
-      for (const q of ["'", '"']) {
-        const good = `node ${q}${path}${q}`;
-        assert.equal(re.test(`${good} ${args}`), true, good);
-        const bad = [
-          ...others.map(p => `node ${q}${p}${q} ${args}`),
-          ...[';', '&&', '|', '&', '\n'].map(c => `${good} ${args} ${c} echo hi`),
-          `echo hi; ${good} ${args}`,
-          `node -e x ${good.slice(5)} ${args}`,
-          `node ${q}${path} ${args}`, `node ${path}${q} ${args}`, `node ${q}${path} ${args}${q}`,
-          `node ${q}${path}${q === '"' ? "'" : '"'} ${args}`,
-          `${good}x ${args}`, `${good}${q}x${q} ${args}`,
-          ...['$(echo hi)', '`echo hi`', '$HOME'].flatMap(x => [`node ${q}${path}${x}${q} ${args}`, `node ${q}${x}${path}${q} ${args}`, `${good} ${args} ${q}${x}${q}`]),
-          `node \u2018${path}\u2019 ${args}`, `node \u201C${path}\u201D ${args}`,
-        ];
-        assert.deepEqual(bad.filter(c => re.test(c)), []);
-      }
-      // Bare only where the rules teach it bare.
-      assert.equal(re.test(`node ${path} ${args}`), path === plain, path);
-      assert.deepEqual(others.filter(p => re.test(`node ${p} ${args}`)), []);
+    const re = new RegExp(current.slice('command(regex:'.length, -1));
+    for (const q of ["'", '"']) {
+      const good = `node ${q}${path}${q}`;
+      assert.equal(re.test(`${good} ${args}`), true, good);
+      const bad = [
+        ...others.map(p => `node ${q}${p}${q} ${args}`),
+        ...[';', '&&', '|', '&', '\n'].map(c => `${good} ${args} ${c} echo hi`),
+        `echo hi; ${good} ${args}`,
+        `node -e x ${good.slice(5)} ${args}`,
+        `node ${q}${path} ${args}`, `node ${path}${q} ${args}`, `node ${q}${path} ${args}${q}`,
+        `node ${q}${path}${q === '"' ? "'" : '"'} ${args}`,
+        `${good}x ${args}`, `${good}${q}x${q} ${args}`,
+        ...['$(echo hi)', '`echo hi`', '$HOME'].flatMap(x => [`node ${q}${path}${x}${q} ${args}`, `node ${q}${x}${path}${q} ${args}`, `${good} ${args} ${q}${x}${q}`]),
+        `node \u2018${path}\u2019 ${args}`, `node \u201C${path}\u201D ${args}`,
+      ];
+      assert.deepEqual(bad.filter(c => re.test(c)), []);
     }
+    // Bare only where the rules teach it bare.
+    assert.equal(re.test(`node ${path} ${args}`), path === plain, path);
+    assert.deepEqual(others.filter(p => re.test(`node ${p} ${args}`)), []);
     const bare = path.replace(/[.()]/g, '\\$&');
     const old = [`command(regex:^node ${bare} [^;&|\`$()<>\\r\\n]+$)`, `command(unsandboxed(regex:^node ${bare} [^;&|\`$()<>\\r\\n]+$))`];
     const cli = core.antigravitySettingsAllowNext(JSON.stringify({ permissions: { allow: [old[0]] } }), [current], core.isPosterGrant);
     assert.deepEqual(JSON.parse(cli.text).permissions.allow, [current]);
     assert.equal(core.antigravitySettingsAllowNext(cli.text, [current], core.isPosterGrant).changed, false);
     assert.deepEqual(JSON.parse(core.antigravitySettingsAllowNext(cli.text, [], core.isPosterGrant).text), {});
-    const cfg = core.antigravityGrantsNext(JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [old[1]] } } }), [legacy], core.isPosterGrant);
-    assert.deepEqual(JSON.parse(cfg.text).userSettings.globalPermissionGrants.allow, [legacy]);
+    const cfg = core.antigravityGrantsNext(JSON.stringify({ userSettings: { globalPermissionGrants: { allow: [old[1]] } } }), [current], core.isPosterGrant);
+    assert.deepEqual(JSON.parse(cfg.text).userSettings.globalPermissionGrants.allow, [current]);
     assert.deepEqual(JSON.parse(core.antigravityGrantsNext(cfg.text, [], core.isPosterGrant).text).userSettings.globalPermissionGrants.allow, []);
   }
 });

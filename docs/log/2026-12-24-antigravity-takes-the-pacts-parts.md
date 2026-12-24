@@ -6,6 +6,8 @@ Antigravity 1.6.2 fixed the bug that made the pact copy its skills there, so on 
 - **A copied folder becomes a link** at the next install on Windows, if it holds nothing but the pact's unchanged files. A folder that holds anything else stays a copy, and a changed file is drift, as before. If the link can't be made, the folder is copied again.
 - **An older pact keeps the link.** Its install finds the recorded link in place and leaves it.
 - **Undoing the apply by hand** has one more step: take the link out before you copy the old files back, or they land in `~/.pact/skills/`.
+- **The status line's path goes in quotes on Windows,** so a home path with a space gets a status line there. 1.6.2 fixed quotes on Windows. On macOS and Linux the path stays bare.
+- **One form of allow rule.** `~/.gemini/config/config.json` gets the same `command(regex:^...$)` rules as the CLI's `settings.json`, on every system. Antigravity refused the older `command(unsandboxed(regex:^...$))` form, which its 1.2.2 release note calls deprecated. The next install replaces the old rules.
 - **Antigravity 1.6.2** is now the oldest version the pact supports.
 
 ## Probes
@@ -19,6 +21,13 @@ agy 1.6.4 on Windows 11, headless (`agy -p`) on `gemini-4-hydrogen-low`, in a fr
 | A skill with `agents/openai.yaml` alone | Still listed, so that file does nothing in Antigravity |
 | The usage hook | Its note, with a made-up 83% weekly figure, reached the model once |
 | The hand-off hook | The nudge reached the model past the window's line. After `/compact`, the hook put the hand-off file back into context, and the model answered from it without reading a file |
+| The status line's command, its path bare, quoted, and quoted with a space | The script ran each time and wrote the usage figures |
+| In default mode, a `command(regex:^...$)` rule in `config.json` | Its command ran |
+| In default mode, a `command(unsandboxed(regex:^...$))` rule in `config.json` | Refused |
+| In auto mode, five commands, four with an allow rule and one without | Each started and failed: git could not write outside the project, and `node.exe` was denied. An allow rule doesn't take a command out of the sandbox |
+| The mode of a fresh home | Auto, so the install sets none |
+
+The status line was tried in the CLI's normal screen, the rest headless.
 
 ## Not checked
 
