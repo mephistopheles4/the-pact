@@ -15,7 +15,7 @@ const plain = (v: any) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document. A state stays the page's own object; anything else is copied out. */
 function logic(page = PAGE): any {
-  const names = ['PACT', 'startState', 'buildFiles', 'keepFolderKeys', 'builderWith', 'changesOf', 'touchedAgents', 'touchedSettings', 'problems', 'receives', 'harnessList', 'addHarness', 'removeHarness', 'setEfforts', 'editTiers', 'addTier', 'removeTier', 'moveTier', 'useColumnModel', 'routeFollows', 'followTier', 'copyEfforts', 'withUndo', 'undoOffer', 'takeBack', 'modelMenu', 'clearAgentModel', 'savedAgentModels', 'effortFixed', 'takePreset', 'presetPicks', 'atStart', 'toWrite', 'setHarnessIn', 'setHarnessModel'];
+  const names = ['PACT', 'startState', 'buildFiles', 'keepFolderKeys', 'builderWith', 'changesOf', 'touchedAgents', 'touchedSettings', 'problems', 'receives', 'harnessList', 'addHarness', 'removeHarness', 'setEfforts', 'editTiers', 'addTier', 'removeTier', 'moveTier', 'useColumnModel', 'routeFollows', 'followTier', 'copyEfforts', 'withUndo', 'undoOffer', 'takeBack', 'modelMenu', 'clearAgentModel', 'savedAgentModels', 'effortFixed', 'takePreset', 'presetPicks', 'atStart', 'savedOver', 'setHarnessIn', 'setHarnessModel'];
   const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
   const got = vm.runInContext(`${script}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   return Object.fromEntries(Object.entries(got).map(([k, v]: [string, any]) => [k, typeof v !== 'function' ? plain(v) : k === 'startState' ? v : (...a: any[]) => plain(v(...a))]));
@@ -33,11 +33,12 @@ function read(cell: string): Record<string, string> {
   return { model: m[1], ...Object.fromEntries(APPS.map(a => [a, own[a] ?? m[2]])), ...own };
 }
 
-/** Write a page's save into a pact folder, as Save to a folder does; `last` is what the same page's last save wrote. */
-function save(lib: any, state: any, folder: Record<string, string>, last: any = null): Record<string, string> {
-  const w = lib.toWrite(state, last);
-  const kept = lib.keepFolderKeys(lib.buildFiles(state), folder['config.json'] ?? null, w.apps, w.agents, w.settings);
+/** Write a page's save into a pact folder, as Save to a folder does; `saves` is what the same page remembers of its saves. */
+function save(lib: any, state: any, folder: Record<string, string>, saves = new Map<string | null, string | null>()): Record<string, string> {
+  const over = lib.savedOver(folder['config.json'] ?? null, saves);
+  const kept = lib.keepFolderKeys(lib.buildFiles(state), over, lib.changesOf(state), lib.touchedAgents(state), lib.touchedSettings(state));
   assert.equal(kept.refuse, undefined);
+  saves.set(kept.files[0].text, over);
   const builder = lib.builderWith(folder['builder.json'] ?? null, state);
   return { ...folder, ...Object.fromEntries(kept.files.filter((f: any) => !f.agent).map((f: any) => [f.path, f.text])), ...(builder.text ? { 'builder.json': builder.text } : {}) };
 }
@@ -146,23 +147,30 @@ test('claim 7: a save keeps each setting the person did not change, and writes a
 });
 
 test('claim 7: whatever is changed, saved, changed back and saved again on one page leaves the folder as it was', t => {
-  const folder = oddFolder();
-  const lib = reopened(t, folder);
-  const s = lib.startState();
-  Object.assign(s, { usage: 70, identity: false });
-  Object.assign(s.agents.scout, { model: 'opus', effort: 'low' });
-  lib.setHarnessModel(s, 'codex', 'planning', 'other');
-  lib.setHarnessIn(s, 'claude', false);
-  lib.clearAgentModel(s, 'codex', 'reader-lens');
-  lib.removeHarness(s, 'mine');
-  assert.equal(lib.addHarness(s, { ...OWN, id: 'second', name: 'Second' }), null);
-  const first = lib.toWrite(s, null);
-  const changed = save(lib, s, folder);
-  assert.notDeepEqual(parsed(changed), parsed(folder));
-  const back = parsed(save(lib, lib.startState(), changed, first));
-  // An entry put back goes to the end of its list.
-  const sorted = (f: any) => ({ ...f, 'config.json': { ...f['config.json'], harnesses: { install: [...f['config.json'].harnesses.install].sort(), own: [...f['config.json'].harnesses.own].sort((a: any, b: any) => (a.id < b.id ? -1 : 1)) } } });
-  assert.deepEqual(sorted(back), sorted(parsed(folder)));
+  // One folder with every key, and one with none, where a value put back must not become a choice of the person's own.
+  const bare = { 'config.json': '{"schema":1,"base":"default"}', 'builder.json': '{"schema":1,"base":"default"}' };
+  for (const folder of [oddFolder(), bare]) {
+    const lib = reopened(t, folder);
+    const s = lib.startState();
+    Object.assign(s, { usage: 70, identity: !s.identity, commands: ['help'], tools: ['poster'] });
+    Object.assign(s.agents.scout, { model: 'opus', effort: 'low' });
+    for (const id of APPS) lib.setHarnessModel(s, id, 'planning', 'other');
+    lib.setHarnessIn(s, 'claude', false);
+    if (folder !== bare) {
+      lib.clearAgentModel(s, 'codex', 'reader-lens');
+      lib.removeHarness(s, 'mine');
+    }
+    assert.equal(lib.addHarness(s, { ...OWN, id: 'second', name: 'Second' }), null);
+    const saves = new Map();
+    const first = save(lib, s, folder, saves);
+    assert.notDeepEqual(parsed(first), parsed(folder));
+    s.usage = 60;
+    const second = save(lib, s, first, saves);
+    assert.deepEqual(parsed(save(lib, lib.startState(), second, saves)), parsed(folder));
+    // A file changed by something else since is gone over as it stands.
+    const edited = { ...second, 'config.json': second['config.json'].replace('"usage-pause": 60', '"usage-pause": 55') };
+    assert.equal(JSON.parse(save(lib, lib.startState(), edited, saves)['config.json']).settings['usage-pause'], 55);
+  }
 });
 
 test('bad saved settings: a value the installer would not take starts the page at the default, and is not written over', t => {

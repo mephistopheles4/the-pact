@@ -1540,8 +1540,10 @@ rest of this section is for rolling back to a commit.
 pact refuses a tier with `light` in `~/.pact/builder.json`, and a stage set to
 run on the light model. In Scriptorium, set each such stage to another model and
 each light effort back to `low` for every app, and save. If `builder.json` still has a
-`"light":` line under `tiers`, delete it. Then open each file in `~/.pact/presets/` that
-you want to keep using: delete every `"light":` line under `tiers`, and change each stage's
+`"light":` line under `tiers`, delete it, and the comma that ends the line above it if
+`}` now follows. Then open each file in `~/.pact/presets/` that
+you want to keep using: delete every `"light":` line under `tiers` in the same way, and
+change each stage's
 `"model": "light"` to `"plan"` or `"build"`. Your rules file's tier table then has no
 Light column.
 

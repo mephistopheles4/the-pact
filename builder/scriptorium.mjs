@@ -565,18 +565,30 @@ function keepFolderKeys(files, existing, changes, touched = {}, settingsTouched 
 }
 
 /**
- * Read the config.json already in the picked folder `dir`, a directory
- * handle, and pass it through keepFolderKeys. No file there is not a problem;
- * a file that can't be read refuses, so nothing is written.
+ * What a save goes over: the folder's config.json, `text`, or null for none;
+ * and when a save from this page wrote that text, what the page's first save
+ * found there. So a change undone since then leaves nothing behind. `saves`
+ * holds each text the page wrote with the one it went over.
  */
-async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched) {
+const savedOver = (text, saves) => (saves.has(text) ? saves.get(text) : text);
+
+/**
+ * Read the config.json already in the picked folder `dir`, a directory
+ * handle, and pass it through keepFolderKeys, noting the save in `saves`. No
+ * file there is not a problem; a file that can't be read refuses, so nothing
+ * is written.
+ */
+async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched, saves = new Map()) {
   let existing = null;
   try {
     existing = await (await (await dir.getFileHandle('config.json')).getFile()).text();
   } catch (e) {
     if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.' };
   }
-  return keepFolderKeys(files, existing, changes, touched, settingsTouched);
+  const over = savedOver(existing, saves);
+  const kept = keepFolderKeys(files, over, changes, touched, settingsTouched);
+  if (!kept.refuse) saves.set(kept.files[0].text, over);
+  return kept;
 }
 
 // ------------------------------------------------------------ harnesses
@@ -631,7 +643,6 @@ function harnessesWith(base, changes) {
     edit(id, 'agentModels', map => {
       for (const [name, model] of Object.entries(changed)) {
         if (model === null) delete map[name];
-        else map[name] = model;
       }
     });
   }
@@ -695,41 +706,6 @@ function setHarnessModel(state, id, role, value) {
   if (value === had[role]) delete changed[role];
   if (Object.keys(changed).length) state.harnesses.models[id] = changed;
   else delete state.harnesses.models[id];
-}
-
-/**
- * What a save writes over the folder's config.json: the app changes, each
- * agent's changed fields and the changed settings. `last` is what this page's
- * last save wrote, or null. The folder holds that now, so whatever of it was
- * changed back since is written again, at the value the page started from.
- */
-function toWrite(state, last) {
-  const copy = v => JSON.parse(JSON.stringify(v));
-  const now = { apps: copy(changesOf(state)), agents: touchedAgents(state), settings: touchedSettings(state) };
-  if (!last) return now;
-  const both = (a = [], b = []) => [...new Set([...a, ...b])];
-  now.settings = both(now.settings, last.settings);
-  for (const [name, fields] of Object.entries(last.agents)) now.agents[name] = both(now.agents[name], fields);
-  const { apps } = now;
-  const startOwn = id => (PACT.machine?.harnesses?.own || []).find(e => e.id === id);
-  for (const id of both(Object.keys(last.apps.add), last.apps.remove)) {
-    if (Object.hasOwn(apps.add, id) || apps.remove.includes(id)) continue;
-    if (startOwn(id)) apps.add[id] = copy(startOwn(id));
-    else apps.remove.push(id);
-  }
-  const rows = startingRows();
-  for (const id of Object.keys(last.apps.take)) if (!Object.hasOwn(apps.take, id)) apps.take[id] = Boolean(rows.find(r => r.id === id)?.in);
-  const described = describedHarnesses(state);
-  for (const [id, roles] of Object.entries(last.apps.models)) {
-    const h = described.find(x => x.id === id);
-    if (h) apps.models[id] = { ...Object.fromEntries(Object.keys(roles).map(r => [r, modelsOf(h)[r]])), ...apps.models[id] };
-  }
-  for (const [id, agents] of Object.entries(last.apps.agentModels)) {
-    if (!described.some(x => x.id === id)) continue;
-    const start = startOwn(id)?.agentModels || {};
-    apps.agentModels[id] = { ...Object.fromEntries(Object.keys(agents).map(a => [a, start[a] ?? null])), ...apps.agentModels[id] };
-  }
-  return now;
 }
 
 /** Add a person's own harness, as config.json describes it: null, or why the installer would refuse it. */
@@ -2866,7 +2842,7 @@ function workflowEditor(host, state, changed, opts = {}) {
         field('Model and effort', pickList(Object.entries(WF_STAGE_MODELS), st.model, v => (st.model = v), 'model')),
         ...(st.model === 'owner' ? [] : [
           el('p', { class: 'vl-annot', text: [...state.parts.tiers.map((t, i) => `${t.name}: ${stageCell(state.parts, st, i)}`), `Sensitive route: ${stageCell(state.parts, st, null)}`].join(' · ') }),
-          el('p', { class: 'vl-annot', text: 'Set these efforts under Agents.' }),
+          el('p', { class: 'vl-annot', text: 'Set these efforts under Agents, where the executor model is called the building model.' }),
         ]),
         el('div', { class: 'vl-field', title: 'At these tiers the work passes this stage by.' }, el('span', { class: 'vl-field-label', text: 'Skipped at' }), el('div', { class: 'chips' }, ...state.parts.tiers.map(({ id: k, name }) => chip(name, st.skipAt.includes(k), () => {
           st.skipAt = st.skipAt.includes(k) ? st.skipAt.filter(x => x !== k) : tierIds().filter(x => x === k || st.skipAt.includes(x));
@@ -3470,8 +3446,8 @@ function boot() {
 
   /**
    * The settings dialog: the usage limits as sliders, then the pact's commands
-   * and tools, the moves, the tiers, sensitive work, the lens roster and the
-   * rest, each in a fold. Models and efforts are in the Agents dialog.
+   * and tools, the moves, the tiers, sensitive work and what the canvas
+   * compiles to, each in a fold. Models and efforts are in the Agents dialog.
    */
   function renderSettings() {
     keepFocus($('settings'), drawSettings);
@@ -4568,8 +4544,8 @@ function boot() {
     );
   }
 
-  /** What this page's last save to a folder wrote. Kept out of `state`, so Reset leaves it. */
-  let lastSave = null;
+  /** Each config.json this page wrote, with what it went over. Kept out of `state`, so Reset leaves it. */
+  const saves = new Map();
 
   async function saveToFolder(files) {
     let dir;
@@ -4580,8 +4556,7 @@ function boot() {
       return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
     }
     // The folder's tier keys follow the tiers as last saved there.
-    const writes = toWrite(state, lastSave);
-    const kept = await keepFolderKeysIn(dir, files, writes.apps, writes.agents, writes.settings);
+    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state), saves);
     if (kept.refuse) return setStatus(kept.refuse, 'error');
     files = kept.files;
     const unknown = unknownInFolder(state, files);
@@ -4619,11 +4594,8 @@ function boot() {
         await w.close();
       }
     } catch {
-      // Any of it may be in the folder.
-      lastSave = writes;
       return setStatus('Saving failed part way. Check the folder before you install.', 'error');
     }
-    lastSave = writes;
     const where = dir.name === '.pact' ? '' : ` The installer reads the folder named .pact in your home folder; this one is "${dir.name}", so move the files there.`;
     const agents = agentCount ? ` Download ${agentCount === 1 ? 'the agent file' : `the ${agentCount} agent files`} into ~/.claude/agents.` : '';
     const tiedNote = tied.length ? ` Now follows the pact's default: ${tied.join(', ')}.` : '';

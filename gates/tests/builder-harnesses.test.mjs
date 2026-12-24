@@ -458,7 +458,7 @@ test('a page written with --out, and the committed page, read nothing from the m
 
 /** Give one harness's own entry a model for one agent, as a saved configuration holds it. */
 const giveModel = (state, id, agent, model) => {
-  (state.harnesses.agentModels[id] ||= {})[agent] = model;
+  state.harnesses.add[id] = { id, agentModels: { [agent]: model } };
 };
 
 // PACT-111 C9.

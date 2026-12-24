@@ -223,7 +223,7 @@ how every session in every repo behaves. So:
   `~/.pact/scriptorium.html`,
   through a temporary file renamed over the last page; it refuses a link or
   a folder at that path, and the install never touches the file. Only to write that
-  page does it read the config's harnesses, commands, tools and settings, the record's
+  page does it read the config's harnesses, agents, commands, tools and settings, the record's
   harness ids and the detect folders; the bootstrap's builder choice writes it before any
   install. With `--out`,
   such a page belongs outside any repo: `build.mjs` refuses to write one
