@@ -55,7 +55,7 @@ function makeHome(t, { apps = { claude: appEntry('claude') }, configs } = {}) {
   writeFileSync(identityFile(home), recordText(home));
   for (const [provider, entry] of Object.entries(configs ?? apps)) {
     const rel = appConfigFile(home, provider).slice(home.length + 1).replaceAll('\\', '/');
-    writeTree(home, { [rel]: JSON.stringify({ app_id: entry.app_id, bot: entry.bot_login, patterns: [`github.com/${LOWER}/`], ...entry.config }) });
+    writeTree(home, { [rel]: JSON.stringify({ app_id: entry.app_id, bot: entry.bot_login, patterns: ['github.com/'], ...entry.config }) });
   }
   return home;
 }
@@ -65,7 +65,7 @@ function makeHome(t, { apps = { claude: appEntry('claude') }, configs } = {}) {
  * environment selects (GH_APP_AUTH_CONFIG, else gh-app-auth's default path), and its `exec` runs its child as that
  * config's app; any other file is a gh, the owner's own. Every call is recorded with its file and environment. `items`
  * is what the repo holds, by API path; `target` is the one repo there is, and `repoOwner` the owner GitHub gives for it.
- * `exec` has no credential for a repo the config's patterns don't cover, as gh-app-auth has none.
+ * `notInstalled` is a repo GitHub names no installation of the app for.
  */
 function github(home, { target = TARGET, repoOwner = target.split('/')[0], items = {}, notInstalled = false, listFails = false, list } = {}) {
   const calls = [];
@@ -88,10 +88,6 @@ function github(home, { target = TARGET, repoOwner = target.split('/')[0], items
     let bot = null;
     if (appAuth) {
       assert.deepEqual([args[0], args[1], args[3], args[4]], ['exec', '--repo', '--', ghOf(home)], 'the one exec form, its child the recorded gh');
-      if (!configOf(env).patterns.some(p => args[2].startsWith(p))) {
-        calls.push({ kind: 'exec', env, args, file, method: 'FAILED' });
-        return { ok: false, stdout: '', stderr: `Error: no credential configured for ${args[2]}` };
-      }
       if (notInstalled) {
         calls.push({ kind: 'exec', env, args, file, method: 'FAILED' });
         return { ok: false, stdout: '', stderr: 'no installation for this repository' };
@@ -119,8 +115,8 @@ function github(home, { target = TARGET, repoOwner = target.split('/')[0], items
       }
       const m = path.match(/^repos\/[^/]+\/[^/]+\/issues\/(\d+)\/comments$/);
       if (m) {
-        store[`repos/${TARGET}/issues/comments/9001`] = { id: 9001, body: req.body, issue_url: `${API}/issues/${m[1]}`, user };
-        return ok(store[`repos/${TARGET}/issues/comments/9001`]);
+        store[`repos/${target}/issues/comments/9001`] = { id: 9001, body: req.body, issue_url: `${API.replace(TARGET, target)}/issues/${m[1]}`, user };
+        return ok(store[`repos/${target}/issues/comments/9001`]);
       }
     }
     if (method === 'PATCH' && store[path]) {
@@ -210,7 +206,7 @@ test('PACT-287 C10: in app mode a post goes out as the bot through gh app-auth e
 });
 
 // PACT-287 C10: each check before anything is sent refuses with its NEXT line, and nothing is written as anyone.
-test('PACT-287 C10: a missing pin or config, a config naming another app, or a pattern that is not the one owner\'s stops the post with pin/check, and nothing is sent', async t => {
+test('PACT-287 C10: a missing pin or config, or a config naming another app or a second one stops the post with pin/check, and nothing is sent', async t => {
   const rows = [
     ['the pin is not the pinned shape', s => writeFileSync(pinFile(s.home), '{"owner":{"login":"x","id":1},"apps":{"claude":{"app_id":1}}}'), 'pin/shape'],
     ['the pin is not JSON', s => writeFileSync(pinFile(s.home), 'not json'), 'pin/shape'],
@@ -219,9 +215,6 @@ test('PACT-287 C10: a missing pin or config, a config naming another app, or a p
     ['the config names another app', null, 'config/app-id', { list: { github_apps: [{ app_id: 5, patterns: [`github.com/${LOWER}/`] }], pats: null } }],
     ['the config holds a token', null, 'config/apps', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/`] }], pats: [{}] } }],
     ['the config holds two apps', null, 'config/apps', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/`] }, { app_id: 7, patterns: ['github.com/other/'] }], pats: null } }],
-    ['the pattern names another owner', null, 'config/pattern', { list: { github_apps: [{ app_id: IDS.app, patterns: ['github.com/other/'] }], pats: null } }],
-    ['the pattern names one repo', null, 'config/pattern', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/sandbox`] }], pats: null } }],
-    ['the config holds a second pattern', null, 'config/pattern', { list: { github_apps: [{ app_id: IDS.app, patterns: [`github.com/${LOWER}/`, 'github.com/other/'] }], pats: null } }],
   ];
   const CANARY = 'canary-read-8f3a';
   rows.push(
@@ -429,16 +422,18 @@ test('C6: post/tracker refuses an app-written comment quoted as the owner\'s, an
   assert.ok(good.gh.calls.find(c => c.path?.endsWith('issues/comments/4001')).as === 'owner', 'the tracker comment is read as the owner');
 });
 
-// PACT-304: the poster refuses no owner in app mode either: gh-app-auth decides, and nothing falls back to the owner's login.
-test('PACT-304: a post to a repo an organization owns reaches gh-app-auth, whose answer decides, and never goes out as the owner', async t => {
+// PACT-304: the poster refuses no owner in app mode either: GitHub decides, and nothing falls back to the owner's login.
+test('PACT-304: a post to a repo an organization owns goes out once, as the bot, where the app is installed, and fails where it is not', async t => {
   const target = 'some-org/sandbox';
   const s = setup(t, { gh: { target } });
   const r = await run(t, s, 'issue-comment', { ...note, repo: target });
-  assert.equal(r.code, 3, text(r));
-  assert.ok(!text(r).includes('REFUSED'), text(r));
-  assert.ok(text(r).includes('no credential configured for github.com/some-org/sandbox'), text(r));
+  assert.equal(last(r), `RESULT: verified issue-comment https://github.com/${target}/issues/5#issuecomment-9001 as ${BOT}`, text(r));
   assert.equal(s.gh.writes().length, 1);
   noOwnerWrite(s);
+  const no = setup(t, { gh: { target, notInstalled: true } });
+  assert.equal(last(await run(t, no, 'issue-comment', { ...note, repo: target })), 'RESULT: failed');
+  assert.deepEqual(no.gh.writes().map(c => c.method), ['FAILED']);
+  noOwnerWrite(no);
 });
 
 // #280 C7, PACT-304: the renamed or moved repo is still noticed in app mode, before the write.
