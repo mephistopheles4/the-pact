@@ -61,12 +61,10 @@ pact/guard/guard.mjs
 pact/hooks/compact-handoff.mjs
 pact/hooks/run.mjs
 pact/hooks/usage-pause.mjs
-pact/tools/args.mjs
 pact/tools/cleaner.mjs
 pact/tools/clef.mjs
 pact/tools/keystore.mjs
 pact/tools/linear-app.mjs
 pact/tools/poster.mjs
-pact/tools/program.mjs
 pact/tools/search-mcp.mjs
 pact/tools/signet.mjs

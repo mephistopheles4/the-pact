@@ -94,6 +94,8 @@ const WHY_BRANCH = 'A local branch is deleted only through the cleaner, which ch
 const WHY_PASS_CLI = 'A session reaches Proton Pass only through signet, which runs pass-cli as the agent identity. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_OP = 'A session reaches 1Password only through signet, which runs op as the agent\'s service account. Run node "$HOME/.pact/tools/signet.mjs" help, then use its run.';
 const WHY_SIGNET_STORE = 'Signet\'s folders and store entries hold its tokens and pin, which a session never reads or changes. Use node "$HOME/.pact/tools/signet.mjs" status --provider <provider>, or its help.';
+const WHY_OVERRIDE = '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.';
+const WHY_SIGNET_SETUP = 'Signet\'s setup is the owner\'s to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.';
 const START_AGY = ' To start Antigravity, clear GH_APP_AUTH_CONFIG alone, in a Bash shell: env -u GH_APP_AUTH_CONFIG agy <args>.';
 const WHY_GH_AUTH = `gh auth would change or print gh's login and take gh off the app. NEXT: run gh as ${GH_FORM}.`;
 const WHY_GH_EXTENSION = 'gh extension install, upgrade and remove change the gh-app-auth install the pact pins. NEXT: leave gh\'s extensions to the owner; the install keeps gh-app-auth pinned.';
@@ -110,8 +112,9 @@ export const GUARD_RULES = Object.freeze([
   deny('branch-delete-after-options', 'cleaner', 'git * branch --delete', WHY_BRANCH),
   // One contains pattern with a gap on every side, since quotes, `env -u NODE_OPTIONS`, `node.exe`, `& node` and
   // `$env:` prefixes all sit around the path; for an ask rule a match it shouldn't make only prompts.
-  rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override'],
-    '--override removes a worktree the cleaner\'s checks would keep, so the owner decides. Without it, run node "$HOME/.pact/tools/cleaner.mjs" show, then remove --yes with the tags it printed.'),
+  // The tool has either ending: the installed one is .mjs, and a clone's may be .mts (PACT-210).
+  rule('cleaner-override', 'ask', 'cleaner', 'contains', ['cleaner.mjs', 'remove', '--override'], WHY_OVERRIDE),
+  rule('cleaner-override-mts', 'ask', 'cleaner', 'contains', ['cleaner.mts', 'remove', '--override'], WHY_OVERRIDE),
   // signet's, against a steered session and a session's mistake: a session runs pass-cli only through
   // signet, never sets or prints the agent token's variable or opens signet's folders, and never runs setup, the owner's to run in their
   // own terminal. A speed bump: a quoted program name, a nested shell, an editor tool or an unguarded harness goes around
@@ -128,9 +131,9 @@ export const GUARD_RULES = Object.freeze([
   named('signet-folder', 'folder', 'signet', ['the-pact-signet'], WHY_SIGNET_STORE),
   // The store's own item names, the-pact/signet/<p>/token and what an older signet saved: the Keychain and Credential Manager hold no folder.
   named('signet-store', 'name', 'signet', ['the-pact/signet'], WHY_SIGNET_STORE),
-  // One part holding both words, so they must sit side by side: a reason that holds the word setup passes.
-  named('signet-setup', 'code', 'signet', ['signet.mjs setup'],
-    'Signet\'s setup is the owner\'s to run in their own terminal. Ask the owner to run it; node "$HOME/.pact/tools/signet.mjs" help lists what a session may run.'),
+  // One part holding both words, so they must sit side by side: a reason that holds the word setup passes. Either ending, as above.
+  named('signet-setup', 'code', 'signet', ['signet.mjs setup'], WHY_SIGNET_SETUP),
+  named('signet-setup-mts', 'code', 'signet', ['signet.mts setup'], WHY_SIGNET_SETUP),
   // The installed key store, under .pact; this repo's own pact/tools/keystore.mjs is left alone.
   named('signet-keystore', 'code', 'signet', ['.pact', 'keystore.mjs'],
     'The installed key store holds signet\'s tokens, which a session never reaches. Use signet\'s run for a secret; node "$HOME/.pact/tools/signet.mjs" help says how.'),
@@ -522,6 +525,7 @@ const INTERNAL_RULES = Object.freeze([
   'kit-incomplete',
   'module-missing',
   'overlay-hash', 'overlay-line', 'overlay-missing', 'overlay-not-object',
+  'plain-load', 'plain-strip', 'plain-twice',
   'project-check-lines', 'project-check-root', 'project-check-state', 'project-output',
   'project-render-counts', 'project-render-digest', 'project-render-retired-no-qualities',
   'project-render-retired-setting-twice', 'project-render-two-cost-limits', 'project-render-two-digests',
@@ -5004,6 +5008,9 @@ export const stops = Object.freeze({
   blocksUnreadable: () => refuse('blocks-unreadable', 'the configuration blocks folder could not be read.'),
   blocksHoldLink: () => refuse('blocks-hold-link', 'the configuration blocks folder holds a link or other reparse point.'),
   moduleMissing: name => refuse('module-missing', `the commit's ${name} could not be loaded.`),
+  plainStrip: rel => refuse('plain-strip', `the types in the commit's ${formatPlain(rel)} could not be taken out.`),
+  plainLoad: rel => refuse('plain-load', `the commit's ${formatPlain(rel)} loads a .mts file in a form the install does not point at the installed .mjs.`),
+  plainTwice: rel => refuse('plain-twice', `two of the commit's files would install as ${formatPlain(rel)}.`),
   rulesMissing: () => refuse('rules-missing', `the commit holds no ${RULES_REL}.`),
   rulesSourceInTree: () => refuse('rules-source-in-tree', `the commit holds ${KIT_RULES_REL}, a file only the install makes, from ${RULES_REL}.`),
   reviewFailed: () => refuse('review-failed', 'the review output was not written, or not as this run rendered it.', REVIEW_LEFT),

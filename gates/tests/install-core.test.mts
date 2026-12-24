@@ -161,7 +161,7 @@ test('the commit tree: only the staged set is checked, and gates/tests is droppe
 // PACT-395: over the real tree, so a new folder in gates/ fails here until someone decides whether it ships.
 test("the install stages the gate's own files and nothing else git tracks in gates/", () => {
   const tracked = execFileSync('git', ['ls-files', '-z', 'gates'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
-  const own = tracked.filter(p => /^gates\/([a-z-]+\.mjs|settings-allowlist\.json)$/.test(p));
+  const own = tracked.filter(p => /^gates\/([a-z-]+\.m[jt]s|settings-allowlist\.json)$/.test(p));
   assert.ok(own.length > 20 && own.length < tracked.length);
   assert.deepEqual(tracked.filter(core.isStaged), own);
 });

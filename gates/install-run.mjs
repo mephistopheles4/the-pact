@@ -1,6 +1,6 @@
 // The install runner (#153, S3). The bootstrap (gates/install.mjs) starts it
 // from the stage it made of HEAD's files, so every line here is committed
-// code. It does everything after staging: pin,
+// code. It does everything after staging: pin, the plain copy (PACT-210),
 // render, seam A, the copy set, the plan, settings, review output, apply,
 // record and verify. The four gate checks run in-process, through each core's
 // check(), with ADR 0032's controls kept (S5): each verdict needs both parts, only the checks' own cleaned lines
@@ -19,6 +19,7 @@ import { literalHomePath, renderHarnesses } from './harness-render.mjs';
 import { findProgram } from './install-identity.mjs';
 import * as io from './install-io.mjs';
 import { FOLD_CASE } from './paths.mjs';
+import { plainFiles } from './plain-copy.mts';
 
 // One run's caller: its arguments, environment, output and home lookup (PACT-305). The script entry at the
 // bottom passes the process's own; the gate's tests call run() in process. The temp folder is never the caller's.
@@ -134,7 +135,9 @@ function runCheck(check, argv, prefix, what) {
 async function main() {
   const run = core.parseRunnerArgs(ctx.argv);
   const { work, commit } = run;
-  const stage = join(work, 'stage');
+  // The commit's files as they are, this runner among them; `stage`, the plain copy made from them below, is what the checks read and what installs.
+  const committed = join(work, 'stage');
+  const stage = join(work, 'plain');
   try {
     core.checkWorkFolder({
       parentReal: realpathSync.native(dirname(work)),
@@ -142,7 +145,7 @@ async function main() {
       name: basename(work),
       hasGit: io.exists(join(work, '.git')),
       runnerReal: realpathSync.native(fileURLToPath(import.meta.url)),
-      expectedRunnerReal: realpathSync.native(join(stage, 'gates', 'install-run.mjs')),
+      expectedRunnerReal: realpathSync.native(join(committed, 'gates', 'install-run.mjs')),
       fold: FOLD_CASE,
     });
   } catch (e) {
@@ -160,10 +163,19 @@ async function main() {
 
   // The stage against the commit's tree, from committed code (G7, G9).
   const tree = core.parseTree(readFileSync(join(work, 'tree')));
-  const staged = new Map(); // rel -> sha256 of the staged bytes
+  /** @type {Map<string, Buffer>} */
+  const commitFiles = new Map();
   for (const [rel, id] of tree) {
-    const bytes = readFileSync(live(stage, rel));
+    const bytes = readFileSync(live(committed, rel));
     core.checkStagedBlob(rel, id, io.blobId(bytes));
+    commitFiles.set(rel, bytes);
+  }
+  // PACT-210: every script as plain JavaScript, in a folder of its own. The commit's files stay as they are, since this
+  // runner and the identity step's own process load their modules from there.
+  const staged = new Map(); // rel -> sha256 of the plain copy's bytes
+  for (const [rel, bytes] of plainFiles(commitFiles)) {
+    mkdirSync(dirname(live(stage, rel)), { recursive: true });
+    writeFileSync(live(stage, rel), bytes, { flag: 'wx' });
     staged.set(rel, io.sha256(bytes));
   }
   // The commit's history, which the bootstrap listed, for the behind line (#407).
@@ -185,15 +197,15 @@ async function main() {
     else say('No manifest found: first-install mode. Live files are compared with the repo; only the retired agents (builder, spec-builder, security-builder) can be deleted.');
   }
 
-  // The gate's fingerprints: every staged gate file, the install's own included (G11).
-  const gateNow = new Map([...staged].filter(([rel]) => rel.startsWith('gates/')).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  // The gate's fingerprints: every gate file as the commit holds it, the install's own included (G11).
+  const gateNow = new Map([...commitFiles].flatMap(([rel, bytes]) => (rel.startsWith('gates/') ? [/** @type {[string, string]} */ ([rel, io.sha256(bytes)])] : [])).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   gateLines = core.gateBlock(gateNow, record ? record.gate : []);
 
   // Node is this process: no lookup happens (P2).
   say(`Node: ${process.execPath} (${process.version})`);
 
   // PACT-290: the pact's packages, installed by Node's own npm into the stage's pact/deps before any check imports one.
-  const stageDeps = live(stage, 'pact/deps');
+  const stageDeps = live(committed, 'pact/deps');
   const packages = io.installPackages({ dir: stageDeps, env: ctx.env, fetch: opts.fetch, execPath: process.execPath, say });
   if ('rule' in packages) throw new core.Refusal(packages.rule, packages.why);
   const { cli: npmCli, env: npmEnv, tree: depsTree, lock: depsLock } = packages;
@@ -664,7 +676,7 @@ async function main() {
     notes = ['WARN: settings.json is not a strict JSON object (a comment, a trailing comma or another root); the merge leaves it untouched, and nothing in it was checked.'];
     if (identityOn) notes.push("WARN: settings.json is left untouched, so the agent-identity switch's env keys are not set; git in a session stays your own until they are.");
     // #523: the cleaner on, its ask rules are not added to a file left untouched; say which.
-    if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's two ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
+    if (mergeTools.includes('cleaner')) notes.push(`WARN: settings.json is left untouched, so the cleaner's ask rules on remove --override are not added: ${core.CLEANER_ASK.map(core.formatPlain).join(', ')}`);
     // PACT-240: with Claude Code in, the terminal ask rule is not added either; say which.
     if (claude) notes.push(`WARN: settings.json is left untouched, so the ask rule on typing into your terminal is not added: ${core.TERMINAL_ASK.map(core.formatPlain).join(', ')}`);
     // signet's and agent-identity's deny rules are Claude Code's only stop where no guard hook runs; say they are missing.

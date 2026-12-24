@@ -555,14 +555,14 @@ parts:
     changed its value. For Codex and Antigravity, see
     [Auto mode across harnesses](#auto-mode-across-harnesses);
   - takes out the ask rules (`permissions.ask`) an older pact added. The
-    pact sets no ask rules, bar two exceptions: the cleaner's two,
+    pact sets no ask rules, bar two exceptions: the cleaner's four,
     added only while the cleaner is on, and `mcp__terminal__run_in_terminal`,
     added while Claude Code is in, so Claude Code asks before an agent types a
     line into your own terminal tab (ADR 0194). Taking Claude Code out removes
     it unless you wrote the same rule yourself. Claude Code guards its own folder and
     `~/.claude.json`, and in auto mode its classifier weighs the rest. The
     dry run's `- permissions.ask:` lines name each rule it removes, matched
-    exactly, and a `NOTE:` line counts them (the cleaner's two ask rules print
+    exactly, and a `NOTE:` line counts them (the cleaner's ask rules print
     the same kind of line when you turn the cleaner off, and the `NOTE:` line
     does not count them). A rule of your own that only looks like one stays. Every install removes these exact strings again, so
     a rule you want back must differ from the listed text. The install's apply, a `gh` command on rulesets or branch
@@ -721,13 +721,13 @@ parts:
   `claude stop`, `kill`, `daemon stop`, `respawn` and `rm` that its record still lists,
   each listed as `- permissions.deny`.
 
-  It adds two ask rules on the cleaner's forced removal, `Bash(*cleaner.mjs*remove*--override*)`
-  and its `PowerShell(...)` twin, each listed as `+ permissions.ask`, and records the ones it added in
+  It adds four ask rules on the cleaner's forced removal, `Bash(*cleaner.mjs*remove*--override*)`
+  and the same for `cleaner.mts`, each with a `PowerShell(...)` twin, listed as `+ permissions.ask`, and records the ones it added in
   `install.json`'s `entries`; turning the cleaner off removes only those. They make Claude Code
   ask you before a `remove --override` runs, a speed bump and not a boundary: spellings that hide the
   words from the pattern get past it. If `settings.json` is not strict JSON the install leaves it
   untouched, so it adds neither the deny rules nor these, and the dry run and the apply print a `WARN:`
-  line naming the two ask rules.
+  line naming the four ask rules.
 
   The poster on adds its rule to the rules file, so the rendered hash
   changes; `--review-folder` shows the rule. Taking the name out of the list
@@ -825,7 +825,7 @@ It installs these files in your home folder:
   It posts and edits on GitHub as your `gh` account. Taking it out of the
   list deletes it at the next install;
 - `.pact/tools/cleaner.mjs`, only while your `tools` list turns the cleaner
-  on, with its deny rules and two ask rules in Claude Code's `settings.json`
+  on, with its deny rules and four ask rules in Claude Code's `settings.json`
   and in the cross-harness guard hook for Codex and Antigravity, and, for Codex,
   `.codex/rules/pact-cleaner.rules` ([cleaner.md](cleaner.md#use)). That file
   names the Node that ran the install, as the only `node` Codex takes by its
@@ -1706,9 +1706,12 @@ each, turn it off and apply at the newer commit first, then take its key out
 of the configuration:
 
 - **The cleaner** (take `cleaner` out of `tools`): an older installer never
-  removes its deny rules or its two
+  removes its deny rules or its
   ask rules, so they would stay in `settings.json`, where they look like your
-  own. Nor does it remove `~/.codex/rules/pact-cleaner.rules`.
+  own. Nor does it remove `~/.codex/rules/pact-cleaner.rules`. An older pact
+  that has the cleaner knows only two of the four ask rules, and would leave
+  the two that name `cleaner.mts`. Do the same before you roll back to one,
+  then put `cleaner` back on the list.
 - **The poster with Antigravity** (take `poster` out of `tools`): an installer
   from before PACT-390 doesn't recognise the poster's allow rule in
   Antigravity's `settings.json` and `config.json`, so it would stay there.

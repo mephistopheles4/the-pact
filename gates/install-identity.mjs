@@ -23,8 +23,8 @@ import { literalHomePath } from './harness-render.mjs';
 import * as core from './install-core.mjs';
 import { writeReplacing } from './install-io.mjs';
 // Loaded here, not imported: a commit with no pact/tools must reach seam A, which refuses it, not fail to load.
-/** @type {typeof import('../pact/tools/program.mjs') | null} */
-const program = await import('../pact/tools/program.mjs').catch(() => null);
+/** @type {typeof import('../pact/tools/program.mts') | null} */
+const program = await import('../pact/tools/program.mts').catch(() => null);
 
 const at = (home, rel) => join(home, ...rel.split('/'));
 
@@ -40,9 +40,9 @@ export function ghDataDir(env, platform, home) {
   return join(home, '.local', 'share', 'gh');
 }
 
-/** A program from PATH's absolute entries, never the current folder (pact/tools/program.mjs), or null. */
+/** A program from PATH's absolute entries, never the current folder (pact/tools/program.mts), or null. */
 export function findProgram(name, env, platform) {
-  if (!program) throw new Error('this commit holds no pact/tools/program.mjs, which finds programs on PATH');
+  if (!program) throw new Error('this commit holds no pact/tools/program.mts, which finds programs on PATH');
   return program.findProgram(name, { env, platform });
 }
 

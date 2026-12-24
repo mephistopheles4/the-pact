@@ -25,7 +25,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../deps-load.mjs';
-import { findProgram } from './program.mjs';
+import { findProgram } from './program.mts';
 
 export const LIMITS = Object.freeze({ results: 200, bytes: 64 * 1024, ms: 10_000, excerpt: 500 });
 // What one line of git's output may take in memory: a path, a line number and an excerpt fit well inside it.

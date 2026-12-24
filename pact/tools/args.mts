@@ -9,25 +9,21 @@
 
 import { parseArgs } from 'node:util';
 
-/**
- * @typedef {{ name: string, value: string | undefined, inline: boolean, at: number }} OptionWord
- *   An option `types` names, as typed. `value` is undefined for a switch, and for a valued option with no word after it.
- * @typedef {{ word: string, at: number }} OtherWord  Any other word, once each.
- * @typedef {{ rest: string[], at: number }} RestWords  The words after `--`, when the caller takes them.
- */
+/** An option `types` names, as typed. `value` is undefined for a switch, and for a valued option with no word after it. */
+export type OptionWord = { name: string; value: string | undefined; inline: boolean; at: number };
+/** Any other word, once each. */
+export type OtherWord = { word: string; at: number };
+/** The words after `--`, when the caller takes them. */
+export type RestWords = { rest: string[]; at: number };
 
 /**
- * `argv`'s words in order, each with its index in `argv` as `at`.
- * @param {string[]} argv
- * @param {Record<string, 'string' | 'boolean'>} types each option's name, without its dashes, and its type
- * @param {{ inline?: boolean, rest?: boolean, dashValue?: boolean }} [allow] inline: a valued option may be `--name=value`;
- *   rest: `--` ends the options; dashValue false: a word starting `--` is never a value, so the option has none and that word is read next
- * @returns {Array<OptionWord | OtherWord | RestWords>}
+ * `argv`'s words in order, each with its index in `argv` as `at`. `types` holds each option's name, without its dashes,
+ * and its type. In `allow`, inline: a valued option may be `--name=value`; rest: `--` ends the options; dashValue false:
+ * a word starting `--` is never a value, so the option has none and that word is read next.
  */
-export function readArgs(argv, types, allow = {}) {
+export function readArgs(argv: string[], types: Record<string, 'string' | 'boolean'>, allow: { inline?: boolean; rest?: boolean; dashValue?: boolean } = {}): (OptionWord | OtherWord | RestWords)[] {
   const options = Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { type }]));
-  /** @type {Array<OptionWord | OtherWord | RestWords>} */
-  const out = [];
+  const out: (OptionWord | OtherWord | RestWords)[] = [];
   // parseArgs reads every word after `--` as a positional, and a valued option takes any next word, so each
   // of those is read again from the word after it, as the tools always have.
   let from = 0;

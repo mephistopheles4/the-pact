@@ -145,7 +145,7 @@ test("checks: the lock file takes each package from npm's registry, by hash", ()
   // npm would take an npm-shrinkwrap.json over this lock file, and another registry from an .npmrc.
   const tracked = execFileSync('git', ['ls-files', '-z', 'gates'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
   // All of gates/ but its tests and the gate's own files, so a new folder or npm setting there is seen.
-  const own = p => p.startsWith('gates/tests/') || /^gates\/[a-z-]+\.mjs$/.test(p) || p === 'gates/settings-allowlist.json';
+  const own = p => p.startsWith('gates/tests/') || /^gates\/[a-z-]+\.m[jt]s$/.test(p) || p === 'gates/settings-allowlist.json';
   assert.deepEqual(tracked.filter(p => !own(p)), FILES.map(f => `gates/${f}`));
 });
 

@@ -87,7 +87,7 @@ import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DepsMissing, depsRequire } from '../deps-load.mjs';
-import { readArgs } from './args.mjs';
+import { readArgs } from './args.mts';
 
 // ---------------------------------------------------------------- the surfaces
 

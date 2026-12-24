@@ -42,7 +42,7 @@ test("a file of the gate's tests or of CI's checks is not staged, checked or rec
   const r = applyBound(repo, h);
   assert.equal(r.code, 0, r.out);
   const manifest = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8'));
-  const inGate = manifest.gate.map(g => g.path).filter(p => !/^gates\/([a-z-]+\.mjs|settings-allowlist\.json)$/.test(p));
+  const inGate = manifest.gate.map(g => g.path).filter(p => !/^gates\/([a-z-]+\.m[jt]s|settings-allowlist\.json)$/.test(p));
   assert.deepEqual(inGate, []);
 });
 

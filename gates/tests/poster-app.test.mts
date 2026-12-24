@@ -559,7 +559,7 @@ function child(t, { own, named, as = null } = {}) {
   const doc = { repo: TARGET, kind: 'note', issue: 5, signer: LABEL, body_file: 'body.md', ...(as ? { as } : {}) };
   writeTree(dir, { 'body.md': 'A plain body.\n', 'post.json': JSON.stringify(doc), 'empty/.keep': '', 'named/.keep': '' });
   // The install puts the argument reader beside the poster.
-  writeTree(home, { '.pact/tools/poster.mjs': readFileSync(POSTER, 'utf8'), '.pact/tools/args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mjs'), 'utf8') });
+  writeTree(home, { '.pact/tools/poster.mjs': readFileSync(POSTER, 'utf8'), '.pact/tools/args.mts': readFileSync(join(REPO, 'pact', 'tools', 'args.mts'), 'utf8') });
   // And the pact's packages in ~/.pact/deps, which the poster loads before it reads the post (PACT-294).
   writeTree(home, { '.pact/deps-load.mjs': readFileSync(join(REPO, 'pact', 'deps-load.mjs'), 'utf8') });
   for (const f of ['package.json', 'package-lock.json', 'node_modules']) cpSync(join(REPO, 'pact', 'deps', f), join(home, '.pact', 'deps', f), { recursive: true });
