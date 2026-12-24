@@ -7,7 +7,17 @@
 // Scriptorium page bundles, loads no package (PACT-320).
 //
 // Nothing here runs on import, and nothing here echoes a file's content.
-// Node 24 or later, ESM, no imports.
+// Node 24.15 or later, ESM, no imports.
+
+// The lowest Node the pact takes. gates/install.mjs, which imports only node:
+// built-ins, holds an equal copy, held to this one by package.test.mjs.
+const NODE_FLOOR = '24.15';
+/** Whether a Node version, such as `24.3.0`, is below the floor. @param {string} version */
+function nodeTooOld(version) {
+  const [major, minor] = version.split('.').map(Number);
+  const [least, leastMinor] = NODE_FLOOR.split('.').map(Number);
+  return major < least || (major === least && minor < leastMinor);
+}
 
 const MAX_BYTES = 1024 * 1024;
 const CHARACTER_HITS_MAX = 20;
@@ -302,6 +312,8 @@ function fillSensitive(text, setting = null, edit = null) {
 }
 
 export {
+  NODE_FLOOR,
+  nodeTooOld,
   parseChoice,
   choiceText,
   SENSITIVE_OWN,

@@ -17,7 +17,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const FLOOR = 24; // the current Node LTS (#153, D4 as amended)
+const FLOOR = '24.15'; // the lowest Node 24 the pact's packages take; equal to gates/shared.mjs's NODE_FLOOR
 const LIMIT_MS = 300000; // the runner's checks, until it prints CHECKS DONE (S5, control 3)
 const WIN = process.platform === 'win32';
 const FOLD = WIN || process.platform === 'darwin';
@@ -126,7 +126,9 @@ function findGit() {
 
 // Everything that runs before committed code (S3, steps 1 to 9).
 function main() {
-  if (Number(process.versions.node.split('.')[0]) < FLOOR) refuse(`the install needs Node ${FLOOR} or later; this is Node ${process.versions.node}.`, `NEXT: install Node ${FLOOR} or later and run the install again.`);
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const [least, leastMinor] = FLOOR.split('.').map(Number);
+  if (major < least || (major === least && minor < leastMinor)) refuse(`the install needs Node ${FLOOR} or later; this is Node ${process.versions.node}.`, `NEXT: update Node to ${FLOOR} or later and run the install again.`);
   for (const k of GIT_REDIRECTS) if (process.env[k] !== undefined) refuse(`${k} is set; it redirects git.`, 'NEXT: unset it in this shell and run the install again.');
 
   const self = fileURLToPath(import.meta.url);

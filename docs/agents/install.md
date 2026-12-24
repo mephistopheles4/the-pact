@@ -19,7 +19,7 @@ how every session in every repo behaves. So:
   copying files by hand. The script installs from the clone, not through a
   symlink, so a checked-out branch is never live until you install it. A
   direct edit to `~/.claude/` or `~/.pact/` drifts from the repo.
-- **The dry run** runs from the repo root, on Node 24 or later, with
+- **The dry run** runs from the repo root, on Node 24.15 or later, with
   `NODE_OPTIONS` cleared: `$env:NODE_OPTIONS = $null; node gates/install.mjs`
   in PowerShell, or `env -u NODE_OPTIONS node gates/install.mjs` in a POSIX
   shell. It prints the files it would overwrite, add and delete, whether

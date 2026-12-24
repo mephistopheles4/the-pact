@@ -24,7 +24,7 @@
 // Every side effect goes through the caller's `io` object (platform, env, home,
 // tmp, spawn, fs, keyring), so a test injects fakes. Refusals carry an id,
 // `store`, `store-migrate` or `platform`, never a store's own output or the
-// package's error. Node 24 or later, ESM.
+// package's error. Node 24.15 or later, ESM.
 
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';

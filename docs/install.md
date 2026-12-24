@@ -396,7 +396,7 @@ or commit that folder either.
 You need:
 
 - **Claude Code.**
-- **Node 24 or later, with its own npm 10 or later.** The install script is a
+- **Node 24.15 or later, with its own npm 10 or later.** The install script is a
   Node script, and refuses an older Node. It installs the pact's packages with
   the npm that came with that Node, found beside it, never one on `PATH`.
 - **git.** The install reads the clone's committed files through git.
@@ -1020,7 +1020,7 @@ session.
 ## Install from a release
 
 One command installs the latest release, with no clone of your own. It needs
-Node 24 or later and git. Run it from your home folder, or an empty folder
+Node 24.15 or later and git. Run it from your home folder, or an empty folder
 outside every project: npm first reads the settings of a project around it,
 and those can point it at another registry.
 
@@ -1125,7 +1125,7 @@ reads, and ranks below the stable release of the same number.
 Every install installs a small hook that carries a session through compaction
 across Claude Code, Codex, and Antigravity, and sets Claude Code's
 auto-compact window. It needs Claude Code 2.1.318 or later, Codex CLI 0.173.0
-or later, Antigravity 1.6.1 or later, and Node 24 or later (the installer's own
+or later, Antigravity 1.6.1 or later, and Node 24.15 or later (the installer's own
 floor).
 
 - **The setting.** `auto-compact-window` in `~/.pact/config.json` is

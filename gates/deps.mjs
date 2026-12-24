@@ -1,7 +1,7 @@
 // The pact's npm packages (PACT-290): what the install, the test runner and the
 // gate's tests share about pact/deps/. The lockfile's shape, finding Node's own
 // npm, npm's environment and flags, the registry as printed, npm's error code,
-// and a hash of an installed tree. Node 24, ESM, node: built-ins only, so the
+// and a hash of an installed tree. Node 24.15 or later, ESM, node: built-ins only, so the
 // install can load it before any package is installed.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

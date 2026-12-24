@@ -124,12 +124,14 @@ test('bad case: a renderer with no RESULT line refuses, and --apply changes noth
   assert.doesNotMatch(r.stdout, /^seam-a\| /m, 'seam A ran after the renderer failed');
 });
 
-// The bootstrap's floor is the current Node LTS (D4): a floor above this Node shows its refusal.
+// A floor one minor above this Node shows the bootstrap's refusal, through a whole install.
 test('bad case: a Node older than the bootstrap\'s floor refuses', t => {
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const above = `${major}.${minor + 1}`;
   const repo = makeRepo(t);
-  edit(repo, 'gates/install.mjs', 'const FLOOR = 24;', 'const FLOOR = 999;');
+  edit(repo, 'gates/install.mjs', "const FLOOR = '24.15';", `const FLOOR = '${above}';`);
   const r = install(repo, home(t));
-  refused(r, /^REFUSED: the install needs Node 999 or later; this is Node /m);
+  refused(r, new RegExp(`^REFUSED: the install needs Node ${above.replace('.', '\\.')} or later; this is Node `, 'm'));
   assert.doesNotMatch(r.stdout, /^Install from commit /m, r.out);
 });
 

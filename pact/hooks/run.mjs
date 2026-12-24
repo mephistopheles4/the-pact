@@ -16,7 +16,7 @@
 //
 // One hook failing never stops the other, and the exit code is always 0.
 //
-// Node 24 or later, ESM.
+// Node 24.15 or later, ESM.
 
 import { readFileSync } from 'node:fs';
 

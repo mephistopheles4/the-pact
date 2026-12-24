@@ -37,7 +37,7 @@
 // them to check() as { text, config }. Without both, nothing here changes. The pin is checked against GitHub's own records on every run, under
 // the owner's own gh login with no token variable in gh's environment.
 //
-// Node 24 or later, ESM, node: built-ins only, so the two files run on their
+// Node 24.15 or later, ESM, node: built-ins only, so the two files run on their
 // own from a temporary folder. The pin's constants below are a copy of
 // pact/tools/poster.mjs's, which a test holds equal.
 

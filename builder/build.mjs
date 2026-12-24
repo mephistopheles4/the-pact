@@ -64,7 +64,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CONFIG_REL, DEFAULT_COMMANDS, DEFAULT_CONFIG_DIR, PACT_COMMANDS, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mjs';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mjs';
 import { renderHarnesses, tierRows } from '../gates/harness-render.mjs';
-import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, Refused, Report, scanText } from '../gates/shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, isInvisible, isRefused, NODE_FLOOR, nodeTooOld, Refused, Report, scanText } from '../gates/shared.mjs';
 import { readStrictJson } from '../gates/strict-json.mjs';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mjs';
 import { GH_FORM } from '../pact/guard/github-commands.mjs';
@@ -78,8 +78,6 @@ export const PRESETS_REL = 'builder/presets';
 // installed builder kit, which holds no file named CLAUDE.md (#203, S6).
 export const RULES_REL = 'pact/rules.md';
 export const KIT_RULES_REL = 'pact/rules.source.md';
-// The oldest Node the kit runs on: the pact's floor.
-export const NODE_FLOOR = 24;
 
 /** Whether `root` is the installed builder kit rather than a clone. */
 export function isKit(root) {
@@ -1228,7 +1226,7 @@ export const NEXT_FOR = Object.freeze({
   check: 'NEXT: fix each thing the REFUSE lines name in the builder file or preset, then run the check again.',
   path: 'NEXT: give a page path the REFUSE line allows (a new file outside the repository, in a folder that exists), then run again.',
   write: "NEXT: check that the page's folder may be written and has room, then run again.",
-  node: `NEXT: install Node ${NODE_FLOOR} or later and run the builder again.`,
+  node: `NEXT: update Node to ${NODE_FLOOR} or later and run the builder again.`,
   deps: DEPS_NEXT,
   pageScript: 'NEXT: fix what the REFUSE line names in builder/scriptorium.mjs or a module it imports, then run the builder again.',
 });
@@ -1268,8 +1266,7 @@ function main(argv) {
     process.stdout.write('usage: node builder/build.mjs [--check] | --builder <file> [--check | --out <page> | --texts] | --overview <page>\nNEXT: run it again with the options the usage line shows.\n');
     process.exitCode = 2;
   };
-  const major = Number(process.versions.node.split('.')[0]);
-  if (major < NODE_FLOOR) {
+  if (nodeTooOld(process.versions.node)) {
     process.stdout.write(`REFUSE this is Node ${process.versions.node}; the builder needs Node ${NODE_FLOOR} or later\n${NEXT_FOR.node}\n`);
     process.exitCode = 1;
     return;

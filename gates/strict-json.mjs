@@ -3,7 +3,7 @@
 // Scriptorium page bundles and which must load no package (PACT-320).
 //
 // Nothing here runs on import, and nothing here echoes a file's content.
-// Node 24 or later, ESM.
+// Node 24.15 or later, ESM.
 
 import { depsRequire } from '../pact/deps-load.mjs';
 import { JSON_DEPTH_MAX, MAX_BYTES, Refused } from './shared.mjs';

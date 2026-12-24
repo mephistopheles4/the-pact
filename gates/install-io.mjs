@@ -204,8 +204,8 @@ export function writeReplacing(dest, bytes, mode) {
 
 /**
  * The temp files write-file-atomic leaves beside `dest`'s real path when a
- * write is killed: `<name>.<n>`, `n` its MurmurHash3 result, a 32-bit
- * unsigned number in decimal. Plain files only; any other name, a link or a
+ * write is killed: `<name>.<n>`, `n` a 32-bit unsigned number in
+ * decimal, cut from a hash. Plain files only; any other name, a link or a
  * folder is never matched (decision 417).
  * @param {string} dest
  * @returns {string[]}

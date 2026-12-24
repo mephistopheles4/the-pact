@@ -127,7 +127,7 @@ The full table, with every agent and where each file installs, is in [docs/refer
 
 ## Install
 
-The quickest way is the latest release, with Node 24 or later and git. Run it from your home folder, or an empty folder outside every project:
+The quickest way is the latest release, with Node 24.15 or later and git. Run it from your home folder, or an empty folder outside every project:
 
 ```sh
 npx @mephistopheles4/the-pact@latest
@@ -148,7 +148,7 @@ The full how-to, with the command for each shell, is in [docs/install.md](docs/i
 ## Depends on
 
 - **Claude Code.** The pact is a rules file, agents and settings for it.
-- **Node 24 or later,** the current LTS, to install and to run the gate's tests, on Windows, macOS or Linux.
+- **Node 24.15 or later,** the current LTS, to install and to run the gate's tests, on Windows, macOS or Linux.
 - **git.** The install reads the clone's committed files. On Windows, the gate's tests also use the `sh` that ships with Git for Windows.
 - **The models Opus and Haiku,** and Fable for a second opinion when reviewers disagree.
 - **[grimoire](https://github.com/mephistopheles4/grimoire).** Its skills are optional.

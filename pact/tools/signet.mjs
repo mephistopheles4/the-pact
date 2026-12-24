@@ -24,7 +24,7 @@
 // command's status otherwise; the other modes exit 2 for a usage fault and 1
 // for any other refusal.
 //
-// Node 24 or later, ESM. setup reads the token through @inquirer/password,
+// Node 24.15 or later, ESM. setup reads the token through @inquirer/password,
 // one of the pact's npm packages (pact/deps). Every side
 // effect goes through one `io` object, so a test injects fakes. Importing this
 // file does nothing; main runs only when it is the entry script.
