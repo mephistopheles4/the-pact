@@ -467,6 +467,8 @@ for (const [name, app] of Object.entries(APPS)) {
       [{ five_hour: window(80), weekly: window(99) }, 1900, 1800, true],
       [{ five_hour: window(81) }, 200, 300, false],
       [{ five_hour: window(81) }, 400, 300, true],
+      [{ weekly: window(99) }, 1700, 1800, false],
+      [{ five_hour: { used_pct: 81, resets_at: NOW() - 10 } }, 1700, 1800, false],
     ]) {
       const ctx = setup(t);
       plant(ctx, name, { answer: app.none });
