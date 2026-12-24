@@ -48,6 +48,6 @@
       "gemini-4-carbon-high": "Gemini Carbon (High)"
     },
     "efforts": ["low", "medium", "high", "xhigh"],
-    "capabilities": ["subagents", "tool-limits", "cleaner", "hook-ask", "explicit-skills", "skill-copies"]
+    "capabilities": ["subagents", "tool-limits", "cleaner", "hook-ask", "explicit-skills", "skill-copies-posix"]
   }
 ]

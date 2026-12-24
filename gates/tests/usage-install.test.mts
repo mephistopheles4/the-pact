@@ -248,8 +248,9 @@ test("PACT-361: Claude Code's entry takes the PATH's link, Codex's rules file th
 
 // PACT-152 C13: the Antigravity CLI's status line, stacked below its own; an owner's command wrapped and put back.
 const AG_CLI = ['.gemini', 'antigravity-cli', 'settings.json'];
-// The CLI runs a status line as it splits on spaces, with no shell (PACT-264).
+// On Windows the CLI runs a quoted path (PACT-398), and cmd stands in for it here; elsewhere the line must run however it is split (PACT-264).
 const agyRun = (command, input) => {
+  if (process.platform === 'win32') return spawnSync(command, { shell: true, input, encoding: 'utf8' });
   const [file, ...args] = command.split(/\s+/);
   return spawnSync(file, args, { shell: false, input, encoding: 'utf8' });
 };
@@ -268,17 +269,18 @@ test("PACT-152 C13: the Antigravity CLI's status line is the pact's, stacked; an
   passed(dry);
   assert.match(dry.stdout, /^\.gemini\/antigravity-cli\/settings\.json: would be merged\r?\n {2}set statusLine \(the pact's snapshot command\)\r?$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
-  // PACT-264: the path goes bare, since the CLI splits the line on spaces and runs it with no shell.
+  // PACT-398: the path goes in quotes on Windows, and bare elsewhere, where no one has seen a quoted one run.
   // PACT-370: on POSIX, scoped read_file(...) entries are mirrored into permissions.allow alongside statusLine.
   const bare = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
+  const [line, otherForm] = process.platform === 'win32' ? [`"${bare}"`, bare] : [bare, `"${bare}"`];
   const posixRead = process.platform === 'win32' ? null : antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform }).wanted;
-  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node ${bare} snapshot antigravity`, stack_with_default: true }, ...(posixRead?.length ? { permissions: { allow: posixRead } } : {}) });
+  assert.deepEqual(hooksFile(h, AG_CLI), { theme: 'dark', statusLine: { type: 'command', command: `node ${line} snapshot antigravity`, stack_with_default: true }, ...(posixRead?.length ? { permissions: { allow: posixRead } } : {}) });
   const payload = JSON.stringify({ quota: { 'gemini-weekly': { remaining_fraction: 0.6, reset_in_seconds: 86400 } } });
   const asCli = agyRun(hooksFile(h, AG_CLI).statusLine.command, payload);
   assert.equal(asCli.status, 0, asCli.stderr);
   assert.ok(existsSync(join(h, '.pact', 'usage', 'antigravity.json')), 'run as the CLI runs it, the line writes the snapshot');
-  // A line an older install wrote, with the path quoted, is the pact's and is put right.
-  const oldLine = { type: 'command', command: `node "${bare}" snapshot antigravity`, stack_with_default: true };
+  // A line an older install wrote, with the path in the other form, is the pact's and is put right.
+  const oldLine = { type: 'command', command: `node ${otherForm} snapshot antigravity`, stack_with_default: true };
   writeFileSync(join(h, ...AG_CLI), JSON.stringify({ theme: 'dark', statusLine: oldLine }));
   const recPath = join(h, '.pact', 'install.json');
   const rec = JSON.parse(readFileSync(recPath, 'utf8'));
@@ -288,7 +290,7 @@ test("PACT-152 C13: the Antigravity CLI's status line is the pact's, stacked; an
   passed(fix);
   assert.match(fix.stdout, /^ {2}statusLine: updated\r?$/m, fix.out);
   passed(await applyBoundInProcess(repo, h));
-  assert.equal(hooksFile(h, AG_CLI).statusLine.command, `node ${bare} snapshot antigravity`);
+  assert.equal(hooksFile(h, AG_CLI).statusLine.command, `node ${line} snapshot antigravity`);
   const entry = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).entries.find(e => e.key === 'usage.antigravity.statusLine');
   assert.deepEqual([entry?.harness, entry?.path, entry?.value], ['antigravity', '.gemini/antigravity-cli/settings.json', hooksFile(h, AG_CLI).statusLine]);
   // Off takes it out (POSIX read_file(...) stays while Antigravity is taken).

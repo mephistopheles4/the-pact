@@ -2178,7 +2178,7 @@ const USAGE_SESSION_TOKEN = '__PACT_USAGE_SESSION__';
 // The longest --wrap value the script takes (its WRAP_RE).
 const WRAP_MAX = 8192;
 // The pact's snapshot command at the start of a statusLine command; text after it (a hand edit) still marks the line as the pact's.
-// The path is quoted (Claude Code's line, and Antigravity's before PACT-264) or bare (Antigravity's: its CLI splits the line on spaces and runs it with no shell, so quotes would reach node).
+// The path is quoted (Claude Code's line, and Antigravity's on Windows) or bare (Antigravity's on macOS and Linux, and on Windows from an older install).
 const PACT_STATUS_RE = /^node (?:"([^"]+)"|([A-Za-z0-9_.\/:~+-]+)) snapshot (claude|antigravity)(?: --wrap ([A-Za-z0-9_-]+))?(?=$|\s)/;
 /** The script path, harness and --wrap value of a PACT_STATUS_RE match. */
 const statusParts = (m: RegExpExecArray | null) => (m ? { script: m[1] ?? m[2], harness: m[3], wrap: m[4] } : null);
@@ -2200,17 +2200,19 @@ export const NO_USAGE: Readonly<Usage> = Object.freeze({ on: false, script: null
 /** The two lines the hook checks, as its arguments: usage-pause's value, else its default; usage-pause-session's, else off. */
 export const usageLines = (parsed: { values: Map<string, string> }) => ({ weekly: parsed.values.get('usage-pause') ?? String(USAGE_PAUSE_DEFAULT), session: parsed.values.get('usage-pause-session') ?? 'off' });
 
+/** A path as it stands, or null unless every character is one no shell and no splitter reads. */
+const barePath = (p: string) => (/^[A-Za-z0-9_.\/:~+-]+$/.test(p) ? p : null);
+
 /**
  * The script's path as the status line's command names it, forward slashes on
- * Windows. Claude Code runs the line in a shell: the path goes in double quotes,
- * null when it holds a character a shell would read inside them. The Antigravity
- * CLI splits the line on spaces and runs it with no shell, so quotes would reach
- * node as part of the path: the path goes bare, null unless every character is
- * one no shell and no splitter reads.
+ * Windows. Claude Code runs the line in a shell, and the Antigravity CLI runs a
+ * quoted path on Windows since 1.6.2: the path goes in double quotes, null when it
+ * holds a character a shell would read inside them. No one has seen a quoted path run in
+ * the Antigravity CLI on macOS or Linux, where it goes bare.
  */
 const shellPath = (script: string, platform: NodeJS.Platform, harness: string = 'claude') => {
   const p = platform === 'win32' ? String(script).replaceAll('\\', '/') : String(script);
-  if (harness === 'antigravity') return /^[A-Za-z0-9_.\/:~+-]+$/.test(p) ? p : null;
+  if (harness === 'antigravity' && platform !== 'win32') return barePath(p);
   return /["$`\\!%\r\n]/.test(p) ? null : `"${p}"`;
 };
 
@@ -2277,7 +2279,7 @@ const STATUS_LINES = Object.freeze({
   removed: ['  - statusLine'],
   restored: ['  statusLine: your command put back as it was'],
   unwrappable: ['  WARN: settings.json statusLine is not a command the pact can wrap; it is left as it is, so the hook gets no figures from the harness.'],
-  'unsafe-path': ["  WARN: the hook script's path holds a character the harness's status line can't run (inside quotes for Claude Code; a space or any shell character for Antigravity), so the pact sets no status line; the hook gets no figures from the harness."],
+  'unsafe-path': ["  WARN: the hook script's path holds a character the harness's status line can't run (inside quotes for Claude Code, and for Antigravity on Windows; a space or any shell character for Antigravity elsewhere), so the pact sets no status line; the hook gets no figures from the harness."],
 });
 
 /**
@@ -2734,7 +2736,7 @@ export function hooksFileCommand(script: string, { window = 0, lines = null }: {
 }
 
 /** A Node path as a shell line may name it bare, or plain `node`. */
-export const bareNode = (node: string, platform: NodeJS.Platform) => shellPath(node, platform, 'antigravity') ?? 'node';
+export const bareNode = (node: string, platform: NodeJS.Platform) => barePath(platform === 'win32' ? String(node).replaceAll('\\', '/') : String(node)) ?? 'node';
 
 /** A recorded entry's value, a group, as settings maps; null when it is not one. */
 const recordedGroup = value => readSettings(JSON.stringify({ group: value }))?.get('group') ?? null;
@@ -3151,7 +3153,7 @@ export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent
 // Old identity files the upgrade removes (PACT-287 S3.D12).
 export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
 
-// ------------------------------------------------------------ each harness runs the app's forms outside its sandbox
+// ------------------------------------------------------------ each harness runs the app's forms with no prompt
 
 /** Codex's rules file the identity step writes: Codex runs what it allows outside its sandbox, with no prompt. */
 export const CODEX_IDENTITY_RULES_REL = '.codex/rules/pact-identity.rules';
@@ -3229,7 +3231,6 @@ export const isAntigravityReadEntry = (e: { path: string, key: string }) => e.pa
 /** The Windows AppContainer SID granted read-only/traverse ACLs for Antigravity's terminal sandbox (PACT-351 S2). */
 export const APP_CONTAINER_SID = '*S-1-15-2-1';
 const GRANT_PREFIX = 'command(regex:^';
-const GRANT_OLD_PREFIX = 'command(unsandboxed(regex:^';
 // PowerShell reads U+2018-U+201B and U+201C-U+201F as quotes too, while POSIX shells do not;
 // literal UTF-8 characters keep the rule valid in Go's RE2 (which rejects \uXXXX).
 const GRANT_NO_PAREN = '[^;&|`$()<>\\r\\n]';
@@ -3244,36 +3245,29 @@ const GRANT_SAFE_SQUOTED = `[^;&|\`$<>\\r\\n${GRANT_SQUOTE_CHARS}\\\\]`;
 const GRANT_ARG_BODY = `(?:${GRANT_SAFE_UNQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_UNQUOTED})|"(?:${GRANT_SAFE_DQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_DQUOTED}))*"|'(?:${GRANT_SAFE_SQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_SQUOTED}))*')+`;
 const GRANT_TAIL_BODY = `(?:${GRANT_NO_PAREN}+|${GRANT_ARG_BODY})`;
 const GRANT_TAIL = `${GRANT_TAIL_BODY}$)`;
-const GRANT_OLD_TAIL = `${GRANT_TAIL_BODY}$))`;
 const GRANT_GIT_TAIL = `(?:${GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?$)`;
-const GRANT_OLD_GIT_TAIL = `(?:${GIT_NETWORK.join('|')})(?: ${GRANT_TAIL_BODY})?$))`;
 // How an install knows the grants it wrote, older ones too. Written by hand on purpose: they stay as they are when a form
 // in github-commands.mjs changes, so the grants an older install wrote are still replaced (PACT-378).
 const GRANT_GH_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?gh app-auth exec --repo github\\\.com\//;
 const GRANT_GIT_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?git -c "include\\\.path=/;
 const GRANT_POSTER_RE = /^(?:command\()?(?:unsandboxed\()?regex:\^?node [^\r\n]*(?:\/|\\\\)\\?\.pact(?:\/|\\\\)tools(?:\/|\\\\)poster\\?\.mjs(?:["']\))?\s/;
 /**
- * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)` for
- * `~/.gemini/antigravity-cli/settings.json` (`agy acp`), or `{ legacy: true }` for `command(unsandboxed(regex:^...$))`
- * in `~/.gemini/config/config.json` (while whether `config.json` honors `command(regex:^...$)` is unproved).
+ * Antigravity's grants for its two identity forms (PACT-287 S3.D8, PACT-370): `command(regex:^...$)`, the same in
+ * `~/.gemini/antigravity-cli/settings.json` (`agy acp`) and `~/.gemini/config/config.json`, whose older
+ * `command(unsandboxed(regex:^...$))` form Antigravity refuses (PACT-423).
  */
-export function antigravityIdentityGrants(gitconfigLiteral: string | null, { legacy = false }: { legacy?: boolean } = {}) {
-  const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
-  const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
-  const gitTail = legacy ? GRANT_OLD_GIT_TAIL : GRANT_GIT_TAIL;
+export function antigravityIdentityGrants(gitconfigLiteral: string | null) {
   return [
-    `${pre}${GH_GRANT_START}${tail}`,
-    ...(gitconfigLiteral ? [`${pre}${gitGrantStart(gitconfigLiteral)}${gitTail}`] : []),
+    `${GRANT_PREFIX}${GH_GRANT_START}${GRANT_TAIL}`,
+    ...(gitconfigLiteral ? [`${GRANT_PREFIX}${gitGrantStart(gitconfigLiteral)}${GRANT_GIT_TAIL}`] : []),
   ];
 }
 /**
  * Antigravity's anchored grant for `poster.mjs` (PACT-370), its path in quotes, or bare where the rules teach it bare
  * (PACT-390). Without a literal path, none.
  */
-export function antigravityPosterGrant(posterLiteral: string | null, { legacy = false }: { legacy?: boolean } = {}) {
-  const pre = legacy ? GRANT_OLD_PREFIX : GRANT_PREFIX;
-  const tail = legacy ? GRANT_OLD_TAIL : GRANT_TAIL;
-  return posterLiteral ? [`${pre}${posterGrantStart(posterLiteral)}${tail}`] : [];
+export function antigravityPosterGrant(posterLiteral: string | null) {
+  return posterLiteral ? [`${GRANT_PREFIX}${posterGrantStart(posterLiteral)}${GRANT_TAIL}`] : [];
 }
 /**
  * Whether a grant is the pact's to replace under agent-identity: one of its identity grants (current `command(regex:...)`
@@ -4039,8 +4033,12 @@ export function installDestinations(checked, throughLink, merged = []) {
 
 // ------------------------------------------------------------ the skill links
 
-/** Each skill folder the harnesses are to hold: one per path, for the first harness that reads it, a copy when any that reads it takes copies. */
-export function skillsWanted(harnesses, names) {
+/**
+ * Each skill folder the harnesses are to hold: one per path, for the first harness that reads it, a copy when any
+ * that reads it takes copies. With `skill-copies-posix`, a harness gets copies on macOS and Linux and a link on
+ * Windows, where `relink` lets a copy an older install made become a link (PACT-398).
+ */
+export function skillsWanted(harnesses, names, platform: NodeJS.Platform) {
   const out = new Map();
   for (const h of harnesses) {
     if (!builtParts(h).skills) continue;
@@ -4050,6 +4048,7 @@ export function skillsWanted(harnesses, names) {
       const key = path.toLowerCase();
       if (!out.has(key)) out.set(key, { harness: h.id, path, target: `${SKILLS_DEST}${skill}` });
       if (h.capabilities.includes('skill-copies')) out.get(key).copy = true;
+      if (h.capabilities.includes('skill-copies-posix')) out.get(key)[platform === 'win32' ? 'relink' : 'copy'] = true;
     }
   }
   return [...out.values()];
@@ -4074,9 +4073,11 @@ function linkReason(l, targets, throughLink, merged) {
  * linked already, `remove` a recorded link no harness takes, `yours` a path the
  * record doesn't list, left as is, `drift` a recorded link that became
  * something else, and `blocked` a wanted path the install may not act on, for
- * checkLinks. A recorded link that is gone is made again.
+ * checkLinks. A recorded link that is gone is made again. A recorded copy goes to
+ * `add` instead when it is a `relink` folder, a link can be made, and
+ * `onlyOurs(path)` says it holds nothing but the recorded files.
  */
-export function linkPlan({ wanted, record, targets, state, canLink, throughLink, merged = [] }) {
+export function linkPlan({ wanted, record, targets, state, canLink, throughLink, merged = [], onlyOurs }) {
   const out = { add: [], copy: [], keep: [], remove: [], yours: [], drift: [], blocked: [], warnings: [] };
   const files = record ? record.files : [];
   const copied = path => files.some(f => f.path?.toLowerCase().startsWith(`${path.toLowerCase()}/`));
@@ -4100,7 +4101,7 @@ export function linkPlan({ wanted, record, targets, state, canLink, throughLink,
     if (recorded.has(key) && now !== 'absent') {
       if (now === 'ours') out.keep.push(w);
       else changed(w);
-    } else if (copied(w.path)) out.copy.push(w);
+    } else if (copied(w.path)) (w.relink && !w.copy && canLink && onlyOurs(w.path) ? out.add : out.copy).push(w);
     else if (now !== 'absent') out.yours.push(w);
     else (canLink && !w.copy ? out.add : out.copy).push(w);
   }
@@ -4912,7 +4913,9 @@ export function backupEntries({ copy, add, live, settings = [], record, harnessO
     out.push({ path: rel, harness: harnessOf(rel), was: 'file', sha256: s.sha256 });
   }
   for (const rel of add) out.push({ path: rel, harness: harnessOf(rel), was: 'absent' });
-  for (const l of links.add) out.push({ path: l.path, harness: l.harness, was: 'absent' });
+  // A copied skill folder that becomes a link was there: its files are listed above, so the folder is not listed as absent.
+  const wasCopy = out.map(e => e.path);
+  for (const l of links.add) if (!wasCopy.some(rel => rel.startsWith(`${l.path}/`))) out.push({ path: l.path, harness: l.harness, was: 'absent' });
   for (const l of links.remove) out.push({ path: l.path, harness: l.harness, was: 'link', target: l.target });
   const one = (path, harness, sha) => (sha === null ? { path, harness, was: 'absent' } : { path, harness, was: 'file', sha256: sha });
   for (const f of settings) out.push(one(f.path, f.harness, f.sha256));

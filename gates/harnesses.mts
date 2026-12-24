@@ -12,7 +12,7 @@ import { AGENT_EFFORTS, AGENT_MODEL_RE, HARNESS_ID_RE as ID_RE } from './shared.
 export const KNOWN_REL = 'harnesses/known.json';
 export const AGENT_FORMATS = Object.freeze(['claude-md', 'codex-toml', 'antigravity-md']);
 export const HOOK_FORMATS = Object.freeze(['claude', 'codex', 'antigravity']);
-export const CAPABILITIES = Object.freeze(['subagents', 'tool-limits', 'cleaner', 'archive', 'native-rules', 'settings-env', 'hook-ask', 'hook-trust', 'explicit-skills', 'skill-copies']);
+export const CAPABILITIES = Object.freeze(['subagents', 'tool-limits', 'cleaner', 'archive', 'native-rules', 'settings-env', 'hook-ask', 'hook-trust', 'explicit-skills', 'skill-copies', 'skill-copies-posix']);
 // One path segment below the home folder: a plain name, a leading dot allowed, never . or .., none ending in a dot.
 const SEGMENT_RE = /^\.?[A-Za-z0-9_-](?:[A-Za-z0-9._-]*[A-Za-z0-9_-])?$/;
 // A model name in `models` may hold this once: the agent or the tier table gives the effort.

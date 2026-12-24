@@ -470,9 +470,9 @@ async function main() {
     }
   }
   // The skill folders: a link each, or the files copied where no link can be made.
-  const wanted = core.skillsWanted(taken, on);
+  const wanted = core.skillsWanted(taken, on, process.platform);
   const linkable = !wanted.length || io.canLink(work);
-  const links = core.linkPlan({ wanted, record, targets, state: (rel, target) => io.linkState(live(home, rel), live(home, target)), canLink: linkable, throughLink: linkIn, merged: mergedFiles });
+  const links = core.linkPlan({ wanted, record, targets, state: (rel, target) => io.linkState(live(home, rel), live(home, target)), canLink: linkable, throughLink: linkIn, merged: mergedFiles, onlyOurs: rel => io.holdsOnly(live(home, rel), (record?.files ?? []).filter(e => e.path?.startsWith(`${rel}/`)).map(e => live(home, e.path))) });
   const neutral = destinations.filter(([, d]) => d.harness === core.PACT_ID);
   destinations.push(...core.copyDestinations(links.copy, neutral));
   const { repoFiles, sourceOf, harnessOf } = core.installDestinations(destinations, linkIn, mergedFiles);
@@ -578,7 +578,6 @@ async function main() {
   const agTaken = taken.some(h => h.id === 'antigravity');
   const agRemoving = !agTaken && recorded.some(h => h.id === 'antigravity');
   const agPosterPath = agTaken && toolsOn.includes('poster') ? literalHomePath(home, '.pact/tools/poster.mjs', process.platform) : null;
-  const agPosterLegacyWanted = agPosterPath?.isLiteral ? core.antigravityPosterGrant(agPosterPath.text, { legacy: true }) : [];
   const agPosterWanted = agPosterPath?.isLiteral ? core.antigravityPosterGrant(agPosterPath.text) : [];
   const applyGrantSteps = (base: string, fn: (text: string, wanted: string[], isOurs: (g: unknown) => boolean) => { changed: boolean, removed: unknown[], text?: string } | null, steps: Array<[string[], (g: unknown) => boolean]>) => {
     let cur = base;
@@ -596,7 +595,9 @@ async function main() {
   const agConfig = live(home, core.ANTIGRAVITY_CONFIG_REL);
   const agConfigPlain = !linkIn(core.ANTIGRAVITY_CONFIG_REL) && (!io.present(agConfig) || io.isFile(agConfig));
   const agConfigBytes = agConfigPlain ? io.readOptional(agConfig) : null;
-  const agOff = turningOff && agConfigBytes !== null ? core.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], core.isIdentityGrant) : null;
+  // The pact's identity rules leave with the switch, and, as the poster's do, on every install without Antigravity, so one an earlier install couldn't take out goes later.
+  const agIdentityOff = turningOff || !agTaken;
+  const agOff = agIdentityOff && agConfigBytes !== null ? core.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], core.isIdentityGrant) : null;
   if (agOff?.changed) idLines.push(`  ~/${core.ANTIGRAVITY_CONFIG_REL}: the pact's grants would be removed`);
   // PACT-351 S2: keep Antigravity's terminal sandbox on (Windows AppContainer RX/X ACLs; POSIX scoped read_file grants).
   const agRecordedRead = record ? record.antigravityRead : [];
@@ -604,8 +605,8 @@ async function main() {
   const agReadWanted = process.platform !== 'win32' && agTaken && agSandboxPlan ? agSandboxPlan.wanted : [];
   const agReadEntryFor = v => ({ harness: 'antigravity', path: core.ANTIGRAVITY_CONFIG_REL, key: core.ANTIGRAVITY_READ_KEY, value: v, sha256: io.sha256(core.canonical(v)) });
   const agReadEntries = agReadWanted.map(agReadEntryFor);
-  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken && (agPosterLegacyWanted.length > 0 || agReadWanted.length > 0) ? '{}\n' : null));
-  const agPosterRes = agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agPosterLegacyWanted, core.isPosterGrant) : null;
+  const agBaseText = agOff?.changed && agOff.text !== undefined ? agOff.text : (agConfigBytes !== null ? agConfigBytes.toString('utf8') : (agTaken && (agPosterWanted.length > 0 || agReadWanted.length > 0) ? '{}\n' : null));
+  const agPosterRes = agConfigPlain && agBaseText !== null ? core.antigravityGrantsNext(agBaseText, agPosterWanted, core.isPosterGrant) : null;
   const agAfterPoster = agPosterRes?.changed && agPosterRes.text !== undefined ? agPosterRes.text : agBaseText;
   const agSandboxNext = agSandboxPlan && agConfigPlain && agAfterPoster !== null ? core.antigravityGrantsNext(agAfterPoster, agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs) : null;
   const agConfigFinalText = agSandboxNext?.changed && agSandboxNext.text !== undefined ? agSandboxNext.text : (agPosterRes?.changed && agPosterRes.text !== undefined ? agPosterRes.text : (agOff?.changed && agOff.text !== undefined ? agOff.text : undefined));
@@ -631,7 +632,7 @@ async function main() {
   }
   const agCliBytes = agCliPlain && agCliExists ? io.readOptional(agCli) : null;
   const agCliSteps: Array<[string[], (g: unknown) => boolean]> = [
-    ...(turningOff ? [[[], core.isIdentityGrant] as [string[], (g: unknown) => boolean]] : []),
+    ...(agIdentityOff ? [[[], core.isIdentityGrant] as [string[], (g: unknown) => boolean]] : []),
     [agPosterWanted, core.isPosterGrant] as [string[], (g: unknown) => boolean],
     ...(agSandboxPlan ? [[agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs] as [string[], (g: unknown) => boolean]] : []),
   ];
@@ -639,11 +640,14 @@ async function main() {
   const agCliWantCreate = agTaken && agCliDirExists && (agPosterWanted.length > 0 || agReadWanted.length > 0);
   const agCliBaseText = agCliBytes !== null ? agCliBytes.toString('utf8') : (agCliWantCreate ? '{}\n' : null);
   const agCliRes = agCliPlain && agCliBaseText !== null ? applyGrantSteps(agCliBaseText, core.antigravitySettingsAllowNext, agCliSteps) : null;
-  const agCliOffChanged = turningOff && agCliBytes !== null && Boolean(core.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], core.isIdentityGrant)?.changed);
+  const agCliOffChanged = agIdentityOff && agCliBytes !== null && Boolean(core.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], core.isIdentityGrant)?.changed);
   if (agCliOffChanged) idLines.push(`  ~/${core.AG_CLI_SETTINGS}: the pact's grants would be removed`);
   const agCliWill = Boolean(agCliRes?.changed);
   const agCliBad = !agCliPlain || (agCliBaseText !== null && agCliRes === null);
   const agCliWarnLines = agCliBad && (agTaken || agRemoving || turningOff || agCliBytes !== null) ? [`WARN: ~/${core.AG_CLI_SETTINGS} is not a valid JSON object the install reads; leaving it untouched.`] : [];
+  // A config.json the install can't change keeps the rules it holds; off Windows, the read grants' own warning says so.
+  const agConfigBad = !agConfigPlain || (agBaseText !== null && agPosterRes === null);
+  const agConfigWarnLines = agConfigBad && (agTaken || agIdentityOff) && !(process.platform !== 'win32' && agSandboxPlan !== null) ? [`WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.`] : [];
   const agAclPlan = process.platform === 'win32' && agTaken ? core.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
   const agPlannedRels = [...p.add, ...p.overwrite];
   const agAclPending = agAclPlan ? agAclPlan.targets.filter(t => {
@@ -657,10 +661,11 @@ async function main() {
     ...agAclPending.map(t => `  grant ${t.grant} on ${core.redactHomePath(t.path, home)}${io.present(t.path) ? '' : ' (after install creates it)'}`),
     ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
     ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
-    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched.`] : []),
+    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.`] : []),
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
     ...(agPosterRes?.changed ? [`  ~/${core.ANTIGRAVITY_CONFIG_REL}: poster grant would be ${agPosterWanted.length ? 'updated' : 'removed'}`] : []),
     ...(agCliWill ? [`  ~/${core.AG_CLI_SETTINGS}: allow rules would be updated`] : []),
+    ...agConfigWarnLines.map(w => `  ${w}`),
     ...agCliWarnLines.map(w => `  ${w}`),
   ];
   if (keyFolder) idLines.push(`  ~/${core.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
@@ -1098,8 +1103,8 @@ async function main() {
     try {
       io.makeLink(live(home, l.target), live(home, l.path));
     } catch (e) {
-      // The folder is copied only where nothing came to be at its path.
-      if (io.present(live(home, l.path))) throw e;
+      // The folder is copied only where nothing came to be at its path, or where the pact's own copy stood before the link.
+      if (io.present(live(home, l.path)) && !p.delete.some(rel => rel.startsWith(`${l.path}/`))) throw e;
       say(`copied ${l.path}: a link could not be made`);
       for (const [source, d] of core.copyDestinations([l], neutral)) put(d.dest, source, d.sha256, d.harness);
       continue;
@@ -1148,7 +1153,8 @@ async function main() {
       bad++;
     }
   }
-  for (const rel of p.delete) {
+  // A deleted copy's path leads through the link that took its folder's place, checked below, or was copied again where no link could be made.
+  for (const rel of p.delete.filter(rel => !files.has(rel) && !linked.some(l => rel.startsWith(`${l.path}/`)))) {
     if (io.liveState(live(home, rel)).exists) {
       say(`MISMATCH ${rel} (should be deleted)`);
       bad++;

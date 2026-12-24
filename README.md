@@ -141,7 +141,7 @@ To install from a clone instead, run the install script from the repo root. With
 node gates/install.mjs
 ```
 
-The pact's own files go into `~/.pact`, and the rules, agents and commands into `~/.claude`. Where it finds Codex or Antigravity, the install writes their rules and agents, and puts the commands into their skills folders as links, or as copies for Antigravity. While a rule is on, the install also adds the guard's hook to each.
+The pact's own files go into `~/.pact`, and the rules, agents and commands into `~/.claude`. Where it finds Codex or Antigravity, the install writes their rules and agents, and puts the commands into their skills folders as links, or as copies for Antigravity on macOS and Linux. While a rule is on, the install also adds the guard's hook to each.
 
 The full how-to, with the command for each shell, is in [docs/install.md](docs/install.md).
 

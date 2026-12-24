@@ -124,6 +124,17 @@ test('an ordinary edit needs no new record: a deny rule, a command\'s folder and
   assert.deepEqual(failures(found), []);
 });
 
+// #PACT-398 C1, C8: Antigravity's skills are links on Windows and copies elsewhere, so each system is held to its own form.
+test('a form recorded by system is held to the system it was installed on, and needs both', async t => {
+  const found = await files(t);
+  const here = process.platform === 'win32' ? 'windows' : 'posix';
+  assert.deepEqual(check(partsOf(found, KNOWN), RECORD, exists, here), []);
+  assert.match(named(check(partsOf(found, KNOWN), RECORD, exists, here === 'windows' ? 'posix' : 'windows'), [['commands', 'antigravity']])[0], /its form is not the one recorded/);
+  const { commands } = RECORD.antigravity.parts;
+  const oneOnly = { ...RECORD, antigravity: { ...RECORD.antigravity, parts: { ...RECORD.antigravity.parts, commands: { ...commands, form: { [here]: commands.form[here] } } } } };
+  assert.match(named(failures(found, oneOnly), [['commands', 'antigravity']])[0], /its form by system is not a list for windows and one for posix/);
+});
+
 // PACT-379 C5.
 test('a file or a key no part covers fails and is named', async t => {
   const found = await files(t);
@@ -151,6 +162,8 @@ test('an entry that is incomplete, not from a probe, or wrong about what is writ
   assert.deepEqual(failures(found, withGuard(good)), []);
   const bad: [any, RegExp][] = [
     [{ ...good, version: '' }, /a checked entry lacks version/],
+    [{ ...good, version: { x: 1 } }, /a checked entry lacks version/],
+    [{ ...good, form: { windows: form, posix: [] } }, /its form by system is not a list for windows and one for posix/],
     [{ ...good, how: 'docs' }, /its how is not probe/],
     [{ ...good, evidence: 'docs/log/none.md' }, /its evidence file does not exist/],
     [{ status: 'unproved', form, claim: 'c' }, /an? unproved entry lacks issue/],

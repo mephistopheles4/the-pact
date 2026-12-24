@@ -140,12 +140,15 @@ const FIELDS = Object.freeze({
   unproved: ['form', 'claim', 'issue'],
   missing: ['claim', 'issue'],
 });
+/** The form an entry records for `system`: one list for every system, or an object with a list for each, both given. */
+const formFor = (e: any, system: 'windows' | 'posix'): string[] => (isObject(e.form) ? e.form[system] : e.form);
 /** What is wrong with an entry on its own, or null. */
 function entryFault(e: any, exists: (rel: string) => boolean): string | null {
   const fields = Object.hasOwn(FIELDS, e.status) ? FIELDS[e.status] : null;
   if (fields === null) return `its status is not ${Object.keys(FIELDS).join(', ')}`;
-  const lacks = fields.filter(f => !e[f]?.length);
+  const lacks = fields.filter(f => !(f === 'form' && isObject(e.form) ? Object.keys(e.form) : e[f])?.length);
   if (lacks.length) return `a ${e.status} entry lacks ${lacks.join(', ')}`;
+  if (isObject(e.form) && (Object.keys(e.form).sort().join() !== 'posix,windows' || !e.form.windows.length || !e.form.posix.length)) return 'its form by system is not a list for windows and one for posix';
   if (e.status !== 'checked') return /^PACT-\d+$/.test(e.issue) ? null : 'its issue is not a PACT- id';
   if (e.how !== 'probe') return 'its how is not probe: reading the docs or the source is not a check';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return 'its date is not YYYY-MM-DD';
@@ -157,8 +160,9 @@ const eventsOf = (lines: string[]) => new Set(lines.map(l => /: [\w-]+\.([A-Z]\w
 
 /**
  * Every way the parts found and the record disagree, each as a text that names the part, the harness and the file.
+ * `system` is the one the files were installed on; a form recorded by system is held to that system's list alone.
  */
-export function check({ forms, unknown }: { forms: Forms; unknown: string[] }, record: any, exists: (rel: string) => boolean): string[] {
+export function check({ forms, unknown }: { forms: Forms; unknown: string[] }, record: any, exists: (rel: string) => boolean, system: 'windows' | 'posix' = process.platform === 'win32' ? 'windows' : 'posix'): string[] {
   const ids = Object.keys(forms);
   const out = unknown.map(u => `no part covers ${u}\nNEXT: add it to the table in ${TABLE}, then record its part for every harness in ${RECORD_FILE}.`);
   const parts = new Set(ids.flatMap(id => [...Object.keys(forms[id]), ...Object.keys(record[id]?.parts ?? {})]));
@@ -184,8 +188,9 @@ export function check({ forms, unknown }: { forms: Forms; unknown: string[] }, r
       if (fault) say(fault);
       else if (entry.status === 'missing' ? now : !now) say(now ? 'the record says it is missing, and it is written' : 'the record has it, and it is no longer written');
       else if (now) {
-        const [added, gone] = [now.filter(l => !entry.form.includes(l)), entry.form.filter(l => !now.includes(l))];
-        const before = eventsOf(entry.form);
+        const form = formFor(entry, system);
+        const [added, gone] = [now.filter(l => !form.includes(l)), form.filter(l => !now.includes(l))];
+        const before = eventsOf(form);
         const events = [...eventsOf(added)].filter(e => !before.has(e));
         const asks = events.length ? [`  new hook event: ${events.join(', ')}. Do ${ids.filter(x => x !== id).join(' and ')} need the same?`] : [];
         if (added.length || gone.length) say('its form is not the one recorded', [...added.map(l => `  + ${l}`), ...gone.map(l => `  - ${l}`), ...asks]);
