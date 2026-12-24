@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-xPYyxUvflLUH5gLC/nM9XGmJxkZw30HSw7n5DAcOzjM='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-8kYjtEhJ6jwCwY4T7oi+W0y8rjlpr1AIkpnldpf/2aQ='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4350,6 +4350,8 @@ var CODEX_GH_MATCH = `${GH_EXEC.join(" ")} ${REPO_PREFIX}owner/repo ${DASHES} gh
 var AGENT_EFFORTS = /* @__PURE__ */ Object.freeze(["low", "medium", "high", "xhigh", "max"]);
 var DEFAULT_COMMANDS2 = /* @__PURE__ */ Object.freeze(["help", "scriptorium", "scry", "finis", "decipher", "trace", "banish", "chronicle", "inscribe", "winnow", "augur"]);
 var PACT_COMMANDS2 = /* @__PURE__ */ Object.freeze([...DEFAULT_COMMANDS2, "make-it-so"]);
+var TOOLS_DEST = ".pact/tools/";
+var SEARCH_DEST = `${TOOLS_DEST}search-mcp.mjs`;
 var HOOKS_DEST = ".pact/hooks/";
 var HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 var RUN_SCRIPT_REL = `${HOOKS_DEST}run.mjs`;
@@ -4574,7 +4576,7 @@ var GUARD_TABLE_DEST = `${GUARD_DEST}rules.json`;
 var RENDERED_REL = "rendered/";
 var WORK_RENDER = `${RENDERED_REL}work.md`;
 var TOOL_TABLES = /* @__PURE__ */ Object.freeze({
-  "antigravity-md": /* @__PURE__ */ Object.freeze({ Read: "view_file", Glob: "find_by_name", Grep: "grep_search", Bash: "run_command", WebFetch: "read_url_content", WebSearch: "search_web" })
+  "antigravity-md": /* @__PURE__ */ Object.freeze({ Read: "read_file", Bash: "run_command", WebSearch: "search_web" })
 });
 var NEUTRAL_REL = ".pact";
 var PACT_ID = "pact";
@@ -4677,7 +4679,7 @@ var NEXT_FOR = /* @__PURE__ */ Object.freeze({
 var formatPlain = (s) => String(s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
 function builtParts(h, tables = TOOL_TABLES) {
   const agents = Boolean(h.agents) && (h.agents.format !== "antigravity-md" || Object.keys(tables["antigravity-md"] ?? {}).length > 0);
-  return { rules: true, agents, commands: Boolean(h.commands), skills: Boolean(h.skills), settings: h.id === "claude" && h.hooks?.format === "claude", guard: GUARD_FORMATS.includes(h.hooks?.format) };
+  return { rules: true, agents, commands: Boolean(h.commands), skills: Boolean(h.skills), settings: h.id === "claude" && h.hooks?.format === "claude", guard: GUARD_FORMATS.includes(h.hooks?.format), search: agents && h.agents.format === "antigravity-md" };
 }
 var USAGE_SCRIPT_REL = `${HOOKS_DEST}usage-pause.mjs`;
 var LAUNCH_FAILED = "The pact's guard failed (launch); run the pact's dry run.";
@@ -4954,7 +4956,8 @@ var MODELS_RE = /^<!-- pact:models -->\r?$/;
 var WORK_RE = /^<!-- pact:work -->\r?$/;
 var FRONT_RE = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/;
 var CODEX_AGENT_OFF = /* @__PURE__ */ Object.freeze(["apps", "plugins", "memories", "request_permissions_tool"]);
-var READ_TOOLS = /* @__PURE__ */ Object.freeze(["Read", "Glob", "Grep"]);
+var SEARCH_TOOLS = /* @__PURE__ */ Object.freeze(["Glob", "Grep"]);
+var SEARCH_HINT = "Here Glob and Grep are the tools `glob` and `grep` of the MCP server `pact-search`: call them with `call_mcp_tool`. Read is `read_file`.";
 var SHELL_READS = "You have no Read, Glob or Grep tool here. Where these instructions name one, search and read with shell commands that only read files (`rg`, `ls`, `cat`, `Get-Content`): reading that way is not a command to stop at.";
 var SKILL_POLICY = "policy:\n  allow_implicit_invocation: false\n";
 var DELIMITER_RE = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
@@ -5138,19 +5141,24 @@ var isClaudeMcpTool = (t) => t === "ToolSearch" || t.startsWith("mcp__");
 var INHERITED_LOCAL_TOOLS = /* @__PURE__ */ Object.freeze(["Read", "Glob", "Grep", "Bash"]);
 var MCP_AGENTS = /* @__PURE__ */ Object.freeze(["behaviour-lens"]);
 var losesMcp = (name) => !MCP_AGENTS.includes(name);
-function antigravityAgent(name, text, model, table, warn) {
+function antigravityAgent(name, text, model, table, warn, search) {
   const { values, rest } = frontmatter(text, `the agent ${name}`);
   const blocked = new Set(toolList(values.get("disallowedTools")));
   const asked = values.has("tools") ? toolList(values.get("tools")) : values.has("disallowedTools") ? INHERITED_LOCAL_TOOLS.filter((t) => !blocked.has(t)) : [];
   const known = asked.filter((t) => Object.hasOwn(table, t));
-  if (!known.length || READ_TOOLS.some((t) => asked.includes(t) && !known.includes(t))) refuse2("agent-tools", `the agent ${name} would reach Antigravity with no tools, or without one of ${READ_TOOLS.join(", ")}.`);
-  for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t)) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
+  if (!known.length || asked.includes("Read") && !known.includes("Read")) refuse2("agent-tools", `the agent ${name} would reach Antigravity with no tools, or without Read.`);
+  const searches = losesMcp(name) && search !== null && SEARCH_TOOLS.some((t) => asked.includes(t));
+  const canSearch = searches || known.includes("Bash");
+  for (const t of asked) if (!known.includes(t) && !isClaudeMcpTool(t) && !(canSearch && SEARCH_TOOLS.includes(t))) warn(`${name} loses the tool ${t}, which the pact has no name for there`);
   const head = [`name: ${name}`, `description: ${values.get("description") ?? ""}`, ...model === null ? [] : [`model: ${model}`], `tools: [${[...new Set(known.map((t) => table[t]))].join(", ")}]`];
   if (losesMcp(name)) head.push("inheritMcp: false");
+  if (searches) head.push("mcpServers:", "  - name: pact-search", `    command: ${JSON.stringify(search.node)}`, `    args: [${JSON.stringify(search.script)}]`);
   return `---
 ${head.join("\n")}
 ---
-${rest}`;
+${searches ? `
+${SEARCH_HINT}
+` : ""}${rest}`;
 }
 function clampEffort(effort, allowed) {
   const idx = AGENT_EFFORTS.indexOf(effort);
@@ -5173,10 +5181,10 @@ function agentModel(name, text, h, warn) {
   }
   return { model, byRole: own === void 0 && ROLES.includes(asked) };
 }
-function agentFor(name, text, h, { model, byRole }, tables, warn) {
+function agentFor(name, text, h, { model, byRole }, tables, warn, search) {
   const { format } = h.agents;
   if (format === "codex-toml") return [`${name}.toml`, codexAgent(name, text, model)];
-  if (format === "antigravity-md") return [`${name}.md`, antigravityAgent(name, text, byRole ? null : model, tables[format], warn)];
+  if (format === "antigravity-md") return [`${name}.md`, antigravityAgent(name, text, byRole ? null : model, tables[format], warn, search)];
   return [`${name}.md`, claudeAgent(text, model)];
 }
 function sessionNamed(models, h, warn) {
@@ -5213,7 +5221,7 @@ ${rest}`);
     if (locked) files.set(`${dir}/agents/openai.yaml`, SKILL_POLICY);
   }
 }
-function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null }) {
+function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TABLES, home = null, platform = DEFAULT_PLATFORM, workflows = [], ids = null, node = "node" }) {
   const files = /* @__PURE__ */ new Map();
   const warnings = [];
   const inRules = /* @__PURE__ */ new Map();
@@ -5249,9 +5257,14 @@ function renderHarnesses({ rules, agents, commands, harnesses, tables = TOOL_TAB
     named2(h.rules.path, text.match(MODEL_NAME_RE) ?? []);
     named2("~/.pact/work.md", work.match(MODEL_NAME_RE) ?? []);
     if (parts.agents) {
+      const script = literalHomePath(home, SEARCH_DEST, platform);
+      const search = parts.search && (script.isLiteral || home === null) ? { node, script: script.text } : null;
+      if (parts.search && home !== null && agents.size) {
+        warn(search ? `its read-only agents start ~/${SEARCH_DEST}, which reads and searches the open folder outside Antigravity's terminal sandbox; their files hold your literal home path and each answer starts with the open folder's, so sessions read both and may quote them.` : "its read-only agents get no file search, since your home path holds a character the install does not write into an agent file.");
+      }
       for (const [name, source] of agents) {
         const { model } = models.get(name);
-        const [file, out] = agentFor(name, source, h, models.get(name), tables, warn);
+        const [file, out] = agentFor(name, source, h, models.get(name), tables, warn, search);
         files.set(`${root}/agents/${file}`, out);
         const asked = frontmatter(source, `the agent ${name}`).values.get("model");
         if (model !== null && !ROLES.includes(asked)) named2(`${h.agents.dir}/${file}`, [model]);

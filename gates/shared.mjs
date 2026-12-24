@@ -32,6 +32,9 @@ const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear
 // whenever a tool named for it installs. The install keeps its own copy
 // (install-core.mjs), held to this one by a test.
 const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'signet', 'linear-app']) });
+// The files of Antigravity's search server (PACT-368): they install to .pact/tools/ while a harness takes the search part.
+// The install keeps its own copy (install-core.mjs), held to this one by a test.
+const SEARCH_FILES = Object.freeze(['search-mcp', 'program']);
 // The cleaner's deny rules (#438 S2.3), for the builder page to show (#464 T8).
 // The install keeps its own copy (install-core.mjs), which it acts on, held to
 // this one by a test.
@@ -311,6 +314,7 @@ export {
   PACT_COMMANDS,
   PACT_TOOLS,
   PACT_MODULES,
+  SEARCH_FILES,
   CLEANER_ASK,
   CLEANER_DENY,
   BUILDER_KIT,

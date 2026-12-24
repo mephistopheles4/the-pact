@@ -102,7 +102,7 @@ function stagedTexts(stage, staged, dir, ext) {
  * commit's commands. `ids` is every harness described and `workflows` the
  * configured workflow files. Returns its warnings and each harness's rules hash.
  */
-function writeRenders({ stage, staged, taken, home, ids, workflows }) {
+function writeRenders({ stage, staged, taken, home, ids, workflows, node }) {
   if (!taken.length) return { warnings: [], rules: [], work: null };
   const { files, warnings } = renderHarnesses({
     rules: readFileSync(live(stage, core.RULES_REL), 'utf8'),
@@ -112,6 +112,7 @@ function writeRenders({ stage, staged, taken, home, ids, workflows }) {
     home,
     workflows,
     ids,
+    node,
   });
   for (const [rel, text] of files) {
     const bytes = Buffer.from(text, 'utf8');
@@ -279,7 +280,9 @@ async function main() {
   // Each workflow file as it installs: the configured one where there is one, else the commit's.
   const workflowTexts = new Map([...stagedTexts(stage, staged, 'pact/workflows/', '.md')].map(([id, text]) => [`${core.WORKFLOWS_DEST}${id}.md`, text]));
   for (const [dest, w] of renderedWorkflows) workflowTexts.set(dest, w.buf.toString('utf8'));
-  const renders = writeRenders({ stage, staged, taken, home, ids: choice.ids, workflows: [...workflowTexts.values()] });
+  // PACT-361: the Node this install runs under, by the paths the hooks, Codex's rules file and Antigravity's agents take; statusLine's token is the usage plan's.
+  const node = core.installNode({ path: ctx.env.PATH ?? '', execPath: process.execPath, version: process.version, platform: process.platform, realpath: realpathSync, isFile: io.isFile });
+  const renders = writeRenders({ stage, staged, taken, home, ids: choice.ids, workflows: [...workflowTexts.values()], node: node.stable });
   // One hash over every harness's rules binds the apply; the review folder gets Claude Code's, or the first harness's.
   const boundHash = core.boundHash(renders.rules, rulesHash, io.sha256, renders.work);
   const reviewed = renders.rules.find(r => r.id === 'claude') ?? renders.rules[0] ?? null;
@@ -333,8 +336,6 @@ async function main() {
   const hookScripts = { run: join(home, ...core.RUN_SCRIPT_REL.split('/')), handoff: join(home, ...core.HANDOFF_SCRIPT_REL.split('/')), usage: join(home, ...core.USAGE_SCRIPT_REL.split('/')) };
   const usageScript = hookScripts.usage;
   const lines = core.usageLines(parsed);
-  // PACT-361: the Node this install runs under, by the paths the hooks and Codex's rules file take; statusLine's token is the usage plan's.
-  const node = core.installNode({ path: ctx.env.PATH ?? '', execPath: process.execPath, version: process.version, platform: process.platform, realpath: realpathSync, isFile: io.isFile });
   const overlay = core.fillHooks(checkedOverlay, home, { script: hookScripts.run, node: node.stable, window, lines: usage ? lines : null }, process.platform);
   say(`Check: passed on commit ${commit}`);
   say("Not checked: what the pact's files say. The gate checks install mechanics only; vet the pact as you would any skill.");

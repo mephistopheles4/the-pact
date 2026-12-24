@@ -180,4 +180,5 @@ pact/tools/keystore.mjs
 pact/tools/linear-app.mjs
 pact/tools/poster.mjs
 pact/tools/program.mjs
+pact/tools/search-mcp.mjs
 pact/tools/signet.mjs

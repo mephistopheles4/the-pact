@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CLEANER_ASK, CLEANER_DENY, PACT_MODULES as INSTALL_MODULES, PACT_TOOLS as INSTALL_TOOLS } from '../install-core.mjs';
-import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, PACT_TOOLS } from '../shared.mjs';
+import { CLEANER_ASK, CLEANER_DENY, PACT_MODULES as INSTALL_MODULES, PACT_TOOLS as INSTALL_TOOLS, SEARCH_FILES as INSTALL_SEARCH } from '../install-core.mjs';
+import { CLEANER_ASK as SHARED_ASK, CLEANER_DENY as SHARED_DENY, PACT_MODULES, PACT_TOOLS, SEARCH_FILES } from '../shared.mjs';
 import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { pactData } from '../../builder/build.mjs';
 import { renderStage, runCore, runSeamA } from './gate-run.mjs';
@@ -58,6 +58,23 @@ test('seam A lists a tool for install only when --tools names it, at .pact/tools
   const off = runSeamA(root, undefined, { tools: 'none' });
   assert.equal(off.code, 0, off.out);
   assert.doesNotMatch(off.stdout, /tools\//, off.out);
+});
+
+// PACT-368 C4: seam A lists the search server and the module it imports exactly when a harness takes the search part,
+// refuses a stage that lacks one, and never takes the server as a --tools name.
+test('seam A lists the search server for install exactly when a harness takes it', t => {
+  assert.deepEqual([...INSTALL_SEARCH], [...SEARCH_FILES]);
+  const files = Object.fromEntries(SEARCH_FILES.map(n => [`pact/tools/${n}.mjs`, GOOD]));
+  const installed = r => [...r.stdout.matchAll(/^INSTALL [0-9a-f]{64} \S+ \.pact\/tools\/(\S+)\.mjs$/gm)].map(m => m[1]).sort();
+  const run = (tree, harness, tools = 'none') => runSeamA(stage(t, tree), undefined, { tools, harness });
+  const on = run(files, 'antigravity:rules+agents+search');
+  assert.equal(on.code, 0, on.out);
+  assert.deepEqual(installed(on), [...SEARCH_FILES].sort());
+  const off = run(files, 'codex:rules+agents');
+  assert.equal(off.code, 0, off.out);
+  assert.deepEqual(installed(off), []);
+  assert.match(run({ 'pact/tools/program.mjs': GOOD }, 'antigravity:rules+search').stdout, /^FAIL search-not-in-pact/m);
+  assert.match(run(files, 'codex:rules', 'search-mcp').stdout, /^FAIL tools-name/m);
 });
 
 // PACT-166 C3: the key store is a module, not a tool: seam A takes its file, lists it for install exactly when a tool

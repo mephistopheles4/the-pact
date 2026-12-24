@@ -34,7 +34,11 @@ export const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 
 // The modules that pact tools load: the install's own copy of PACT_MODULES in gates/shared.mjs. A module
 // installs to TOOLS_DEST<name>.mjs whenever a tool named for it installs, and is never a tools-list name.
 export const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-app']), args: Object.freeze(['poster', 'cleaner', 'signet', 'linear-app']), program: Object.freeze(['cleaner', 'signet', 'linear-app']) });
+// The files of Antigravity's search server (PACT-368): they install to .pact/tools/ while a harness takes the search part. The install's own
+// copy of SEARCH_FILES in gates/shared.mjs.
+export const SEARCH_FILES = Object.freeze(['search-mcp', 'program']);
 const TOOLS_DEST = '.pact/tools/';
+export const SEARCH_DEST = `${TOOLS_DEST}search-mcp.mjs`;
 // The pact's npm packages (PACT-290): pact/deps/<manifest> to .pact/deps/<manifest>, and npm's node_modules beside them.
 export const DEPS_DEST = '.pact/deps/';
 export const DEPS_LOADER_REL = 'pact/deps-load.mjs';
@@ -259,10 +263,10 @@ export const RENDERED_REL = 'rendered/';
 export const WORK_RENDER = `${RENDERED_REL}work.md`;
 export const WORK_DEST = '.pact/work.md';
 // Each agent format's names for the pact's tools; a tool with no name here is dropped from the agent.
-// Antigravity's are its documented names, each accepted by agy 1.2.14, whose probe found a subagent gets fewer of
-// them than its file lists, and no shell it doesn't list (docs/log/2026-11-25-antigravity.md).
+// Antigravity's are the names its command line gives a subagent (agy 1.6.3). It has none for Glob, Grep or WebFetch:
+// it takes the documented find_by_name, grep_search and read_url_content, and gives the agent nothing for them.
 export const TOOL_TABLES = Object.freeze({
-  'antigravity-md': Object.freeze({ Read: 'view_file', Glob: 'find_by_name', Grep: 'grep_search', Bash: 'run_command', WebFetch: 'read_url_content', WebSearch: 'search_web' }),
+  'antigravity-md': Object.freeze({ Read: 'read_file', Bash: 'run_command', WebSearch: 'search_web' }),
 });
 export const OVERLAY_REL = 'pact/settings.overlay.json';
 // The review procedure file (#261): staged here, installed to one fixed live path.
@@ -1457,12 +1461,12 @@ export function parseProjectWrite(report, projectHash) {
  * Which parts of a harness this pact writes: its rules,
  * its agents (antigravity-md only once `tables` names tools for it), its
  * commands folder, a skills folder's skills, the settings merge for Claude
- * Code's own hooks file, and the guard hook in a hooks file of a format the
- * guard speaks.
+ * Code's own hooks file, the guard hook in a hooks file of a format the
+ * guard speaks, and the search server its Antigravity agents start.
  */
 export function builtParts(h, tables = TOOL_TABLES) {
   const agents = Boolean(h.agents) && (h.agents.format !== 'antigravity-md' || Object.keys(tables['antigravity-md'] ?? {}).length > 0);
-  return { rules: true, agents, commands: Boolean(h.commands), skills: Boolean(h.skills), settings: h.id === 'claude' && h.hooks?.format === 'claude', guard: GUARD_FORMATS.includes(h.hooks?.format) };
+  return { rules: true, agents, commands: Boolean(h.commands), skills: Boolean(h.skills), settings: h.id === 'claude' && h.hooks?.format === 'claude', guard: GUARD_FORMATS.includes(h.hooks?.format), search: agents && h.agents.format === 'antigravity-md' };
 }
 
 /** Where a harness's files go, as the record keeps it: only the parts this pact writes. */
@@ -1480,7 +1484,7 @@ export function harnessArg(harnesses, opts = false) {
   const list = harnesses.map(h => {
     const p = builtParts(h);
     const takesGuard = (guard && p.guard) || (claudeGuard && h.id === 'claude');
-    const parts = ['rules', 'agents', 'commands', ...(takesGuard ? ['guard'] : [])].filter(k => k === 'guard' || p[k]);
+    const parts = ['rules', 'agents', 'commands', 'search', ...(takesGuard ? ['guard'] : [])].filter(k => k === 'guard' || p[k]);
     return `${h.id}:${parts.length ? parts.join('+') : 'none'}`;
   });
   return list.length ? list.join(',') : 'none';
@@ -1546,8 +1550,8 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
       // A pact tool (#280): pact/tools/<name>.mjs to .pact/tools/<name>.mjs.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
       if (tools.includes(name)) pact(rel, `${TOOLS_DEST}${name}.mjs`);
-      else if (Object.hasOwn(PACT_MODULES, name)) {
-        if (PACT_MODULES[name].some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
+      else if (SEARCH_FILES.includes(name) || Object.hasOwn(PACT_MODULES, name)) {
+        if ((SEARCH_FILES.includes(name) && parts.some(p => p.search)) || PACT_MODULES[name]?.some(t => tools.includes(t))) pact(rel, `${TOOLS_DEST}${name}.mjs`);
       } else if (!PACT_TOOLS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
       // The pact's hooks (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while a switch of its own is on.
@@ -1697,7 +1701,7 @@ export function checkNewPaths(repoFiles, record, live, commandDirs = []) {
   const listed = new Set(record ? record.files.map(e => e.path) : []);
   for (const rel of repoFiles.keys()) {
     const command = commandDirs.find(d => rel.startsWith(`${d}/`));
-    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel === WORK_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
+    const always = rel === REVIEW_DEST || rel === REVIEW_DIAGRAMS_DEST || rel === POSTING_DEST || rel === TREE_CHECK_DEST || rel === WORK_DEST || rel === SEARCH_DEST || rel.startsWith(KIT_DEST) || rel.startsWith(HOOKS_DEST) || rel.startsWith(SKILLS_DEST) || rel === `${command}/pact/${KIT_COMMAND}.md`;
     const workflow = rel.startsWith(WORKFLOWS_DEST);
     const reference = rel.startsWith(REFERENCES_DEST);
     if (!(command || always || workflow || reference || rel.startsWith(TOOLS_DEST)) || listed.has(rel)) continue;

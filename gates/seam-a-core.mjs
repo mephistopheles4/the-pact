@@ -63,7 +63,7 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mjs';
-import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, Refused, Report, inKit, safePath, scanText, shown } from './shared.mjs';
+import { BUILDER_KIT, PACT_COMMANDS, PACT_MODULES, PACT_TOOLS, SEARCH_FILES, Refused, Report, inKit, safePath, scanText, shown } from './shared.mjs';
 import { readStrictJson } from './strict-json.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -91,7 +91,7 @@ const REFERENCES_MAX = 24;
 export const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
 const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
 // The parts a harness may take, and the form of its id.
-const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'guard']);
+const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'search', 'guard']);
 // The shared guard: exactly pact/guard/<name>.mjs, installed to .pact/guard/<name>.mjs only when a harness takes the guard part.
 const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
 const HARNESS_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -292,6 +292,15 @@ function readAgent(buf, file, report) {
 // harness folder, not only antigravity's: a harness the owner describes in the
 // antigravity-md format renders under its own id, and the line only takes away.
 const RENDERED_AGENT_RE = /^rendered\/[^/]+\/agents\/[^/]+\.md$/;
+// The one nested block an agent file may hold, in a rendered agent alone: the
+// pact's search server (PACT-368), started by a Node with one argument, its
+// installed path, both as JSON strings, which YAML reads the same. Any other
+// server, key, order or argument fails as an indented line does.
+const SEARCH_BLOCK = Object.freeze([
+  /^ {2}- name: pact-search$/,
+  /^ {4}command: "(?:[^"]*(?:\/|\\\\))?node(?:\.exe)?"$/i,
+  /^ {4}args: \["(?:[a-z]:)?\/(?:[^"\\]*\/)?\.pact\/tools\/search-mcp\.mjs"\]$/i,
+]);
 
 /** The frontmatter of scanned `text`, as readAgent reads it. */
 function readFrontmatter(text, file, report) {
@@ -387,6 +396,11 @@ function readFrontmatter(text, file, report) {
     }
     const rest = line.slice(colon + 1);
     if (rest === '') {
+      if (key === 'mcpServers' && RENDERED_AGENT_RE.test(file) && i + SEARCH_BLOCK.length < close && SEARCH_BLOCK.every((re, n) => re.test(lines[i + 1 + n]))) {
+        top.set(key, { line: ln, kind: 'search' });
+        i += SEARCH_BLOCK.length;
+        continue;
+      }
       if (key === 'metadata') {
         top.set(key, { line: ln, kind: 'map' });
         inMetadata = true;
@@ -724,7 +738,7 @@ function classify(root, report) {
       const stem = seg.length === 3 && seg[2].endsWith('.mjs') ? seg[2].slice(0, -4) : null;
       if (seg.length !== 3) report.fail('tool-path', rel, null, 'a subfolder in pact/tools; a tool is pact/tools/<name>.mjs');
       // A module a tool imports: recorded apart from the tools, never a --tools name.
-      else if (Object.hasOwn(PACT_MODULES, stem)) modules.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
+      else if (Object.hasOwn(PACT_MODULES, stem) || SEARCH_FILES.includes(stem)) modules.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
       else if (!PACT_TOOLS.some(c => c === stem)) report.fail('tool-file-name', rel, null, 'a file in pact/tools that is not a pact tool or module; the gate lists them');
       else tools.push({ file: rel, stem, dest: `.pact/tools/${seg[2]}` });
     } else if (seg[1] === 'hooks') {
@@ -790,8 +804,10 @@ function run(root, listed, listedTools, switches, harnesses, report) {
   for (const c of skills) if (listed.includes(c.stem)) installs.push(c);
   // Only those --tools names are installed (#280); a tool is off by default.
   for (const c of tools) if (listedTools.includes(c.stem)) installs.push(c);
-  // A module installs whenever a tool that imports it does.
-  for (const m of modules) if (PACT_MODULES[m.stem].some(t => listedTools.includes(t))) installs.push(m);
+  // A module installs whenever a tool that imports it does; the search server's files, whenever a harness takes it.
+  const searching = harnesses.some(h => h.parts.includes('search'));
+  for (const m of modules) if ((searching && SEARCH_FILES.includes(m.stem)) || PACT_MODULES[m.stem]?.some(t => listedTools.includes(t))) installs.push(m);
+  if (searching) for (const name of SEARCH_FILES) if (!modules.some(m => m.stem === name)) report.fail('search-not-in-pact', null, null, `--harness takes the search server, but the stage holds no pact/tools/${name}.mjs: it is not in this pact`);
   // Each hook script installs only with a flag of its own on (#482).
   for (const name of PACT_HOOKS) {
     const flag = HOOK_SWITCH[name].find(f => switches[f]);
@@ -885,7 +901,7 @@ function parseArgs(argv, report) {
     if (values[0] !== 'on' && values[0] !== 'off') return report.fail(rule, null, null, `${flag} takes on or off`);
   }
   const harnesses = harnessList(given['--harness']);
-  if (harnesses === null) return report.fail('harness-arg', null, null, '--harness takes, once, none or harness ids each once, each followed by a colon and none or its parts (rules, agents, commands, guard) joined by plus signs');
+  if (harnesses === null) return report.fail('harness-arg', null, null, '--harness takes, once, none or harness ids each once, each followed by a colon and none or its parts (rules, agents, commands, search, guard) joined by plus signs');
   if (commands === undefined || tools === undefined) return undefined;
   return { root: argv[0], commands, tools, compact: given['--compact'][0] === 'on', usage: given['--usage'][0] === 'on', harnesses };
 }
