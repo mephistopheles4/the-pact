@@ -17,6 +17,7 @@
 - **The command line is strict.** Options are spelled exactly, with no prefix matching and no `--name=value` form, and nothing is read from the environment to set one.
   - Every `--apply` is bound to the commit its dry run printed.
   - A folder option accepts only a full path in safe characters, never a network or device path.
+- **The record of an install is `~/.pact/install.json`.** A run can also install a release instead of HEAD, and fetch the packages it needs.
 - **The dry run prints the apply command,** runnable as typed.
 - **The Node floor is the current LTS, 24.** Node 24 has `context.source` and `JSON.rawJSON`, which the settings merge uses to keep an owner's numbers exact.
 
@@ -39,4 +40,4 @@
 
 - **2026-10-09.** #153's spec revision 6, signed off by the owner. Built in #166 (PR #201, then the PR that folded in #167's cutover), replacing `scripts/install.ps1`.
 - **2026-11-26.** The install stopped refusing `NODE_OPTIONS`, and dropped its checks against other accounts on the machine ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
-- **2026-12-23.** PACT-408 rewrote the page to say what holds. The record is `~/.pact/install.json`, the install can run a release and fetch packages, and CI runs it on macOS, which the page had called untested. The test that held the bootstrap under 250 lines is gone.
+- **2026-12-23.** PACT-408 rewrote the page to say what holds. It now names the install record, releases and package fetches. CI runs the install on macOS, which the page had called untested. The test that held the bootstrap under 250 lines is gone.

@@ -1,5 +1,7 @@
 # The hand-off holds only what is live
 
+The nudge is the hook's request, near the auto-compact window, that a session update its hand-off file ([ADR 0140](0140-a-session-keeps-its-place-through-auto-compaction.md)).
+
 ## Decision
 
 - **Live work only.** The nudge says the hand-off holds only what is live: it is the current state, not a log. At each rewrite, a standing yes, a skill, a state line, a pull request, a session or a question leaves the file when its work is done (merged, closed or finished) or the owner's newer words superseded it. What leaves goes to the archive beside the file, or is dropped.

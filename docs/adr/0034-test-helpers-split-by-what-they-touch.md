@@ -32,5 +32,5 @@ Other helpers serve one subject each, such as `compact-harness.mjs`.
 
 ## How this was decided
 
-- **#140 and #151,** the second on the owner's choice.
+- **#140 and #151** split the helpers, the second on the owner's choice.
 - **2026-12-23.** PACT-408 rewrote the page to say what holds. The router that gave a staged tree's agents their routes, the install's guard on routing refusals, and the two tests that pinned the picks and the imports are gone.

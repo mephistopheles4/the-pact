@@ -13,10 +13,10 @@ Each review round's comment opens with a title line, a signal table, 1 to 3 Merm
 
 ## Why
 
-The owner: "i just want to be able to see 1 to 3 diagrams per review comment that way i can quickly understand what the review is saying", and that the old rules "always produced one diagram and it was a flow chart like 90% of the time".
+The owner said: "i just want to be able to see 1 to 3 diagrams per review comment that way i can quickly understand what the review is saying". The owner also said the old rules "always produced one diagram and it was a flow chart like 90% of the time".
 
 - **Asking what the reader needs, not what the situation is.** Of 44 diagrams in review comments across the owner's three repos, 38 were flowcharts. The first row of the old table, findings across parts, fit every round, and nothing asked what the reader needed explained. A back-test of three past rounds on the question-first table gave one sequence diagram, and two flowcharts that said why location was the point.
-- **A table alone did not stop the habit.** It put the flowchart last, and the flowchart still won. The at-most-one and only-when-nothing-else-answers rules are there for that.
+- **The question-first table (#432) did not stop the habit alone.** It put the flowchart last, and the flowchart still won. The at-most-one and only-when-nothing-else-answers rules are there for that.
 
 ## What was weighed
 
@@ -35,4 +35,4 @@ A session reads the rules before a post. The verbatim report in the same comment
 
 - **2026-10-29.** #432 made the diagram start from the reader's question. ADR 0123 held this.
 - **2026-11-05.** #478, standard tier, brought the diagrams back after #466 had cut the review procedure to a minimal one, and added the signal table and the severity marks. The owner's words came by relay. The one colour meaning for pins was the lead's pick, which the owner can reverse.
-- **2026-12-23.** PACT-408 took in what still held of ADR 0123 and deleted that page. This page still said the poster checks the diagram fences and the dispositions table, which it stopped doing ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)), had a timeline among the types, and told of withheld lenses, which no longer exist.
+- **2026-12-23.** PACT-408 took in what still held of ADR 0123 and deleted that page. This page still said the poster checks the diagram fences and the dispositions table, which it stopped doing ([ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)), had a timeline among the types, and told of withheld lenses, which no longer exist. The comment that corrected a diagram GitHub failed to draw went with #466's cut.

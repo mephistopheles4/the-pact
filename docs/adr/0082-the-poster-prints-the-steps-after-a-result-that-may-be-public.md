@@ -19,7 +19,7 @@ On exits 1, 2 and 3, and on exit 4 when a package is missing, the poster prints 
 
 On exit 2 each line is a constant keyed by rule. It holds no text from the body, a title, a path or an argument, so a refusal prints nothing a session could not see before it sent.
 
-On exits 1 and 3 it holds fixed words, the page the poster knew before it sent, and the login it checked before it sent: never text from `gh`'s answers or error line, the body, a title or a label. The login is set only after every owner check, so a failure can't print an unchecked value.
+On exits 1 and 3 the line holds fixed words, the page the poster knew before it sent, and the login it checked before it sent: never text from `gh`'s answers or error line, the body, a title or a label. The login is set only after every owner check, so a failure can't print an unchecked value.
 
 ## What stays
 

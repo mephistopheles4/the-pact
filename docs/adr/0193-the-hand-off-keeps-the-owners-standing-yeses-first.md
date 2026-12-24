@@ -1,5 +1,7 @@
 # The hand-off keeps the owner's standing yeses first
 
+A session near the auto-compact window is asked by a hook to update its hand-off file. That request is the nudge. After compaction the same hook puts the file back into context ([ADR 0140](0140-a-session-keeps-its-place-through-auto-compaction.md)).
+
 ## Decision
 
 - **A fixed section.** A hand-off file's first section is `## Standing yeses`: each standing yes and narrowing in the owner's own words, with when and where it was given and what it applies to. The nudge says a rewrite copies each live entry word for word and adds the owner's new ones. When an entry leaves is in [ADR 0196](0196-the-hand-off-holds-only-what-is-live.md). The skills the owner invoked sit first in the section ([ADR 0195](0195-the-hand-off-keeps-the-skills-invoked.md)).
@@ -12,7 +14,7 @@ The lead kept asking the owner for calls the owner had already made (PACT-207). 
 
 ## What it costs
 
-- The section is the session's own text. A session that text in scope has steered could write a "yes" the owner never gave, and the hook would put it first, under a line saying it answers questions. Each entry names where the owner gave it, so it can be checked. This sits within "Text steers a session" in the threat model. A change someone makes to the file on the machine is the machine's, which is out of scope.
+- The section is the session's own text. A session that text in scope has steered could write a "yes" the owner never gave, and the hook would put it first, under a line saying it answers questions. Each entry names where the owner gave it, so it can be checked. This sits within "Text steers a session" in the threat model. The threat model leaves changes made on the machine itself out of scope ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
 - Long yeses take room from the state when the file is past 8 KB.
 
 ## How this was decided
