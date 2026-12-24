@@ -49,8 +49,8 @@ RESULT: pass`;
       <p>The agent lists your own skills, commands and agents into your builder file, <code>~/.pact/builder.json</code>, checks it, and writes the page to <code>~/.pact/scriptorium.html</code>. Open that in your browser.</p>
       <ul class="look">
         <li><strong>The canvas</strong> edits the workflow: its stages, and the skills and lenses on each.</li>
-        <li><strong>Settings</strong> holds the tiers, the sensitive-work list, and the switches for the <a href="/tools/">optional tools</a> and <a href="/identity/">agent identity</a>.</li>
-        <li><strong>Agents</strong> holds the lens roster, the qualities and the cost limits.</li>
+        <li><strong>Settings</strong> holds your usage limits and the size at which Claude Code shortens a session. Below them, in folds, are the switches for the commands, the <a href="/tools/">optional tools</a> and <a href="/identity/">agent identity</a>, and the words of the moves, the tiers and the sensitive-work list.</li>
+        <li><strong>Agents</strong> sets, for each app, whether the pact installs into it, the models your sessions use, and their effort at each tier. It also holds each agent’s own model and prompt, the lens roster, the qualities and the cost limits.</li>
         <li><strong>Presets</strong> start you from another setup, from Level 1 · Beginner to Level 3 · Full, the default. Keep your own in <code>~/.pact/presets/</code>.</li>
       </ul>
       <p>A save writes your configuration into <code>~/.pact</code>: <code>config.json</code>, and a file in <code>blocks/</code> for each part you changed. Parts you leave alone keep following the pact’s default, so later changes to it still reach you.</p>
