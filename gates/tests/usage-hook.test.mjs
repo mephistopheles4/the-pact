@@ -10,30 +10,45 @@
 //                        run as a hook: past a line on a fresh snapshot, tells
 //                        the session once per window and session
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { programOf } from '../../pact/hooks/usage-pause.mjs';
 import { REPO } from './text.mjs';
 import { tempDir } from './tree.mjs';
+import { until } from './wait.mjs';
 
 const SOURCE = join(REPO, 'pact', 'hooks', 'usage-pause.mjs');
 const NOW = () => Math.floor(Date.now() / 1000);
 
 function setup(t) {
-  const h = tempDir(t, 'pact-usage-home-');
+  // Windows removes no folder a background check still runs in.
+  const h = tempDir({ after: remove => t.after(() => until(() => (remove(), true), 'the background check to end')) }, 'pact-usage-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
   const script = join(h, '.pact', 'hooks', 'usage-pause.mjs');
   cpSync(SOURCE, script);
+  cpSync(join(REPO, 'pact', 'hooks', 'run.mjs'), join(h, '.pact', 'hooks', 'run.mjs'));
   return { h, script, dir: join(h, '.pact', 'usage'), cwd: tempDir(t, 'pact-usage-cwd-') };
 }
 
-function run(ctx, args, input) {
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [ctx.script, ...args], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, cwd: ctx.cwd });
+const EXE = process.platform === 'win32' ? '.exe' : '';
+function envOf(ctx) {
+  // No program but the test's own: the hook would start the real one.
+  const real = d => ['agy', 'claude'].some(p => existsSync(join(d, p + EXE)));
+  const kept = Object.entries(process.env).filter(([k]) => !/^(CLAUDE|PACT_USAGE|NODE_OPTIONS$|PATH$)/i.test(k));
+  return { ...Object.fromEntries(kept), HOME: ctx.h, USERPROFILE: ctx.h, LOCALAPPDATA: join(ctx.h, 'local'), PATH: [...(ctx.path ? [ctx.path] : []), ...(process.env.PATH ?? '').split(delimiter).filter(d => !real(d))].join(delimiter), ...ctx.env };
+}
+function run(ctx, args, input, script = ctx.script) {
+  const r = spawnSync(process.execPath, [script, ...args], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env: envOf(ctx), cwd: ctx.cwd });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
+/** The same, without waiting, so that several run at once. */
+const runAtOnce = (ctx, args, input) => new Promise(done => {
+  const child = spawn(process.execPath, [ctx.script, ...args], { env: envOf(ctx), cwd: ctx.cwd, stdio: ['pipe', 'ignore', 'ignore'] });
+  child.on('close', done);
+  child.stdin.end(JSON.stringify(input));
+});
 const snap = (ctx, harness) => JSON.parse(readFileSync(join(ctx.dir, `${harness}.json`), 'utf8'));
 const writeSnap = (ctx, harness, doc) => {
   mkdirSync(ctx.dir, { recursive: true });
@@ -293,6 +308,270 @@ test('PACT-364 C3: a subagent, a session with no line set, or one with figures f
   writeSnap(ctx, 'claude', fresh(10));
   assert.deepEqual(run(ctx, ['hook', '--weekly', '95', '--session', '90'], PTU('u')), QUIET);
   assert.deepEqual(readdirSync(ctx.dir), ['claude.json']);
+});
+
+// ---------------------------------------------------------------- the harnesses' own usage commands (PACT-364)
+
+// A stand-in for a harness's program: it answers --version from the file
+// `version` beside it, and any other call from `answer`, once it has noted the
+// call in `calls` and no file `hold` is left there; a file `fail` makes it exit 1. Windows starts only a real .exe
+// without a shell, so there it is built with the compiler Windows carries.
+const STUB_SH = `#!/bin/sh
+d=$(dirname "$0")
+if [ "$1" = --version ]; then cat "$d/version"; exit; fi
+echo "mark=$PACT_USAGE_REFRESH session=$CLAUDE_CODE_SESSION_ID config=$CLAUDE_CONFIG_DIR $*" >> "$d/calls"
+while [ -e "$d/hold" ]; do sleep 0.1; done
+cat "$d/answer"
+[ ! -e "$d/fail" ]
+`;
+const STUB_CS = `using System; using System.IO; using System.Threading;
+class P { static int Main(string[] a) {
+  string d = AppDomain.CurrentDomain.BaseDirectory; Func<string, string> e = Environment.GetEnvironmentVariable;
+  if (a[0] == "--version") { Console.Write(File.ReadAllText(d + "version")); return 0; }
+  File.AppendAllText(d + "calls", "mark=" + e("PACT_USAGE_REFRESH") + " session=" + e("CLAUDE_CODE_SESSION_ID") + " config=" + e("CLAUDE_CONFIG_DIR") + " " + string.Join(" ", a) + "\\n");
+  while (File.Exists(d + "hold")) Thread.Sleep(50);
+  Console.Write(File.ReadAllText(d + "answer"));
+  return File.Exists(d + "fail") ? 1 : 0;
+} }`;
+let built;
+function stubExe() {
+  if (built === undefined) {
+    const d = tempDir({ after: f => process.on('exit', f) }, 'pact-usage-stub-');
+    writeFileSync(join(d, 'stub.cs'), STUB_CS);
+    const r = spawnSync(join(process.env.SystemRoot, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/out:stub.exe', 'stub.cs'], { cwd: d, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(r.status, 0, r.stdout);
+    built = join(d, 'stub.exe');
+  }
+  return built;
+}
+const iso = seconds => new Date((NOW() + seconds) * 1000).toISOString();
+const bucket = (id, left) => ({ id, remaining_fraction: left, reset_time: iso(7200) });
+const row = (kind, percent) => ({ kind, group: 'g', percent, resets_at: iso(7200), scope: null });
+const APPS = {
+  antigravity: {
+    file: 'agy',
+    input: PRE,
+    version: 'agy 1.5.28',
+    old: ['agy 1.5.27', 'agy 1.4.99', 'agy 0.9.30', 'unknown'],
+    newer: 'agy 2.0.0',
+    call: 'usage --json',
+    answer: (weekly, session) => JSON.stringify({ account: 'someone@example.com', command: { data: { groups: [{ buckets: [bucket('gemini-weekly', 1 - weekly / 100), bucket('gemini-5h', 1 - session / 100)] }, { buckets: [bucket('3p-weekly', 1)] }] } } }),
+    none: JSON.stringify({ command: { data: { groups: [] } } }),
+    half: ['a lot', -0.01, undefined].map(left => bucket('gemini-weekly', left)).concat({ ...bucket('gemini-weekly', 0.5), reset_time: 'soon' }).map(b => JSON.stringify({ command: { data: { groups: [{ buckets: [b, bucket('gemini-5h', 0.5)] }] } } })),
+    // A bucket of no window without a share left, and an unused one without a reset, spoil nothing.
+    odd: JSON.stringify({ command: { data: { groups: [{ buckets: [bucket('gemini-weekly', 0.04), { id: 'image-credits' }, { id: '3p-5h', remaining_fraction: 1 }] }] } } }),
+    places: {
+      'its installer puts it': ctx => (process.platform === 'win32' ? join(ctx.h, 'local', 'agy', 'bin', 'agy') : join(ctx.h, '.local', 'bin', 'agy')),
+      "the IDE's extension puts it": ctx => join(ctx.h, '.gemini', 'bin', 'agy'),
+    },
+  },
+  claude: {
+    file: 'claude',
+    input: PTU,
+    version: '2.1.273 (Claude Code)',
+    old: ['2.1.272 (Claude Code)', '2.0.300 (Claude Code)', '1.9.300 (Claude Code)', '2.1.273'],
+    newer: '2.2.0 (Claude Code)',
+    call: '-p /usage --output-format stream-json --verbose --no-session-persistence --safe-mode --strict-mcp-config --tools  --no-chrome',
+    answer: (weekly, session) => [{ type: 'system', subtype: 'init' }, { type: 'assistant', message: { content: 'someone@example.com: 1% used' }, usage_report: { rate_limits: { limits: [row('weekly_scoped', 99), row('session', session), row('weekly_all', weekly)] } } }, { type: 'result' }].map(d => JSON.stringify(d)).join('\n'),
+    none: JSON.stringify({ type: 'assistant', message: { content: 'Current week (all models): 96% used' }, usage_report: { rate_limits: { limits: null } } }),
+    half: [row('weekly_all', '96%'), row('weekly_all', 101), { ...row('weekly_all', 96), resets_at: 'soon' }, { ...row('weekly_all', 96), resets_at: null }].map(w => JSON.stringify({ usage_report: { rate_limits: { limits: [row('session', 50), w] } } })),
+    odd: JSON.stringify({ usage_report: { rate_limits: { limits: [{ ...row('session', 0), resets_at: null }, row('weekly_all', 96)] } } }),
+    places: {
+      'its installer puts it': ctx => join(ctx.h, '.local', 'bin', 'claude'),
+    },
+  },
+};
+for (const app of Object.values(APPS)) {
+  app.places['the PATH has it'] = ctx => {
+    ctx.path = join(ctx.h, 'on path');
+    return join(ctx.path, app.file);
+  };
+}
+function plant(ctx, name, { answer = APPS[name].answer(96, 50), version = APPS[name].version, place = 'its installer puts it' } = {}) {
+  const p = APPS[name].places[place](ctx);
+  const at = dirname(p);
+  for (const d of [at, ctx.dir]) mkdirSync(d, { recursive: true });
+  if (EXE) copyFileSync(stubExe(), p + EXE);
+  else writeFileSync(p, STUB_SH, { mode: 0o755 });
+  for (const [f, text] of Object.entries({ answer, version })) writeFileSync(join(at, f), text);
+  const calls = () => (existsSync(join(at, 'calls')) ? readFileSync(join(at, 'calls'), 'utf8').trim().split('\n') : []);
+  return Object.assign(calls, { exe: p + EXE, at });
+}
+const written = (ctx, name) => existsSync(join(ctx.dir, `${name}.json`));
+const slots = ctx => (existsSync(join(ctx.dir, 'refresh')) ? readdirSync(join(ctx.dir, 'refresh')) : []);
+
+for (const [name, app] of Object.entries(APPS)) {
+  for (const place of Object.keys(app.places)) {
+    test(`PACT-364 C4: with no figures, ${name}'s own usage command is run from where ${place}, and the next event hears a passed line`, async t => {
+      const ctx = setup(t);
+      const calls = plant(ctx, name, { place });
+      ctx.env = { ...ctx.env, CLAUDE_CODE_SESSION_ID: 'outer', CLAUDE_CONFIG_DIR: 'kept' };
+      // As the installed entry starts it.
+      assert.deepEqual(run(ctx, WEEKLY.slice(1), app.input('u'), join(ctx.h, '.pact', 'hooks', 'run.mjs')), QUIET);
+      await until(() => written(ctx, name), "the background check's figures");
+      assert.deepEqual(calls(), [`mark=1 session= config=kept ${app.call}`]);
+      const s = snap(ctx, name);
+      assert.deepEqual([s.weekly.used_pct, s.five_hour.used_pct], [96, 50]);
+      assert.ok(Math.abs(s.at - NOW()) < 60 && Math.abs(s.weekly.resets_at - NOW() - 7200) < 60);
+      assert.ok(!JSON.stringify(s).includes('example.com'), 'no email in the snapshot');
+      assert.match(textOf(run(ctx, WEEKLY, app.input('u'))), /weekly usage is at 96% used.*the harness's own status line or usage command\.$/);
+    });
+  }
+
+  test(`PACT-364 C5: the hook does not wait for ${name}'s command, and sessions side by side start it once`, async t => {
+    const ctx = setup(t);
+    const calls = plant(ctx, name);
+    const hold = join(calls.at, 'hold');
+    writeFileSync(hold, '');
+    await Promise.all(['a', 'b', 'c', 'd', 'e'].map(id => runAtOnce(ctx, WEEKLY, app.input(id))));
+    assert.equal(written(ctx, name), false, 'the hooks ended before the command did');
+    rmSync(hold);
+    await until(() => written(ctx, name), "the background check's figures");
+    assert.equal(calls().length, 1);
+  });
+
+  test(`PACT-364 C6: ${name}'s last figures stay when it fails or its answer can't be read, and an older version is never asked`, t => {
+    const ctx = setup(t);
+    writeSnap(ctx, name, fresh(10));
+    const before = snap(ctx, name);
+    const calls = plant(ctx, name);
+    const check = () => run(ctx, ['refresh', name, calls.exe], '');
+    const kept = (what, asked) => {
+      const n = calls().length;
+      check();
+      assert.deepEqual(snap(ctx, name), before, what);
+      assert.equal(calls().length - n, asked, what);
+    };
+    for (const answer of [app.none, ...app.half, 'not JSON', '']) {
+      plant(ctx, name, { answer });
+      kept(answer, 1);
+    }
+    plant(ctx, name);
+    writeFileSync(join(calls.at, 'fail'), '');
+    kept('a failed exit', 1);
+    rmSync(join(calls.at, 'fail'));
+    for (const version of app.old) {
+      plant(ctx, name, { version });
+      kept(version, 0);
+    }
+    plant(ctx, name, { version: app.newer, answer: app.odd });
+    check();
+    assert.equal(snap(ctx, name).weekly.used_pct, 96);
+  });
+
+  test(`PACT-364 C7: ${name} is checked every 30 minutes, every 5 once a figure is past 80%, and no sooner after a failed check`, t => {
+    const window = used => ({ used_pct: used, resets_at: NOW() + 86400 });
+    // The figures, their age in seconds, the pace, and whether a check starts.
+    for (const [figures, age, every, starts] of [
+      [{ weekly: window(80) }, 1700, 1800, false],
+      [{ weekly: window(80) }, 1900, 1800, true],
+      [{ weekly: window(81) }, 200, 300, false],
+      [{ weekly: window(81) }, 400, 300, true],
+      [{ five_hour: window(81) }, 400, 300, true],
+    ]) {
+      const ctx = setup(t);
+      plant(ctx, name, { answer: app.none });
+      writeSnap(ctx, name, fresh(10, { at: NOW() - age, ...figures }));
+      const again = () => run(ctx, ['hook', '--weekly', '95'], app.input('u'));
+      again();
+      assert.equal(slots(ctx).length, starts ? 1 : 0, JSON.stringify([figures, age]));
+      if (!starts) continue;
+      // One earlier check, in a slot of either pace: it holds the next off for the whole time, and no longer.
+      const dir = join(ctx.dir, 'refresh');
+      for (const pace of [300, 1800]) {
+        for (const [ago, held] of [[every - 60, true], [every + 60, false]]) {
+          for (const f of slots(ctx)) rmSync(join(dir, f));
+          const earlier = `${name}-${pace}-1`;
+          writeFileSync(join(dir, earlier), '');
+          utimesSync(join(dir, earlier), NOW() - ago, NOW() - ago);
+          again();
+          assert.equal(slots(ctx).length, 1);
+          assert.equal(slots(ctx)[0] === earlier, held, `${ago} seconds after a check, every ${every}`);
+        }
+      }
+    }
+  });
+
+  test(`PACT-364 C11: ${name} is asked in its usual place first, then on the PATH, and never in a relative folder or the session's own repository`, async t => {
+    const ctx = setup(t);
+    const usual = plant(ctx, name, { version: app.old[0] });
+    const onPath = plant(ctx, name, { place: 'the PATH has it' });
+    run(ctx, WEEKLY, app.input('u'));
+    await until(() => written(ctx, name), 'the figures of the second copy');
+    assert.deepEqual([usual().length, onPath().length], [0, 1]);
+    plant(ctx, name);
+    rmSync(join(ctx.dir, `${name}.json`));
+    rmSync(join(ctx.dir, 'refresh'), { recursive: true });
+    run(ctx, WEEKLY, app.input('u'));
+    await until(() => written(ctx, name), 'the figures of the first copy');
+    assert.deepEqual([usual().length, onPath().length], [1, 1]);
+
+    const own = setup(t);
+    const repo = own.cwd;
+    for (const d of ['.git', 'tools', 'work']) mkdirSync(join(repo, d));
+    own.cwd = join(repo, 'work');
+    for (const d of [join(repo, 'tools'), own.cwd]) for (const f of readdirSync(usual.at)) copyFileSync(join(usual.at, f), join(d, f));
+    own.path = ['.', '', join(repo, 'tools')].join(delimiter);
+    run(own, WEEKLY, app.input('u'));
+    assert.deepEqual(slots(own), []);
+  });
+
+  test(`PACT-364 C8: inside what a check of ${name} starts, the hook does nothing`, t => {
+    const ctx = setup(t);
+    plant(ctx, name);
+    writeSnap(ctx, name, fresh(99, { at: NOW() - 3000 }));
+    ctx.env = { PACT_USAGE_REFRESH: '1' };
+    assert.deepEqual(run(ctx, WEEKLY, app.input('u')), QUIET);
+    assert.deepEqual(slots(ctx), []);
+  });
+}
+
+test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
+  assert.equal(realpathSync(programOf(process.pid)), realpathSync(process.execPath));
+  assert.equal(programOf(2 ** 31 - 2), null);
+});
+
+// Only on Windows is the stand-in the program its process runs; elsewhere that is the shell.
+test("PACT-364 C10: with claude in no usual place, the running session's own program is asked", { skip: !EXE && 'the stand-in is a shell script here' }, async t => {
+  const ctx = setup(t);
+  ctx.path = join(ctx.h, 'apart');
+  const calls = plant(ctx, 'claude', { place: 'the PATH has it' });
+  const { at } = calls;
+  ctx.path = undefined;
+  // The usual place has one too: the running session's comes first.
+  const usual = plant(ctx, 'claude');
+  writeFileSync(join(at, 'hold'), '');
+  const session = spawn(join(at, `claude${EXE}`), ['session'], { stdio: 'ignore' });
+  await until(() => calls().length === 1, 'the running session');
+  ctx.env = { CLAUDE_PID: String(session.pid) };
+  run(ctx, WEEKLY, PTU('u'));
+  await until(() => calls().length === 2, 'the background check');
+  rmSync(join(at, 'hold'));
+  await until(() => written(ctx, 'claude'), "the background check's figures");
+  assert.equal(usual().length, 0);
+});
+
+// Windows lets no test make a folder unreadable this simply, and root reads every folder.
+if (!EXE && process.getuid() !== 0) {
+  test('PACT-364 C11: a folder on the PATH that this user may not open stops no check', async t => {
+    const ctx = setup(t);
+    plant(ctx, 'claude');
+    ctx.path = join(ctx.h, 'closed');
+    mkdirSync(ctx.path, { mode: 0 });
+    run(ctx, WEEKLY, PTU('u'));
+    rmdirSync(ctx.path);
+    await until(() => written(ctx, 'claude'), "the background check's figures");
+  });
+}
+
+test("PACT-364 C9: one app's check never holds off the other's, Codex has none, and with no line set nothing starts", t => {
+  const ctx = setup(t);
+  for (const name of Object.keys(APPS)) plant(ctx, name, { answer: '' });
+  for (const app of Object.values(APPS)) run(ctx, ['hook', '--weekly', 'off', '--session', 'off'], app.input('u'));
+  run(ctx, WEEKLY, CODEX('u', null));
+  assert.deepEqual(slots(ctx), []);
+  for (const app of Object.values(APPS)) run(ctx, WEEKLY, app.input('u'));
+  assert.deepEqual(slots(ctx).map(f => f.split('-')[0]).sort(), ['antigravity', 'claude']);
 });
 
 // ---------------------------------------------------------------- the status-line wrap (T3)

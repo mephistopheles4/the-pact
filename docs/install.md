@@ -1237,7 +1237,8 @@ The rules' Usage guard asks a session to park its work before it passes your
 usage lines. The usage hook gives the session the figure: once per window, it
 tells the session that it has passed the 5-hour or weekly line, with the
 share used, the line and the reset. It never stops a turn
-([ADR 0211](adr/0211-usage-figures-come-from-the-harness-and-only-inform.md)).
+([ADR 0211](adr/0211-usage-figures-come-from-the-harness-and-only-inform.md),
+[ADR 0233](adr/0233-the-pact-runs-the-apps-own-usage-command.md)).
 
 - **When it installs.** While `usage-pause` or `usage-pause-session` is set
   (the weekly line is on at 75 by default), apart from `auto-compact-window`.
@@ -1248,7 +1249,7 @@ share used, the line and the reset. It never stops a turn
   hook](#the-auto-compact-window-and-its-hooks) shares, carry your two lines
   as `--weekly` and `--session`. They start your Node by its full path, so
   [run a dry run after you upgrade or move Node](#the-auto-compact-window-and-its-hooks).
-  Claude Code gives quota figures only
+  Claude Code hands quota figures only
   to a status line command, so the install also sets `statusLine` to the
   pact's snapshot command, `node "~/.pact/hooks/usage-pause.mjs" snapshot claude`
   with your home's path in full. If you have a status line command of your
@@ -1269,7 +1270,7 @@ share used, the line and the reset. It never stops a turn
   path goes unquoted: with a space, or any character but letters, digits and
   `_ . / : ~ + -`, the entry starts plain `node` and the dry run says so.
   Codex asks you to trust the hook again when the recorded path changes.
-  Antigravity gives quota figures only to the CLI's
+  Antigravity hands quota figures only to the CLI's
   status line, so where `~/.gemini/antigravity-cli/` exists the install also
   sets `statusLine` in its `settings.json` to the pact's snapshot command,
   stacked below the CLI's own line (`stack_with_default`). A status line
@@ -1285,17 +1286,40 @@ share used, the line and the reset. It never stops a turn
   and weekly windows. OpenAI doesn't promise that file's format. When the path
   is missing or the file can't be read, only an earlier figure less than an hour
   old can still count.
+- **The background check.** Claude Code's desktop app and IDE extensions, and
+  Antigravity's, run no status line. So when the figures are over 30 minutes
+  old, or over 5 once one is past 80%, the hook starts the app's own usage
+  command in the background and goes on without waiting:
+  `claude -p /usage`, or `agy usage --json`. It calls no model, so it uses none
+  of your quota. All sessions share one check for each app, and a check is over
+  within a minute. After one that fails, the next comes no sooner. On
+  Windows it opens no window.
+  - *Claude Code* needs 2.1.273 or later. It runs in safe mode, which leaves out
+    your hooks, plugins, skills and MCP servers, though an organization's managed
+    settings still apply. It keeps no transcript. The program is the one your
+    session runs (the desktop app brings its own), else the one in `~/.local/bin`, else the first on your `PATH` outside the
+    folder the session works in, or outside the repository or worktree around
+    it. A session in your home folder, or a home folder kept in git, so skips
+    every copy under it that is only on the `PATH`. It uses Claude Code's own sign-in; an account
+    signed in only in the desktop app hasn't been tried.
+  - *Antigravity* needs `agy` 1.5.28 or later: the CLI's, or the copy its IDE
+    extension puts in `~/.gemini/bin`. The app alone brings none. `agy` answers
+    for the account it is signed in to, which may not be the app's.
+  - The app contacts its own service with its own sign-in, as when you type the
+    command. The pact reads only the answer, and keeps the figures and the
+    quota buckets' names.
+  - Up to 80%, a figure can be half an hour old, so a very fast burn can pass a
+    line between two checks.
 - **Off, or Claude Code taken out.** The install takes out the two lines, with an
   entry they leave empty,
   and the pact's `statusLine`, and puts your own status line command back
   exactly as it was. It reads your command back from the wrapped one, so a
   status line you changed by hand since the install stays as you left it.
-- **When it can't see your usage.** Claude Code runs its status line only in
-  terminal and background sessions, never in the desktop app, in `-p` runs or in
-  sessions another program starts, and gives figures only on a subscription.
-  Antigravity's app, its IDE extension and `-p` runs have none of their own
-  either. Such a session uses figures another session wrote within the hour.
-  With none, the hook tells it once that the pact can't see your usage, so no
+- **When it can't see your usage.** Claude Code gives figures only on a
+  subscription, and none to a session signed in with an API key or only a
+  `claude setup-token` token. An app too old for the background check, or
+  Antigravity with no `agy`, has none outside a terminal. Such a session uses
+  figures another session wrote within the hour. With none, the hook tells it once that the pact can't see your usage, so no
   line will be called there: check your usage in the harness itself. It says so
   a minute after the session's first tool result (in Antigravity, a later model
   call) that finds no figures, so a session that is done with its tools by then,
@@ -1304,7 +1328,7 @@ share used, the line and the reset. It never stops a turn
   wrongly when tools side by side run past the hour and end over a minute apart.
 - **When it stays quiet.** A figure more than an hour old, or past its reset, is
   never used, and a Claude Code subagent is never told. The script makes no
-  network call, and any error ends it with no output.
+  network call of its own, and any error ends it with no output.
 - **Limits.** Your wrapped command has no time limit of its own, as an
   unwrapped status line has none. On Windows, the snapshot command runs your
   command through the shell `SHELL` names only when that is a Windows path;
