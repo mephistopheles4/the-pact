@@ -10,6 +10,7 @@ import { DEPS_DIR_REL, DEPS_FILES, extraDepsFiles, findNpm, KEYRING_PLATFORMS, l
 import * as core from '../install-core.mts';
 import * as io from '../install-io.mts';
 import { installedBytes } from './gate-files.mts';
+import { unfetchedList } from './run.mjs';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -27,7 +28,8 @@ test("deps: pact/deps's lockfile takes each package from npm's registry, by hash
 // PACT-457: the table-of-contents script's own list, held to the same terms. Its folder holds nothing else npm would read.
 test("deps: docs/toc's lockfile takes each package from npm's registry, by hash, with no script or link", () => {
   const lock = JSON.parse(readFileSync(join(REPO, 'docs', 'toc', 'package-lock.json'), 'utf8'));
-  assert.ok(lock.packages['node_modules/github-slugger'], 'the listing holds github-slugger');
+  // Only what toc.mjs loads: a repo that copies the list takes all of it.
+  assert.deepEqual(Object.keys(lock.packages[''].dependencies), ['github-slugger', 'mdast-util-from-markdown', 'mdast-util-frontmatter', 'mdast-util-to-string', 'micromark-extension-frontmatter']);
   assert.deepEqual(lockProblems(lock), []);
   const tracked = execFileSync('git', ['ls-files', '-z', 'docs/toc'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(Boolean);
   assert.deepEqual(tracked, ['package-lock.json', 'package.json', 'toc.config.json', 'toc.mjs'].map(f => `docs/toc/${f}`));
@@ -163,6 +165,23 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(lock));
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' }, 'node_modules/extra': { version: '1.0.0', integrity: 'sha512-e' } } }));
   assert.equal(treeMatchesLock(dir), false, 'a package the lockfile does not hold');
+});
+
+// PACT-457: the runner refuses on either list, so a stale install of one can't pass unseen.
+test("bad case: the runner finds pact/deps or docs/toc when its packages are not the lockfile's", t => {
+  const root = tempDir(t);
+  const lock = JSON.stringify({ lockfileVersion: 3, packages: { 'node_modules/yaml': { version: '2.9.1', integrity: 'sha512-a' } } });
+  const fetch = (dir: string) => {
+    mkdirSync(join(root, dir, 'node_modules'), { recursive: true });
+    writeFileSync(join(root, dir, 'package-lock.json'), lock);
+    writeFileSync(join(root, dir, 'node_modules', '.package-lock.json'), lock);
+  };
+  fetch('docs/toc');
+  assert.equal(unfetchedList(root), 'pact/deps');
+  fetch('pact/deps');
+  assert.equal(unfetchedList(root), undefined);
+  writeFileSync(join(root, 'docs', 'toc', 'node_modules', '.package-lock.json'), lock.replace('2.9.1', '2.9.0'));
+  assert.equal(unfetchedList(root), 'docs/toc');
 });
 
 test("the Linux test image's copies of pact/deps and docs/toc match them, so a lockfile change rebuilds the image", () => {

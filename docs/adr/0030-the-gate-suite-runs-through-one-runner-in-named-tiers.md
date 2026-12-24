@@ -32,7 +32,7 @@ Only top-level test files in `gates/tests/` count. Nothing under `fixtures/` is 
 
 - **The same Node that runs it,** with `--test`, the cap of four files ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)), a five-minute limit on each test, and a file list written out in full. There is no shell and no glob, so it works the same everywhere.
 - **`NODE_OPTIONS` and `NODE_TEST_CONTEXT` are cleared** for that Node, so an inherited filter or preload can't narrow the run. Clearing them for the child can't reach the runner's own process, so `AGENTS.md` gives the command in a PowerShell and a POSIX form that clear `NODE_OPTIONS` first.
-- **The pact's packages come first.** The runner refuses while `pact/deps/node_modules` doesn't match its lockfile.
+- **The packages come first.** The runner refuses while `node_modules` in `pact/deps` or in `docs/toc` doesn't match its lockfile.
 
 ## It fails closed
 
@@ -70,3 +70,4 @@ Only top-level test files in `gates/tests/` count. Nothing under `fixtures/` is 
 - **2026-10-11.** #242: the install tier is found from imports alone. A rule that also counted a file naming the old install script went.
 - **2026-11-08.** #507: a record holds the output as printed. It used to replace this machine's paths and names, and refused passing runs over them.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
+- **2026-12-24.** PACT-457 added the check of `docs/toc`, whose script the tests run.

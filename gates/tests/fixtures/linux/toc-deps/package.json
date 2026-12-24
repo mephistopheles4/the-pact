@@ -1,7 +1,7 @@
 {
   "name": "the-pact-toc",
   "private": true,
-  "description": "The packages toc.mjs, beside this file, loads. A repo with no root lockfile copies this folder; see docs/reference.md in the-pact.",
+  "description": "The packages that toc.mjs, beside this file, loads. To copy them to another repo, follow docs/reference.md in the-pact.",
   "dependencies": {
     "github-slugger": "2.0.0",
     "mdast-util-from-markdown": "2.1.0",

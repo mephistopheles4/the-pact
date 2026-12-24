@@ -257,10 +257,11 @@ CI's `gate` job runs `docs/toc/toc.mjs --check` after the suite, then fetches th
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
   node gates/mdlint/check.mts
+  npm ci --prefix docs/toc --ignore-scripts --no-bin-links --no-audit --no-fund
   node docs/toc/toc.mjs --check
   ```
 
-  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
+  The first line is the same fetch as the type check's, and the third is the one the tests need: skip either if you have run it in this worktree. The lint passes when it exits 0 and its last line is `mdlint: pass`.
 - **A finding:** fix it by hand. A placeholder such as `<n>` outside a code span is swallowed by GitHub as a tag, so put it in backticks. No fix script ships, and none runs in CI.
 - **The canary.** Each run first lints `gates/mdlint/canary/` and refuses unless MD056 and MD051 are caught there, the defaults stay off, and no file changes. A refusal there after a package bump means a rule changed: read the changelog.
 - **Changing the rule set** is a measurement first: count the rule's findings on the tree, then turn it on with its count and reason, and change `RULES` and `ALLOWLIST` in `gates/mdlint/check.mts` to match. The check refuses a config that differs from `RULES` in any key or option, long rule names and tags included.

@@ -445,6 +445,9 @@ export const NEXT_FOR = Object.freeze({
   deps: 'NEXT: run npm ci --prefix pact/deps --ignore-scripts --no-bin-links at the repo root, and the same with --prefix docs/toc, then run again.',
 });
 
+/** The first package folder under `root` whose installed packages are missing or not its lockfile's, or undefined when both are in place. */
+export const unfetchedList = root => ['pact/deps', 'docs/toc'].find(dir => !treeMatchesLock(join(root, ...dir.split('/'))));
+
 function usage(say, why) {
   say(`run: ${SHOWN(why)}`);
   say('usage: node gates/tests/run.mjs <changed|fast|full> [--base <ref>] [--reporter <spec|tap|dot|junit>] [--record <file>] [--skips <file>] [--list] [--host-fallback=<reason>]');
@@ -655,7 +658,7 @@ export async function main(argv) {
   }
 
   // PACT-290, PACT-457: the pact's packages and docs/toc/toc.mjs's, as each lockfile pins them, before any test imports one.
-  const unfetched = ['pact/deps', 'docs/toc'].find(dir => !treeMatchesLock(join(REPO, ...dir.split('/'))));
+  const unfetched = unfetchedList(REPO);
   if (unfetched) {
     say(`refused: ${unfetched}/node_modules is missing, or was not installed from ${unfetched}/package-lock.json as it stands`);
     say(NEXT_FOR.deps);

@@ -74,7 +74,7 @@ test('the audit gate as CI runs it: a failure exits 1 with a NEXT line and a las
 
 // The Linux test image's copies of two lockfiles are left out: deps.test.mts holds each equal to its source.
 test('the audit gate reads every npm lockfile the repo tracks, and no other', () => {
-  const locks = execFileSync('git', ['ls-files', '-z', '*package-lock.json'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(p => p && !p.startsWith('gates/tests/fixtures/linux/'));
+  const locks = execFileSync('git', ['ls-files', '-z', '*package-lock.json'], { cwd: REPO, encoding: 'utf8' }).split('\0').filter(p => p && !['deps', 'toc-deps'].some(d => p === `gates/tests/fixtures/linux/${d}/package-lock.json`));
   assert.deepEqual(locks.map(p => p.slice(0, -'/package-lock.json'.length)).sort(), [...LOCK_DIRS].sort());
 });
 

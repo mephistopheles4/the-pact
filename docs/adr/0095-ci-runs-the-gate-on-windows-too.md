@@ -4,7 +4,7 @@ The `gate` workflow runs the install dry run and the `full` tier on Windows as w
 
 ## What the job is
 
-- **Its steps** are checkout, setup-node on Node 24, the fetch of the pact's packages, the dry run, `full`, and the check of the packages' signatures. Every action is pinned to the same commit as in the other jobs.
+- **Its steps** are checkout, setup-node on Node 24, the fetch of the pact's packages, the dry run, the fetch of the table-of-contents script's packages, `full`, and the check of the packages' signatures. Every action is pinned to the same commit as in the other jobs.
 - **Its run steps set `shell: bash`,** Git Bash on the runner, so the `env -u NODE_OPTIONS` lines are the same in every job. pwsh, the runner's default, would not run them.
 - **No matrix.** A matrix renames the required check `gate` to `gate (ubuntu-24.04)`, which would leave the required check never reporting. Each job keeps its own id and name.
 - **No `if:` and no `continue-on-error`.**
@@ -48,3 +48,4 @@ GitHub retires a Windows image label in time. When `windows-2025` stops reportin
 - **2026-10-19** on #351, each relayed by the head chef: `shell: bash` kept, the committed skip list, the exact allow-list, the concurrency wording, the real Claude folder on the dry run, and the reviewed skips of the unreadable-file cases, which the runner's elevated account reads past.
 - **2026-11-08** (#474): a read of main's ruleset showed `gate-windows` required, with GitHub Actions as its source. The head chef's session had added it through the API, under the owner's account, on the owner's approval in chat.
 - **2026-12-23.** PACT-402: why CI runs `full` moved here from ADR 0081, which is deleted. PACT-403: the page names today's jobs, steps, time limit and required checks. The push no longer waits for the security pair, and the page drops the list of planted bad cases, most of which PACT-114 cut.
+- **2026-12-24.** PACT-457 added the fetch of the table-of-contents script's packages.

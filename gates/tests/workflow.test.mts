@@ -147,7 +147,7 @@ function lockdownProblems(src) {
     // The check's name is what the ruleset requires.
     if (job.name !== id) out.push(`${id}'s check is not named ${id}`);
     const raw = Array.isArray(job.steps) ? job.steps : [];
-    if (raw.length !== 6 + last.length) out.push(`${id} holds other steps than checkout, setup-node, the packages, the dry run, the contents packages, the full tier and the ${last.length} after it`);
+    if (raw.length !== 6 + last.length) out.push(`${id} holds other steps than checkout, setup-node, the packages, the dry run, the table-of-contents packages, the full tier and the ${last.length} after it`);
     const runKeys = ['name', 'run', ...(win ? ['shell'] : [])];
     [['uses', 'with'], ['uses', 'with'], runKeys, runKeys, runKeys, fullEnv ? [...runKeys, 'env'] : runKeys, ...last.map(l => (typeof l === 'string' ? runKeys : [...runKeys, 'env']))].forEach((keys, i) => extras(`${id}'s step ${i + 1}`, raw[i], keys));
     extras(`${id}'s step 1's with`, raw[0]?.with, ['persist-credentials']);
@@ -399,7 +399,7 @@ const UNREAD_LOADS = new Map([
   // PACT-290, PACT-297: the one package loader. createRequire rooted at a deps manifest beside it, loading a bare package
   // name its callers give as a literal; it refuses a relative or absolute specifier, so it loads no file by path.
   ['pact/deps-load.mts', "loads the pact's npm packages by bare name, through createRequire rooted at the deps folder beside it"],
-  // PACT-298: vendored unchanged by other repos, which have no deps-load.mjs, so it loads its packages itself,
+  // PACT-298: vendored unchanged by other repos, which have no deps-load.mts, so it loads its packages itself,
   // by literal bare names, through createRequire rooted at its own place.
   ['docs/toc/toc.mjs', 'loads its npm packages by literal bare name, through createRequire rooted at its own place'],
 ]);
@@ -656,7 +656,7 @@ for (const [label, plant, says] of [
   ['drops the audit job', s => s.replace(/\n {2}audit:\n[\s\S]*?(?=\n {2}gate:\n)/, ''), JOB_IDS],
   ['lets the audit job pass whatever it finds', s => s.replace(AUDIT, AUDIT + ' || true'), "audit's step 3 does not run " + AUDIT],
   ["fetches the checks' packages before the suite", s => s.replace(FETCH_STEP, '').replace(SUITE_STEP, FETCH_STEP + SUITE_STEP), "gate's step 7 does not run " + TOC],
-  ['drops the package signature check from gate-windows', s => s.replace(/( {6}- name: Package signatures and provenance\n {8}shell: bash\n {8}run: [^\n]*\n)/, ''), 'gate-windows holds other steps than checkout, setup-node, the packages, the dry run, the contents packages, the full tier and the 1 after it'],
+  ['drops the package signature check from gate-windows', s => s.replace(/( {6}- name: Package signatures and provenance\n {8}shell: bash\n {8}run: [^\n]*\n)/, ''), 'gate-windows holds other steps than checkout, setup-node, the packages, the dry run, the table-of-contents packages, the full tier and the 1 after it'],
   ["runs the suite without the key store's real-backend tests", s => s.replace(/(\n {2}gate-windows:\n[\s\S]*?)\n {8}env:\n {10}PACT_KEYRING_TESTS: '1'/, '$1'), 'gate-windows does not run the full tier'],
   ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 10 does not run " + MDLINT],
 ]) {
