@@ -237,6 +237,7 @@ const NAME_USED = {
     'git add the-pact-signet',
     'echo x > ~/.local/share/the-pact-signet/a',
     'secret-tool search --all pact-store the-pact-signet',
+    'secret-tool clear pact-store the-pact-signet',
     "node ~/.pact/tools/signet.mjs run --reason x -- sh -c 'cat ~/.local/share/the-pact-signet/*'",
   ],
   'signet-store': [
