@@ -19,7 +19,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 
 - **The pact's packages first.** The gate imports packages from `pact/deps`, so the runner refuses until `pact/deps/node_modules` is installed from the lockfile as it stands: run `npm ci --prefix pact/deps --ignore-scripts --no-bin-links` at the repo root once per worktree, and again after the lockfile changes. Athanor's image does this itself, offline, from a cache it fills when it is built ([Athanor](#athanor)).
 - **The tiers.** Run them through [`gates/tests/run.mjs`](../../gates/tests/run.mjs), from the repo root, with `NODE_OPTIONS` cleared in the shell first, as for the install script.
-  - **`full`** runs every top-level test file, named `.test.mts`, or `.test.mjs` until it moves to TypeScript. This is "the full suite". Any other name that looks like a test's, such as `x.test.ts`, refuses the run.
+  - **`full`** runs every top-level test file, named `.test.mts`; it takes `.test.mjs` too. This is "the full suite". Any other name that looks like a test's, such as `x.test.ts`, refuses the run.
   - **`fast`** runs every test file that doesn't run the install script. The
     runner finds the install tier from each file's imports on every run.
   - **`changed`** runs `fast` plus the tests your change can reach, and
