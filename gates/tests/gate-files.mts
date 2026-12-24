@@ -40,14 +40,6 @@ export function moduleFileHolding(gateDir, name, text) {
   return hits[0];
 }
 
-/** The one match of `re` across module `name`'s files; fails unless there is exactly one. */
-export function moduleMatch(gateDir, name, re) {
-  const all = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
-  const hits = moduleFiles(gateDir, name).flatMap(p => [...readFileSync(p, 'utf8').matchAll(all)]);
-  assert.equal(hits.length, 1, `expected exactly one match of ${re} in gate module ${name}, found ${hits.length}`);
-  return hits[0];
-}
-
 /** Plant into module `name` in `gateDir`: replace its one `from` with `to`. Returns the planted file. */
 export function plantModule(gateDir, name, from, to) {
   const p = moduleFileHolding(gateDir, name, from);
