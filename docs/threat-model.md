@@ -269,15 +269,12 @@ flowchart LR
   - *Whose folders and variables it uses:* signet finds its data folder, its key folder and the configuration from the account record's home, never `HOME`, `USERPROFILE`, `LOCALAPPDATA` or `XDG_DATA_HOME`, so those can't point it at a planted program path. Each `op` call gets a config folder of signet's own and no cache, and none of the caller's `OP_*` variables: some would take precedence over the service account, and one turns masking off. While `NODE_DEBUG` is set, every mode but `help` refuses, since Node's debug output would print the login's environment.
   - *Guard rules (a speed bump):* with signet on, the guard's hook stops, in every harness, a direct `pass-cli` or `op` call, by the program's base name in any letter case and past wrappers, and a command that uses either token's variable, signet's folders and store items, `signet.mjs setup` or the installed key store. These name rows match only as written, so another letter case goes around them.
   - *A mention passes:* a name row leaves out the words that only mention its name: a search pattern, quoted text, the words of `git`, `gh` or a command that prints text and, for setup and the key store, of one that lists or reads files. A command the guard doesn't know is refused when it holds a name. These kinds of use pass:
-    - a search for a name in what another command prints or a file holds, even when what it finds is saved to a file;
-    - a name, an assignment or code sent through a pipe, to a shell too, held in a variable, put in by `$( )`, or written to a file and run later;
-    - an assignment put together from parts, made in place by `sed`, written in another form than `NAME=`, or saved by a redirect that stands apart from it, as on a group or a loop;
-    - quoted text, code or an item's label given to a program the guard doesn't know;
-    - a command that `git`, `gh` or a search program runs from its own words, a file a `sed` script opens, and one `git` or `gh` opens at a quoted relative path with a space;
-    - signet's folder, by its bare name or a quoted relative path with a space, given to a search program after a flag the guard doesn't read;
-    - a variable that `git` or `gh` reads by its bare name, with no shell expanding it;
-    - giving a value under the name to `git` or `gh`: a GitHub secret or variable, a workflow input, a post or a commit message;
-    - the body of a heredoc or here-string, which the hook doesn't read.
+    - a name reached indirectly: through what a search finds, a pipe, a variable, or a file written and run later;
+    - text or code handed to a program the guard doesn't know;
+    - what `git`, `gh`, `sed` or a search program does with its own words and values;
+    - the body of a heredoc or here-string.
+
+    The full list is on PACT-427.
   - *When the hook doesn't run:* Claude Code's deny rules hold only the direct `pass-cli` and `op` calls. They match text and can't tell a use from a mention, so nothing there stops a command that uses a name. In Codex and Antigravity nothing of signet's rows holds without the hook.
   - *What goes around all of them:* a quoted program name, a nested shell, an editor tool or an unguarded harness ([ADR 0175](adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
 - **The pact's tools, for Linear (`linear-app.mjs`, when `tools` names it).** The tool connects each provider's harness to Linear as that provider's own Linear app; what it carries is the harness's business, not the tool's.
