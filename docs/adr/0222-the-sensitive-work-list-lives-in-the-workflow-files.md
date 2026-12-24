@@ -1,6 +1,6 @@
 # The sensitive-work list lives in the workflow files
 
-PACT-374. Amends [0065](0065-lenses-are-offers-and-the-sensitive-route-is-recommended.md) and the 2026-12-04 section of [0066](0066-the-workflow-part-and-the-parts-scriptorium-builds.md).
+PACT-374. Amends [0065](0065-lenses-are-offers-and-the-sensitive-route-is-recommended.md) and "The sensitive labels are data" in [0066](0066-the-workflow-part-and-the-parts-scriptorium-builds.md).
 
 ## Decision
 

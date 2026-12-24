@@ -1428,7 +1428,7 @@ The owner raised #53 on 2026-10-04. The ask was a file where a person brings the
 - **#97 grew in session, at the owner's word:** "Keep it all in #97, kinda wanna close this".
   - The page moved to a builder file plus a skill, in place of a folder picker ([ADR 0026](../adr/0026-the-config-builder-is-rendered-from-a-builder-file.md)). Workflows apply with undo. At the owner's ask the page became a wizard: Start, then one move per step with that move's presets and the person's own skills beside it, then Agents, then Review and save.
   - Agent settings came first for `integrity-lens` alone ([ADR 0025](https://github.com/mephistopheles4/the-pact/blob/3b46c908edd40f0b0e99df9201e28f72906408c9/docs/adr/0025-a-configuration-sets-only-non-security-lenses.md)).
-  - The owner then asked to "unlock all ... with opinionated defaults". A spec change went to the spec pair, `unstated-lens` and the security pair. Every pact lens is now configurable. The renderer classifies security-set lenses from their signs on every run, and an override of one is marked "override, not security-tested" ([ADR 0027](../adr/0027-every-pact-lens-is-configurable-with-opinionated-defaults.md)).
+  - The owner then asked to "unlock all ... with opinionated defaults". A spec change went to the spec pair, `unstated-lens` and the security pair. Every pact lens is now configurable. The renderer classifies security-set lenses from their signs on every run, and an override of one is marked "override, not security-tested" ([ADR 0027](https://github.com/mephistopheles4/the-pact/blob/b17949fb/docs/adr/0027-every-pact-lens-is-configurable-with-opinionated-defaults.md)).
   - A "Reset all to defaults" button arrived, the skill was renamed `scriptorium`, and the page took the same name.
 - **The ADR numbers moved.** #100 merged first with its own 0023 and 0024, so #97's ADRs became 0025 and 0026. Two #97 comments still cite the old numbers: 6046716507 says 0024 for the builder-file decision (now 0026), and 6046716213 says 0023 for the agent-settings decision (now 0025).
 
@@ -2189,7 +2189,7 @@ Follow-up filed: #207, the vendor-neutral split that the README's "Planned" sect
 
 **2026-10-10** — #35 is closed out. The pact's four reviewers are replaced by nine lenses: four pairs and `unstated-lens` on its own, joined by the installed cross script (mephistopheles4/the-pact#35, the spec; #102, the close-out).
 
-- **The roster:** the QA pair (`behaviour-lens`, `integrity-lens`), the spec pair (`executability-lens`, `good-enough-lens`), the security pair (`adversarial-lens`, `data-lens`), the standards pair (`conventions-lens`, `reader-lens`), and `unstated-lens`. See [ADR 0053](../adr/0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md).
+- **The roster:** the QA pair (`behaviour-lens`, `integrity-lens`), the spec pair (`executability-lens`, `good-enough-lens`), the security pair (`adversarial-lens`, `data-lens`), the standards pair (`conventions-lens`, `reader-lens`), and `unstated-lens`. See [ADR 0053](https://github.com/mephistopheles4/the-pact/blob/b17949fb/docs/adr/0053-review-is-nine-lenses-in-pairs-joined-by-the-cross-script.md).
 - **The report:** two sections, as before, but **For the owner** opens without a verdict word; the cross script places the verdict. See [ADR 0054](https://github.com/mephistopheles4/the-pact/blob/3f1ef1df85b90d061d9d1d2430f33ccbf18499e0/docs/adr/0054-the-cross-script-places-the-verdict.md), which supersedes [ADR 0012](../adr/0012-reports-for-two-readers.md) in part.
 - **Eight issues, 2026-10-04 to 2026-10-10,** cut from the spec's tickets 1, 2 and 4 to 7 (revision 7 has no ticket 3): ticket 1 became #44 and #45, ticket 2 became #46 and #47, and tickets 4 to 7 are #99 to #102. Each swap has its own log entry, listed below.
 - **Three periodic reviews kept every lens.** #189 then retired the periodic review, the security sets and the probes, so the close-out had less to do than its ticket planned.
@@ -3704,7 +3704,7 @@ The QA pair read `09b5868`.
 
 ### Decisions
 
-- [ADR 0098](../adr/0098-the-read-before-posting-looks-for-no-path.md): the read before posting looks for no path. Amends ADR 0097.
+- [ADR 0098](https://github.com/mephistopheles4/the-pact/blob/b17949fb/docs/adr/0098-the-read-before-posting-looks-for-no-path.md): the read before posting looks for no path. Amends ADR 0097.
 
 ### Record
 

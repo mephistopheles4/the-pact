@@ -1,6 +1,6 @@
 # Record mode writes the output as printed
 
-#507. `--record <file>` in `gate/tests/run.mjs` no longer replaces the repo, home and temp folders, the user name or the host name with placeholders, and no longer refuses a record that still holds a path or a name. The record is everything printed, plus the result line, as printed. This amends [0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md) (its record-mode bullet, its "Posted records must not leak local paths" reason, and the probe-floor sentence on the security route), and amends [0143](0143-no-read-looks-for-this-machines-paths.md) and [0098](0098-the-read-before-posting-looks-for-no-path.md): a user or host name, inside a path or on its own, is no longer a personal detail for the read before posting.
+#507. `--record <file>` in `gate/tests/run.mjs` no longer replaces the repo, home and temp folders, the user name or the host name with placeholders, and no longer refuses a record that still holds a path or a name. The record is everything printed, plus the result line, as printed. This amends [0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md) (its record-mode bullet, its "Posted records must not leak local paths" reason, and the probe-floor sentence on the security route), and amends [0143](0143-no-read-looks-for-this-machines-paths.md) and 0098: a user or host name, inside a path or on its own, is no longer a personal detail for the read before posting.
 
 ## Why
 

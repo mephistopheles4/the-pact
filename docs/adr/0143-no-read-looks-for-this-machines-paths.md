@@ -1,19 +1,19 @@
 # No read looks for this machine's paths
 
-Amended by [ADR 0145](0145-record-mode-writes-the-output-as-printed.md) (2026-11-08): 0145 is the spec change on record mode that this ADR named, and a user or host name, inside a path or on its own, is no longer a personal detail for the read before posting.
-
-#506. The read before posting in `claude/review.md` no longer looks for a path on this machine, and the read of commits before a push in `AGENTS.md` and `docs/agents/gate-tests.md` no longer looks for this machine's paths or names. Both still look for a secret and a personal detail. For the read before posting, a user or host name that a path holds is still a personal detail, as [0098](0098-the-read-before-posting-looks-for-no-path.md) recorded. This amends 0098, which kept the push read's path item, and [0095](0095-ci-runs-the-gate-on-windows-too.md), which set it.
+The read before a post, and the read of commits before a push, look for a secret and a personal detail. Neither looks for a path on this machine. A user or host name, inside a path or on its own, and a home path are not personal details there. [`pact/posting.md`](../../pact/posting.md) tells a session that posts or pushes so, and [ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md) has what the read does look for.
 
 ## Why
 
+- **It held back ordinary reports.** With the temp folder on a drive folder that names nobody, a lens report citing a scratch or test-output path stayed local, since a refused report may not be edited or rerun.
 - **The owner asked** (in chat, 2026-11-08): "delete the rules about local paths, it's inevitable and it just creates friction", and "there is nothing secret about the paths you posted".
-- **It came back once already.** #368 took paths out of the read before posting. #464 T2 rewrote `review.md` and brought "or a path on this machine" back, with nothing checking the rewrite against #368. The push read's path item dated from #351 and was never removed.
-
-## What stays
-
-- Both reads look for a secret and a personal detail ([ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md)).
-- Record mode's scrub of test output (`--record`, [ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)). It is gate code, and removing it is a spec change of its own.
+- **It came back once already.** #368 took paths out of the read before posting. A rewrite of the review procedure (#464 T2) brought them back, with nothing checking it against #368. So [the rule reasons](../rule-reasons.md#what-no-read-looks-for) say a rewrite of the read adds no path item.
 
 ## The risk
 
-A path that says something about the owner now reaches a post or a push with no read looking for it. The threat model's "Posts are public" line already names a revealing path.
+A path that says something about the owner, such as a user name or a project folder's name, can reach a post or a push with no read looking for it. The threat model accepts a revealing path under [Posts are public](../threat-model.md#accepted-threat-classes).
+
+## How this was decided
+
+- **2026-10-23.** #368, in the owner's chat: paths leave the read before posting, and a user or host name stays a personal detail. The owner accepted the wider risk. ADR 0098 held this.
+- **2026-11-08.** #506 took the path item out of the push read too. #507 then dropped user and host names, and the scrub of recorded test output ([ADR 0145](0145-record-mode-writes-the-output-as-printed.md)).
+- **2026-12-23.** PACT-405 rewrote the page to say what holds, took in what was still true of ADR 0098, and deleted that page.
