@@ -46,6 +46,8 @@ const refuse = id => {
 };
 /** Whether a refusal says the item is there, in a locked keyring. */
 export const isLocked = e => e instanceof Refusal && e.id === 'store/locked';
+/** What forget says of a Secret Service beside a key folder that could not show whether it holds a token: a machine that needs the file store may never answer, or never unlock, so forget goes on. */
+export const unseenNote = e => `NOTE: ${e?.id === 'store/unlisted' ? 'the keyring is locked' : 'the Secret Service did not answer'}, so a token saved there before --store file may still be there`;
 /** Whether the store refuses this target as locked: for a forget that failed, to name the way out. */
 export function lockedAt(store, target) {
   try {
@@ -280,10 +282,11 @@ const secretService = (io, namespace) => ({ kind: 'secret-service', ...dualNames
 
 /**
  * The Secret Service as forget sees it beside a key folder. A value under either name is there, so read changes nothing
- * and refuses only when it found none and a name didn't answer, `store/locked` first: that one says a token is there. delete tries both names, whatever the first did.
+ * and refuses only when it found none and a name didn't answer, `store/locked` first: that one says a token is there. A
+ * locked keyring that lists none refuses `store/unlisted`. delete tries both names, whatever the first did.
  */
 function serviceToClear(io, namespace) {
-  const names = [secretServiceNames(io, namespace), packageNames(io, namespace)];
+  const names = [secretServiceNames(io, namespace, 'store/unlisted'), packageNames(io, namespace)];
   /** Calls each name in turn until one gives a value; a refusal waits until all were tried. */
   const each = (fn: (name: any) => any) => {
     let refused = null;
@@ -371,7 +374,9 @@ const B64_TEXT_RE = /^[A-Za-z0-9+/]+={0,2}$/;
  * Kept until the dual write ends (PACT-315 S10).
  */
 const SECRET_TOOL = '/usr/bin/secret-tool';
-function secretServiceNames(io, namespace) {
+/** Asks the default collection whether it is locked, which prompts for nothing. */
+const LOCKED_ARGS = ['--session', '--print-reply=literal', '--reply-timeout=5000', '--dest=org.freedesktop.secrets', '/org/freedesktop/secrets/aliases/default', 'org.freedesktop.DBus.Properties.Get', 'string:org.freedesktop.Secret.Collection', 'string:Locked'];
+function secretServiceNames(io, namespace, unlisted = 'store/locked') {
   const run = makeRun(io);
   // Each namespace's items carry their own pact-store value.
   const STORE = `the-pact-${namespace}`;
@@ -381,6 +386,8 @@ function secretServiceNames(io, namespace) {
     const r = tool(['search', 'pact-store', STORE, 'pact-target', t]);
     if (r.stdout.trim() !== '') refuse('store/locked');
     if (!r.ok && !(r.status === 1 && r.stderr.trim() === '')) refuse('store');
+    // What the list leaves out may still be there in a locked keyring, so the lock itself is asked too.
+    if (/\bboolean true\b/.test(run('/usr/bin/dbus-send', LOCKED_ARGS).stdout)) refuse(unlisted);
   };
   const read = t => {
     checkTarget(t);

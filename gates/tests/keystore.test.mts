@@ -255,20 +255,37 @@ for (const platform of ['linux']) {
 }
 
 // PACT-480: a locked keyring has its own refusal, under either name.
-test('on a locked Secret Service, a token under either name refuses store/locked, and a missing one reads as none', () => {
+test('a locked Secret Service refuses store/locked, whether or not it shows what it holds, and an unlocked one with nothing reads as none', () => {
   const locked = e => e instanceof Refusal && e.id === 'store/locked' && e.message === 'store/locked';
   for (const names of [['old'], ['new'], ['old', 'new']]) {
     for (const service of [false, true]) {
       const w = world('linux');
       if (names.includes('old')) OLD.linux(w).set(Buffer.from(SECRET));
       if (names.includes('new')) NEW(w).set(Buffer.from(SECRET));
-      for (const { fail } of [w.st, w.kr]) fail.add('locked');
       const store = makeStore(w.io, { namespace: 'signet', service });
-      for (const op of ['read', 'delete']) assert.throws(() => store[op](T), locked, `${names} ${op}, service ${service}`);
       const absent = 'the-pact/signet/codex/token';
-      assert.equal(store.read(absent), null);
-      store.delete(absent);
-      if (!service) assert.throws(() => store.write(absent, Buffer.from('v')), locked);
+      for (const how of ['locked', 'hidden']) {
+        for (const { fail } of [w.st, w.kr]) fail.add(how);
+        // Beside a key folder, a keyring that lists no such token is told apart from one that does.
+        for (const t of [T, absent]) {
+          const id = service && (t === absent || how === 'hidden') ? 'store/unlisted' : 'store/locked';
+          for (const op of ['read', 'delete']) assert.throws(() => store[op](t), (e: any) => e instanceof Refusal && e.id === id, `${how}, ${names} ${op} ${t}, service ${service}`);
+        }
+        if (!service && how === 'locked') assert.throws(() => store.write(absent, Buffer.from('v')), locked);
+        for (const { fail } of [w.st, w.kr]) fail.clear();
+      }
+      // No dbus-send to ask: the list still tells of a token under its old name.
+      if (names.includes('old')) {
+        for (const { fail } of [w.st, w.kr]) for (const no of ['locked', 'dbus-send']) fail.add(no);
+        for (const op of ['read', 'delete']) assert.throws(() => store[op](T), locked, `no dbus-send, ${names} ${op}, service ${service}`);
+        for (const { fail } of [w.st, w.kr]) fail.clear();
+      }
+      // Unlocked, and with no dbus-send to ask.
+      for (const no of ['none', 'dbus-send']) {
+        w.st.fail.add(no);
+        assert.equal(store.read(absent), null);
+        store.delete(absent);
+      }
     }
   }
   // An unlocked item one lookup missed: search prints its value, and the refusal carries none of it.
@@ -329,8 +346,8 @@ test('on a Secret Service, every old-name call carries its own namespace pact-st
     store.write(target, Buffer.from('v'));
     store.read(target);
     store.delete(target);
-    assert.deepEqual(w.st.spawns.map(([, args]) => args[0]), ['store', 'lookup', 'lookup', 'clear', 'search']);
-    for (const [, args] of w.st.spawns) assert.equal(args[args.indexOf('pact-store') + 1], value, args.join(' '));
+    assert.deepEqual(w.st.spawns.map(([, args]) => args[0]), ['store', 'lookup', 'lookup', 'clear', 'search', '--session']);
+    for (const [file, args] of w.st.spawns) if (file === '/usr/bin/secret-tool') assert.equal(args[args.indexOf('pact-store') + 1], value, args.join(' '));
   }
 });
 
@@ -470,7 +487,7 @@ test('real store: a locked keyring refuses store/locked, and unlocking gives the
     const { makeStore } = await import(${JSON.stringify(ks)});
     const store = makeStore({ platform: 'linux', env: process.env, home: process.env.HOME, tmp: tmpdir(), fs, spawn: spawnSync }, { namespace: 'signet' });
     if (process.env.STEP === 'write') store.write('${T}-new', Buffer.from('v'));
-    else for (const t of ['${T}', '${T}-new']) for (const op of ['read', 'delete']) try { store[op](t); console.log(op, 'ok'); } catch (e) { console.log(op, e.id); }`;
+    else for (const t of ['${T}', '${T}-new', '${T}-none']) for (const op of ['read', 'delete']) try { store[op](t); console.log(op, 'ok'); } catch (e) { console.log(op, e.id); }`;
   const script = `
     # Up to 10 s for a command to pass: the daemon answers a little after it starts.
     wait_for() { for i in $(seq 100); do "$@" > /dev/null 2>&1 && return; sleep 0.1; done; return 1; }
@@ -485,5 +502,5 @@ test('real store: a locked keyring refuses store/locked, and unlocking gives the
     unlock && wait_for secret-tool lookup $attrs && secret-tool lookup $attrs >> "$HOME/answers"`;
   const { DISPLAY, WAYLAND_DISPLAY, GNOME_KEYRING_CONTROL, ...env } = process.env;
   const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script], { env: { ...env, HOME: dir, XDG_RUNTIME_DIR: dir, XDG_DATA_HOME: join(dir, 'data'), NODE: process.execPath, CODE: code }, encoding: 'utf8', timeout: 60_000 });
-  assert.deepEqual(readFileSync(join(dir, 'answers'), 'utf8').trim().split('\n'), ['read store/locked', 'delete store/locked', 'read store/locked', 'delete store/locked', 'dg=='], r.stderr);
+  assert.deepEqual(readFileSync(join(dir, 'answers'), 'utf8').trim().split('\n'), [...Array(3).fill(['read store/locked', 'delete store/locked']).flat(), 'dg=='], r.stderr);
 });

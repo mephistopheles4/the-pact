@@ -32,7 +32,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Refusal, cleanEnv, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder } from './keystore.mts';
+import { Refusal, cleanEnv, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder, unseenNote } from './keystore.mts';
 import { depsRequire } from '../deps-load.mts';
 import { readArgs } from './args.mts';
 import { findProgram as lookUp, startProgram } from './program.mts';
@@ -665,7 +665,15 @@ async function childMint(io, p) {
         childSay(io, 'refused store/slow');
         return 1;
       }
-      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${await dropNew()}`);
+      // Two names, and one may have been written: unless the store still gives the old token, nothing holds it any more.
+      let kept = false;
+      try {
+        kept = old !== null && readRecord(io, p)?.token === old.token;
+      } catch {
+        // not known, so it is said
+      }
+      const lost = old && !kept && old.expires > io.now() ? ` lost=${new Date(old.expires).toISOString()}` : '';
+      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${await dropNew()}${lost}`);
       return 1;
     }
     // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
@@ -696,7 +704,7 @@ function childEnv(io, wait) {
 }
 
 const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
-const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?$/;
+const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?(?: lost=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
 
 /** The signet command line that runs the child, with references only. */
 export function signetArgs(io, p, entry) {
@@ -756,6 +764,11 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
     if (no[4] === 'failed') {
       say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
       if (no[5]) noteUnrevoked(io, p, no[5], true);
+    }
+    if (no[6]) {
+      say(io, `linear-app: the previous token was not revoked and may no longer be saved; it can work until ${no[6].slice(0, 10)}`, 'err');
+      say(io, rotateNext(p, entry), 'err');
+      noteUnrevoked(io, p, no[6], false);
     }
     if (no[1] === 'store' && io.credStore.kind === 'file') for (const path of leftTemps(io, NS, tokenTarget(p))) sayTemp(io, path);
     refuse(no[1]);
@@ -1480,7 +1493,7 @@ async function forget(io, p) {
       // folder: its token is likely the one that can't be reached.
       if (isLocked(e)) failed.push('token in the Secret Service');
       else if (!rec && name) unread = true;
-      if (!isLocked(e)) say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
+      if (!isLocked(e)) say(io, unseenNote(e));
     }
   }
   let gone = rec ? await revoke(io, rec.token) : 'none';
