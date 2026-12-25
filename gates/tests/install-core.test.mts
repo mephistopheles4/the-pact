@@ -1057,7 +1057,7 @@ test('#272 C8: no install record can make the install write or delete a path und
   assert.deepEqual(p.delete, []);
   assert.deepEqual(p.warnings, ['protected path in the install record, skipped: .pact/backups/b/CLAUDE.md']);
   // backup-source: a path the backup must copy that is no longer a plain file refuses before anything is made.
-  assert.throws(() => core.backupEntries({ copy: ['.claude/CLAUDE.md'], add: [], live: () => ({ exists: true, file: false, sha256: null }), record: null }), e => e instanceof core.Refusal && e.rule === 'backup-source');
+  assert.throws(() => core.backupEntries([{ path: '.claude/CLAUDE.md', harness: 'claude', writes: true, was: 'file', sha256: null, looks: [], leftOut: false }]), e => e instanceof core.Refusal && e.rule === 'backup-source');
 });
 
 /** Where the record's harness may write, and a record entry under the harness its path belongs to. */

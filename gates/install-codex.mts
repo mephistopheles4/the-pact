@@ -512,3 +512,24 @@ export function codexHandoffsPlan(text: string | null, { on, recorded, path, cre
   if (bad) return bad;
   return { next: bom + nextBody, action: 'removed', record: null, createdTable: false, refusal: null };
 }
+
+// ------------------------------------------------------------ what the final check reads in config.toml
+
+/**
+ * Whether config.toml's text holds the pact's own keys as the plan left them (PACT-470): each key of `env` with its
+ * value and `root` among the writable roots, and none of `envGone`, `rootGone` or, with `policyGone`, the old shell
+ * policy line. Everything else in the file is the owner's and is not read. False when the text can't be read.
+ */
+export function codexConfigHolds(text: string | null, { env, envGone, root, rootGone, policyGone }: { env: Record<string, string>, envGone: Record<string, string>, root: string | null, rootGone: string | null, policyGone: boolean }) {
+  let doc: any;
+  try {
+    doc = tomlParsers()!.parse((text ?? '').replace(/^\uFEFF/, ''));
+  } catch {
+    return false;
+  }
+  const set = doc.shell_environment_policy?.set;
+  const is = ([k, v]: [string, string]) => (k === CODEX_LOGIN_KEY ? String(doc[k]) === v : set?.[k] === v);
+  const roots = doc[CODEX_HANDOFFS_TABLE]?.writable_roots;
+  const has = (path: string) => Array.isArray(roots) && roots.includes(path);
+  return Object.entries(env).every(is) && !Object.entries(envGone).some(is) && (root === null || has(root)) && (rootGone === null || !has(rootGone)) && !(policyGone && text !== null && withoutShellPolicy(Buffer.from(text, 'utf8')) !== undefined);
+}

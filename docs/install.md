@@ -51,6 +51,7 @@ Claude Code session on your machine.
   - [Roll back to a release](#roll-back-to-a-release)
 - [Known limits](#known-limits)
 - [Undo an apply](#undo-an-apply)
+  - [What a backup can list](#what-a-backup-can-list)
 
 <!-- /toc -->
 
@@ -429,8 +430,8 @@ Every `--apply` first copies what it will replace into
 `~/.pact/backups/<name>/`, where `<name>` is the time in UTC and the
 commit the apply installs, such as `20261018T143005123Z-addaa8a`; the backup
 holds your files from before that commit. It copies each file it
-overwrites or deletes, `settings.json` when it merges or writes it, and the
-install record. A `manifest.json` lists each copy with its SHA-256, and each
+overwrites or deletes, each settings file it merges into, and the
+install record, all from the one list of files the apply changes. A `manifest.json` lists each copy with its SHA-256, and each
 file the apply adds as `absent`, so [Undo an apply](#undo-an-apply) can put
 everything back. If the copy can't be made in full, the apply refuses and
 changes nothing. An agent of yours that shares a pact agent's name is left as
@@ -444,6 +445,10 @@ the agent files it wrote and still holds as it wrote them.
   install keeps the ten newest, and each backup taken with no install record
   before it, such as your first install's, until you delete it. So ten applies
   push out an older backup: copy aside one you mean to keep.
+- **With agent-identity on,** a backup also covers the files the identity step
+  writes after the install. The step can write one through a link, which a
+  backup never copies: a dry-run `NOTE:` names such a file, and the install
+  goes on as usual. Keep a copy of your own if you may want to undo it.
 - **The copies are plain and unencrypted.** Your settings file can hold API
   keys, and a key you rotate stays in the old copies until they are pruned or
   you delete them. They take your system's default modes, and on Windows the
@@ -1815,25 +1820,24 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
    failure:
    - each path is relative to your home folder, with forward slashes and no `..`,
      and names its harness;
-   - each path is under `.pact/` or a harness's own rules file, agents,
-     commands or skills folder, or is `~/.codex/config.toml` or its hooks file
-     (`~/.codex/hooks.json`, `~/.gemini/config/hooks.json`, or the `hooks.file`
-     your own harness names under `harnesses.own` in `~/.pact/config.json`);
-     none is under `.pact/blocks/`, `.pact/presets/`,
+   - each path is in [What a backup can list](#what-a-backup-can-list), or is
+     your own harness's rules file, a file in its agents, commands or skills
+     folder, or the `hooks.file` it names under `harnesses.own` in
+     `~/.pact/config.json`;
+   - none is under `.pact/blocks/`, `.pact/presets/`,
      `.pact/backups/`, `.pact/handoffs/`, `.pact/config.json`,
      `.pact/builder.json` or a `.credentials` file, the paths the install
-     never touches; `.claude/settings.json` and `.pact/install.json` may be
-     listed;
+     never touches;
    - each `was: file` copy's SHA-256 matches its entry, by `sha256sum` or
      `shasum -a 256`, or `Get-FileHash` in PowerShell (compare ignoring case);
    - each `was: link` entry is a skill's name in a skills folder, and its
      `target` is `.pact/skills/` and that name;
    - each `was: absent` path, other than `settings.json` and
      `install.json`, is listed in your current
-     `~/.pact/install.json` (a hooks file under its `entries`; Codex's
-     `config.toml` by its `shellPolicy` mark; a skill under its `links` or,
-     where the folder was copied, as files below that path in its `files`), so a
-     planted
+     `~/.pact/install.json` (a shared file under its `entries`; a skill under
+     its `links` or, where the folder was copied, as files below that path in
+     its `files`), or is marked *not in the record* in
+     [What a backup can list](#what-a-backup-can-list), so a planted
      entry can't have you delete a file of your own. Whatever could plant one could also rewrite the
      record, so this narrows that path rather than closing it (threat model, The pact gets loosened).
      A hooks file is listed even if it already held your hooks, so step 5
@@ -1843,9 +1847,9 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
    link out first, as step 5 removes one, or the copy lands in
    `~/.pact/skills/`. Keep `settings.json`
    readable only by you: copy with `cp -p`, or run `chmod 600` after, on Linux
-   and macOS. Don't copy Codex's `config.toml` back, which would undo what you or
-   Codex wrote to it since, such as a tighter approval setting: change only the
-   pact's line, to match the backup's copy. Read a hooks file's copy before you
+   and macOS. A shared file has its own way back in
+   [What a backup can list](#what-a-backup-can-list): follow that instead where
+   it says to change only the pact's entries. Read a hooks file's copy before you
    copy it back, and stop on a command that neither you nor the pact set.
 5. **Delete each `was: absent` path** that is there. From Codex's,
    Antigravity's or your own harness's hooks file, take out only the hook whose
@@ -1855,8 +1859,10 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
    link, never through it: `rm "$HOME/<path>"` on Linux and macOS,
    `cmd /c rmdir "$HOME\<path>"` in PowerShell, with the path's slashes turned
    to backslashes, and no `-r` or `/s`. In a copied skill folder, delete the
-   files your record lists, then the empty folders. Delete Codex's `config.toml`
-   only if the pact's line is all it holds; else delete that line.
+   files your record lists, then the empty folders. From another shared file,
+   take out only the pact's entries, as
+   [What a backup can list](#what-a-backup-can-list) names them, and delete the
+   file only if nothing else is left in it.
 6. **Make each `was: link` entry again:**
    `ln -s "$HOME/<target>" "$HOME/<path>"`, or
    `New-Item -ItemType Junction -Path "$HOME\<path>" -Target "$HOME\<target>"`
@@ -1868,6 +1874,40 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
    no `settings.json` warning names a command-running key you didn't set. Stop
    on one.
 
+### What a backup can list
+
+A path ending in `/` stands for every file in that folder. These hold the
+pact's own files alone, so each is copied back or deleted whole:
+
+| Path | What it is |
+| --- | --- |
+| `.pact/` | the pact's files and the install record |
+| `.claude/CLAUDE.md`, `.codex/AGENTS.md`, `.gemini/AGENTS.md` | each harness's rules file |
+| `.claude/agents/`, `.codex/agents/`, `.gemini/config/agents/` | the pact's agents |
+| `.claude/commands/` | the pact's commands |
+| `.agents/skills/`, `.gemini/config/skills/` | the skill links, or the copied skills |
+| `.codex/rules/pact-cleaner.rules` | Codex's rules for the cleaner; *not in the record* |
+| `.codex/rules/pact-identity.rules` | Codex's rules for the agent's app; *not in the record* |
+
+Under `.pact/`, the agent-identity step's files are *not in the record* either:
+`github.json`, `identity.json`, `gh-app-<harness>.gitconfig` and the files in
+`gh-app-auth/`. A backup can list one as `absent` that was never made: with
+nothing at the path, there is nothing to do.
+
+These you share with the pact, or with a program that writes to them:
+
+| Path | How to put it back |
+| --- | --- |
+| `.claude/settings.json` | copy it back |
+| `.codex/hooks.json`, `.gemini/config/hooks.json` | copy it back, once you have read it |
+| `.codex/config.toml` | never copy it back, which would undo what you or Codex wrote since, such as a tighter approval setting. Change only the pact's entries to match the backup's copy: the keys the pact set under `[shell_environment_policy.set]` (your record lists them), `allow_login_shell`, an older install's `shell_environment_policy.ignore_default_excludes` line, and the `.pact/handoffs` path in `writable_roots` |
+| `.gemini/config/config.json` | never copy it back, since Antigravity keeps your own grants in it. In `userSettings.globalPermissionGrants.allow`, change only the grants that name a `.pact` path or `gh app-auth`, and the `read_file` ones for `.pact` and Node's folder, to match the backup's copy; *not in the record* on Windows |
+| `.gemini/antigravity-cli/settings.json` | the same grants, in `permissions.allow`, and `statusLine`; *not in the record* when it holds the grants alone |
+| `.config/gh/extensions/gh-app-auth/config.yml` | copy it back. It is gh-app-auth's settings for Antigravity's app; *not in the record* |
+
+With agent-identity on, gh also holds the program gh-app-auth, which no backup
+copies. To take it out, run `gh extension remove app-auth`.
+
 **Full uninstall.** Pick the oldest backup that lists `install.json` as
 `absent`, the first by name: your first install's. Run step 3's checks on it
 while your current record is still there; there, a `was: absent` path your
@@ -1878,8 +1918,8 @@ taken that way, or you deleted the first one, follow Installed before backups.
 Then remove what your current record lists, a guard added by a later apply
 included: every file under `files`, every skill link under `links` (as step 5
 removes one), the pact's hook in each guard hooks file under `entries` (as step
-5 does), Codex's policy line if `shellPolicy` is marked, and
-`.pact/install.json`. Hold each path to step 3's first two checks, and each link
+5 does), the pact's entries in each other shared file, and
+`.pact/install.json`. Hold each path to step 3's first three checks, and each link
 to a target of `.pact/skills/` and its name, and stop on any other. Delete the
 folders a copied skill leaves empty. Then do
 steps 4 to 6 with that backup. A path under the removed record's `files` (note

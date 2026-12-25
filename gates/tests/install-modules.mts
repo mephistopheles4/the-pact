@@ -11,11 +11,12 @@ import * as guard from '../install-guard.mts';
 import * as hooks from '../install-hooks.mts';
 import * as identity from '../install-identity-core.mts';
 import * as json from '../install-json.mts';
+import * as list from '../install-list.mts';
 import * as renders from '../install-renders.mts';
 import * as request from '../install-request.mts';
 import * as settings from '../install-settings.mts';
 
-export const core = { ...base, ...request, ...renders, ...files, ...json, ...settings, ...hooks, ...guard, ...identity, ...codex, ...antigravity, ...backup };
+export const core = { ...base, ...request, ...renders, ...files, ...json, ...settings, ...hooks, ...guard, ...identity, ...codex, ...antigravity, ...backup, ...list };
 
-const names = [base, request, renders, files, json, settings, hooks, guard, identity, codex, antigravity, backup].flatMap(m => Object.keys(m));
+const names = [base, request, renders, files, json, settings, hooks, guard, identity, codex, antigravity, backup, list].flatMap(m => Object.keys(m));
 if (names.length !== Object.keys(core).length) throw new Error(`two install modules export ${names.filter((n, i) => names.indexOf(n) !== i).join(', ')}`);
