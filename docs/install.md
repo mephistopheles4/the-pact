@@ -1898,13 +1898,14 @@ own files there are never listed. Each of these is copied back or deleted whole:
 | `.codex/rules/pact-identity.rules` | Codex's rules for the agent's app; *not in the record* |
 
 Under `.pact/`, the agent-identity step's files are *not in the record* either:
-`github.json`, `identity.json` and the files in `gh-app-auth/`. A backup can list one as `absent` that was never made: with
-nothing at the path, there is nothing to do.
+`github.json`, `identity.json` and the files in `gh-app-auth/`. A backup can
+list one as `absent` that was never made: with nothing at the path, there is
+nothing to do.
 
-These you share with the pact, or with a program that writes to them:
-
-Where the backup lists one as `absent`, take out only the entries its row names,
-and delete the file only if nothing else is left in it.
+You share these with the pact, or with a program that writes to them. Where the
+backup lists one as `absent`, take out only the entries its row names, and
+delete the file only if nothing else is left in it, unless the row says
+otherwise:
 
 | Path | How to put it back |
 | --- | --- |
@@ -1929,8 +1930,8 @@ through each path marked *not in the record* in
 one that was `absent`. Then pick the oldest backup that lists `install.json` as
 `absent`, the first by name: your first install's. Run step 3's checks on it
 while your current record is still there; there, a `was: absent` path your
-current record doesn't list passes if it isn't on disk, and one that is on disk
-and unlisted is yours to leave alone. A backup taken after you moved the record
+current record doesn't list passes if it isn't on disk, and one that is on disk,
+unlisted and not marked *not in the record* is yours to leave alone. A backup taken after you moved the record
 aside (Updating later) is not your first install's: if every such backup was
 taken that way, or you deleted the first one, follow Installed before backups.
 Then remove what your current record lists, a guard added by a later apply
