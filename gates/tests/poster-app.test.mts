@@ -530,35 +530,48 @@ const LATER = '2026-11-12T01:02:03Z';
 const personPin = (person: any = JO) => JSON.stringify({ owner: { login: OWNER, id: IDS.owner }, person, apps: { claude: appEntry('claude') } });
 const quoting = { kind: 'issue', title: 'A plain title', quote: [{ text: WORDS, source: 'tracker', comment: 4001, when: '2026-11-11', role: 'both' }], intent: { text: 'I read it so.', status: 'pending' } };
 /** A quoted comment and a cited decision, both by `user` and last changed at `updated`, under a pin that names a person. */
-const personWorld = (t, user, { updated = AT, mark = MARK, pin = personPin() } = {}) => setup(t, {
+const personWorld = (t, user, { updated = AT as string | undefined, created = AT as string | undefined, mark = MARK, pin = personPin(), item = ask(), cited = {} } = {}) => setup(t, {
   home: makeHome(t, { pin }),
   gh: { items: {
-    [`repos/${TARGET}/issues/5`]: { number: 5, body: ask(), user: { login: BOT } },
-    [`repos/${TARGET}/issues/comments/4001`]: { id: 4001, user, issue_url: `${API}/issues/5`, body: WORDS, created_at: AT, updated_at: updated },
-    [`repos/${TARGET}/issues/comments/7001`]: { ...decisionItem({ mark }), user, created_at: AT, updated_at: updated },
+    [`repos/${TARGET}/issues/5`]: { number: 5, body: item, user: { login: BOT } },
+    [`repos/${TARGET}/issues/comments/4001`]: { id: 4001, user, issue_url: `${API}/issues/5`, body: WORDS, created_at: created, updated_at: updated },
+    [`repos/${TARGET}/issues/comments/7001`]: { ...decisionItem({ mark }), user, created_at: created, updated_at: updated, ...cited },
   } },
 });
+/** An issue the poster wrote with the tracker quote, read-back pending, and the edit that carries that quote again. */
+const requoting = { issue: 5, quote: quoting.quote, intent: quoting.intent };
+const quotedItem = async t => {
+  const s = personWorld(t, JO);
+  const r = await run(t, s, 'issue', quoting);
+  assert.equal(r.code, 0, text(r));
+  return sent(s).body;
+};
 
+// PACT-418 C4
 test('PACT-418 claim 4: with a person pinned, that person\'s unedited comment is taken for post/tracker and edit/confirm', async t => {
-  for (const [surface, doc] of [['issue', quoting], ['issue-edit', confirmDoc]] as const) {
-    const s = personWorld(t, JO);
+  const item = await quotedItem(t);
+  for (const [surface, doc, opts] of [['issue', quoting, {}], ['issue-edit', requoting, { item }], ['issue-edit', confirmDoc, {}]] as const) {
+    const s = personWorld(t, JO, opts);
     const r = await run(t, s, surface, doc);
     assert.equal(r.code, 0, `${surface}: ${text(r)}`);
     assert.equal(s.gh.writes().length, 1);
   }
 });
 
+// PACT-418 C4, C9
 test('PACT-418 claim 4: with a person pinned, another member, the person\'s login under another id, an edited comment and the bot are refused, each with its way out', async t => {
+  const item = await quotedItem(t);
   const rows = [
     ['another member', { login: 'sam', id: 1000006 }, {}, 'quote[0].comment', 'intent.comment (person)'],
     ['the login under another id', { ...JO, id: 1000006 }, {}, 'quote[0].comment', 'intent.comment (person)'],
     ['the organization\'s own login', { login: OWNER, id: IDS.owner }, {}, 'quote[0].comment', 'intent.comment (person)'],
     ['an edited comment', JO, { updated: LATER }, 'quote[0].comment (edited)', 'intent.comment (edited)'],
+    ['a comment with no times', JO, { created: undefined, updated: null as any }, 'quote[0].comment (edited)', 'intent.comment (edited)'],
     ['the bot, with its heard mark', { login: BOT, id: IDS.bot }, { mark: HEARD }, 'quote[0].comment', 'intent.comment (person)'],
   ] as const;
   for (const [what, user, opts, tracker, confirm] of rows) {
-    for (const [surface, doc, rule, where] of [['issue', quoting, 'post/tracker', tracker], ['issue-edit', confirmDoc, 'edit/confirm', confirm]] as const) {
-      const s = personWorld(t, user, opts);
+    for (const [surface, doc, rule, where] of [['issue', quoting, 'post/tracker', tracker], ['issue-edit', requoting, 'post/tracker', tracker], ['issue-edit', confirmDoc, 'edit/confirm', confirm]] as const) {
+      const s = personWorld(t, user, doc === requoting ? { ...opts, item } : opts);
       const r = await run(t, s, surface, doc);
       assert.ok(refusedBy(r, rule, where), `${what}, ${surface}: ${text(r)}`);
       const next = NEXT_FOR[`${rule} ${where.replace('[0]', '[n]')}`] ?? NEXT_FOR[rule];
@@ -566,20 +579,33 @@ test('PACT-418 claim 4: with a person pinned, another member, the person\'s logi
       assert.equal(s.gh.writes().length, 0, `${what}, ${surface}`);
     }
   }
+  // The person's own comment in the wrong form gets the form, not the advice it just followed.
+  for (const [what, cited] of [['a plain yes', { body: 'Yes, confirmed: that is what I meant.' }], ['another issue', { issue_url: `${API}/issues/6` }], ['another item answered', { body: decisionItem({ mark: MARK }).body.replace('Answers: issue 5.', 'Answers: issue 6.') }]] as const) {
+    const s = personWorld(t, JO, { cited });
+    const r = await run(t, s, 'issue-edit', confirmDoc);
+    assert.ok(refusedBy(r, 'edit/confirm', 'intent.comment (form)'), `${what}: ${text(r)}`);
+    assert.equal(r.lines.at(-2), NEXT_FOR['edit/confirm intent.comment (form)'], what);
+    assert.equal(s.gh.writes().length, 0, what);
+  }
+  assert.match(NEXT_FOR['edit/confirm intent.comment (form)'], /Owner decision, from chat\..*Answers:.*Signed:/);
+  assert.match(NEXT_FOR['post/tracker'], /the pinned person's/);
   assert.match(NEXT_FOR['post/tracker quote[n].comment (edited)'], /new comment/);
   assert.match(NEXT_FOR['edit/confirm intent.comment (edited)'], /new comment/);
   assert.match(NEXT_FOR['edit/confirm intent.comment (person)'], /pending/);
 });
 
+// PACT-418 C3
 test('PACT-418 claim 3: with no person pinned, an edited comment by the owner\'s login under any id still passes, and the bot\'s heard decision still confirms', async t => {
   const pin = pinText({ claude: appEntry('claude') });
-  for (const [surface, doc, user, mark] of [['issue', quoting, { login: OWNER, id: 5 }, MARK], ['issue-edit', confirmDoc, { login: OWNER, id: 5 }, MARK], ['issue-edit', confirmDoc, { login: BOT, id: 5 }, HEARD]] as const) {
-    const s = personWorld(t, user, { updated: LATER, mark, pin });
+  const item = await quotedItem(t);
+  for (const [surface, doc, user, mark] of [['issue', quoting, { login: OWNER, id: 5 }, MARK], ['issue-edit', requoting, { login: OWNER, id: 5 }, MARK], ['issue-edit', confirmDoc, { login: OWNER, id: 5 }, MARK], ['issue-edit', confirmDoc, { login: BOT, id: 5 }, HEARD]] as const) {
+    const s = personWorld(t, user, { updated: LATER, mark, pin, ...(doc === requoting ? { item } : {}) });
     const r = await run(t, s, surface, doc);
     assert.equal(r.code, 0, `${surface} by ${user.login}: ${text(r)}`);
   }
 });
 
+// PACT-418 C8
 test('PACT-418 claim 8: a person of the wrong shape stops the post with pin/check, and nothing is sent', async t => {
   for (const bad of [null, 'jo', { login: 'jo' }, { ...JO, id: '1000005' }, { ...JO, login: 'bad login' }, { ...JO, type: 'User' }]) {
     const s = setup(t, { home: makeHome(t, { pin: personPin(bad) }) });

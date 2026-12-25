@@ -404,7 +404,7 @@ export const NEXT_FOR = Object.freeze({
   'identity-app-id': IDENTITY_SETUP,
   'identity-app-events': "NEXT: the owner turns off the app's webhook and every event on its GitHub page, then runs the install again.",
   'identity-pin-owner': `NEXT: set up every provider's app for the same owner, or move ~/.pact/github.json aside, ${DRY_AGAIN}`,
-  'identity-pin-person': `NEXT: sign gh in as the pinned person the line names, or, to name another, sign in as them and move ~/.pact/github.json aside, ${DRY_AGAIN}`,
+  'identity-pin-person': `NEXT: whose words count is the owner's choice, so an agent session stops here and tells the owner. The owner signs gh in, in their own terminal, as the pinned person the line names, or, to have the pin made again, moves ~/.pact/github.json aside, ${DRY_AGAIN}`,
   'identity-readback': IDENTITY_AGAIN,
   'identity-write': IDENTITY_AGAIN,
   'identity-env': `NEXT: take the env setting the line names out of settings.json, ${DRY_AGAIN}`,

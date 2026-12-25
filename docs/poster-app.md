@@ -67,9 +67,13 @@ hold it: `post/owned-line`), and an item that holds one isn't edited
 `edit/confirm` accepts a decision by the pin's owner with the owner's mark, or by
 the bot with a `Heard in chat by <label>.` line naming its own signature label;
 a mark under the other author, or naming another label, is refused. With a
-person pinned, only that person's own comment confirms: the organization's
-owners can write as the bot. A read-back confirmed only in chat then stays
-`pending`, which holds up no work.
+person pinned, only that person's own unedited comment moves a read-back from
+`pending`, since the organization's owners can write as the bot. A read-back
+confirmed only in chat then stays `pending`, which holds up no work. `where` is
+then `intent.comment (person)` for another author, `intent.comment (edited)` for
+an edited comment and `intent.comment (form)` for one that isn't a whole
+decision on the item; an edited quote is `post/tracker` at
+`quote[n].comment (edited)`.
 
 ## Rule ids
 

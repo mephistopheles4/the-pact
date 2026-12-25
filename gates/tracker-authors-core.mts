@@ -28,8 +28,8 @@
 // PR as pull:<n>@<head sha>, joined by single spaces; "none" when no flag is
 // true. A pending review, unsubmitted and seen only by its author, is left out.
 //
-// With an agent app pinned (#599, S4 and S9.7), the pinned person, else
-// the pinned owner's account, is the owner and a pinned app's PR can be insiders' code. An app counts as
+// With an agent app pinned (#599, S4 and S9.7), the account whose words count
+// is the pin's `person`, else its `owner`, and a pinned app's PR can be insiders' code. An app counts as
 // pinned only when ~/.pact/github.json exists and a provider's gh-app-auth
 // config is in place (PACT-287 S3.D10); the command line reads both and hands
 // them to check() as { text, config }. Without both, nothing here changes. The pin is checked against GitHub's own records on every run, under

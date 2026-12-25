@@ -207,7 +207,12 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const owner = { login: onGitHub.owner.login, id: onGitHub.owner.id };
     say(`${botLogin} (app ${app.app_id}): owned by ${owner.login}, key in the keyring, no events`);
     // An organization writes no comment, so its app is pinned with the signed-in person, whose words count.
-    const person = onGitHub.owner.type === 'Organization' ? identityPart.identityPerson(api('user', 'identity-read')) ?? stop('identity-read', "GitHub's answer for the account gh is signed in as is not a person's account with a login and an id; sign gh in as yourself.") : null;
+    const user = onGitHub.owner.type === 'Organization' ? api('user', 'identity-read') : null;
+    const person = identityPart.identityPerson(user);
+    if (onGitHub.owner.type === 'Organization' && !person) {
+      const { why, next } = identityPart.identityPersonProblem(user);
+      stop('identity-read', why, next);
+    }
 
     // The pin record and the agent gitconfig, each written whole, then the read-back (S3.D3, S3.D6).
     const pinFile = at(home, '.pact/github.json');

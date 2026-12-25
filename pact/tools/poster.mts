@@ -1596,13 +1596,15 @@ function askChecks(plan, ask) {
  * comment by another author is read no further. `who` names the logins:
  * `owner` wrote an owner's decision, and in app mode `bot` wrote a "Heard in
  * chat by" decision (#599, S8); each is read by its own mark and no other.
- * With a person pinned `who` has no `bot`, and personal() is asked too.
+ * `who.owner` is the account whose words count: the pinned person, else the
+ * pin's owner. With a person pinned `who` has their `id` and no `bot`, and the
+ * comment must be unedited (editedUnder).
  */
 function confirmChecks(plan, ask, who, io, ctx) {
   // The item's own number, and the line a decision answering it carries. A review thread reply is no ask item, so no decision answers one: refused before any read.
   const own = { 'issue-edit': ['issue', plan.issue], 'pull-request-edit': ['pull request', plan.pr], 'issue-comment-edit': ['comment', plan.comment] }[plan.surface];
   if (own === undefined) return { refusals: [{ rule: 'edit/confirm', where: 'intent.comment' }] };
-  const refusals = [{ rule: 'edit/confirm', where: who.id === undefined ? 'intent.comment' : 'intent.comment (person)' }];
+  const refusals = [{ rule: 'edit/confirm', where: who.id === undefined ? 'intent.comment' : 'intent.comment (form)' }];
   const read = reader(io)(ghArgs('GET', `repos/${plan.repo.owner}/${plan.repo.name}/issues/comments/${plan.intent.comment}`, false));
   if (!read.ok) return { lines: [saidLine(read.stderr, ctx), 'RESULT: unavailable'] };
   const item = parseJson(read.stdout);
@@ -1610,7 +1612,7 @@ function confirmChecks(plan, ask, who, io, ctx) {
   if (!usable) return { lines: ['the cited comment read could not be read', 'RESULT: unavailable'] };
   const byOwner = byPerson(item, who);
   const byBot = who.bot !== undefined && item.user.login === who.bot;
-  if (!byOwner && !byBot) return { refusals };
+  if (!byOwner && !byBot) return who.id === undefined ? { refusals } : { refusals: [{ rule: 'edit/confirm', where: 'intent.comment (person)' }] };
   if (editedUnder(item, who)) return { refusals: [{ rule: 'edit/confirm', where: 'intent.comment (edited)' }] };
   const number = plan.surface === 'pull-request-edit' ? plan.pr : plan.issue;
   if (item.issue_url.toLowerCase() !== `https://api.github.com/repos/${plan.repo.owner}/${plan.repo.name}/issues/${number}`.toLowerCase()) return { refusals };
@@ -1924,7 +1926,8 @@ export const NEXT_FOR = Object.freeze({
   'edit/ask item': "NEXT: the item holds the owner's words, but its last lines aren't the read-back, a blank line and the signature, so an edit would drop them. Someone changed it by hand: ask the owner to move what was added there above `## Why this exists` on GitHub, then edit; or post a new comment instead.",
   'edit/status': "NEXT: a read-back moves only from pending to confirmed or corrected, and the move names the owner's decision comment in intent.comment. To leave it, send the item's own status, comment and corrected text unchanged.",
   'edit/confirm': "NEXT: intent.comment must be this login's own decision comment on this item's issue or pull request, an ask item the owner confirmed in chat that names this item in Answers:. Post that decision first, then edit.",
-  'edit/confirm intent.comment (person)': "NEXT: an organization owns this app, so only the pinned person's own unedited decision comment on this item confirms a read-back, never one the app posted. Leave the read-back pending, which holds up no work, until that person posts the decision from their own GitHub account and intent.comment names it.",
+  'edit/confirm intent.comment (person)': "NEXT: an organization owns this app, so only the pinned person's own unedited decision comment moves a read-back, never one the app posted. Leave the read-back pending, which holds up no work.",
+  'edit/confirm intent.comment (form)': "NEXT: the pinned person wrote this comment, but a plain yes moves no read-back. It takes a whole decision in the poster's layout, on this item's own issue or pull request: `Owner decision, from chat.` as its first line, an `Answers:` line naming this item, the owner's words, the same intent text (or the corrected one) with `Read-back: confirmed in this session's chat.`, and exactly one `Signed:` line. Leave the read-back pending, which holds up no work.",
   'edit/confirm intent.comment (edited)': "NEXT: the decision comment was edited, and in an organization's repo others can edit it. Ask the pinned person to post the decision again as a new comment and name that one in intent.comment; leave the read-back pending meanwhile.",
   'post/missing intent': "NEXT: a post with a quote needs its Understood intent: give `intent` ({ text, status }), what you took the owner's words to mean. If there is nothing to read into them, give `intent_skip` instead, one line saying why, and no `intent`.",
   'post/field intent_skip': 'NEXT: give `intent` or `intent_skip`, never both, and no `intent_skip` on a decision, on a post with no quote or beside `no_block`. Keep the one that fits and post again.',
@@ -1953,7 +1956,7 @@ export const NEXT_FOR = Object.freeze({
   'post/signer': "NEXT: a `status` post signs `status-<issue>`, with the number of the issue it sits on; every other kind signs your session's label, never one starting `status-`.",
   'post/status': "NEXT: a new post's read-back can't be `corrected`, and is `confirmed` only when there is a quote and every quote is from chat; a decision from chat is posted `confirmed`, never `pending`. Fix `intent.status` and run again.",
   'post/when': "NEXT: a passage's `when` is a real date as `YYYY-MM-DD`, with no time of day, and no later than tomorrow in UTC.",
-  'post/tracker': "NEXT: a `tracker` passage quotes this login's own comment in this repo, word for word, with at least 20 characters outside its `[left out]` spans, no touching spans and at most three. Fix the passage, or give its source as chat or relayed.",
+  'post/tracker': "NEXT: a `tracker` passage quotes a comment in this repo by the owner's own account (with an organization's app, the pinned person's), never the app's, word for word, with at least 20 characters outside its `[left out]` spans, no touching spans and at most three. Fix the passage, or give its source as chat or relayed.",
   'post/tracker quote[n].comment (edited)': "NEXT: the quoted comment was edited, and in an organization's repo others can edit it. Ask the pinned person to post the words again as a new comment and quote that one, or give the passage's source as chat or relayed.",
   'post/owned-line': "NEXT: take the poster's own line (a signature, a decision mark, or a label or heading of the owner's words) out of the named field; the poster writes them. The read-back fields take no heading or fence either.",
   'post/owned-line quote[n].offer': "NEXT: an offer is the agent's words, so it can't hold a line the poster writes, such as a signature, a label or a decision mark, or the words \"owner decision\". Put `[left out]` in place of that part, and never reword the rest.",

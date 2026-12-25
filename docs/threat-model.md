@@ -248,7 +248,7 @@ flowchart LR
 - with `signet` on, for each provider set up with 1Password: its service-account token, sent to 1Password on every `op` call, the items each `run` reads or `list --item` names, and the device and client details `op` sends; each use's reason stays in signet's local log
 - with `linear-app` on: each mint sends a provider's Linear client id and secret, through signet, to Linear's token endpoint, a mint that replaces a token, a mint that is refused, and `forget` send the token in question to Linear's revoke endpoint, and every Linear connector call sends that provider's Linear token to Linear's MCP endpoint
 - while a usage line is set, the background usage check: Claude Code asks Anthropic, and `agy` asks Google, for the account's usage, each with its own sign-in and with no one asking at that moment; `agy` answers for the account it is signed in to
-- with `agent-identity` on, the apply's identity step: `gh` installs gh-app-auth from GitHub and reads `users/` and `apps/` as the owner, and gh-app-auth's `exec` reads the app's installation as the app
+- with `agent-identity` on, the apply's identity step: `gh` installs gh-app-auth from GitHub and reads `users/`, `apps/` and, for an organization's app, `user` as the owner, and gh-app-auth's `exec` reads the app's installation as the app
 
 **Controls:**
 

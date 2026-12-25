@@ -43,9 +43,9 @@ provider you use:
    more; every token the app gets carries every permission you grant it.
    Keep it private unless it must work on
    [another account](#another-account). Use an app you own, or one an
-   [organization](#an-organizations-app) owns: the pact takes the person who
-   owns the app for you, so with someone else's app, only their comments count
-   as the owner's words.
+   [organization](#an-organizations-app) owns. With a person's app, only the
+   comments of the person who owns it count as the owner's words, so don't use
+   someone else's. With an organization's, only yours do.
 2. **Make a fresh private key** on the app's page. GitHub downloads it as a
    `.pem` file.
 3. **Install the app** on selected repositories or on all of them. On all of
@@ -102,7 +102,8 @@ the organization example-org owns the app; only jo's comments count as the owner
 - **Read that line.** At the first apply nothing else checks the account, so a
   shared login that `gh` was signed in as becomes the person. The same holds
   whenever the pin is made again: after a rollback, after turning the switch
-  off and on, or when the file can't be read.
+  off and on, or when the file can't be read; and at the first apply that names
+  a person, for an organization's app already set up.
 - **Later applies hold the person** by account id. With `gh` signed in as
   someone else, the apply refuses and leaves the pin as it was. A new login on
   the same account is taken up.
@@ -110,13 +111,16 @@ the organization example-org owns the app; only jo's comments count as the owner
   computer is the person there, and only there.
 - **Colleagues can edit your comments,** in a repository they can write to, and
   GitHub still shows you as the author. So the poster takes only a comment of
-  yours that was never edited. To fix one, post a new one.
+  yours that GitHub doesn't show as edited. To fix one, post a new one.
 - **The organization's owners can write as its app,** since they can make a key
-  for it. So what the app posts never confirms a read-back: one you confirmed
-  only in chat stays pending until you confirm it in your own GitHub comment. A
-  pending read-back holds up no work.
+  for it. So what the app posts never confirms a read-back, and one you confirmed
+  only in chat normally stays pending, which holds up no work. A plain "yes" in
+  your own comment doesn't move it either: that takes a whole decision in the
+  poster's layout, [typed by you](poster.md).
 - **The app's pull requests still count as insiders' code,** so whoever can
   make a key for the app can open one that a session checks out and runs.
+- **A company-managed login isn't supported.** It holds an underscore, which the
+  pin can't, so the apply refuses.
 - **GitHub may hide a private app** from a member who doesn't manage it. The
   apply then refuses: ask an owner of the organization to make you a manager of
   the app.

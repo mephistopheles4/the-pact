@@ -232,17 +232,23 @@ export function identityPerson(user): { login: string, id: number } | null {
 }
 /** What the step prints of an organization's app: the first apply takes the signed-in account, so this line is what shows a wrong one. */
 export const identityPersonLine = (owner: { login: string }, person: { login: string }) => `the organization ${owner.login} owns the app; only ${person.login}'s comments count as the owner's words. If that isn't you: sign gh in as yourself, move ~/.pact/github.json aside, and apply again.`;
+/** Why `gh`'s account can't be the person, with its way out. A login a company manages holds an underscore, which no login in the pin can. */
+export const identityPersonProblem = (user): { why: string, next: string } => user?.type === 'User' && typeof user.login === 'string' && user.login.includes('_')
+  ? { why: `gh is signed in as ${JSON.stringify(user.login)}, a login with an underscore, as company-managed accounts have, and the pin can't hold one.`, next: 'NEXT: the owner signs gh in, in their own terminal, with a GitHub account of theirs that no company manages, or turns agent-identity off; then run the dry run again and apply with the command it prints.' }
+  : { why: "GitHub's answer for the account gh is signed in as is not a person's account with a login and an id.", next: 'NEXT: the owner signs gh in as themselves, in their own terminal: gh auth login; then run the dry run again and apply with the command it prints.' };
 /** The way out when `gh` can't read the app: GitHub may hide an organization's private app from a member who doesn't manage it. */
-export const IDENTITY_APP_UNSEEN_NEXT = "NEXT: check which account gh is signed in as, and for an organization's private app, ask an owner there to make you a manager of it; then run the dry run again and apply with the command it prints. Only a missing sign-in needs the owner: gh auth login, in their own terminal.";
+export const IDENTITY_APP_UNSEEN_NEXT = "NEXT: the owner checks, in their own terminal (gh auth status), which account gh is signed in as, and for an organization's private app, asks an owner there to make them a manager of it; then run the dry run again and apply with the command it prints. Only a missing sign-in needs the owner: gh auth login, in their own terminal.";
 
 /**
  * github.json's next text with one provider's app pinned (PACT-287 S3.D6), the other providers kept, or a refusal
- * ({ rule, why }) when the file already pins another owner or another person. `person` is null for a personal app.
+ * ({ rule, why }) when the file already pins another owner or another person, or pins a person where none is given
+ * now, so a pinned person is never dropped. `person` is null for a personal app.
  */
 export function identityPinNext(text: string | null, owner: { login: string, id: number }, person: { login: string, id: number } | null, provider: string, app: { app_id: number, slug: string, bot_login: string, bot_id: number }) {
   const was = text === null ? null : identityPin(text);
   if (was && was.owner.id !== owner.id) return { refusal: { rule: 'identity-pin-owner', why: '.pact/github.json pins another owner than the account that owns this app.' } };
   if (person && was?.person && was.person.id !== person.id) return { refusal: { rule: 'identity-pin-person', why: `.pact/github.json pins ${was.person.login} as the person whose words count, and gh is signed in as ${person.login}.` } };
+  if (!person && was?.person) return { refusal: { rule: 'identity-pin-person', why: `.pact/github.json pins ${was.person.login} as the person whose words count, and GitHub doesn't say an organization owns this app.` } };
   const apps = { ...(was ? was.apps : {}), [provider]: app };
   const sorted = Object.fromEntries(PIN_PROVIDERS.filter(p => Object.hasOwn(apps, p)).map(p => [p, apps[p]]));
   return { text: `${JSON.stringify({ owner, ...(person ? { person } : {}), apps: sorted }, null, 2)}\n` };
