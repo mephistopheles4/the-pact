@@ -8,7 +8,7 @@ PACT-320, from the PACT-313 experiment. `builder/build.mts` used to build the pa
 - **ESM output with a `'use strict'` banner.** The page module exports nothing, so the output is plain top-level statements. The gate's page tests run the script in a `node:vm` context and read those top-level names, and the banner keeps strict mode.
 - **Tree-shaking on, with `pure: ['Object.freeze']`.** This keeps unused frozen lists from `gates/install-core.mts` out of the page without editing the gate.
 - **The data goes in after bundling.** The module reads `globalThis.PACT_DATA`, which `define` turns into a slot string. The build puts the data between the pact-data marks there, so esbuild never prints a builder file's text.
-- **The page script takes only the kit's folders:** inputs under `builder/`, `gates/` and `harnesses/`, plus `env-glob` and `github-commands` from `pact/guard/`. Any other input is refused. An error from a file outside the root names only that file.
+- **The page script takes only the kit's folders:** inputs under `builder/`, `gates/` and `harnesses/`, plus `github-commands` from `pact/guard/`. Any other input is refused. An error from a file outside the root names only that file.
 - **The strict JSON reader is `gates/strict-json.mts`.** It moved out of `gates/shared.mts`, so no module the page imports loads a package or a `node:` built-in (decision 428 of the lead session, recorded as a spec change on PACT-320).
 - **The service's `node` is Node's own.** esbuild-wasm starts its service as bare `node` from the working folder. The build puts Node's folder first on PATH and makes the root the working folder, then restores both.
 
@@ -27,3 +27,4 @@ PACT-320, from the PACT-313 experiment. `builder/build.mts` used to build the pa
 ## How this was decided
 
 - **2026-12-24.** PACT-409: the list of files the page script may take names both modules from `pact/guard/`.
+- **2026-12-25.** PACT-466: the list names only `github-commands`, since nothing the page or the kit loads imports `env-glob`.

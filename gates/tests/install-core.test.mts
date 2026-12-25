@@ -1683,7 +1683,7 @@ test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers an
   const lone = await import(pathToFileURL(join(root, 'gates', 'install-core.mjs')).href);
   assert.equal(typeof lone.parseRecord, 'function');
   // The Codex plan is no part of the kit: its module, and those it imports that the kit lacks.
-  for (const rel of ['gates/install-codex.mjs', 'gates/install-identity-core.mjs', 'gates/install-json.mjs']) {
+  for (const rel of ['gates/install-codex.mjs', 'gates/install-identity-core.mjs', 'gates/install-json.mjs', 'pact/guard/env-glob.mjs']) {
     assert.ok(!BUILDER_KIT.includes(rel), rel);
     copyInstalled(rel, join(root, rel));
   }
