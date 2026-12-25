@@ -586,7 +586,7 @@ test('with a base, the record and the change check take the default, and the dry
   assert.ok(block.includes('  WARN: the user configuration edits moves (replace), in the rules file.'), block.join('\n'));
   assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets the sensitive list and route."), block.join('\n'));
   assert.ok(block.includes("  WARN: the pact's default configuration, your base, sets workflow playbook software-delivery."), block.join('\n'));
-  assert.ok(block.includes("  NOTE: moves: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead."), block.join('\n'));
+  assert.ok(block.includes("  NOTE: moves: your block is a copy of the pact's default, so the default's later changes don't reach it; send from your Scriptorium page to follow the default instead."), block.join('\n'));
   // Without a base, no base line and no default keys; the note still shows for a copied block.
   const plain = parse(renderBase().in.replace('RESULT', 'SAME-AS-DEFAULT moves\nRESULT'));
   assert.equal(plain.base, null);

@@ -50,4 +50,4 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
 - **2026-12-24.** PACT-450: the list of the kit's files is in one place, not two copies a test held equal.
 - **2026-12-24.** PACT-409: the Node version is 24.15, as the install asks for.
-- **2026-12-24.** PACT-154: the kit holds the save script, and the page sends its setup instead of saving it ([ADR 0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md)).
+- **2026-12-24.** PACT-154: the kit holds the save script, and the page sends its setup instead of saving it ([ADR 0241](0241-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

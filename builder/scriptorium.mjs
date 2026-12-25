@@ -4379,7 +4379,7 @@ function boot() {
     $('output').replaceChildren(
       el('ul', { class: 'callouts' }, ...notes),
       ...(shownText ? [box] : []),
-      el('p', { class: 'vl-annot', text: 'Your agent saves the setup into ~/.pact and shows you the install\'s dry run. An agent file takes effect as soon as you say yes to it. Nothing else does until you say to install.' }),
+      el('p', { class: 'vl-annot', text: 'Your agent saves the setup into ~/.pact and shows you the install\'s dry run. An agent file is written only on your yes, and takes effect at once. Nothing else does until you say to install.' }),
     );
   }
 

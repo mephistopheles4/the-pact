@@ -24,4 +24,4 @@ An equal copy checked nothing: the test only made a person write each change twi
 ## How this was decided
 
 - **2026-12-24.** PACT-450, in two pull requests: first the lists the scripts could import at once, then the ones the page's build read out of the renderer's text, with the renderer's own settings kept where they are.
-- **2026-12-24.** PACT-154: the page takes the test of refused characters from `gates/shared.mts`, so that copy is gone ([ADR 0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md)).
+- **2026-12-24.** PACT-154: the page takes the test of refused characters from `gates/shared.mts`, so that copy is gone ([ADR 0241](0241-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

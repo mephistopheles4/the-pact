@@ -58,7 +58,7 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   const page = readFileSync(out, 'utf8');
   assert.match(page, /<title>Scriptorium<\/title>/);
   // PACT-154 P9: the command in a setup from the page at the kit's fixed place saves from the kit, as written.
-  const atHome = spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), '--builder', builder], { encoding: 'utf8', env: { ...env, HOME: h, USERPROFILE: h }, cwd: work });
+  const atHome = spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), '--builder', builder], { encoding: 'utf8', timeout: 120_000, env: { ...env, HOME: h, USERPROFILE: h }, cwd: work });
   assert.equal(atHome.status, 0, atHome.stdout + atHome.stderr);
   const script = [...readFileSync(join(h, '.pact', 'scriptorium.html'), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
   const sent = vm.runInContext(`${script}\n;(page => setupText(startState(), page))`, vm.createContext({ TextEncoder, crypto: webcrypto }));

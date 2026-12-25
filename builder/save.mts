@@ -214,15 +214,18 @@ function saveConfig(home: string, setup: Setup, homeFlag: string, say: (line: st
   }
   for (const line of since) say(`NOTE: ${line}`);
   for (const name of oldConfig === null ? [] : tiedSections(oldConfig, JSON.parse(setup.files[0].text))) say(`NOTE: now follows the pact's default: ${plain(name)}`);
+  let waiting = false;
   for (const f of setup.files) {
     const name = agentOf(f.path);
     if (name === null) continue;
     const was = textAt(join(home, '.claude', 'agents', `${name}.md`), `~/.claude/${f.path}`);
     if (was === f.text) say(`AGENT ${name}: ~/.claude/${f.path} holds this text already`);
-    else say(`AGENT ${name}: not written, since every session would read it at once. It would ${was === null ? 'be a new file' : 'replace the file there'}, ~/.claude/${f.path}. Show the owner its text, and on their yes run this again with --agent ${name}${homeFlag}`);
+    else {
+      waiting = true;
+      say(`AGENT ${name}: not written, since every session would read it at once. It would ${was === null ? 'be a new file' : 'replace the file there'}, ~/.claude/${f.path}. Show the owner its text, and on their yes run this again with --agent ${name}${homeFlag}`);
+    }
   }
-  const waiting = setup.files.some(f => agentOf(f.path) !== null);
-  say(`NEXT: ${waiting ? 'settle each AGENT line above with the owner, then ' : ''}delete the setup file, then ${dryRun(homeFlag)}`);
+  say(`NEXT: ${waiting ? 'settle each AGENT line above that says not written with the owner, then ' : ''}delete the setup file, then ${dryRun(homeFlag)}`);
 }
 
 /** One run: the lines it prints and its exit code. */

@@ -137,7 +137,7 @@ so a label you change later still reaches it. The key's fields and limits are in
 ## Sending your setup
 
 1. **Send to your agent** hands your setup to the chat. When your agent opened the
-   page inside the app, with the Grimoire plugin, it arrives there. Otherwise the page copies it, and you
+   page inside its own app, which needs the [Grimoire](https://github.com/mephistopheles4/grimoire) plugin, it arrives there. Otherwise the page copies it, and you
    paste it into the chat; if the browser won't copy, the page shows the text for you to
    copy. If something needs a fix first, the page lists it and sends nothing.
 2. **Your agent saves it.** It says what the setup changes, then runs the kit's script,
@@ -180,7 +180,7 @@ home folder, for a practice run.
 ## What the page keeps and sends
 
 Opened as a file, its content policy refuses every connection, and it sends nothing until you
-press Send to your agent. Opened inside the app with the Grimoire plugin, it talks to Grimoire's
+press Send to your agent. Opened inside your agent's app through Grimoire, it talks to Grimoire's
 service on your computer, which holds a setup until your agent takes it, and your agent can
 read what is on the page before you press.
 
@@ -190,7 +190,8 @@ Sending or pasting puts the setup in the chat, so your model's provider gets it:
 - the skill sources you list, with their repo names;
 - the apps the pact installs into, and any you added;
 - your own agent files, whole;
-- the path of the save script, when it is outside your home folder.
+- the path of the save script, when it is outside your home folder; for a page built with
+  `--home`, that path and that folder's.
 
 Saving prints each changed line in the chat too, old lines of the files on your computer
 included, so keep secrets out of those files. A copied setup may also sync with your clipboard

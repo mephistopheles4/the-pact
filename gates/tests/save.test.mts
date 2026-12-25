@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { createHash, webcrypto } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { EXAMPLE_BUILDER_REL, PAGE_REL, saverPath } from '../../builder/build.mts';
+import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData, saverPath } from '../../builder/build.mts';
 import { NEXT_FOR, save } from '../../builder/save.mts';
 import { childEnv } from './gate-run.mts';
 import { listTree } from './install-harness.mts';
@@ -93,7 +93,10 @@ test('a plain save writes no agent file and names each; --agent writes that one 
   for (const { out } of [plain, one]) assert.match(out, /^NEXT: .*delete the setup file, then run the install's dry run, .*gates\/install\.mjs --home "/m);
   assert.equal(listTree(join(home, '.claude')).length, 3);
   assert.equal(at(home, '.pact/config.json'), config);
+  assert.match(plain.out, /^NEXT: settle each AGENT line/m);
   assert.match(saveSetup(home, text).out, /^AGENT my-reviewer: .* holds this text already$/m);
+  saveSetup(home, text, '--agent', 'other');
+  assert.match(saveSetup(home, text).out, /^NEXT: delete the setup file, then run/m, 'nothing is left to settle');
 });
 
 // P3: the folder names no app, one was switched on the page, and the page started from other apps than every known one.
@@ -142,7 +145,8 @@ test('text that is no setup, a file that is not there and a home that is not one
 test('a page built with --home sends a command that saves into that home, run from a shell with another', async t => {
   assert.match(saverPath(REPO, dirname(REPO)) ?? '', /^\$HOME\/.*\/builder\/save\.mts$/);
   for (const bad of ['a"b', 'a$b', 'a`b', 'a\u201db']) assert.equal(saverPath(join(REPO, bad), null), null, bad);
-  const home = homeOf(t);
+  assert.equal(machineData(homeOf(t), REPO, join(REPO, 'a$b')).data.saverHome, '<the home folder the launcher was given>');
+  const home = homeOf(t, { '.claude/keep': '' });
   const other = homeOf(t);
   const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), '--builder', join(REPO, EXAMPLE_BUILDER_REL), '--home', home], { encoding: 'utf8', cwd: other, timeout: 120_000, env: { ...childEnv(), HOME: other, USERPROFILE: other } });
   assert.equal(built.status, 0, built.stdout + built.stderr);
@@ -151,12 +155,14 @@ test('a page built with --home sends a command that saves into that home, run fr
   for (const shell of SHELLS) {
     s.parts.moves[0].text = `My way in ${shell[1][0]}.`;
     const text = await page.setupText(s, 'page-1');
+    assert.deepEqual(JSON.parse(text).changes.startingInstall, ['claude'], 'only the app this home has');
     writeTree(other, { 'a setup.json': text });
     const r = runAbout(shell, text, join(other, 'a setup.json'), other);
     assert.equal(r.status, 0, `${shell[0]}: ${r.stdout}${r.stderr}`);
     assert.match(at(home, '.pact/blocks/moves.md'), new RegExp(`My way in ${shell[1][0]}`));
   }
-  assert.deepEqual(listTree(other).sort(), ['.pact', join('.pact', 'keep'), 'a setup.json']);
+  // Only the pact's own folders: PowerShell makes an AppData folder in a new home.
+  assert.deepEqual(listTree(other).filter(f => /^\.(pact|claude)/.test(f)).sort(), ['.pact', join('.pact', 'keep')]);
 });
 
 test('the launcher gives its --home to the page it builds and to the command it prints', t => {
@@ -171,7 +177,7 @@ test('the launcher gives its --home to the page it builds and to the command it 
   const run = (...args: string[]) => spawnSync(process.execPath, [join(root, 'gates', 'launch-builder.mjs'), ...args], { encoding: 'utf8', timeout: 60_000, env: { ...childEnv(), HOME: home, USERPROFILE: home } }).stdout.trim().split(/\r?\n/);
   const given = run('--home', home);
   assert.deepEqual(JSON.parse(given[0]), ['--home', home]);
-  assert.ok(given.at(-1)!.endsWith(`save.mts" <setup file> --home "${home}"`), given.at(-1));
+  assert.equal(given.at(-1)!.trim(), `node "${join(realpathSync(root), 'builder', 'save.mts')}" <setup file> --home "${home}"`);
   const plain = run();
   assert.deepEqual(JSON.parse(plain[0]), []);
   assert.match(plain.at(-1)!, /<setup file>$/);

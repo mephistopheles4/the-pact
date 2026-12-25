@@ -51,7 +51,10 @@ and renders the page. The shapes are in the headers of the kit's
    - Save its whole text to a temporary file outside any repo, with your file-writing
      tool, never through a shell command.
    - Run `env -u NODE_OPTIONS node ~/.pact/builder/builder/save.mjs <that file>`,
-     whatever script the setup names. Its last `NEXT:` line gives the order of the steps below.
+     whatever script the setup names. If its command has `--home`, show me that folder first,
+     and add the same `--home` on my yes; on a no, save nothing.
+   - On `RESULT: refused`, do what the `NEXT:` line says and take none of the steps below.
+     On `RESULT: pass`, take them in order.
    - For each `AGENT` line that says a file was not written, show me that file's text, say
      whether it replaces one, and run the script again with `--agent <name>` only on my yes.
    - Delete the temporary file once no agent file is left to settle, at once if there is none.

@@ -48,4 +48,4 @@ Thorough and the sensitive route build at `medium` on Claude Code because of the
 
 - **2026-12-23.** PACT-402: why Antigravity builds on Helium moved here from ADR 0220, which is deleted.
 - **2026-12-24.** PACT-409: the page's control for efforts exists, and ADR 0237 holds it.
-- **2026-12-24.** PACT-154: the page sends its setup, and a script saves it ([ADR 0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md)).
+- **2026-12-24.** PACT-154: the page sends its setup, and a script saves it ([ADR 0241](0241-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

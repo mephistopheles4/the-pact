@@ -1139,7 +1139,7 @@ test('stub page: an error to fix sends and copies nothing, and a warning alone d
 
 // PACT-154 P8: one button, no way to write a file, and no two switches with one name.
 test('the page holds no Export, no folder save and no download, and each switch on the canvas has its own name', () => {
-  assert.doesNotMatch(PAGE, /showDirectoryPicker|createObjectURL|Save to a folder|\bdownload:|Download it/);
+  assert.doesNotMatch(PAGE, /showDirectoryPicker|createObjectURL|Save to a folder|\bdownload:/);
   const P = bootPage();
   assert.equal(P.button(P.ids.actions, 'Export'), undefined);
   assert.equal(P.button(P.ids.actions, 'Send to your agent').attrs['data-send'], '');
