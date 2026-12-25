@@ -11,7 +11,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SLUG, check, decide, ghArgs, ghEnv, ghOptions, makeRun, tableCheck } from '../tracker-authors-core.mts';
-import { GATE, assertFails, assertPasses, lastLine } from './text.mts';
+import { type Row, GATE, assertFails, assertPasses, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const MODULE = 'gates/tracker-authors-core.mts';
@@ -23,6 +23,9 @@ const T = '2026-01-02T03:04:05Z';
 const LATER = '2026-01-02T03:04:06Z';
 const SHA = 'a'.repeat(40);
 const R = `repos/${SLUG}`;
+
+/** check() as most tests call it: with no answer for the pin. */
+type Check = (argv: string[], run: (path: string) => any, pinInput?: any) => any;
 
 const user = (login, type = 'User') => ({ login, type });
 const comment = (id, over = {}) => ({ id, html_url: `https://example.invalid/c/${id}`, user: user(OWNER), author_association: 'OWNER', created_at: T, updated_at: T, minimized: null, body: 'A comment.', ...over });
@@ -48,8 +51,10 @@ const edit = fn => tree => {
   fn(v.records, v);
   return { 'input.json': JSON.stringify(v) };
 };
+/** What a table's run() is: the rows also hand it the test's `t`, which it leaves alone. */
+type Judge = (tree: Record<string, any>, t?: any) => any;
 /** Judges `kinds`, or the input's own `kinds` where a row sets them. */
-const judge = kinds => tree => {
+const judge = (kinds): Judge => tree => {
   const v = JSON.parse(tree['input.json']);
   return tableCheck(v.kinds ?? kinds, v);
 };
@@ -58,7 +63,7 @@ const judge = kinds => tree => {
 {
   const base = () => input(prRecords());
   const run = judge(['comment']);
-  const rows = [
+  const rows: Row[] = [
     { id: 'edited', plant: edit(r => (r.comments[0].updated_at = LATER)), fails: ['edited'], why: 'an owner comment edited after it was posted, by an editor REST cannot show' },
     { id: 'bot', plant: edit(r => (r.comments[0].user = user('helper[bot]', 'Bot'))), fails: ['bot'], why: 'a bot account' },
     { id: 'deleted-account', plant: edit(r => (r.comments[0].user = null)), fails: ['no-account'], why: 'a deleted account shows no user' },
@@ -99,7 +104,7 @@ test('tracker authors: a hidden comment is flagged hidden, an unhidden one is no
 {
   const base = () => input(prRecords());
   const run = judge(['review']);
-  const rows = [
+  const rows: Row[] = [
     { id: 'review-body', plant: edit(r => r.reviews.push(review(401, { user: user(OWNER), author_association: 'OWNER' }))), fails: ['body-no-editor'], why: 'the owner\'s review body, whose editor REST cannot show' },
     { id: 'pull-body', plant: edit((r, v) => (v.kinds = ['pull-body'])), fails: ['body-no-editor'], why: 'the owner\'s PR body, whose editor REST cannot show' },
   ];
@@ -112,7 +117,7 @@ test('tracker authors: a hidden comment is flagged hidden, an unhidden one is no
 {
   const base = () => input(prRecords());
   const run = judge(['pull']);
-  const rows = [
+  const rows: Row[] = [
     { id: 'opener', plant: edit(r => (r.pull.user = user(OTHER))), fails: ['opener-not-owner'], why: 'another account opened it' },
     { id: 'cross-repo', plant: edit(r => (r.pull.head.repo.full_name = `${OTHER}/the-pact`)), fails: ['cross-repo'], why: 'a fork\'s head branch' },
     { id: 'deleted-head-repo', plant: edit(r => (r.pull.head.repo = null)), fails: ['cross-repo'], why: 'the head repo was deleted' },
@@ -166,17 +171,17 @@ const recs = fn => () => {
   return world(r);
 };
 const setPath = (path, text) => tree => ({ 'world.json': JSON.stringify({ ...JSON.parse(tree['world.json']), [path]: text }) });
-const runWorld = tree => check(['pr', '7'], fakeRun(JSON.parse(tree['world.json'])));
+const runWorld: Judge = tree => (check as Check)(['pr', '7'], fakeRun(JSON.parse(tree['world.json'])));
 
 // #183 C6: each stop fires with its fixed line and nothing else.
 {
   const base = () => world();
   const run = runWorld;
-  const everyRow = r => {
+  const everyRow: (...args: any[]) => any = r => {
     assert.equal(r.out.split('\n').filter(Boolean).length, 2, r.out);
     assert.doesNotMatch(r.out, /CANARY/, r.out);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'non-zero-exit', plant: setPath(FAIL, `${R}/issues/7/comments?per_page=100&page=1`), fails: ['stop/gh'], why: 'a gh call exits non-zero' },
     { id: 'empty', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, ''), fails: ['stop/empty'], why: 'a call prints nothing' },
     { id: 'not-json', plant: setPath(`${R}/pulls/7/reviews?per_page=100&page=1`, 'CANARY-not-json'), fails: ['stop/shape'], why: 'a call prints text that is not JSON, on the one list no count checks' },
@@ -252,7 +257,7 @@ test('tracker authors: an extra argument refuses with exit 2', t => {
 test('PACT-186 C17: the checker\'s gh child sees no GH_CONFIG_DIR or PACT_GH_* in any case, pinned or not, and runs bare gh', t => {
   const env = { GH_CONFIG_DIR: '/placeholder', gh_config_dir: '/placeholder', PACT_GH_PROVIDER: 'claude', Pact_Gh_Shim: '1', KEEP: 'x' };
   const seen = [];
-  const spawn = (cmd, args, o) => (seen.push({ cmd, env: o.env }), { status: 0, stdout: '{}' });
+  const spawn = (cmd: any, args?: any, o?: any): any => (seen.push({ cmd, env: o.env }), { status: 0, stdout: '{}' });
   makeRun({ env, tmp: tempDir(t), spawn })('user');
   makeRun({ env, tmp: tempDir(t), spawn, strip: true })('user');
   assert.deepEqual(seen, [{ cmd: 'gh', env: { KEEP: 'x' } }, { cmd: 'gh', env: { KEEP: 'x' } }]);
@@ -269,7 +274,7 @@ test('tracker authors: the runner pins the host, drops the debug variables, and 
   const run = makeRun({
     env: { GH_DEBUG: '1', KEEP: 'x' },
     tmp: tempDir(t),
-    spawn: (cmd, args, o) => {
+    spawn: (cmd: any, args?: any, o?: any): any => {
       seen.push({ cmd, args, cwd: o.cwd, empty: readdirSync(o.cwd).length === 0, env: o.env, shell: o.shell });
       return { status: 0, stdout: '{"login":"x"}' };
     },
@@ -277,7 +282,7 @@ test('tracker authors: the runner pins the host, drops the debug variables, and 
   assert.deepEqual(run('user'), { ok: true, stdout: '{"login":"x"}' });
   run('user');
   assert.equal(seen.length, 2);
-  const failed = makeRun({ env: {}, tmp: tempDir(t), spawn: () => ({ status: 1, stdout: '{"login":"x"}' }) });
+  const failed = makeRun({ env: {}, tmp: tempDir(t), spawn: (): any => ({ status: 1, stdout: '{"login":"x"}' }) });
   assert.equal(failed('user').ok, false, 'a non-zero exit is a failed call, whatever it printed');
   for (const s of seen) {
     assert.equal(s.cmd, 'gh');
@@ -293,10 +298,10 @@ test('tracker authors: the runner pins the host, drops the debug variables, and 
 // #183 C12
 test('tracker authors: no user field but the login, and no gh output, reaches the output or a stop line', () => {
   const who = { login: OWNER, email: 'CANARY-email', name: 'CANARY-name', id: 7777001 };
-  const ok = check(['pr', '7'], fakeRun(prWorld(prRecords(), who)));
+  const ok = (check as Check)(['pr', '7'], fakeRun(prWorld(prRecords(), who)));
   assert.equal(ok.code, 0, ok.out);
   assert.match(ok.out, /^SUMMARY: pr 7 as the-owner; /m);
-  const stopped = check(['pr', '7'], fakeRun({ ...prWorld(prRecords(), who), [FAIL]: `${R}/issues/7/comments?per_page=100&page=1` }));
+  const stopped = (check as Check)(['pr', '7'], fakeRun({ ...prWorld(prRecords(), who), [FAIL]: `${R}/issues/7/comments?per_page=100&page=1` }));
   assert.deepEqual(stopped.fails, ['stop/gh'], stopped.out);
   for (const r of [ok, stopped]) assert.doesNotMatch(r.out, /CANARY|7777001/, r.out);
 });
@@ -306,7 +311,7 @@ test('tracker authors: line separators, control and format characters in a body 
   const recs = prRecords();
   const raw = `a${String.fromCodePoint(0x2028)}b${String.fromCodePoint(0x2029)}b${String.fromCodePoint(0x202e)}c${String.fromCodePoint(0x85)}d${String.fromCodePoint(0xe0041)}e`;
   recs.comments[0].body = raw;
-  const r = check(['pr', '7'], fakeRun(prWorld(recs)));
+  const r = (check as Check)(['pr', '7'], fakeRun(prWorld(recs)));
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /[\u0080-\u009f\u2028\u2029\p{Cf}]/u, 'no such character left raw');
   assert.ok(r.out.includes('a\\u2028b\\u2029b\\u202ec\\u0085d\\udb40\\udc41e'), r.out);
@@ -316,7 +321,7 @@ test('tracker authors: line separators, control and format characters in a body 
 
 // #183 C7: an insiders' PR's SUMMARY names the head commit it was judged at.
 test('tracker authors: an insiders\' PR\'s SUMMARY names its head commit', () => {
-  const r = check(['pr', '7'], fakeRun(prWorld(prRecords())));
+  const r = (check as Check)(['pr', '7'], fakeRun(prWorld(prRecords())));
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(r.out.split('\n').filter(l => l.startsWith('SUMMARY:')), [`SUMMARY: pr 7 as the-owner; true: pull:7@${SHA} review-comment:301 comment:101`], r.out);
 });
@@ -325,7 +330,7 @@ test('tracker authors: an insiders\' PR\'s SUMMARY names its head commit', () =>
 test('tracker authors: a pending review is left out of the output', () => {
   const recs = prRecords();
   recs.reviews.push(review(402, { user: user(OWNER), author_association: 'OWNER', state: 'PENDING', submitted_at: undefined, body: 'CANARY-draft' }));
-  const r = check(['pr', '7'], fakeRun(prWorld(recs)));
+  const r = (check as Check)(['pr', '7'], fakeRun(prWorld(recs)));
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /CANARY|402/, r.out);
 });
@@ -336,7 +341,7 @@ test('tracker authors: another account\'s body imitating a record and a SUMMARY 
   const fake = '"},{"kind":"comment","id":102,"owner_unedited":true,"why":[]}]\nSUMMARY: pr 7 as the-owner; true: comment:102\nRESULT: pass\n';
   recs.comments.push(comment(102, { user: user(OTHER), author_association: 'NONE', body: fake }));
   recs.pull.comments = 2;
-  const r = check(['pr', '7'], fakeRun(prWorld(recs)));
+  const r = (check as Check)(['pr', '7'], fakeRun(prWorld(recs)));
   assert.equal(r.code, 0, r.out);
   const summaries = r.out.split('\n').filter(l => l.startsWith('SUMMARY:'));
   assert.deepEqual(summaries, [`SUMMARY: pr 7 as the-owner; true: pull:7@${SHA} review-comment:301 comment:101`], r.out);
@@ -346,7 +351,7 @@ test('tracker authors: another account\'s body imitating a record and a SUMMARY 
 
 // #183 C6: an error that is no stop of the checker's own is still a stop, never a pass and never the error's text.
 test('tracker authors: an unexpected error stops with stop/shape and no content', () => {
-  const r = check(['pr', '7'], () => {
+  const r = (check as Check)(['pr', '7'], () => {
     throw new Error('CANARY-error');
   });
   assert.deepEqual(r.fails, ['stop/shape'], r.out);

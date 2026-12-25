@@ -8,9 +8,4 @@ gates/tests/builder-page.test.mts
 gates/tests/install-core.test.mts
 gates/tests/install-identity.test.mts
 gates/tests/poster-app.test.mts
-gates/tests/poster-doc.test.mts
-gates/tests/poster-edit.test.mts
-gates/tests/poster-key-signer.test.mts
-gates/tests/poster.test.mts
 gates/tests/tracker-authors-app.test.mts
-gates/tests/tracker-authors.test.mts
