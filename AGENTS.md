@@ -58,7 +58,7 @@ This section covers installing the pact itself, not other packages or tools.
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
 - **The type check** runs after the suite in CI's `gate` job. After changing a script
-  outside `gates/tests/`, run `node gates/typecheck/check.mts` on the host;
+  or a TypeScript test, run `node gates/typecheck/check.mts` on the host;
   never raise a count to pass it. Install and baseline:
   [The type check](docs/agents/gate-tests.md#the-type-check).
 - Tier picks, and writing a gate test: [gate tests](docs/agents/gate-tests.md).
