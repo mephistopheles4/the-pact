@@ -139,7 +139,7 @@ test('bad case: a project qualities list naming the retired lens draws a fixed l
   const r = renderProject(t, { schema: 1, qualities: [{ quality: 'Speed', measure: SENTINEL, lenses: [`\`${LENS}\``, 'behaviour-lens'] }] });
   assert.equal(r.code, 0, r.all);
   assert.deepEqual(retiredLines(r), [`RETIRED-NAME qualities ${LENS}`], r.all);
-  assert.ok(!r.stdout.includes(SENTINEL), 'a project value reached the output lines');
+  assert.ok(!r.all.includes(SENTINEL), 'a project value reached the output');
 });
 
 test('a project qualities list of live lenses, or of a longer name, draws no line', t => {

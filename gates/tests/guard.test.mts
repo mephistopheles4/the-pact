@@ -1730,7 +1730,7 @@ test('PACT-179 C2-C4: the claude wrapper denies signet\'s and the cleaner\'s row
     for (const tool of ['Bash', 'PowerShell']) {
       const r = run(tool, { command });
       denied(r, 'claude', blocks(id));
-      assert.doesNotMatch(r.stdout, /SECRET_CMD_XYZ/);
+      assert.doesNotMatch(`${r.stdout}${r.stderr}`, /SECRET_CMD_XYZ/);
     }
   }
   denied(run('Bash', { command: ONE['cleaner-override'] }), 'claude', asksOwner('cleaner-override'), 'ask');
