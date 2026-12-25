@@ -20,10 +20,12 @@ const { 'setTimeout': quoted } = globalThis as any;
 (globalThis as any)[`setTimeout`](() => {}, 50);
 ({ now: later } = performance as any);
 const { ['setTimeout' as string]: plain } = globalThis;
-declare const [setImmediate]: (() => void)[];
+{ declare const [setImmediate]: (() => void)[]; }
 import { type setTimeout } from './fake.mts';
 { declare function setTimeout(done: () => void, ms: number): void; }
 { interface setTimeout { ms: number } }
 { declare class setTimeout {} }
 const lap = ({ now } = performance as any) => now();
 it('x', { timeout: 2_000 as number }, () => {});
+{ declare const { later: setTimeout }: any; }
+import type setImmediate = require('./fake.mts');
