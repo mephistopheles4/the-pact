@@ -11,7 +11,7 @@ fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
 screen, found, ended, entered = b'', None, False, False
 plain = lambda b: re.sub(rb'[^a-z]', b'', re.sub(rb'\x1b\[[0-9;?]*[a-zA-Z]', b'', b).lower())
 start = time.time()
-end = start + 50
+end = start + 35
 while time.time() < end and found is None and not ended:
     if select.select([fd], [], [], 0.5)[0]:
         try:
@@ -30,6 +30,21 @@ while time.time() < end and found is None and not ended:
         except ValueError:
             continue
         found = {'pidDomain': doc.get('pidDomain'), 'named': os.path.basename(p) == '%d.json' % pid}
+mask = lambda n: re.sub(r'[0-9]', '9', re.sub(r'[a-z]', 'a', re.sub(r'[A-Z]', 'A', n)))
+for d, dirs, files in os.walk(home + '/.claude/sessions'):
+    for n in dirs + files:
+        p = os.path.join(d, n)
+        print('entry:', mask(n), '| ends in .json:', n.endswith('.json'), '| holds the pid:', str(pid) in n, '| folder:', os.path.isdir(p), '| size:', os.path.getsize(p))
+        if os.path.isfile(p):
+            raw = open(p, 'rb').read()
+            print('  names pidDomain:', b'pidDomain' in raw)
+            try:
+                doc = json.loads(raw)
+                print('  fields:', sorted(doc) if isinstance(doc, dict) else type(doc).__name__)
+                if found is None and isinstance(doc, dict) and 'pidDomain' in doc:
+                    found = {'pidDomain': doc['pidDomain'], 'named': n == '%d.json' % pid}
+            except ValueError:
+                print('  not JSON')
 if not ended:
     os.kill(pid, signal.SIGTERM)
 text = plain(screen[before:] if entered else screen)
