@@ -69,7 +69,7 @@ test('PACT-287 claim 4: below the marker, credential, url, http and include sect
   assert.deepEqual(refused('[core] askpass = /x/ask\n[core]\n\teditor = vi\n'), ['core.askPass']);
   assert.deepEqual(refused('[core]\n\teditor = vi\n[alias]\n\taskpass = !x\n'), []);
   // The names are all a refusal shows: no subsection, no value.
-  assert.ok(refused('[url "https://tok@github.com/"]\n\tinsteadOf = x\n').every(n => !n.includes('tok')));
+  assert.ok(refused('[url "https://tok@github.com/"]\n\tinsteadOf = x\n').every((n: any) => !n.includes('tok')));
   // The split keeps the owner's lines byte for byte.
   const whole = `${core.identityGitconfigText({ userHome: '/h', binary: '/b/gh-app-auth', app: APP, xdg: false })}[alias]\n\tst = status\n`;
   assert.equal(core.identityGitconfigSplit(whole).owner, '[alias]\n\tst = status\n');
@@ -185,11 +185,20 @@ test('PACT-287 claim 2: the pin holds exactly six assets, each a 64-digit lower-
   assert.equal(core.ghAppAuthAsset('freebsd', 'x64'), null);
 });
 
+type WorldOpts = {
+  platform?: string; provider?: string; clone?: string | null; env?: Record<string, string> | ((home: string) => Record<string, string>);
+  /** What is on the machine. */
+  gh?: (home: string) => string; noGh?: boolean; gitFails?: boolean; noBus?: boolean; config?: boolean; installed?: string | boolean; installPins?: boolean; removeFails?: boolean;
+  bytes?: any; digests?: Record<string, string>; source?: string; entries?: (app: any) => any[]; pats?: any;
+  /** What GitHub answers. */
+  idOnGitHub?: number; appOwner?: any; events?: string[]; permissions?: Record<string, string>; user?: any; installReadFails?: boolean; selection?: string;
+};
+
 /**
  * A home, a gh data folder and a fake gh for the identity step. `opts` sets what the fake's gh, gh-app-auth and
  * GitHub answer, and `opts.gh(home)` where the step finds gh; `calls` records each gh call's arguments and environment.
  */
-function world(t, opts = {}) {
+function world(t, opts: WorldOpts = {}) {
   const home = tempDir(t, 'pact-id-step-');
   const platform = opts.platform ?? process.platform;
   const data = join(home, 'gh-data');
@@ -218,7 +227,7 @@ function world(t, opts = {}) {
   const calls = [];
   const out = [];
   const done = (stdout, status = 0) => ({ status, stdout, stderr: '' });
-  const run = (cmd, args, { env, cwd }) => {
+  const run = (cmd, args, { env, cwd }): any => {
     if (cmd === FAILING_GIT) return calls.push({ args: [...args], env, git: true }), done('', 1);
     if (cmd !== gh) return spawnSync(cmd, args, { env, cwd, encoding: 'utf8' });
     calls.push({ args: [...args], env });
@@ -398,7 +407,7 @@ test('PACT-287 claim 19: the step refuses an app whose owner GitHub doesn\'t nam
     [{ pats: [{}] }, 'identity-config', /exactly one app and nothing else/],
     [{ entries: app => [app, { ...app, app_id: 5 }] }, 'identity-config'],
     [{ entries: app => [app, { ...app, private_key_source: 'filesystem' }] }, 'identity-key-storage'],
-  ]) {
+  ] satisfies [WorldOpts, string, RegExp?][]) {
     const w = world(t, opts);
     refusedWith(w, w.step(), rule, says);
     assert.equal(existsSync(join(w.home, '.pact', 'github.json')), false, rule);
@@ -737,9 +746,9 @@ for (const provider of ['claude', 'codex', 'antigravity']) {
     const kept = home => join(home, '.pact', 'gh-app-auth', 'setup', `${provider}.yml`); // as the guide's command names it
     const entry = (installation, pattern) => `version: "1"\ngithub_apps:\n  - name: "pact-agent"\n    app_id: ${APP.app_id}\n    installation_id: ${installation}\n    private_key_source: keyring\n    patterns:\n      - "${pattern}"\n`;
     // Setup run again adds its entry beside the install's: the two become one, and the newer setup entry is the one kept.
-    let entries = app => [app];
+    let entries: (app: any) => any[] = app => [app];
     const w = world(t, { provider, entries: app => entries(app) });
-    for (const [list, installation] of [[entries, 77], [app => [{ ...app, installation_id: 0, patterns: ['github.com/'] }, app, { ...app, installation_id: 88 }], 88], [app => [{ ...app, installation_id: 0, patterns: ['github.com/'] }], 88]]) {
+    for (const [list, installation] of [[entries, 77], [app => [{ ...app, installation_id: 0, patterns: ['github.com/'] }, app, { ...app, installation_id: 88 }], 88], [app => [{ ...app, installation_id: 0, patterns: ['github.com/'] }], 88]] satisfies [(app: any) => any[], number][]) {
       entries = list;
       assert.equal(w.step(), 0, w.out.join('\n'));
       const text = readFileSync(file(w.home), 'utf8');

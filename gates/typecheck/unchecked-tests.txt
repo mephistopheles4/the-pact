@@ -5,7 +5,5 @@
 gates/tests/builder-harnesses.test.mts
 gates/tests/builder-install.test.mts
 gates/tests/builder-page.test.mts
-gates/tests/install-core.test.mts
-gates/tests/install-identity.test.mts
 gates/tests/poster-app.test.mts
 gates/tests/tracker-authors-app.test.mts
