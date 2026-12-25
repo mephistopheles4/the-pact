@@ -136,7 +136,7 @@ const FILES = [
   ...['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mts', 'eslint.config.mjs', 'eslint.d.ts'].map(f => `eslint/${f}`),
   ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mts', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
   'package-lock.json', 'package.json',
-  ...['baseline.json', 'check.mts', 'same-code.mts', 'tsconfig.page.json', 'unchecked-tests.txt'].map(f => `typecheck/${f}`),
+  ...['baseline.json', 'check.mts', 'tsconfig.page.json', 'unchecked-tests.txt'].map(f => `typecheck/${f}`),
 ];
 test("checks: the lock file takes each package from npm's registry, by hash", () => {
   const lock = lockFile();

@@ -147,8 +147,9 @@ test('node: --apply with a commit other than HEAD refuses', async t => {
   assert.deepEqual(listTree(h), ['.claude']);
 });
 
+// ADR 0032, the verdict in two parts: exit code 0 is a pass only with RESULT: pass as the last line.
 test('node: a runner that exits 0 with any other last line is refused by the bootstrap', t => {
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "    say('RESULT: pass');\n    return;\n  }\n  requestPart.checkApply({ configApplies,", "    say('RESULT: pass');\n    say('one more line');\n    return;\n  }\n  requestPart.checkApply({ configApplies,"));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "    say('RESULT: pass');\n    return false;\n  }\n  requestPart.checkApply({ configApplies,", "    say('RESULT: pass');\n    say('one more line');\n    return false;\n  }\n  requestPart.checkApply({ configApplies,"));
   refused(install(repo, home(t)), /^REFUSED: the install runner did not end with a pass\./m);
 });
 

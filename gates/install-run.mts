@@ -152,7 +152,21 @@ const [guard, tableFile] = process.argv.slice(1);
 const { answerCall } = await import(pathToFileURL(guard).href);
 process.stdout.write(JSON.stringify(answerCall({ command: '${guardPart.TRIAL_COMMAND}', provider: 'claude', env: {}, tableFile })));`;
 
-async function main() {
+// What each stage of main() hands to the ones after it. The value `stage` is something else: the folder of plain copies.
+type Request = ReturnType<typeof openRun>;
+type Source = ReturnType<typeof readSource>;
+type Checked = Awaited<ReturnType<typeof runChecks>>;
+type FilePlan = ReturnType<typeof planFiles>;
+type IdentityPlan = ReturnType<typeof planIdentity>;
+type AntigravityPlan = ReturnType<typeof planAntigravity>;
+type SettingsPlan = ReturnType<typeof planSettings>;
+type CodexPlan = ReturnType<typeof planCodex>;
+type HookPlan = ReturnType<typeof planHooks>;
+type Reported = ReturnType<typeof report>;
+type Applied = ReturnType<typeof applyHome>;
+
+/** The work folder, the arguments and the home folder. */
+function openRun() {
   const run = requestPart.parseRunnerArgs(ctx.argv);
   const { work, commit } = run;
   // The commit's files as they are, this runner among them; `stage`, the plain copy made from them below, is what the checks read and what installs.
@@ -180,7 +194,11 @@ async function main() {
   const releaseFrom = () => (opts.release === null ? null : { release: opts.release, script: join(home, core.NEUTRAL_REL, 'source', commit, 'gates', 'install.mjs') });
   // A home the caller names must be outside any repository (PACT-105 C30).
   if (opts.home !== null && io.insideWorkTree(home)) core.stops.homeWorkTree();
+  return { run, work, commit, committed, stage, opts, home, project, releaseFrom };
+}
 
+/** The commit's staged files against its tree, the plain copy, the record, the gate's fingerprints, Node and the packages. */
+function readSource({ work, commit, committed, stage, opts, home, project }: Request) {
   // The stage against the commit's tree, from committed code (G7, G9).
   const tree = requestPart.parseTree(readFileSync(join(work, 'tree')));
   const commitFiles: Map<string, Buffer> = new Map();
@@ -233,7 +251,14 @@ async function main() {
   const liveDeps = project ? null : deps.treeHash(join(depsHome, 'node_modules'));
   const depsWill = liveDeps !== null && (liveDeps.link !== null || liveDeps.hash !== depsTree);
   if (liveDeps !== null) say(depsWill ? `Packages: ~/.pact/deps/node_modules will be installed (${liveDeps.link !== null ? 'it holds a link' : liveDeps.hash === null ? 'none there' : record?.deps && record.deps.tree !== liveDeps.hash ? 'changed since the last install' : 'pact/deps changed'})` : 'Packages: ~/.pact/deps/node_modules up to date');
+  return {
+    staged, reachable, recordFile, recordBytes, record, gateNow, stageDeps, npmCli, npmEnv, depsTree, depsLock,
+    depsHome, liveDeps, depsWill,
+  };
+}
 
+/** The configuration, the render, which harnesses, commands, tools and hooks are on, each harness's render, seam A, the copy set and the overlay. */
+async function runChecks({ work, commit, stage, opts, home, project, staged, reachable, record }: Request & Source) {
   // A project install checks the project folder before anything reads from
   // it (J1): the project module's real path is parsed, never shown, and the
   // link test runs on the project's paths below it (J2, S7).
@@ -360,7 +385,7 @@ async function main() {
   const guardOn = wired.length > 0 || claudeGuardOn;
   if (guardOn) guardPart.checkGuardHome({ platform: process.platform, windowsHome: io.present(join(home, 'AppData')) });
   const { lines: seamLines } = runCheck(seamA, [stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--usage', usage ? 'on' : 'off', '--harness', filesPart.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })], 'seam-a', 'the check');
-  const checked = filesPart.matchCopySet(seamLines, filesPart.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn, usage), staged, commit);
+  const copySet = filesPart.matchCopySet(seamLines, filesPart.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn, usage), staged, commit);
   const overlayBytes = readFileSync(live(stage, core.OVERLAY_REL));
   const checkedOverlay = filesPart.checkOverlay(seamLines, io.sha256(overlayBytes), staged.get(core.OVERLAY_REL), overlayBytes.toString('utf8'));
   // After the hash check, and only then: the Node, the script, the window and the lines replace the overlay's tokens.
@@ -377,61 +402,70 @@ async function main() {
   if (enoughNote) say(enoughNote);
   const behind = project ? null : requestPart.behindLine(record ? record.commit : null, commit, reachable, opts.release, record ? record.release : null);
   if (behind) say(behind);
+  return {
+    pc, render, parsed, diffFile, renderedWorkflows, choice, taken, node, renders, boundHash, reviewFile, reviewHash,
+    claude, on, toolsOn, window, usage, identitySwitch, idPlan, writeSettings, rules, setupOwner, ghProviders, ghEnv,
+    wired, claudeGuardOn, guardOn, copySet, hookScripts, usageScript, lines, overlay, securityLine, behind,
+  };
+}
 
-  // A project install ends here, never reaching the home copy, delete,
-  // settings merge or record. The renderer runs again in project mode, the
-  // stage hashed around it, to give the project rules file (J3, J4).
-  if (project) {
-    const projectOut = mkdtempSync(join(work, 'project-'));
-    const { lines: prLines } = runCheck(render, ['project', projectOut, home, pc.root], 'render', 'the project render');
-    const pr = rendersPart.parseProjectRenderLines(prLines, io.sha256);
-    const projectFile = join(projectOut, 'pact-project.md');
-    const entries = io.folderEntries(projectOut);
-    rendersPart.checkProjectOutput(entries, entries.length === 1 && entries[0].file ? io.fileSha256(projectFile) : null, pr.projectHash);
-    // A project's own qualities list and Cost limits lead the warnings, then the note line (#262 S25, #278).
-    const projectSecurity = rendersPart.projectSecurityLine(pr);
-    if (projectSecurity) say(projectSecurity);
-    const projectNote = rendersPart.projectNoteLine(pr);
-    if (projectNote) say(projectNote);
-    for (const l of rendersPart.projectBlock(pc.state, pr)) say(l);
-    if (run.dirty) say(`Working tree: DIRTY (${run.dirty} path(s)); the check ran on commit ${commit}, and uncommitted edits are not checked. --apply will refuse.`);
-    else say('Working tree: clean');
-    leftoverNote(tmpdir(), basename(work));
-    for (const l of gateLines) say(l);
-    // The hash binds the project rules file's bytes, not the configuration files behind them (#95).
-    requestPart.checkBinding(opts, pr.projectHash, commit);
-    if (!opts.apply) {
-      say("Dry run only. After the owner's go-ahead, run:");
-      say(`  ${requestPart.applyLine(opts.paths, commit, pr.projectHash, process.platform, releaseFrom())}`);
-      say('RESULT: pass');
-      return;
-    }
-    requestPart.checkApply({ configApplies: true, hashGiven: opts.renderedHash !== null, drift: false, dirty: run.dirty > 0, settingsObject: true });
-    const projectWrite = await loadCore('project-core.mts');
-    say('CHECKS DONE');
-    writing = 'project';
-    say('Applying.');
-    for (const l of gateLines) say(l);
-    const report = projectWrite(['write', pc.root, home, projectFile, pr.projectHash]);
-    for (const l of core.showLines(core.outputLines(report.lines), 'project')) say(l);
-    const recordHash = rendersPart.parseProjectWrite(report, pr.projectHash);
-    // Verify: each written file's hash.
-    let bad = 0;
-    for (const [rel, sha] of [[core.PROJECT_RULES_REL, pr.projectHash], [core.PROJECT_RECORD_REL, recordHash]]) {
-      const ok = io.liveState(live(pc.root, rel)).sha256 === sha;
-      say(`${ok ? 'OK      ' : 'MISMATCH'} ${rel}`);
-      if (!ok) bad++;
-    }
-    if (bad) {
-      say(`${bad} mismatch(es).`);
-      exitCode = 1;
-      return;
-    }
-    say(`Installed commit ${commit} with configuration ${pr.digest} into the project folder; all files verified.`);
+/** A project install: it never reaches the home copy, delete, settings merge or record. */
+async function installProject({ run, work, commit, opts, home, releaseFrom, pc, render }: Request & Checked) {
+  // The renderer runs again in project mode, the stage hashed around it, to give the project rules file (J3, J4).
+  const projectOut = mkdtempSync(join(work, 'project-'));
+  const { lines: prLines } = runCheck(render, ['project', projectOut, home, pc.root], 'render', 'the project render');
+  const pr = rendersPart.parseProjectRenderLines(prLines, io.sha256);
+  const projectFile = join(projectOut, 'pact-project.md');
+  const entries = io.folderEntries(projectOut);
+  rendersPart.checkProjectOutput(entries, entries.length === 1 && entries[0].file ? io.fileSha256(projectFile) : null, pr.projectHash);
+  // A project's own qualities list and Cost limits lead the warnings, then the note line (#262 S25, #278).
+  const projectSecurity = rendersPart.projectSecurityLine(pr);
+  if (projectSecurity) say(projectSecurity);
+  const projectNote = rendersPart.projectNoteLine(pr);
+  if (projectNote) say(projectNote);
+  for (const l of rendersPart.projectBlock(pc.state, pr)) say(l);
+  if (run.dirty) say(`Working tree: DIRTY (${run.dirty} path(s)); the check ran on commit ${commit}, and uncommitted edits are not checked. --apply will refuse.`);
+  else say('Working tree: clean');
+  leftoverNote(tmpdir(), basename(work));
+  for (const l of gateLines) say(l);
+  // The hash binds the project rules file's bytes, not the configuration files behind them (#95).
+  requestPart.checkBinding(opts, pr.projectHash, commit);
+  if (!opts.apply) {
+    say("Dry run only. After the owner's go-ahead, run:");
+    say(`  ${requestPart.applyLine(opts.paths, commit, pr.projectHash, process.platform, releaseFrom())}`);
     say('RESULT: pass');
     return;
   }
+  requestPart.checkApply({ configApplies: true, hashGiven: opts.renderedHash !== null, drift: false, dirty: run.dirty > 0, settingsObject: true });
+  const projectWrite = await loadCore('project-core.mts');
+  say('CHECKS DONE');
+  writing = 'project';
+  say('Applying.');
+  for (const l of gateLines) say(l);
+  const report = projectWrite(['write', pc.root, home, projectFile, pr.projectHash]);
+  for (const l of core.showLines(core.outputLines(report.lines), 'project')) say(l);
+  const recordHash = rendersPart.parseProjectWrite(report, pr.projectHash);
+  // Verify: each written file's hash.
+  let bad = 0;
+  for (const [rel, sha] of [[core.PROJECT_RULES_REL, pr.projectHash], [core.PROJECT_RECORD_REL, recordHash]]) {
+    const ok = io.liveState(live(pc.root, rel)).sha256 === sha;
+    say(`${ok ? 'OK      ' : 'MISMATCH'} ${rel}`);
+    if (!ok) bad++;
+  }
+  if (bad) {
+    say(`${bad} mismatch(es).`);
+    exitCode = 1;
+    return;
+  }
+  say(`Installed commit ${commit} with configuration ${pr.digest} into the project folder; all files verified.`);
+  say('RESULT: pass');
+}
 
+/** The files, the skill links and the live settings the merge starts from. */
+function planFiles({
+  work, stage, home, record, stageDeps, renderedWorkflows, choice, taken, claude, on, toolsOn, identitySwitch, rules,
+  ghProviders, ghEnv, wired, claudeGuardOn, guardOn, copySet,
+}: Request & Source & Checked) {
   // The plan (L1 to L3). Each live state it reads is kept, so the backup compares its copies with what the plan saw (#272, S7).
   const recorded = record ? record.harnesses : [];
   const targets = [...taken.map(filesPart.targetsOf), ...recorded];
@@ -440,7 +474,7 @@ async function main() {
   const claudeRecorded = (record ? record.entries : []).filter(e => guardPart.hookKeyOf(e) === null && !codexPart.isCodexEnvEntry(e) && !codexPart.isCodexHandoffsEntry(e) && !core.isAntigravityReadEntry(e));
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
-  const destinations = filesPart.resolveDestinations(checked, taken);
+  const destinations = filesPart.resolveDestinations(copySet, taken);
   if (taken.length) {
     for (const [destRel, wf] of renderedWorkflows) {
       const existing = destinations.find(([, d]) => d.dest === destRel);
@@ -511,9 +545,16 @@ async function main() {
   const settingsFile = settingsRel === null ? null : live(home, settingsRel);
   const liveBytes = settingsFile === null ? null : io.readOptional(settingsFile);
   const liveSettings = liveBytes === null ? new Map() : jsonPart.readSettings(liveBytes.toString('utf8'));
-  let merged = null;
-  let plain = { record: [], drop: [] };
-  // #438: the cleaner's deny rules come and go with it; settings left untouched keep the record's list.
+  return {
+    recorded, targets, guardRecorded, claudeRecorded, mergedFiles, linkIn, linkable, links, neutral, repoFiles,
+    sourceOf, liveAt, p, owner, unrecorded, settingsRel, settingsFile, liveBytes, liveSettings,
+  };
+}
+
+/** The agent-identity switch: its configs, what an older install left, and the cleaner's rules for Codex. */
+function planIdentity({
+  home, record, parsed, taken, node, claude, toolsOn, identitySwitch, idPlan, setupOwner, ghProviders, linkIn,
+}: Request & Source & Checked & FilePlan) {
   // #603, PACT-287: the identity switch. On, each provider's agent gitconfig may keep only the owner lines the
   // install allows below its marker, or it refuses before any write; the apply's identity step then installs and checks
   // gh-app-auth and writes the gitconfig and the pin. Off, the install removes what it wrote. Either way, what an
@@ -526,6 +567,7 @@ async function main() {
     if (linkIn(gitconfigRel(p)) || !io.isFile(live(home, gitconfigRel(p)))) throw refusal('identity-gitconfig', `the agent gitconfig ~/${gitconfigRel(p)} is not a plain file (a link, or a folder).`);
     return io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? null;
   };
+  // planAntigravity and planCodex add to these, and planCodex makes them one block.
   const idLines = [];
   for (const p of ghProviders) {
     const text = gitconfigText(p);
@@ -585,6 +627,17 @@ async function main() {
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && identityPart.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
   for (const rel of identityRemovals) idLines.push(`  ~/${rel}: would be removed${oldFiles.includes(rel) ? " (left by gh-app)" : ''}`);
+  return {
+    identityOn, refusal, gitconfigRel, idLines, placeholderFor, turningOff, oldFiles, cleanerRel, cleanerText,
+    cleanerNow, cleanerWill, removals, cleanerLines, keyFolder, recordedOld, oldHelper,
+  };
+}
+
+/** Antigravity's grants and folder rights, and the identity step's lines. */
+function planAntigravity({
+  home, record, depsWill, taken, node, toolsOn, recorded, linkIn, p, idLines, turningOff, oldFiles, keyFolder,
+  recordedOld, oldHelper,
+}: Request & Source & Checked & FilePlan & IdentityPlan) {
   // Off, the pact's grants leave Antigravity's config and CLI settings; every other grant stays.
   const agTaken = taken.some(h => h.id === 'antigravity');
   const agRemoving = !agTaken && recorded.some(h => h.id === 'antigravity');
@@ -681,8 +734,23 @@ async function main() {
   ];
   if (keyFolder) idLines.push(`  ~/${identityPart.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? identityPart.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? identityPart.IDENTITY_OFF_STEPS : [])];
+  return {
+    applyGrantSteps, agConfig, agConfigBytes, agRecordedRead, agReadEntryFor, agReadEntries, agSandboxNext,
+    agConfigWill, agConfigWriteText, agCli, agCliBytes, agCliSteps, agCliWill, agAclPending, agSandboxLines,
+    identitySteps,
+  };
+}
+
+/** The merge into Claude Code's settings.json. */
+function planSettings({
+  home, record, claude, toolsOn, window, usage, ghProviders, claudeGuardOn, hookScripts, usageScript, lines, overlay,
+  settingsRel, liveBytes, liveSettings, identityOn, refusal,
+}: Request & Source & Checked & FilePlan & IdentityPlan) {
+  let merged = null;
+  let plain = { record: [], drop: [] };
   let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
   // Every switch's deny rules, each recorded under its own key.
+  // #438: the cleaner's come and go with its switch; settings left untouched keep the record's list.
   const recordedDeny = Object.fromEntries(Object.values(core.DENY_KEYS).map(k => [k, record ? record[k] : []]));
   let deny = { add: [], drop: [], record: recordedDeny };
   // #523: the cleaner's ask rules, with the cleaner's switch.
@@ -747,6 +815,18 @@ async function main() {
     hookLinesOut = hooksPart.hookLines(liveSettings, applied, compact);
   }
   const settingsWill = settings !== null && settings.startsWith('would');
+  return {
+    deny, askPlan, settings, changes, notes, compactBlock, usagePlan, usageLinesOut, hookLinesOut, claudeGuardOp,
+    claudeGuardGroup, settingsWill, merged, plain, identity,
+  };
+}
+
+/** Codex's config.toml and the gh environment, then the settings.json entries the record keeps and their drift. */
+function planCodex({
+  home, record, taken, claude, window, identitySwitch, ghProviders, ghEnv, usageScript, overlay, claudeRecorded,
+  linkIn, p, settingsRel, liveSettings, merged, plain, refusal, idLines, identitySteps, identity, deny, askPlan,
+  usagePlan, claudeGuardGroup, settingsWill,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan) {
   // Codex's config.toml: an older install's shell policy line goes (a one-time cleanup), Codex's gh environment
   // comes and goes in [shell_environment_policy.set] (PACT-254 S5.2), and ~/.pact/handoffs comes and goes in
   // [sandbox_workspace_write].writable_roots (PACT-360, H5), each from the record.
@@ -816,6 +896,20 @@ async function main() {
     ? claudeRecorded
     : claude ? settingsPart.settingsEntries({ harness: claude.id, path: settingsRel, merged, deny: deny.record.cleanerDeny, keyedDeny: Object.fromEntries(Object.entries(deny.record).filter(([k]) => k !== 'cleanerDeny')), ask: askPlan.record, identityEnv: identity.record, window, hooks: overlay.get('hooks'), hash: io.sha256, overlayKeys: plain.record, claudeGuard: claudeGuardGroup, usage: usagePlan.on ? { key: hooksPart.pathKey(usageScript, process.platform), platform: process.platform } : null }) : [];
   const settingsDrift = liveSettings === null ? [] : settingsPart.entryDrift(lastEntries.filter(e => !settingsPart.OVERLAY_KEYS.includes(e.key) && !identityPart.retiredEntryGone(e, liveSettings)), liveSettings);
+  return {
+    policyMarked, policyFile, codexRecorded, codexHandoffsOn, codexHandoffsRecorded, codexHandoffsCreatedTable,
+    handoffsDir, policyBytes, policyText, codexPlan, handoffsPlan, policyNext, policyWill, codexEntriesFor,
+    ghLeaving, stepFor, ghChanged, restartNames, codexBlock, identityBlock, entries, settingsDrift,
+  };
+}
+
+/** Every hooks file, and whether anything is left to do. */
+function planHooks({
+  commit, opts, home, record, depsWill, parsed, taken, node, window, usage, wired, hookScripts, usageScript, lines,
+  recorded, guardRecorded, linkIn, links, p, settingsRel, placeholderFor, cleanerWill, removals, agConfigWill,
+  agCliWill, agAclPending, settingsWill, policyMarked, codexRecorded, codexHandoffsRecorded,
+  codexHandoffsCreatedTable, codexPlan, handoffsPlan, policyWill, settingsDrift,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan) {
   // The guard's hook, one keyed merge per hooks file.
   // The session hooks (hand-off and usage) share one run.mjs entry per event in each taken harness's hooks file.
   const sessionCommand = guardPart.hooksFileCommand(hookScripts.run, { window, lines: usage ? lines : null }, process.platform, node.stable);
@@ -858,7 +952,28 @@ async function main() {
   const yoursListed = record ? p.yours.some(rel => record.files.some(e => e.path === rel)) : false;
   const linksWill = links.add.length || links.remove.length || (record && record.links.length !== links.keep.length);
   const nothing = !(p.overwrite.length || p.add.length || p.delete.length || linksWill || settingsWill || hooksWill.length || policyWill || policyMarked || removals.length || cleanerWill || depsWill || agConfigWill || agCliWill || agAclPending.length > 0 || placeholderFor.size || JSON.stringify(codexPlan.record) !== JSON.stringify(codexRecorded) || handoffsPlan.record !== codexHandoffsRecorded || handoffsPlan.createdTable !== codexHandoffsCreatedTable || stale || yoursListed || !record);
+  return { sessionWired, hooks, hooksWill, nodeUnquotable, nodesGone, drift, targetsText, nothing };
+}
 
+/** The six parts of the plan above, in the order their refusals come. Each value holds everything so far. */
+function planHome(sofar: Request & Source & Checked) {
+  const withFiles = { ...sofar, ...planFiles(sofar) };
+  const withIdentity = { ...withFiles, ...planIdentity(withFiles) };
+  const withAntigravity = { ...withIdentity, ...planAntigravity(withIdentity) };
+  const withSettings = { ...withAntigravity, ...planSettings(withAntigravity) };
+  const withCodex = { ...withSettings, ...planCodex(withSettings) };
+  return { ...withCodex, ...planHooks(withCodex) };
+}
+
+/** The plan as text, for a dry run and an apply, the gate block last. */
+function report({
+  run, work, commit, home, project, staged, recordBytes, record, parsed, choice, taken, renders, boundHash, on,
+  toolsOn, identitySwitch, rules, guardOn, recorded, linkable, links, repoFiles, liveAt, p, owner, unrecorded,
+  liveBytes, cleanerNow, cleanerWill, removals, cleanerLines, agConfigBytes, agConfigWill, agCliBytes, agCliWill,
+  agSandboxLines, settings, changes, notes, compactBlock, usageLinesOut, hookLinesOut, claudeGuardOp, settingsWill,
+  policyText, policyWill, codexBlock, identityBlock, settingsDrift, sessionWired, hooks, hooksWill, nodeUnquotable,
+  nodesGone, nothing,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan) {
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
   for (const w of renders.warnings) say(`WARN: ${core.formatPlain(w)}`);
@@ -926,7 +1041,16 @@ async function main() {
   leftoverNote(tmpdir(), basename(work));
   // The gate block comes last, after the checks' own output, so nothing they print can stand in for it.
   for (const l of gateLines) say(l);
+  return { changed, agCliHookWill, folder };
+}
 
+/** The review output, the end of a dry run, and for an apply its checks and the backup. Returns whether to apply. */
+async function bind({
+  run, commit, stage, opts, home, releaseFrom, recordBytes, parsed, diffFile, renders, boundHash, reviewFile,
+  reviewHash, ghProviders, securityLine, behind, links, liveAt, p, owner, unrecorded, settingsRel, liveBytes,
+  liveSettings, cleanerRel, cleanerNow, cleanerWill, removals, agConfigBytes, agConfigWill, agCliBytes, agCliWill,
+  settingsWill, policyBytes, policyWill, hooksWill, drift, nothing, agCliHookWill, folder,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan & Reported) {
   requestPart.checkBinding(opts, boundHash, commit);
   const configApplies = parsed.config.kind !== 'none';
 
@@ -957,7 +1081,7 @@ async function main() {
     say("Dry run only. After the owner's go-ahead, run:");
     say(`  ${requestPart.applyLine(opts.paths, commit, configApplies ? boundHash : null, process.platform, releaseFrom())}`);
     say('RESULT: pass');
-    return;
+    return false;
   }
   requestPart.checkApply({ configApplies, hashGiven: opts.renderedHash !== null, drift: drift.length > 0, dirty: run.dirty > 0, settingsObject: settingsRel === null || liveSettings !== null, unrecorded });
 
@@ -982,6 +1106,20 @@ async function main() {
   backup = made.name;
   say(`backed up ${made.files} file(s) to ${backupPart.BACKUPS_REL}/${backup}`);
   say('CHECKS DONE');
+  return true;
+}
+
+/** The writes, with the record written after each change it lists. */
+function applyHome({
+  commit, stage, opts, home, recordFile, record, gateNow, stageDeps, npmCli, npmEnv, depsTree, depsLock, depsHome,
+  liveDeps, depsWill, parsed, renderedWorkflows, taken, writeSettings, ghEnv, recorded, targets, claudeRecorded,
+  mergedFiles, linkIn, links, neutral, repoFiles, sourceOf, liveAt, p, owner, settingsFile, merged, gitconfigRel,
+  placeholderFor, cleanerRel, cleanerText, cleanerWill, removals, applyGrantSteps, agConfig, agRecordedRead,
+  agReadEntryFor, agReadEntries, agSandboxNext, agConfigWill, agConfigWriteText, agCli, agCliSteps, agCliWill,
+  agAclPending, usagePlan, usageLinesOut, claudeGuardOp, settingsWill, policyFile, codexRecorded, codexHandoffsOn,
+  codexHandoffsRecorded, codexHandoffsCreatedTable, handoffsDir, policyText, codexPlan, handoffsPlan, policyNext,
+  policyWill, codexEntriesFor, ghLeaving, entries, hooks, hooksWill, targetsText, changed,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan & Reported) {
   writing = true;
   say('Applying.');
   for (const l of gateLines) say(l);
@@ -992,28 +1130,32 @@ async function main() {
   const files = new Map();
   for (const e of record ? record.files : []) if (e.path !== null && filesPart.inTargets(e.path, e.harness, targets) && filesPart.skipReason(e.path, linkIn, mergedFiles) === null && !p.yours.includes(e.path) && liveAt(e.path).file) files.set(e.path, { harness: e.harness, sha256: e.sha256 });
   for (const [rel, sha] of repoFiles) if (!changed.has(rel)) files.set(rel, { harness: owner(rel), sha256: sha });
-  // The links on disk: the last install's that still stand, then each as it is made or removed.
   const linkOf: (l: { path: string, harness: string, target: string }) => [string, { harness: string, path: string, target: string }] = l => [l.path, { harness: l.harness, path: l.path, target: l.target }];
-  const linksNow = new Map([...links.keep, ...links.remove].map(linkOf));
-  let entriesNow = claudeRecorded;
-  // Codex's gh environment entries and ~/.pact/handoffs writable root: the last install's until config.toml is written.
-  let codexNow = codexEntriesFor(codexRecorded, codexHandoffsRecorded, codexHandoffsCreatedTable);
-  // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
-  const hookEntries = new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries]));
-  // Antigravity's POSIX read_file entries: keep the last install's when config.json is skipped or until it is written.
-  let agReadNow = agSandboxNext === null || agSandboxNext.changed ? agRecordedRead.map(agReadEntryFor) : agReadEntries;
-  let depsNow = record?.deps ?? null;
+  // What is on disk now, as the record lists it. writeRecord alone reads it whole.
+  const disk = {
+    files,
+    // The last install's links that still stand, then each as it is made or removed.
+    links: new Map([...links.keep, ...links.remove].map(linkOf)),
+    entries: claudeRecorded,
+    // Codex's gh environment entries and ~/.pact/handoffs writable root: the last install's until config.toml is written.
+    codex: codexEntriesFor(codexRecorded, codexHandoffsRecorded, codexHandoffsCreatedTable),
+    // Each hooks file's entries: the last install's until it is written, or at once when it needs no write.
+    hooks: new Map(hooks.map(f => [f.path, f.changed ? f.recorded : f.entries])),
+    // Antigravity's POSIX read_file entries: keep the last install's when config.json is skipped or until it is written.
+    agRead: agSandboxNext === null || agSandboxNext.changed ? agRecordedRead.map(agReadEntryFor) : agReadEntries,
+    deps: record?.deps ?? null,
+  };
   const writeRecord = () => {
     const now = taken.map(filesPart.targetsOf);
     // A harness of the last install stays listed while the record still names a file in its folders.
-    const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...files].some(([rel, f]) => f.harness === old.id && filesPart.inTargets(rel, old.id, [old]) && !filesPart.inTargets(rel, old.id, now)) || [...linksNow.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
-    const sorted = new Map([...files].sort(([a], [b]) => (a < b ? -1 : 1)));
+    const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...disk.files].some(([rel, f]) => f.harness === old.id && filesPart.inTargets(rel, old.id, [old]) && !filesPart.inTargets(rel, old.id, now)) || [...disk.links.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
+    const sorted = new Map([...disk.files].sort(([a], [b]) => (a < b ? -1 : 1)));
     // The window stays recorded when the settings file is left untouched.
-    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...linksNow.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...entriesNow, ...codexNow, ...agReadNow, ...[...hookEntries.values()].flat()], gateNow, deps: depsNow }));
+    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...disk.links.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...disk.entries, ...disk.codex, ...disk.agRead, ...[...disk.hooks.values()].flat()], gateNow, deps: disk.deps }));
   };
   const writeHooks = f => {
     io.writeReplacing(f.file, jsonPart.settingsText(f.merged));
-    hookEntries.set(f.path, f.entries);
+    disk.hooks.set(f.path, f.entries);
     writeRecord();
     say(`merged ${f.path}`);
   };
@@ -1034,7 +1176,7 @@ async function main() {
   const put = (rel, source, sha256, harnessId) => {
     const bytes = renderedWorkflows.has(rel) ? renderedWorkflows.get(rel).buf : readFileSync(live(stage, source));
     io.writeReplacing(live(home, rel), bytes);
-    files.set(rel, { harness: harnessId, sha256 });
+    disk.files.set(rel, { harness: harnessId, sha256 });
     writeRecord();
     say(`installed ${rel}`);
   };
@@ -1044,7 +1186,7 @@ async function main() {
   for (const f of hooksEarly) writeHooks(f);
   if (settingsEarly) {
     writeSettings(settingsFile, jsonPart.settingsText(merged));
-    entriesNow = ghLeaving || usageLeaving ? entries : entriesNow.filter(e => e.key !== 'hooks.PreToolUse');
+    disk.entries = ghLeaving || usageLeaving ? entries : disk.entries.filter(e => e.key !== 'hooks.PreToolUse');
     writeRecord();
     say('merged settings.json');
   }
@@ -1053,7 +1195,7 @@ async function main() {
   const writeConfig = () => {
     if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });
     io.writeReplacing(policyFile, policyNext);
-    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
+    disk.codex = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
     writeRecord();
     say(policyText !== undefined ? codexPart.SHELL_POLICY_APPLY_LINE : `merged ${core.CODEX_CONFIG_REL}`);
   };
@@ -1063,13 +1205,13 @@ async function main() {
   // A link goes before the files it points at are deleted, and comes after they are written.
   for (const l of links.remove) {
     if (stands(l)) io.removeLink(live(home, l.path));
-    linksNow.delete(l.path);
+    disk.links.delete(l.path);
     writeRecord();
     say(`unlinked ${l.path}`);
   }
   for (const rel of p.delete) {
     io.removeFile(live(home, rel));
-    files.delete(rel);
+    disk.files.delete(rel);
     writeRecord();
     say(`deleted ${rel}`);
   }
@@ -1085,7 +1227,7 @@ async function main() {
   }
   if (agConfigWill && agConfigWriteText !== undefined) {
     io.writeReplacing(agConfig, Buffer.from(agConfigWriteText, 'utf8'));
-    agReadNow = agReadEntries;
+    disk.agRead = agReadEntries;
     writeRecord();
     say(agSandboxNext?.changed ? `updated ~/${core.ANTIGRAVITY_CONFIG_REL} (Antigravity sandbox read grants)` : `removed the pact's grants from ~/${core.ANTIGRAVITY_CONFIG_REL}`);
   }
@@ -1099,7 +1241,7 @@ async function main() {
     say('installed ~/.pact/deps/node_modules');
   }
   if (liveDeps !== null) {
-    depsNow = { lockfile: depsLock, tree: depsTree };
+    disk.deps = { lockfile: depsLock, tree: depsTree };
     writeRecord();
     // On every apply: after a swap whose leftover stayed, the next applies may have no swap to clear it.
     for (const name of io.sweepDeps(depsHome)) say(filesPart.depsLeftLine(name));
@@ -1120,7 +1262,7 @@ async function main() {
       for (const [source, d] of filesPart.copyDestinations([l], neutral)) put(d.dest, source, d.sha256, d.harness);
       continue;
     }
-    linksNow.set(...linkOf(l));
+    disk.links.set(...linkOf(l));
     linked.push(l);
     writeRecord();
     say(`linked ${l.path} -> ${l.target}`);
@@ -1129,7 +1271,7 @@ async function main() {
     writeSettings(settingsFile, jsonPart.settingsText(merged));
     say('merged settings.json');
   }
-  entriesNow = entries;
+  disk.entries = entries;
   writeRecord();
   for (const f of hooksWill.filter(f => !hooksEarly.includes(f))) writeHooks(f);
   // PACT-370: update Antigravity CLI/ACP permissions.allow after hooksWill so any statusLine write is preserved.
@@ -1146,7 +1288,7 @@ async function main() {
   if (policyWill && !configEarly) writeConfig();
   else if (!policyWill) {
     if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });
-    codexNow = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
+    disk.codex = codexEntriesFor(codexPlan.record, handoffsPlan.record, handoffsPlan.createdTable);
     writeRecord();
   }
   // PACT-351 S2: grant Windows AppContainer RX/X ACLs after settings, hooks, and Codex config are written
@@ -1154,7 +1296,14 @@ async function main() {
   let grantAcl = (target, grant) => io.grantWindowsAcl(target, grant, ctx.env);
   // @@TEST-ACL-HOOK@@
   antigravityPart.applyAntigravityWindowsAcls(agAclPending, { present: io.present, grant: grantAcl, home, say });
+  return { disk, stands, linked };
+}
 
+/** Reads back what was written, prunes old backups and ends the run. */
+function finish({
+  commit, home, record, depsTree, depsHome, liveDeps, parsed, claude, on, claudeGuardOn, links, repoFiles, p,
+  settingsFile, liveSettings, stepFor, ghChanged, restartNames, entries, hooks, disk, stands, linked,
+}: Request & Source & Checked & FilePlan & CodexPlan & HookPlan & Applied) {
   // Verify: live against the checked bytes, and the guard in the settings Claude Code reads (X7).
   let bad = 0;
   for (const [rel, sha] of repoFiles) {
@@ -1165,7 +1314,7 @@ async function main() {
     }
   }
   // A deleted copy's path leads through the link that took its folder's place, checked below, or was copied again where no link could be made.
-  for (const rel of p.delete.filter(rel => !files.has(rel) && !linked.some(l => rel.startsWith(`${l.path}/`)))) {
+  for (const rel of p.delete.filter(rel => !disk.files.has(rel) && !linked.some(l => rel.startsWith(`${l.path}/`)))) {
     if (io.liveState(live(home, rel)).exists) {
       say(`MISMATCH ${rel} (should be deleted)`);
       bad++;
@@ -1232,6 +1381,19 @@ async function main() {
   // runner never gets; it reads this line only right before the pass.
   if (stepFor.length) say(identityPart.identityStepMark(stepFor));
   say('RESULT: pass');
+}
+
+async function main() {
+  // Each value holds everything the stages so far returned.
+  const request = openRun();
+  const withSource = { ...request, ...readSource(request) };
+  const withChecks = { ...withSource, ...await runChecks(withSource) };
+  if (request.project) return installProject(withChecks);
+  const withPlan = planHome(withChecks);
+  const withReport = { ...withPlan, ...report(withPlan) };
+  // A dry run ends in bind. For an apply, the backup is made when it returns.
+  if (!await bind(withReport)) return;
+  finish({ ...withReport, ...applyHome(withReport) });
 }
 
 /**
