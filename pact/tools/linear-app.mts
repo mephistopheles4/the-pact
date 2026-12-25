@@ -1454,7 +1454,8 @@ async function forget(io, p) {
   }
   const gone = rec ? await revoke(io, rec.token) : 'none';
   say(io, `linear-app: revoke: ${gone}`);
-  if (gone === 'failed') say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
+  // A token that could not be read is deleted all the same, and may still work.
+  if (gone === 'failed' || (failed.length && name)) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
     io.credStore.delete(tokenTarget(p));
   } catch {
@@ -1469,7 +1470,8 @@ async function forget(io, p) {
         await h.remove(name);
         say(io, `linear-app: ${HARNESS[p]} entry ${name} removed`);
       } else if (e.kind === 'other') say(io, `linear-app: the ${HARNESS[p]} entry ${name} is not linear-app's, so it stays`);
-    } catch {
+    } catch (e) {
+      if (e instanceof Refusal && e.id === 'program/missing') say(io, `linear-app: ${REASONS[e.id]}`, 'err');
       failed.push(`${HARNESS[p]} entry`);
     }
   }

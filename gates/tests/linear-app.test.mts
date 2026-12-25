@@ -1350,6 +1350,8 @@ test('PACT-475: with the file store and no Secret Service, a second forget finis
     spoil(w, folder);
     assert.equal(await run('forget', '--provider', 'antigravity'), 1, step);
     assert.ok(w.err.includes(`forget: ${step} failed\n`), all(w));
+    // A token deleted unread was never revoked.
+    assert.equal(/rotate the client secret in Linear/.test(all(w)), step === 'token read', all(w));
     writeFileSync(agFile(w), entry);
     assert.notEqual(await run('mint', '--provider', 'antigravity'), 0, step);
     assert.equal(refusal(w), 'config/missing');

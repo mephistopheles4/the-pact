@@ -120,4 +120,4 @@ In order:
 
 ## Turning it off
 
-Run `forget --provider <p>` for each provider, until each exits 0. It deletes the token and removes only linear-app's own entry. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear. `mcp_config.json.bak-linear-app` stays: delete it once you no longer need it, since it may hold other servers' secrets.
+Run `forget --provider <p>` for each provider, until each exits 0. It deletes the token and removes only linear-app's own entry. If the harness's program is gone for good, `forget` can't check its entry: delete that entry and the provider's part of `~/.pact/linear-app.json` by hand, then run `forget` once more. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear. `mcp_config.json.bak-linear-app` stays: delete it once you no longer need it, since it may hold other servers' secrets.
