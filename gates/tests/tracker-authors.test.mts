@@ -257,7 +257,7 @@ test('tracker authors: an extra argument refuses with exit 2', t => {
 test('PACT-186 C17: the checker\'s gh child sees no GH_CONFIG_DIR or PACT_GH_* in any case, pinned or not, and runs bare gh', t => {
   const env = { GH_CONFIG_DIR: '/placeholder', gh_config_dir: '/placeholder', PACT_GH_PROVIDER: 'claude', Pact_Gh_Shim: '1', KEEP: 'x' };
   const seen = [];
-  const spawn: any = (cmd, args, o) => (seen.push({ cmd, env: o.env }), { status: 0, stdout: '{}' });
+  const spawn = (cmd: any, args?: any, o?: any): any => (seen.push({ cmd, env: o.env }), { status: 0, stdout: '{}' });
   makeRun({ env, tmp: tempDir(t), spawn })('user');
   makeRun({ env, tmp: tempDir(t), spawn, strip: true })('user');
   assert.deepEqual(seen, [{ cmd: 'gh', env: { KEEP: 'x' } }, { cmd: 'gh', env: { KEEP: 'x' } }]);
@@ -274,11 +274,11 @@ test('tracker authors: the runner pins the host, drops the debug variables, and 
   const run = makeRun({
     env: { GH_DEBUG: '1', KEEP: 'x' },
     tmp: tempDir(t),
-    spawn: (cmd, args, o) => {
+    spawn: (cmd: any, args?: any, o?: any): any => {
       seen.push({ cmd, args, cwd: o.cwd, empty: readdirSync(o.cwd).length === 0, env: o.env, shell: o.shell });
       return { status: 0, stdout: '{"login":"x"}' };
     },
-  } as any);
+  });
   assert.deepEqual(run('user'), { ok: true, stdout: '{"login":"x"}' });
   run('user');
   assert.equal(seen.length, 2);
