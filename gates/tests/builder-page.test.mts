@@ -173,7 +173,7 @@ test('the page passes every check: no external URL, no fetch(, no import(, no in
   assert.match(policyOf(PAGE), /connect-src 'none'/);
 });
 
-const BAD_PAGES = [
+const BAD_PAGES: [string, () => string, string][] = [
   ['a script string holding an external URL', () => inScript("globalThis.u = 'https://example.invalid/x.json';"), 'external-url'],
   ['a protocol-relative URL', () => inScript("globalThis.u = '//example.invalid/x';"), 'external-url'],
   ['an image tag loading a URL', () => inBody('<img src="https://example.invalid/x.png" alt="">'), 'external-url'],
@@ -244,7 +244,7 @@ function midByte(html, name) {
   return html.slice(0, at) + (html[at] === 'x' ? 'y' : 'x') + html.slice(at + 1);
 }
 
-const PIN_PLANTS = [
+const PIN_PLANTS: [string, (html: string) => string][] = [
   ['one byte changed inside the bundle', h => h.replace(BEGIN('bundle'), `${BEGIN('bundle')} `)],
   ['one byte changed inside the behaviours', h => h.replace(BEGIN('behaviours'), `${BEGIN('behaviours')} `)],
   ['the bundle edited, its marks and the constant left alone', h => h.replace(END('bundle'), ` ${END('bundle')}`)],
@@ -290,7 +290,7 @@ test('a builder file holding the marks\' text does not make or break a mark: the
 });
 
 // The script order and count: the pre-paint script before the style, exactly three plain scripts.
-const SCRIPT_PLANTS = [
+const SCRIPT_PLANTS: [string, (html: string) => string, RegExp][] = [
   ['the pre-paint script moved after the style', h => {
     const prepaint = `<script>${VELLUM_PIN.prepaint}</script>\n`;
     return h.replace(prepaint, '').replace('</style>\n', `</style>\n${prepaint}`);
@@ -311,7 +311,7 @@ for (const [name, plant, refusal] of SCRIPT_PLANTS) {
 
 // PACT-320 C3: the build bundles the module; an export, or an import that would not bundle, is refused.
 test('bad module: an export, or an import that does not resolve in the page, is refused by buildPage', () => {
-  for (const [line, re] of [["import { x } from './x.mjs';", /would not bundle/], ["import { readFileSync } from 'node:fs';", /would not bundle/], ['export const x = 1;', /exports/]]) {
+  for (const [line, re] of [["import { x } from './x.mjs';", /would not bundle/], ["import { readFileSync } from 'node:fs';", /would not bundle/], ['export const x = 1;', /exports/]] satisfies [string, RegExp][]) {
     const bad = MODULE.replace("\n'use strict';\n", `\n'use strict';\n${line}\n`);
     assert.notEqual(bad, MODULE, 'the plant changed nothing');
     assert.throws(() => buildPage(REPO, PAGE, undefined, [], null, bad), re, line);
@@ -340,7 +340,7 @@ test('text a browser reads as the end of the element or a comment, inside a pinn
   assert.notEqual(tail, PAGE);
   const element = [...tail.matchAll(STYLE_RE)][0][2];
   const block = element.slice(element.indexOf(BEGIN('bundle')) + BEGIN('bundle').length, element.indexOf(END('bundle')));
-  assert.ok(pageProblems(tail, { ...VELLUM_PIN, bundle: sha256b64(block) }).includes('pin'), 'a bundle ending in </style');
+  assert.ok(pageProblems(tail, { ...VELLUM_PIN, bundle: sha256b64(block) as any }).includes('pin'), 'a bundle ending in </style');
 });
 
 test('a second policy written so the pattern misses it is caught as csp-decoy', () => {
@@ -614,7 +614,7 @@ test('a person\'s builder file passes, and its page carries their own skills bes
   assert.deepEqual(L.PACT.always.map(a => a.mark), ['stop-and-escalate']);
 });
 
-const BAD_BUILDERS = [
+const BAD_BUILDERS: [string, () => any, RegExp][] = [
   ['not JSON', () => '{ nope', /not strict JSON/],
   ['a duplicate key', () => '{ "schema": 1, "schema": 1 }\n', /not strict JSON/],
   ['another schema', () => ({ ...GOOD, schema: 2 }), /schema must be 1/],
@@ -960,7 +960,7 @@ test('bad builder file: agent files with a bad name, no text, or a web address a
     [{ mine: '' }, /agentFiles mine: the file must be text/],
     [{ mine: ['x'] }, /agentFiles mine: the file must be text/],
     [{ mine: `see ${'https:/'}/x.example` }, /agentFiles mine: holds text the page's content policy refuses/],
-  ]) {
+  ] satisfies [Record<string, any>, RegExp][]) {
     const r = checkBuilder(REPO, builderFile(t, { ...GOOD, agentFiles }, GOOD_BLOCKS));
     assert.ok(r.refusals.some(m => says.test(m)), JSON.stringify(r.refusals));
   }
@@ -1030,7 +1030,7 @@ function bootPage({ link = undefined as any, copies = true, page = PAGE, measure
     click() { (this.listeners.click || []).forEach(f => f({})); if (this.onclick) this.onclick({}); }
     get text() { return [this.textContent, ...this.children.map(c => c.text)].join(' ').replace(/\s+/g, ' ').trim(); }
   }
-  const ids = {};
+  const ids: Record<string, any> = {};
   const document = { createElement: t => new N(t), createTextNode: t => Object.assign(new N('#text'), { textContent: t }), getElementById: id => (ids[id] ||= new N('div')), documentElement: new N('html'), body: new N('body'), addEventListener() {} };
   const sent: { to: string, text: string }[] = [];
   const window = { localStorage: { getItem: () => null, setItem() {} }, scrollTo() {}, addEventListener() {}, ...(link && { pageLink: { on: link.on, send: async text => { sent.push({ to: 'chat', text }); return link.send(text); } } }) };
@@ -2653,7 +2653,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
     [join(repo, 'deep', 'mine.html'), /outside any git work tree/],
     [wrote, /outside the Claude home folder/],
     [existing, /must be a new file/],
-  ]) {
+  ] satisfies [string, RegExp][]) {
     const r = cli(['--builder', f, '--out', out]);
     assert.equal(r.status, 1, `${out}: ${r.stdout}`);
     assert.match(r.stdout, why);
@@ -2671,7 +2671,7 @@ test('with no --out the page lands at .pact/scriptorium.html in the home folder,
   mkdirSync(home);
   mkdirSync(claudeHome);
   // CLAUDE_CONFIG_DIR is set, and moves nothing of the page's.
-  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claudeHome };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: claudeHome };
   delete env.NODE_OPTIONS;
   const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env });
   const page = join(home, '.pact', 'scriptorium.html');
@@ -2877,7 +2877,7 @@ function kitHome(t) {
   installDeps(home);
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.source.md'));
   // PACT-114: the kit's page goes to <home>/.pact by default, so every home the child could read is this temp one.
-  const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), HOME: home, USERPROFILE: home };
+  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CONFIG_DIR: join(home, '.claude'), HOME: home, USERPROFILE: home };
   delete env.NODE_OPTIONS;
   const cli = args => spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), ...args], { encoding: 'utf8', env, cwd: dirname(home) });
   return { home, kit, presets: join(home, '.pact', 'presets'), cli };
@@ -2896,7 +2896,7 @@ test('bad case: the builder kit with no packages in ~/.pact/deps refuses with th
   assert.equal(out.at(-1), NEXT_FOR.deps);
   assert.equal(r.stderr, '');
   // The kit's renderer, run alone, names the rule `deps`, never `internal`, and the same NEXT line.
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.NODE_OPTIONS;
   const kit = join(home, '.pact', 'builder');
   // A config file, so the reader needs jsonc-parser; the output folder exists and is empty.
@@ -2971,7 +2971,7 @@ test('C2: a bad personal preset is left out with a finding on every run, no mess
   for (const file of ['a-bad-tiers', 'a-empty', 'a-badkey', 'a-proto', 'a-pair', 'a-url', 'a-null-tier']) {
     assert.equal(lines.filter(l => l.includes(`presets/${file}.json`)).length, 1, `exactly one finding names ${file}`);
   }
-  for (const bad of ['zebra', 'quokka', 'walrus', 'mango', 'a b']) assert.ok(!r.stdout.includes(bad) && !check.stdout.includes(bad), bad);
+  for (const bad of ['zebra', 'quokka', 'walrus', 'mango', 'a b']) assert.ok(![r.stdout, r.stderr, check.stdout, check.stderr].some(out => out.includes(bad)), bad);
   const ids = pageLogic(text).PACT.ownPresets.map(p => p.id);
   assert.deepEqual(ids, ['a-pair', ...Array.from({ length: 9 }, (_, i) => `g${String(i + 1).padStart(2, '0')}`)]);
 });
@@ -3235,7 +3235,7 @@ test('shippedPresets and personalPresets carry no settings, flag a dropped key, 
   writeFileSync(join(dir, 'empty.json'), JSON.stringify({ schema: 1, title: 'Empty', settings: {} }));
   writeFileSync(join(dir, 'plain.json'), JSON.stringify({ schema: 1, title: 'Plain', tiers: ONE_TIER }));
   const shipped = shippedPresets(REPO, pactData(REPO), dir);
-  assert.deepEqual(shipped.map(p => [p.id, p.settings, p.droppedRetiredSetting]), [['empty', undefined, undefined], ['on', undefined, 'checkpoint-stops'], ['only', undefined, 'checkpoint-stops'], ['plain', undefined, undefined]]);
+  assert.deepEqual(shipped.map((p: any) => [p.id, p.settings, p.droppedRetiredSetting]), [['empty', undefined, undefined], ['on', undefined, 'checkpoint-stops'], ['only', undefined, 'checkpoint-stops'], ['plain', undefined, undefined]]);
   const own = personalPresets(REPO, pactData(REPO), dir);
   assert.deepEqual(own.presets.map(p => [p.id, p.settings, p.droppedRetiredSetting]), [['on', undefined, 'checkpoint-stops'], ['plain', undefined, undefined]]);
   assert.deepEqual(own.findings, [
@@ -3616,15 +3616,15 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   assert.equal(L.skillRunKind(sPreset, 'plan', { ...eagleSkill, on: false }, 'standard', false), null);
   const smStd = L.runPreview(s, 'social-media-post', 'standard', false);
   assert.equal(smStd.steps.length, 4);
-  assert.equal(smStd.steps[0].modelText, DEFAULT_PARTS.playbooks[1].graph.stages[0].cells.standard);
+  assert.equal(smStd.steps[0].modelText, (DEFAULT_PARTS.playbooks[1].graph.stages[0] as any).cells.standard);
   const totalSmSkills = smStd.steps.reduce((acc, st) => acc + st.skills.filter(k => k.state === 'conditional').length, 0);
   assert.equal(totalSmSkills, 7, 'all 7 when:words skills appear as conditional in Social Media Post preview');
   assert.ok(smStd.steps.some(st => st.offers.some(o => o.state === 'conditional' && o.agents.includes('reader-lens'))));
   assert.ok(smStd.steps.some(st => st.links.some(l => /Brief & Angle/.test(l))));
-  const smSkill0 = DEFAULT_PARTS.playbooks[1].graph.skills[0];
+  const smSkill0 = (DEFAULT_PARTS.playbooks[1].graph as any).skills[0];
   assert.equal(L.skillRunKind(s, smSkill0.stage, smSkill0, 'standard', false, 'social-media-post'), 'offered');
   const smRoute = L.runPreview(s, 'social-media-post', 'quick', true);
-  assert.equal(smRoute.steps[0].modelText, DEFAULT_PARTS.playbooks[1].graph.stages[0].sensitiveText);
+  assert.equal(smRoute.steps[0].modelText, (DEFAULT_PARTS.playbooks[1].graph.stages[0] as any).sensitiveText);
 
   // Clicking sensitive route on #wf-bar keeps single active fill cleanly on the route chip (not competing with base tier chip).
   // The page's run waits on its own timers; the clock is mocked before the page takes setTimeout, and the test moves it (PACT-319).
