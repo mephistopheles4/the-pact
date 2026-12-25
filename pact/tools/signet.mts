@@ -100,7 +100,7 @@ export const REASONS = Object.freeze({
   'list/shape': "pass-cli's list output was not the expected shape, so it is withheld",
   store: 'the key store failed',
   'store-migrate': 'the key store could not copy an item to its new name; the item under its old name is untouched',
-  'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token in a file only you can read',
+  'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token and the login key in files only you can read',
   'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token there, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
   manager: 'the password-manager setting is not proton-pass or 1password',
@@ -315,6 +315,8 @@ export const opTokenTarget = p => `the-pact/signet/${p}/1password-token`;
 /** The hash record signet kept for op while it compared programs: nothing reads it, and the last 1Password forget drops it. */
 const OP_OLD_RECORD = 'the-pact/signet/op';
 export const opPinFile = io => join(dataDir(io), 'op.json');
+/** pass-cli's key file under its `fs` key provider, beside the session it encrypts. */
+export const keyFile = (io: any, p: string) => join(sessionDir(io, p), '.session', 'local.key');
 export const opConfigDir = (io, p) => join(providerDir(io, p), 'op-config');
 
 const makeDir = (io, path) => io.fs.mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -354,9 +356,12 @@ const isManagerVar = (k: string) => isPassVar(k) || k.toUpperCase().startsWith('
 const stripped = (k: string) => isManagerVar(k) || RUN_STRIPPED.has(k.toUpperCase()) || k.toUpperCase() === NODE_OPTIONS_CARRIER;
 const HOME_NAMES = Object.freeze(['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA']);
 
-/** What every pass-cli call gets: its log level, the OS keyring for the session key, the provider's session folder, and the reason. */
+/** Whether pass-cli keeps its session key in a file: on Linux with the file store (setup --store file), and nowhere else. */
+const fileKey = (io: any) => io.platform === 'linux' && io.credStore?.kind === 'file';
+
+/** What every pass-cli call gets: its log level, where the session key is kept, the provider's session folder, and the reason. */
 function baseEnv(io, p, reason) {
-  return { PASS_LOG_LEVEL: 'error', PROTON_PASS_KEY_PROVIDER: 'keyring', PROTON_PASS_SESSION_DIR: sessionDir(io, p), ...(reason === undefined ? {} : { PROTON_PASS_AGENT_REASON: reason }) };
+  return { PASS_LOG_LEVEL: 'error', PROTON_PASS_KEY_PROVIDER: fileKey(io) ? 'fs' : 'keyring', PROTON_PASS_SESSION_DIR: sessionDir(io, p), ...(reason === undefined ? {} : { PROTON_PASS_AGENT_REASON: reason }) };
 }
 
 /** The allow-list environment: a few system variables, the account's own home variables, and the base. */
@@ -461,11 +466,18 @@ function readToken(io, p, b: Backend = PROTON) {
   return token;
 }
 
-/** The one call that gets the token: a login with it in its environment only, never as --pat. */
+/**
+ * The one call that gets the token: a login with it in its environment only, never as --pat. With the key in a file, a
+ * login that fails clears the session folder and tries once more: pass-cli can't log in over a session whose key was in
+ * the keyring, or whose key file is damaged. Only a failed login clears it, since another signet's run may be using it.
+ */
 function login(io, p, pin, reason?) {
   const token = readToken(io, p);
   if (!token) refuse('token/missing');
-  pass(io, pin, ['login'], { ...allowEnv(io, p, reason), PROTON_PASS_PERSONAL_ACCESS_TOKEN: token });
+  const attempt = () => pass(io, pin, ['login'], { ...allowEnv(io, p, reason), PROTON_PASS_PERSONAL_ACCESS_TOKEN: token }).ok;
+  if (attempt() || !fileKey(io)) return;
+  removeTree(io, sessionDir(io, p));
+  attempt();
 }
 
 const lockFsCopies: WeakMap<object, object> = new WeakMap();
@@ -978,6 +990,8 @@ export function passCliKeyName(io: any, p: string): string | null {
 function protonForget(io, p): string[] {
   const failed = [];
   const key = passCliKeyName(io, p);
+  // Looked for before the logout, which may remove it.
+  const hadKeyFile = io.fs.existsSync(keyFile(io, p));
   // Only the logout needs pass-cli's saved path: with none there is no pass-cli to log out with, and with no
   // session folder there is no session to log out of, so it is skipped; the folder, key and token steps still run.
   let pin = null;
@@ -993,7 +1007,8 @@ function protonForget(io, p): string[] {
       failed.push('logout');
     }
   }
-  if (!removeTree(io, sessionDir(io, p))) failed.push('session folder');
+  if (!removeTree(io, sessionDir(io, p))) failed.push(hadKeyFile ? "session folder, which holds pass-cli's key file," : 'session folder');
+  else if (hadKeyFile) say(io, `signet: pass-cli's key file for ${p} removed`);
   if (key) {
     try {
       io.dropPassCliKey(key);
