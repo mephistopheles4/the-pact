@@ -28,8 +28,8 @@
 // PR as pull:<n>@<head sha>, joined by single spaces; "none" when no flag is
 // true. A pending review, unsubmitted and seen only by its author, is left out.
 //
-// With an agent app pinned (#599, S4 and S9.7), the pinned owner's account is
-// the owner and a pinned app's PR can be insiders' code. An app counts as
+// With an agent app pinned (#599, S4 and S9.7), the account whose words count
+// is the pin's `person`, else its `owner`, and a pinned app's PR can be insiders' code. An app counts as
 // pinned only when ~/.pact/github.json exists and a provider's gh-app-auth
 // config is in place (PACT-287 S3.D10); the command line reads both and hands
 // them to check() as { text, config }. Without both, nothing here changes. The pin is checked against GitHub's own records on every run, under
@@ -152,6 +152,8 @@ function list(run, path, max = Infinity) {
 // A copy of pact/tools/poster.mts's constants: this file runs alone, so it can't import them.
 export const APP_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+/** A login a company manages, as GitHub's docs give it: a name, an underscore and the enterprise's 3 to 8 letter-or-digit short code, 39 characters in all. Only the pin's `person` may be one. */
+const MANAGED_LOGIN_RE = /^(?=.{1,39}$)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*_[A-Za-z0-9]{3,8}$/;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 const isId = v => Number.isSafeInteger(v) && v > 0;
 const sameLogin = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
@@ -203,7 +205,9 @@ function parsePin(text) {
   } catch {
     throw new Stop('stop/pin');
   }
-  if (!sameKeys(pin, ['owner', 'apps']) || !sameKeys(pin.owner, ['login', 'id']) || !LOGIN_RE.test(pin.owner.login ?? '') || !isId(pin.owner.id) || !isObject(pin.apps)) throw new Stop('stop/pin');
+  const isAccount = (a, managed = false) => sameKeys(a, ['login', 'id']) && (LOGIN_RE.test(a.login ?? '') || (managed && typeof a.login === 'string' && MANAGED_LOGIN_RE.test(a.login))) && isId(a.id);
+  const named = sameKeys(pin, ['owner', 'person', 'apps']);
+  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person, true)) || !isObject(pin.apps)) throw new Stop('stop/pin');
   for (const [p, a] of Object.entries<any>(pin.apps)) {
     if (!APP_PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) throw new Stop('stop/pin');
     if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) throw new Stop('stop/pin');
@@ -213,14 +217,15 @@ function parsePin(text) {
 
 /**
  * The pin against GitHub's own records, read through `run`. `who` is the
- * `user` record. A /user other than the pin's owner stops (stop/owner), and so
- * does a slug whose bot is not the pinned one (stop/bot). An app record whose
+ * `user` record. A /user other than the one whose words count, the pin's
+ * `person` or else its `owner`, stops (stop/owner), and so does a slug whose bot is not the pinned one (stop/bot). An app record whose
  * id or owner differs from the pin, or that subscribes to an event, drops that
  * app: its PRs are outsiders' code, and a note says so. The app's permissions
  * are the owner's to change and are not compared. Returns { apps, notes }.
  */
 function checkPin(run, pin, who) {
-  if (who.id !== pin.owner.id || !sameLogin(who.login, pin.owner.login)) throw new Stop('stop/owner');
+  const person = pin.person ?? pin.owner;
+  if (who.id !== person.id || !sameLogin(who.login, person.login)) throw new Stop('stop/owner');
   const apps = [];
   const notes = [];
   for (const [provider, a] of Object.entries<any>(pin.apps)) {

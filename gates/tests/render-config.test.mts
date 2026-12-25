@@ -628,7 +628,7 @@ test('bad case: checkpoint-stops takes no value but true or false, and the value
   for (const bad of ['1', '0', '"offbeat"', '"true"', 'null', '[]', '{}']) {
     const r = render(t, homeWith(t, stopsBytes(bad)));
     refusedWith(r, 'config-value', /checkpoint-stops must be true or false/);
-    assert.doesNotMatch(r.stdout, /RETIRED-SETTING|offbeat/);
+    assert.doesNotMatch(r.out, /RETIRED-SETTING|offbeat/);
   }
 });
 

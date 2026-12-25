@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { judge, main as prTitleMain, makeApi, NEXT_FOR } from '../../.github/scripts/check-pr-title.mjs';
 import { renderBody } from '../../pact/tools/poster.mts';
@@ -32,7 +33,7 @@ const LENS_BODY = `Closes PACT-73, PACT-238\n\n${LENS_BLOCK}`;
 const TEMPLATE = readFileSync(new URL('../../.github/pull_request_template.md', import.meta.url), 'utf8');
 
 test('check-pr-title: accepts Conventional Commit titles and rejects non-conventional ones', () => {
-  const ok = judge({
+  const ok: any = judge({
     pull: { title: 'feat(PACT-238): add release-please', body: LENS_BODY, user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
     files: [{ filename: 'README.md' }],
     commits: [verifiedCommit(OTHER_ID, WEB_FLOW_ID, 'feat(PACT-238): add release-please')],
@@ -40,7 +41,7 @@ test('check-pr-title: accepts Conventional Commit titles and rejects non-convent
     actorId: OTHER_ID,
   });
   assert.equal(ok.ok, true);
-  const bad = judge({
+  const bad: any = judge({
     pull: { title: 'PACT-238: old format', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
@@ -53,7 +54,7 @@ test('check-pr-title: accepts Conventional Commit titles and rejects non-convent
 });
 
 test('check-pr-title: restricts "!" titles to the owner', () => {
-  const nonOwnerBang = judge({
+  const nonOwnerBang: any = judge({
     pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
@@ -61,7 +62,7 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
     actorId: OTHER_ID,
   });
   assert.equal(nonOwnerBang.rule, 'pr-title/breaking-owner');
-  const ownerAuthoredRenamedByOther = judge({
+  const ownerAuthoredRenamedByOther: any = judge({
     pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
@@ -70,7 +71,7 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
     actorId: OWNER_ID,
   });
   assert.equal(ownerAuthoredRenamedByOther.rule, 'pr-title/breaking-owner');
-  const ownerAuthoredRunByOther = judge({
+  const ownerAuthoredRunByOther: any = judge({
     pull: { title: 'feat(PACT-238)!: breaking', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
@@ -78,7 +79,7 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
     actorId: OTHER_ID,
   });
   assert.equal(ownerAuthoredRunByOther.rule, 'pr-title/breaking-owner');
-  const ownerBang = judge({
+  const ownerBang: any = judge({
     pull: { title: 'feat(PACT-238)!: breaking', body: LENS_BODY, user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
@@ -90,7 +91,7 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
 });
 
 test('check-pr-title: blocks forcing footers except verified release-please PR body', () => {
-  const bodyFooter = judge({
+  const bodyFooter: any = judge({
     pull: { title: 'feat(PACT-238): change', body: 'Notes\n\nBREAKING CHANGE: drops flag', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [],
@@ -98,7 +99,7 @@ test('check-pr-title: blocks forcing footers except verified release-please PR b
     actorId: OWNER_ID,
   });
   assert.equal(bodyFooter.rule, 'pr-title/forcing-footer');
-  const commitReleaseAs = judge({
+  const commitReleaseAs: any = judge({
     pull: { title: 'feat(PACT-238): change', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [],
     commits: [verifiedCommit(OWNER_ID, OWNER_ID, 'feat(PACT-238): change\n\nRelease-As: 2.0.0')],
@@ -106,7 +107,7 @@ test('check-pr-title: blocks forcing footers except verified release-please PR b
     actorId: OWNER_ID,
   });
   assert.equal(commitReleaseAs.rule, 'pr-title/forcing-footer');
-  const unverifiedRpBody = judge({
+  const unverifiedRpBody: any = judge({
     pull: {
       title: 'chore(main): release 2.0.0',
       body: '## 2.0.0\n\nBREAKING CHANGE: prior change',
@@ -121,7 +122,7 @@ test('check-pr-title: blocks forcing footers except verified release-please PR b
     headVersions: { 'package.json': '2.0.0', '.release-please-manifest.json': '2.0.0' },
   });
   assert.equal(unverifiedRpBody.rule, 'pr-title/forcing-footer');
-  const rpBody = judge({
+  const rpBody: any = judge({
     pull: {
       title: 'chore(main): release 2.0.0',
       body: '## 2.0.0\n\nBREAKING CHANGE: prior change',
@@ -160,7 +161,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     baseVersions: { 'package.json': '1.0.0', '.release-please-manifest.json': '1.0.0' },
     headVersions: { 'package.json': '1.1.0', '.release-please-manifest.json': '1.1.0' },
   }).ok, true);
-  const nonRelease = judge({
+  const nonRelease: any = judge({
     pull: { title: 'feat(PACT-238): bump', body: '', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
     files: [{ filename: 'package.json' }],
     commits: [verifiedCommit(OWNER_ID, OWNER_ID, 'feat(PACT-238): bump')],
@@ -170,7 +171,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     headVersions: { 'package.json': '1.0.1' },
   });
   assert.equal(nonRelease.rule, 'pr-title/version-not-release');
-  const renamedAway = judge({
+  const renamedAway: any = judge({
     pull: { title: 'chore(PACT-412): move manifest', body: '', user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' } },
     files: [{ filename: 'other.json', previous_filename: '.release-please-manifest.json' }],
     commits: [],
@@ -181,7 +182,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
   });
   assert.equal(renamedAway.rule, 'pr-title/version-not-release');
   // The release pull request's title and branch, by someone other than the bot.
-  const lookAlike = judge({
+  const lookAlike: any = judge({
     pull: { ...rpPull('1.1.0'), user: { id: OTHER_ID, login: 'dev' } },
     files: bothFiles,
     commits: [verifiedCommit(OTHER_ID)],
@@ -199,7 +200,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     [verifiedCommit(BOT_ID, OTHER_ID, 'chore(main): release 1.1.0')],
     [verifiedCommit(null, WEB_FLOW_ID, 'chore(main): release 1.1.0')],
   ]) {
-    assert.equal(judge({
+    assert.equal((judge({
       pull: rpPull('1.1.0'),
       files: bothFiles,
       commits,
@@ -207,9 +208,9 @@ test('check-pr-title: allows single-step verified release-please version bumps a
       actorId: BOT_ID,
       baseVersions: { 'package.json': '1.0.0', '.release-please-manifest.json': '1.0.0' },
       headVersions: { 'package.json': '1.1.0', '.release-please-manifest.json': '1.1.0' },
-    }).rule, 'pr-title/version-commit');
+    }) as any).rule, 'pr-title/version-commit');
   }
-  const badStep = judge({
+  const badStep: any = judge({
     pull: rpPull('1.2.0'),
     files: [{ filename: 'package.json' }],
     commits: [verifiedCommit(BOT_ID, WEB_FLOW_ID, 'chore(main): release 1.2.0')],
@@ -219,7 +220,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     headVersions: { 'package.json': '1.2.0', '.release-please-manifest.json': '1.2.0' },
   });
   assert.equal(badStep.rule, 'pr-title/version-step');
-  const titleMismatch = judge({
+  const titleMismatch: any = judge({
     pull: rpPull('1.1.0'),
     files: bothFiles,
     commits: [verifiedCommit(BOT_ID, WEB_FLOW_ID, 'chore(main): release 1.1.0')],
@@ -229,7 +230,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
     headVersions: { 'package.json': '1.0.1', '.release-please-manifest.json': '1.0.1' },
   });
   assert.equal(titleMismatch.rule, 'pr-title/version-step');
-  const partialBump = judge({
+  const partialBump: any = judge({
     pull: rpPull('1.1.0'),
     files: [{ filename: 'package.json' }],
     commits: [verifiedCommit(BOT_ID, WEB_FLOW_ID, 'chore(main): release 1.1.0')],
@@ -242,7 +243,7 @@ test('check-pr-title: allows single-step verified release-please version bumps a
 });
 
 /** The verdict on a pull request that breaks no other rule, with `body` and whatever else `pull` sets. */
-const judgeBody = (body, pull = {}, subjects = []) => judge({
+const judgeBody = (body, pull = {}, subjects = []): any => judge({
   pull: { title: 'feat(PACT-73): change', body, draft: false, user: { id: OTHER_ID, login: 'dev' }, head: { ref: 'feat' }, ...pull },
   files: [],
   commits: subjects.map(s => verifiedCommit(OTHER_ID, WEB_FLOW_ID, s)),
@@ -289,7 +290,7 @@ test('bad case: check-pr-title refuses a lens pair that is missing, unfilled or 
     ['another word before ran', LENS_BODY.replace(qa, '- QA pair: not ran, forgot'), ['QA pair']],
     ['a pair named twice', `${LENS_BODY}${qa}\n`, ['QA pair']],
     ['a filled line beside an unfilled one', `${LENS_BODY}  * QA pair:\n`, ['QA pair']],
-  ]) {
+  ] satisfies [string, string, string[]][]) {
     const r = judgeBody(body);
     assert.equal(r.rule, 'pr-title/lenses', label);
     assert.deepEqual(all.filter(p => r.lines[0].includes(p)), named, label);
@@ -345,7 +346,7 @@ test('check-pr-title: a ticket named only as background, or in no ticket at all,
 test('check-pr-title main: passes a reopened release-please PR end to end and refuses head-SHA drift', async () => {
   const headSha = sha('a');
   const baseSha = sha('b');
-  const makeFetch = (pullHeadAt = () => headSha) => async url => {
+  const makeFetch = (pullHeadAt = () => headSha): any => async url => {
     const u = new URL(url);
     const json = (status, body) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body });
     if (u.pathname === '/repos/o/r/pulls/7') {
@@ -386,7 +387,7 @@ test('check-pr-title main: passes a reopened release-please PR end to end and re
 
 test('check-pr-title makeApi: follows pagination, refuses cross-origin links, reads files, and flags short lists', async t => {
   const server = createServer((req, res) => {
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     if (req.url === '/repos/o/r/pulls/1/files?per_page=100') {
       res.writeHead(200, { 'content-type': 'application/json', link: `<${base}/repos/o/r/pulls/1/files?page=2>; rel="next"` });
       res.end(JSON.stringify([{ filename: 'a' }]));
@@ -409,9 +410,9 @@ test('check-pr-title makeApi: follows pagination, refuses cross-origin links, re
     }
     res.writeHead(404).end();
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
   t.after(() => server.close());
-  const api = makeApi({ token: 't', repo: 'o/r', base: `http://127.0.0.1:${server.address().port}` });
+  const api = makeApi({ token: 't', repo: 'o/r', base: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
   const ok = await api.listFiles(1, 2);
   assert.equal(ok.incomplete, false);
   assert.equal(ok.items.length, 2);

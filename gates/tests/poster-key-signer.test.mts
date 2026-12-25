@@ -17,7 +17,7 @@ const NOW = new Date('2026-11-21T12:00:00Z');
 const QUOTE = { text: 'The owner said this plainly.', source: 'chat', when: '2026-11-21' };
 const INTENT = { text: 'I read it so.', status: 'pending' };
 const PR = { repo: TARGET, kind: 'pull-request', title: 'ABCD-12: a title', head: 'feature/x', base: 'main', signer: 'pr-ABCD-12', quote: [QUOTE], intent: INTENT, body_file: 'body.md' };
-const noGh = () => assert.fail('a dry run calls no gh');
+const noGh: (args: string[], input?: any) => any = () => assert.fail('a dry run calls no gh');
 
 function run(t, surface, doc, { gh = noGh, dry = true, body = 'A plain body.\n' } = {}) {
   const dir = tempDir(t, 'abcd-poster-key-');

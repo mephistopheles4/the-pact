@@ -51,7 +51,7 @@ function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = 
   const r = spawnSync(process.execPath, [renderer, join(stage, 'pact', 'rules.md'), out, h], { encoding: 'utf8', env });
   const outFiles = readdirSync(out).sort();
   const agentOut = join(out, `agent-${name}.md`);
-  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, outFiles, agentBytes: existsSync(agentOut) ? readFileSync(agentOut) : null, rules: existsSync(join(out, 'CLAUDE.md')) ? readFileSync(join(out, 'CLAUDE.md'), 'utf8') : null };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: r.stdout + r.stderr, outFiles, agentBytes: existsSync(agentOut) ? readFileSync(agentOut) : null, rules: existsSync(join(out, 'CLAUDE.md')) ? readFileSync(join(out, 'CLAUDE.md'), 'utf8') : null };
 }
 
 function refusedWith(r, rule, reason) {
@@ -119,10 +119,10 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
 
 {
   const base = () => ({ config: agentsKey({ 'integrity-lens': { model: 'sonnet' } }) });
-  const run = ({ config }, t) => {
-    const r = render(t, config);
+  const run = ({ config }, t, renderer = RENDER) => {
+    const r = render(t, config, { renderer });
     const planted = Object.values(JSON.parse(config).agents ?? {}).flatMap(e => (e && typeof e === 'object' ? Object.values(e) : [])).filter(v => typeof v === 'string' && v.length >= 6);
-    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), outFiles: r.outFiles, planted };
+    return { ...moduleResult(r.code, r.stdout, r.stderr), outFiles: r.outFiles, planted };
   };
   // #262 C14: a refusal names the agent and the rule, never the refused value (data-lens F3).
   const everyRow: (r: any, t?: any) => void = r => {
@@ -167,6 +167,16 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
     });
   }
   test('render agents key: base passes after the rows', async t => assertPasses(await run(base(), t)));
+  // PACT-469: the check above reads stderr too, not only the report on stdout.
+  test('bad case: a renderer that prints a refused value on stderr fails the refused-value check', t => {
+    const gate = copyGate(tempDir(t, 'pact-agents-gate-'));
+    const from = 'const report = check(process.argv.slice(2));';
+    plantModule(gate, 'render', from, `process.stderr.write('claude opus\\n');\n${from}`);
+    const refused = { config: agentsKey({ 'integrity-lens': { model: 'claude opus' } }) };
+    const r = run(refused, t, join(gate, 'render.mts'));
+    assertFails(r, ['config-agents'], /model must be/);
+    assert.throws(() => everyRow(r), /a refused value was printed: "claude opus"/);
+  });
 }
 
 // ------------------------------------------------------------ the renderer: the agent file's refusals
@@ -176,7 +186,7 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
   const run = (tree, t) => {
     const agent = Object.hasOwn(tree, 'agent.md') ? tree['agent.md'] : Object.hasOwn(tree, 'folder') ? p => mkdirSync(p) : null;
     const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet' } }), { agent });
-    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), outFiles: r.outFiles };
+    return { ...moduleResult(r.code, r.stdout, r.stderr), outFiles: r.outFiles };
   };
   const everyRow: (r: any, t?: any) => void = r => assert.deepEqual(r.outFiles, [], 'a refused render left output files');
   const rows: Row[] = [

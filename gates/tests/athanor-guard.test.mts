@@ -75,7 +75,7 @@ function envWithStubAthanor(t, extra = {}) {
     writeFileSync(p, '#!/bin/sh\necho 0.4.0\n');
     chmodSync(p, 0o755);
   }
-  const base = envWithoutAthanor(t);
+  const base: NodeJS.ProcessEnv = envWithoutAthanor(t);
   return { ...base, ...extra, PATH: `${bin}${delimiter}${base.PATH}` };
 }
 

@@ -291,7 +291,7 @@ test('reader: the pact-search block passes in a rendered agent alone; any other 
     ['another key', [...good, '    env: "x"']],
     ['a second server', [...good, ...good.slice(1)]],
     ['a cut block', good.slice(0, 3)],
-  ]) assert.equal(fails(block), true, what);
+  ] satisfies [string, string[]][]) assert.equal(fails(block), true, what);
 });
 
 test('reader: a colon-space inside a plain value fails', t => {
@@ -506,7 +506,7 @@ test('canary: no value, key, metadata key or duplicate key is echoed', t => {
 // ------------------------------------------------------------ the strict reader and the character rules, through seam A
 // The cases the cut parity file held for seam A's own side (#264, the cross script is gone): each gate rule keeps its bad case.
 
-const READER = [
+const READER: [string, string | null, (...args: any[]) => any][] = [
   ['a key twice', 'settings-duplicate', (json, key) => json.replace('{', `{"${key}": 1,`)],
   ['a key twice, case-folded', 'settings-duplicate', (json, key) => json.replace('{', `{"${key[0].toUpperCase()}${key.slice(1)}": 1,`)],
   ['a key twice, written with an escape', 'settings-duplicate', (json, key) => json.replace('{', `{"${key.slice(0, -1)}\\u00${key.charCodeAt(key.length - 1).toString(16)}": 1,`)],
@@ -535,7 +535,7 @@ for (const [name, rule, defect] of READER) {
   });
 }
 
-const CHARACTERS = [
+const CHARACTERS: [number, string | null][] = [
   [0x0000, 'characters'], [0x0007, 'characters'], [0x000d, 'characters'], [0x007f, 'characters'], [0x0085, 'characters'],
   [0x009b, 'characters'], [0x2028, 'characters'], [0x2029, 'characters'], [0xfffe, 'characters'],
   [0x00ad, 'invisible'], [0x061c, 'invisible'], [0x200b, 'invisible'], [0x200d, 'invisible'], [0x202e, 'invisible'],

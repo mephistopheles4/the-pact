@@ -81,7 +81,7 @@ for (const [label, result, says] of [
   ['exits 1', { status: 1, stdout: '', stderr: 'bad' }, /status 1/],
   ['is ended by a signal', { status: null, signal: 'SIGKILL' }, /signal SIGKILL/],
   ['cannot be started', { status: null, error: new Error('spawn ENOENT') }, /spawn ENOENT/],
-] as [string, Record<string, any>, RegExp][]) {
+] satisfies [string, Record<string, any>, RegExp][]) {
   test(`bad case: smoke fails when the server ${label}`, async t => {
     const dir = join(tempDir(t, 'clef-smoke-'), 'pact-clef');
     await assert.rejects(smoke({ dir, server: table(), transport: serving(ARCHIVE), run: recorder(result) }), says);

@@ -2,27 +2,10 @@
 # path per line. A test goes on when it moves from .mjs with complaints it had
 # all along, and comes off once it has none: check.mts fails on a clean file
 # here. A new test never goes on, and nothing outside gates/tests/ may.
-gates/tests/athanor-guard.test.mts
 gates/tests/builder-harnesses.test.mts
 gates/tests/builder-install.test.mts
 gates/tests/builder-page.test.mts
-gates/tests/cleaner.test.mts
-gates/tests/clef-run.test.mts
-gates/tests/clef.test.mts
-gates/tests/commands.test.mts
-gates/tests/guard.test.mts
 gates/tests/install-core.test.mts
 gates/tests/install-identity.test.mts
-gates/tests/linear-app.test.mts
-gates/tests/package.test.mts
 gates/tests/poster-app.test.mts
-gates/tests/poster-doc.test.mts
-gates/tests/poster-edit.test.mts
-gates/tests/poster-key-signer.test.mts
-gates/tests/poster.test.mts
-gates/tests/release-job.test.mts
-gates/tests/seam-a.test.mts
-gates/tests/signet.test.mts
 gates/tests/tracker-authors-app.test.mts
-gates/tests/tracker-authors.test.mts
-gates/tests/workflow.test.mts

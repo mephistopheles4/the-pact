@@ -404,7 +404,7 @@ for (const [what, config, next, block] of [
   ['an app entry that takes another app\'s path', { harnesses: { install: ['claude', 'mine'], own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.claude/CLAUDE.md' } }] } }, /^NEXT: give your own app entry paths no other app uses .*~\/\.pact\/config\.json/m],
   ['an app-only block never closed', { edits: [{ mark: 'moves', op: 'replace', file: 'moves.md' }] }, /^NEXT: close each pact:if .*~\/\.pact\/blocks/m, '<!-- pact:if subagents -->\nMine.\n'],
   ['a rules cap too small', { harnesses: { own: [{ id: 'claude', rules: { path: '~/.claude/CLAUDE.md', cap: 100 } }] } }, /^NEXT: shorten .*rules\.cap if ~\/\.pact\/config\.json/m],
-] as [string, Record<string, any>, RegExp, string?][]) {
+] satisfies [string, Record<string, any>, RegExp, string?][]) {
   test(`bad case: ${what} in the configuration refuses a dry run, and its next step is to fix that file`, async t => {
     const h = home(t);
     writeFileSync(configPath(h), JSON.stringify({ schema: 1, ...config }));
@@ -526,7 +526,7 @@ test('bad case: a hash typed after -Apply without its parameter name, and no --h
   refused({ code: r.status, stdout: r.stdout, out }, /^REFUSED: the command line holds 1 word the script does not read\./m);
   assert.ok(!existsSync(join(repo, hash)), `a folder named after the hash was created:\n${out}`);
   assert.doesNotMatch(r.stdout, /Install from commit/, out);
-  assert.ok(!r.stdout.includes(hash), out);
+  assert.ok(!out.includes(hash), out);
   assert.ok(!existsSync(join(fakeHome, '.claude')), out);
   assert.ok(!existsSync(join(fakeHome, '.pact')), out);
 });

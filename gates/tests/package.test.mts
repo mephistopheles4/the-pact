@@ -59,7 +59,7 @@ for (const [label, plant, says] of [
   ['a non-MIT license', p => (p.license = 'ISC'), 'is not MIT licensed'],
   ['another repository URL', p => (p.repository.url = 'git+https://github.com/other/repo.git'), 'does not name the repository URL'],
   ['restricted publishConfig', p => (p.publishConfig.access = 'restricted'), 'does not set publishConfig access public'],
-]) {
+] satisfies [string, (...args: any[]) => any, string][]) {
   test(`package: the check catches ${label}`, () => {
     const pkg = real();
     plant(pkg);

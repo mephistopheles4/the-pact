@@ -43,8 +43,8 @@ export function shortNamedDir(t): string | null {
   return null;
 }
 
-/** Write { 'rel/path': text } under root. */
-export function writeTree(root, files: Record<string, string>) {
+/** Write { 'rel/path': text or bytes } under root. */
+export function writeTree(root, files: Record<string, string | Buffer>) {
   for (const [rel, text] of Object.entries(files)) {
     const p = join(root, ...rel.split('/'));
     mkdirSync(dirname(p), { recursive: true });

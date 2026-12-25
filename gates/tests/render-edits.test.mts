@@ -635,7 +635,7 @@ test('a block\'s text never reaches the renderer\'s output lines on a pass', t =
   const C = 'CANARYpass';
   const r = render(t, homeWith(t, edit1, { 'b.md': `${C} text.\n` }));
   assert.equal(r.code, 0, r.out);
-  assert.ok(!r.stdout.includes(C), r.stdout);
+  assert.ok(!r.out.includes(C), r.out);
   assert.ok(r.bytes.toString('utf8').includes(`\n${C} text.`));
 });
 

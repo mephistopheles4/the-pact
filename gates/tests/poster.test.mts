@@ -13,7 +13,7 @@ import { NEXT_FOR, makeGh, normalise, post, scan } from '../../pact/tools/poster
 import { installedBytes } from './gate-files.mts';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mts';
 import { childEnv } from './gate-run.mts';
-import { REPO, assertFails, assertPasses } from './text.mts';
+import { type Row, REPO, assertFails, assertPasses } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
 const POSTER = join(REPO, 'pact', 'tools', 'poster.mts');
@@ -59,7 +59,7 @@ const TRAILER = `${ROBOT} Generated with [Claude Code](https://claude.com/claude
 // ---------------------------------------------------------------- the world: a fake GitHub behind an injected gh
 
 /** A gh that answers the login read, the repo read, one post per surface, and the read-back, recording each call. `tamper` changes what the read-back returns; `owner` is the owner the repo read names. */
-function world({ login = ME, owner = login, tamper = x => x, answer = x => x, fail = {} } = {}) {
+function world({ login = ME, owner = login, tamper = x => x, answer = x => x, fail = {} }: { login?: string, owner?: string, tamper?: (...args: any[]) => any, answer?: (...args: any[]) => any, fail?: Record<string, any> } = {}) {
   const calls = [];
   const stored = new Map();
   const user = { login };
@@ -192,7 +192,7 @@ for (const [id, bad] of [['a string', '9001'], ['a fraction', 1.5], ['zero', 0],
 
 // ---------------------------------------------------------------- C3: every field the call set, and the author
 
-const TAMPERS = [
+const TAMPERS: [string, string, (...args: any[]) => any][] = [
   ['body', 'issue', x => ({ ...x, body: x.body + ' ' })],
   ['title', 'issue', x => ({ ...x, title: 'A plain titlE' })],
   ['labels', 'issue', x => ({ ...x, labels: [] })],
@@ -272,7 +272,7 @@ test('a repo owner that differs from GitHub\'s only in capitals is the same owne
 for (const [what, gh] of [
   ['fails', w => (args, input) => (args.at(-1) === 'repos/tester/sandbox' ? { ok: false, stdout: '', stderr: 'HTTP 404: Not Found' } : w.gh(args, input))],
   ['names no owner', w => (args, input) => (args.at(-1) === 'repos/tester/sandbox' ? { ok: true, stdout: '{"full_name":"tester/sandbox"}', stderr: '' } : w.gh(args, input))],
-]) {
+] satisfies [string, (...args: any[]) => any][]) {
   // #280 C7: no owner from GitHub, no post.
   test(`a repo read that ${what} ends unavailable, exit 4, with no post`, t => {
     const w = world();
@@ -346,13 +346,13 @@ test('PACT-186 C17: in owner mode, with GH_CONFIG_DIR and PACT_GH_* set in any c
       return { status: 0, stdout: '{}', stderr: '' };
     },
   });
-  assert.equal(gh(['api', 'user']).ok, true);
+  assert.equal((gh as (...args: any[]) => any)(['api', 'user']).ok, true);
   assert.deepEqual(seen, [{ env: { KEEP: 'yes' }, file: 'gh' }]);
 });
 
 // #246 C11: a failed spawn, or a non-zero exit, is a failed call, never a pass
 test('a gh that cannot start, or exits non-zero, is a failed call', t => {
-  const failing = r => makeGh({ env: {}, tmp: tempDir(t), run: () => r })(['api', 'user']).ok;
+  const failing = r => (makeGh({ env: {}, tmp: tempDir(t), run: () => r }) as (...args: any[]) => any)(['api', 'user']).ok;
   assert.equal(failing({ error: new Error('spawn ENOENT'), status: null, stdout: '', stderr: '' }), false);
   assert.equal(failing({ status: 1, stdout: '{}', stderr: 'HTTP 404' }), false);
   assert.equal(failing({ status: 0, stdout: '{}', stderr: '' }), true);
@@ -366,7 +366,7 @@ for (const [where, fault, code, result, next, how = 'throw'] of [
   ['the post', args => args[4] === 'POST', 3, 'RESULT: failed', FAILED_NEXT(POST_PAGE)],
   ['the read-back', args => `${args[4]} ${args[5]}`.startsWith('GET repos/tester/sandbox/issues/comments'), 1, `RESULT: unverified ${WEB}/issues/5#issuecomment-9001`, LANDED_NEXT.link],
   ['the post, whose answer throws when read', args => args[4] === 'POST', 1, `RESULT: unverified ${POST_PAGE}`, LANDED_NEXT.page, 'answer'],
-]) {
+] satisfies [string, (...args: any[]) => any, number, string, any, string?][]) {
   // #246 C10
   test(`a gh that fails at ${where} ends ${result.split(' ')[1]}, exit ${code}`, t => {
     const w = world();
@@ -437,7 +437,7 @@ test('a failed post call ends failed, exit 3, with only the first line of stderr
 for (const [what, run] of [
   ["a live environment secret's value in the body", (t, io) => postOld(place(t, { 'body.md': `See ${ENV_SECRET}.\n` }, ['issue-comment', '--repo', TARGET, '--body', '@body.md', '--issue', '5']), io)],
   ['an old option', (t, io) => post(place(t, { 'body.md': 'A plain body.\n' }, ['issue-comment', '--repo', TARGET, '--body', '@body.md', '--issue', '5', '--lable', 'x']), io)],
-]) {
+] satisfies [string, (...args: any[]) => any][]) {
   // #246 C6, C7: a refusal holds on a real post too, not only on a dry run
   test(`a real post with ${what} is refused before any gh call`, t => {
     const calls = [];
@@ -588,9 +588,9 @@ const ISSUE_ARGV = (...labels) => ['issue', '--repo', TARGET, '--title-file', '@
 {
   const base = () => ({ 'argv.json': JSON.stringify(PR_ARGV), 'body.md': 'A plain body.\n', 'title.txt': 'A plain title\n' });
   const run = runTree;
-  const everyRow = refusedQuietly;
+  const everyRow: (...args: any[]) => any = refusedQuietly;
   // The usage rows read the new command line, `<surface> --post <file> [--dry-run]`; the rows after them plant one fault in the post document (#524).
-  const rows = [
+  const rows: Row[] = [
     { id: 'missing-base', plant: dropOpt('--base'), fails: ['post/missing'], why: 'a pull request needs its base' },
     { id: 'missing-repo', plant: dropOpt('--repo'), fails: ['post/missing'], why: 'the repo is never inferred' },
     { id: 'repo-no-slash', plant: setOpt('--repo', 'tester'), fails: ['post/pattern'], why: 'no name' },
@@ -763,8 +763,8 @@ const pageOnly = text => inBody('<!-- x\n\n' + text + '\n\n-->');
 {
   const base = scanBase;
   const run = runTree;
-  const everyRow = refusedQuietly;
-  const rows = [
+  const everyRow: (...args: any[]) => any = refusedQuietly;
+  const rows: Row[] = [
     { id: 'env-value', plant: inBody(ENV_SECRET), fails: ['secret/env'], why: "a variable's value whose name ends in KEY" },
     { id: 'hidden-tag', plant: inBody('a' + String.fromCodePoint(0xe0041) + 'b'), fails: ['text/hidden'], why: 'a tag character a reader never sees' },
     { id: 'hidden-override', plant: inBody('a' + String.fromCharCode(0x202e) + 'b'), fails: ['text/hidden'], why: 'a direction override' },
@@ -820,7 +820,7 @@ test('C4: a secret split by a hidden name, a link or a control character in a ta
   const split = by => GH_TOKEN_SHAPE.slice(0, 10) + by + GH_TOKEN_SHAPE.slice(10);
   const linked = address => `${GH_TOKEN_SHAPE.slice(0, 10)}[${GH_TOKEN_SHAPE.slice(10, 20)}](${address})${GH_TOKEN_SHAPE.slice(20)}`;
   const inBlock = by => tree => ({ ...tree, 'body.md': `<div>\n${split(by)}\n</div>\n` });
-  const refused = {
+  const refused: Record<string, [(...args: any[]) => any, string]> = {
     'every single-character hidden name but ZeroWidthSpace, and a hex reference': [inBody(split('&ApplyFunction;&af;&InvisibleComma;&ic;&InvisibleTimes;&it;&NoBreak;&NegativeMediumSpace;&NegativeThickSpace;&NegativeThinSpace;&NegativeVeryThinSpace;&#xAD;')), 'secret/env'],
     'a link whose address holds a quote': [inBody(linked('https://x.example/a"b')), 'secret/env'],
     'a link whose address holds parentheses': [inBody(linked('https://x.example/a(b)')), 'secret/env'],
@@ -841,7 +841,7 @@ test('C4: a secret split by a hidden name, a link or a control character in a ta
   for (const [plant, rule] of Object.values(refused)) {
     const res = runTree(plant(scanBase()), t);
     assertFails(res, [rule]);
-    refusedQuietly(res, t);
+    (refusedQuietly as (...args: any[]) => any)(res, t);
   }
   const passing = {
     // A reference to no character is left as written.
@@ -1002,7 +1002,7 @@ test('bad case: a poster with no packages beside it refuses an HTML5 name with t
   writeTree(tools, { 'poster.mjs': installedBytes('pact/tools/poster.mts'), 'args.mjs': installedBytes('pact/tools/args.mts'), '../deps-load.mjs': installedBytes('pact/deps-load.mts') });
   const copy = await import(pathToFileURL(join(tools, 'poster.mjs')).href);
   assert.equal(copy.normalise('a&amp;b'), 'a&b', "control: the floor's names need no package");
-  assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), e => e instanceof copy.DepsMissing && /^the pact's npm packages are not installed/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));
+  assert.throws(() => copy.normalise('a&ZeroWidthSpace;b'), (e: any) => e instanceof copy.DepsMissing && /^the pact's npm packages are not installed/.test(e.message) && /^NEXT: .*npm ci --prefix pact\/deps/.test(e.next));
   // Run as the entry script, it loads the package first: it exits 4 with the message, no path, and the NEXT line, before it reads the post or calls gh.
   const r = spawnSync(process.execPath, [join(tools, 'poster.mjs'), 'issue-comment', '--post', join(tools, 'no-such-post.json')], { encoding: 'utf8' });
   assert.equal(r.status, 4, r.stdout + r.stderr);

@@ -303,8 +303,8 @@ test('#272 C16: the clean-up and the prune remove a link inside a folder they re
   const { h, entries } = backupHome(t);
   const before = stateOf(h);
   let planted = null;
-  const plant = { ...failing('rename'), mkdir: (p, mode) => {
-    (io.FS_OPS.mkdir as (...args: any[]) => void)(p, mode);
+  const plant = { ...failing('rename'), mkdir: p => {
+    io.FS_OPS.mkdir(p);
     if (planted === null && p.includes('.staging-')) planted = tryLink(elsewhere, join(p, 'planted'), WIN ? 'junction' : 'dir');
   } };
   assert.throws(() => backup(h, entries, { ops: plant }), refusal('backup-failed', /^Nothing was changed\.$/));
