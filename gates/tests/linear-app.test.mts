@@ -1554,6 +1554,48 @@ test('PACT-482: a mint whose store write half failed says the previous token was
   assert.match(all(m.w), /refused store revoke=revoked lost=\d{4}-/);
 });
 
+test('PACT-483: forget says until when a token a mint left working can still work, and to rotate the client secret', async t => {
+  const w = world(t);
+  await setUp(w);
+  await backgroundMint(w, 0);
+  w.state.revokeStatus = 200;
+  // A forget that does not finish keeps the warning, so it is not said yet.
+  const { delete: del } = w.io.credStore;
+  w.io.credStore.delete = () => {
+    throw new Error('down');
+  };
+  clear(w);
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
+  assert.doesNotMatch(all(w), /was not revoked/);
+  assert.ok(savedRecord(w));
+  w.io.credStore.delete = del;
+  clear(w);
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, all(w));
+  assert.match(all(w), UNREVOKED);
+  assert.match(all(w), /^NEXT: unless you already have for this token, rotate the client secret in Linear, and save the new one in Proton Pass$/m);
+  assert.doesNotMatch(all(w), /run linear-app\.mjs mint|lin_oauth/);
+  // A refused new token with no lifetime: the mint's advice to forget and set up again is left out.
+  const u = world(t);
+  await setUp(u);
+  u.state.grant = { status: 200, json: { access_token: 'lin_oauth_badscope_123456', scope: 'read' } };
+  await backgroundMint(u, 1);
+  clear(u);
+  assert.equal(await main(['forget', '--provider', 'claude'], u.io), 0, all(u));
+  assert.match(all(u), /when it stops working is not known/);
+  assert.match(all(u), /^NEXT: unless you have since that day, rotate the client secret in Linear, and save the new one in Proton Pass$/m);
+  assert.doesNotMatch(all(u), /clear this warning/);
+  // Past that token's expiry there is nothing to say.
+  const x = world(t);
+  await setUp(x);
+  await backgroundMint(x, 0);
+  x.state.clock = NOW + 30 * DAY;
+  clear(x);
+  assert.equal(await main(['forget', '--provider', 'claude'], x.io), 0, all(x));
+  assert.doesNotMatch(all(x), /was not revoked/);
+  // Both store refusals a mint can repeat for good name the way out.
+  for (const id of ['store', 'store-migrate']) assert.match(NEXT[id], /If only this provider's saved token stays unreadable, the owner runs forget, .*, then setup\.$/, id);
+});
+
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
 test('PACT-293 C2: an npm .cmd for claude or codex is run by its absolute path on Windows, and never found elsewhere', { timeout: 60_000 }, async t => {
   if (process.platform === 'win32') {

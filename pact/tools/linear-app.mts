@@ -149,7 +149,7 @@ export const NEXT = Object.freeze({
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
   'header/none': 'NEXT: run linear-app.mjs mint --provider claude in your own terminal',
   store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, then setup.`,
-  'store-migrate': `NEXT: keep using linear-app: the old item is untouched and still read. If this repeats, run ${TOOL} status --provider <p> and tell the owner.`,
+  'store-migrate': `NEXT: keep using linear-app: the old item is untouched and still read. If this repeats, run ${TOOL} status --provider <p> and tell the owner. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, then setup.`,
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
@@ -407,19 +407,20 @@ function noteUnrevoked(io, p, until, fresh) {
 
 /**
  * The way out for a token that still works and nothing uses: another mint would not cancel it, a rotated client secret does. A
- * secret rotated just before the mint has done so already, and Linear may still answer that revoke with a 400.
+ * secret rotated just before the mint has done so already, and Linear may still answer that revoke with a 400. After a
+ * forget there is nothing to mint for.
  */
-const rotateNext = (p, entry, fresh = false) =>
-  `NEXT: unless you ${fresh ? 'have since that day' : 'already have for this token'}, rotate the client secret in Linear, save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}, then run linear-app.mjs mint --provider ${p}`;
+const rotateNext = (p, entry, fresh = false, forgotten = false) =>
+  `NEXT: unless you ${fresh ? 'have since that day' : 'already have for this token'}, rotate the client secret in Linear, ${forgotten ? 'and ' : ''}save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}${forgotten ? '' : `, then run linear-app.mjs mint --provider ${p}`}`;
 
-/** Say that an earlier mint left a token working that nothing uses, while it may still work. */
-function sayUnrevoked(io, p, entry, stream) {
+/** Say that an earlier mint left a token working that nothing uses, while it may still work. `forgotten` is forget's last word on it. */
+function sayUnrevoked(io, p, entry, stream, forgotten = false) {
   if (!entry.unrevoked) return;
   const { on, until, fresh } = entry.unrevoked;
   const works = until === NO_LIFETIME ? 'Linear gave it no usable lifetime, so when it stops working is not known' : `it can work until ${until.slice(0, 10)}`;
   say(io, `linear-app: ${p}: a token no longer in use was not revoked on ${on}; ${works}, unless the client secret was rotated ${fresh ? 'after that' : 'just before that or since'}`, stream);
-  if (until === NO_LIFETIME) say(io, `linear-app: once the secret is rotated, linear-app.mjs forget --provider ${p} and a new setup clear this warning`, stream);
-  say(io, rotateNext(p, entry, fresh), stream);
+  if (until === NO_LIFETIME && !forgotten) say(io, `linear-app: once the secret is rotated, linear-app.mjs forget --provider ${p} and a new setup clear this warning`, stream);
+  say(io, rotateNext(p, entry, fresh, forgotten), stream);
 }
 
 function writeConfig(io, cfg) {
@@ -1535,7 +1536,11 @@ async function forget(io, p) {
     const cfg = readConfig(io);
     if (cfg[p]) {
       if (failed.length) cfg[p].forgetting = true;
-      else delete cfg[p];
+      else {
+        // The warning goes with the entry, so it is said before.
+        sayUnrevoked(io, p, cfg[p], 'err', true);
+        delete cfg[p];
+      }
       writeConfig(io, cfg);
     }
     setUp = Object.keys(cfg).length > 0;
