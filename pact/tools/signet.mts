@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { DEPS_NEXT, depsRequire } from '../deps-load.mts';
 import { readArgs } from './args.mts';
 import { absoluteEntries, findProgram as lookUp } from './program.mts';
-import { Refusal, deletePassCliKey, envGet, keyFolder, keyFolderInUse, leftTemps, makeStore, startDeadline, tidyKeyFolder, timeLeft } from './keystore.mts';
+import { Refusal, deletePassCliKey, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder, timeLeft } from './keystore.mts';
 
 // The harness names. A provider may also take any name the rule below takes.
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -90,6 +90,7 @@ export const REASONS = Object.freeze({
   login: "the agent identity can't log in; its token may have expired: renew it in Proton Pass and run setup again",
   'login/slow': 'the login and its checks ran past their 80 s under the login lock, so they were stopped',
   'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
+  'store/locked': 'the keyring is locked, so what it holds could not be read or changed',
   reason: 'a reason is required: one line, 1 to 300 printable characters, with no pass:// in it',
   secret: 'each --secret is NAME=pass://<vault>/<item>/<field>, with a name in capitals and digits not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_ and not one signet sets or strips, each name once',
   'secret/env': 'a variable in the environment holds pass://; unset it, and pass references with --secret only',
@@ -133,6 +134,7 @@ export const NEXT = Object.freeze({
   login: 'NEXT: the owner renews the agent identity\'s token in Proton Pass and runs setup again in their own terminal.',
   'login/slow': 'NEXT: run the same command again; if the password manager or the key store is slow to answer, wait for it first.',
   'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
+  'store/locked': 'NEXT: unlock the keyring in your desktop session or your own terminal, then run the same command again.',
   reason: 'NEXT: give --reason one line saying why the secret is needed, 1 to 300 printable characters with no pass://, and run again.',
   secret: 'NEXT: write each --secret as NAME=pass://<vault>/<item>/<field>, the name in capitals and digits, not starting PROTON_PASS_, OP_, NODE_, LD_, DYLD_, OPENSSL_, LC_ or XDG_, not PATH, HOME or another name signet sets or strips, each name once.',
   'secret/env': 'NEXT: unset the variable that holds pass://, pass the reference with --secret, and run again.',
@@ -674,8 +676,8 @@ async function setup(io, p, b, { store, passCli }) {
     if (keyFolderInUse(io, NS)) refuse('store/file');
     try {
       io.credStore.read(b.targets.token(p));
-    } catch {
-      refuse('store/none');
+    } catch (e) {
+      refuse(isLocked(e) ? e.id : 'store/none');
     }
   }
   // One provider holds a token for one manager at most, so setup for another manager refuses until forget has run.
@@ -684,8 +686,8 @@ async function setup(io, p, b, { store, passCli }) {
     if (row === b) continue;
     try {
       io.credStore.read(row.targets.token(p));
-    } catch {
-      refuse('store');
+    } catch (e) {
+      refuse(isLocked(e) ? e.id : 'store');
     }
     if (hasState(io, p, row)) refuse('manager/other');
   }
@@ -886,14 +888,14 @@ function protonRows(v, vault) {
 
 /**
  * The provider's manager, from the store alone: the row whose token target holds a token for it.
- * 'none' with no token, 'both' when more than one row holds one, 'unknown' when any row's read fails. No setting.
+ * 'none' with no token, 'both' when more than one row holds one, 'unknown' when any row's read fails, 'locked' when the keyring is. No setting.
  */
-function managerFor(io: any, p: string): { state: 'one', row: Backend } | { state: 'none' | 'both' | 'unknown', row: null } {
+function managerFor(io: any, p: string): { state: 'one', row: Backend } | { state: 'none' | 'both' | 'unknown' | 'locked', row: null } {
   const held = [];
   try {
     for (const row of Object.values(BACKENDS)) if (io.credStore.read(row.targets.token(p))) held.push(row);
-  } catch {
-    return { state: 'unknown', row: null };
+  } catch (e) {
+    return { state: isLocked(e) ? 'locked' : 'unknown', row: null };
   }
   if (held.length > 1) return { state: 'both', row: null };
   return held.length ? { state: 'one', row: held[0] } : { state: 'none', row: null };
@@ -903,6 +905,7 @@ function managerFor(io: any, p: string): { state: 'one', row: Backend } | { stat
 function providerManager(io: any, p: string) {
   const m = managerFor(io, p);
   if (m.state === 'unknown') refuse('store');
+  if (m.state === 'locked') refuse('store/locked');
   if (m.state === 'both') refuse('manager/other');
   if (m.state === 'none') refuse('token/missing');
   return m.row as Backend;
@@ -949,7 +952,7 @@ function status(io, p) {
   if (m.state !== 'one') {
     // No manager, or a store that doesn't answer: both managers' programs, and no session to ask about.
     say(io, `manager: ${m.state}`);
-    say(io, `token: ${m.state === 'none' ? 'absent' : 'unknown'}`);
+    say(io, `token: ${m.state === 'none' ? 'absent' : m.state === 'locked' ? 'unknown (the keyring is locked)' : 'unknown'}`);
     say(io, `store: ${io.credStore.kind ?? 'none'}${m.state === 'none' ? '' : ' (not answering)'}`);
     for (const row of Object.values(BACKENDS)) say(io, pinLine(io, row).line);
     say(io, 'session: closed');
@@ -1053,8 +1056,10 @@ function forgetInService(io, p) {
   for (const row of Object.values(BACKENDS)) {
     try {
       if (!service.read(row.targets.token(p))) continue;
-    } catch {
-      answers = false;
+    } catch (e) {
+      // Locked: the token is there, and stays.
+      if (isLocked(e)) failed.push('token in the Secret Service');
+      else answers = false;
       continue;
     }
     found.push(row);
@@ -1097,7 +1102,10 @@ function forget(io, p, b) {
     }
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
-  if (failed.length) refuse('forget');
+  if (failed.length) {
+    const store = io.credStore.kind === 'file' ? makeStore(io, { namespace: NS, service: true }) : io.credStore;
+    refuse(Object.values(BACKENDS).some(row => lockedAt(store, row.targets.token(p))) ? 'store/locked' : 'forget');
+  }
   for (const row of held.length ? held : [b]) say(io, `signet: ${p} forgotten; ${row.revoke}`);
 }
 

@@ -32,7 +32,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, leftTemps, makeStore, startDeadline, tidyKeyFolder } from './keystore.mts';
+import { Refusal, cleanEnv, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder } from './keystore.mts';
 import { depsRequire } from '../deps-load.mts';
 import { readArgs } from './args.mts';
 import { findProgram as lookUp, startProgram } from './program.mts';
@@ -98,6 +98,7 @@ export const REASONS = Object.freeze({
   'lock/held': 'another mint for this provider is running',
   'lock/lost': 'this mint lost its lock to another mint, so it kept no token',
   'store/slow': 'the key store took over 60 s on one step, so the step was stopped',
+  'store/locked': 'the keyring is locked, so what it holds could not be read or changed',
   'mint/failed': 'the mint did not finish',
   'header/provider': 'header serves Claude Code only: give --provider claude',
   'header/server': "the server URL or name Claude Code passed is not this provider's Linear connector",
@@ -142,6 +143,7 @@ export const NEXT = Object.freeze({
   'lock/held': `NEXT: wait for the other mint to finish, then run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
   'lock/lost': `NEXT: run ${TOOL} status --provider <p>; mint again only if the token is still old.`,
   'store/slow': 'NEXT: unlock the key store if it asks, in your own terminal, then run the same command again.',
+  'store/locked': 'NEXT: unlock the keyring in your desktop session or your own terminal, then run the same command again.',
   'mint/failed': `NEXT: run ${TOOL} mint --provider <p> in your own terminal and read its lines.`,
   'header/provider': 'NEXT: Claude Code runs header --provider claude; Codex and Antigravity reach Linear another way.',
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
@@ -605,13 +607,13 @@ async function childMint(io, p) {
   // Every key store call under the lease ends within LEASE_WORK_MS of the take: those calls block the refresh.
   const done = startDeadline(LEASE_WORK_MS);
   try {
-    // The token to replace is read only now, with the lock held. A read that ran out of time is no "no token":
+    // The token to replace is read only now, with the lock held. A read that ran out of time, or met a locked keyring, is no "no token":
     // the mint stops before it starts, so a token the owner is replacing is never left unrevoked.
     let old = null;
     try {
       old = readRecord(io, p);
     } catch (e) {
-      if (e instanceof Refusal && e.id === 'store/slow') throw e;
+      if (isLocked(e) || (e instanceof Refusal && e.id === 'store/slow')) throw e;
       old = null;
     }
     // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
@@ -663,7 +665,7 @@ async function childMint(io, p) {
         childSay(io, 'refused store/slow');
         return 1;
       }
-      childSay(io, `refused store ${await dropNew()}`);
+      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${await dropNew()}`);
       return 1;
     }
     // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
@@ -1191,8 +1193,8 @@ async function setup(io, p, { name, idRef, secretRef, store, replace }) {
     if (keyFolderInUse(io, NS)) refuse('store/file');
     try {
       io.credStore.read(tokenTarget(p));
-    } catch {
-      refuse('store/none');
+    } catch (e) {
+      refuse(isLocked(e) ? e.id : 'store/none');
     }
   }
   const cfg = readConfig(io);
@@ -1465,11 +1467,13 @@ async function forget(io, p) {
   if (service) {
     try {
       older = readRecord({ ...io, credStore: service }, p);
-    } catch {
+    } catch (e) {
       answers = false;
-      // An entry with no token in the key folder: its token is likely the one that can't be reached.
-      if (!rec && name) unread = true;
-      say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
+      // Locked: the token is there, and stays for a retry to revoke. No answer, and an entry with no token in the key
+      // folder: its token is likely the one that can't be reached.
+      if (isLocked(e)) failed.push('token in the Secret Service');
+      else if (!rec && name) unread = true;
+      if (!isLocked(e)) say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
     }
   }
   let gone = rec ? await revoke(io, rec.token) : 'none';
@@ -1528,7 +1532,7 @@ async function forget(io, p) {
     failed.push('token');
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
-  if (failed.length) refuse('forget');
+  if (failed.length) refuse(lockedAt(service ?? io.credStore, tokenTarget(p)) ? 'store/locked' : 'forget');
   say(io, `linear-app: ${p} forgotten; the Linear client stays in ${io.manager?.label ?? 'your password manager'}`);
 }
 

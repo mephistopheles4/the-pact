@@ -23,7 +23,7 @@
 //
 // Every side effect goes through the caller's `io` object (platform, env, home,
 // tmp, spawn, fs, keyring), so a test injects fakes. Refusals carry an id,
-// `store`, `store-migrate` or `platform`, never a store's own output or the
+// `store`, `store/locked`, `store/slow`, `store-migrate` or `platform`, never a store's own output or the
 // package's error. Node 24.15 or later, ESM.
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -44,6 +44,17 @@ export class Refusal extends Error {
 const refuse = id => {
   throw new Refusal(id);
 };
+/** Whether a refusal says the item is there, in a locked keyring. */
+export const isLocked = e => e instanceof Refusal && e.id === 'store/locked';
+/** Whether the store refuses this target as locked: for a forget that failed, to name the way out. */
+export function lockedAt(store, target) {
+  try {
+    store.read(target);
+    return false;
+  } catch (e) {
+    return isLocked(e);
+  }
+}
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 // The variables that carry or redirect a GitHub credential, which no store call inherits.
@@ -136,13 +147,16 @@ function keyringOf(io) {
   return io.keyring;
 }
 
-/** A package call: any error it throws becomes the fixed `store` refusal, and its message, which can carry bytes, is dropped. */
+/**
+ * A package call: any error it throws becomes the fixed `store` refusal, or `store/locked` for an item in a locked
+ * keyring whose unlock prompt was dismissed. Its message, which can carry bytes, is dropped.
+ */
 function fixed(fn) {
   try {
     return fn();
   } catch (e) {
     if (e instanceof Refusal) throw e;
-    return refuse('store');
+    return refuse(String(e?.message).includes('unlock prompt was dismissed') ? 'store/locked' : 'store');
   }
 }
 
@@ -266,7 +280,7 @@ const secretService = (io, namespace) => ({ kind: 'secret-service', ...dualNames
 
 /**
  * The Secret Service as forget sees it beside a key folder. A value under either name is there, so read changes nothing
- * and refuses `store` only when it found none and a name didn't answer. delete tries both names, whatever the first did.
+ * and refuses only when it found none and a name didn't answer, `store/locked` first: that one says a token is there. delete tries both names, whatever the first did.
  */
 function serviceToClear(io, namespace) {
   const names = [secretServiceNames(io, namespace), packageNames(io, namespace)];
@@ -278,7 +292,7 @@ function serviceToClear(io, namespace) {
         const v = fn(name);
         if (v) return v;
       } catch (e) {
-        refused ??= e;
+        if (!refused || isLocked(e)) refused = e;
       }
     }
     if (refused) throw refused;
@@ -362,10 +376,16 @@ function secretServiceNames(io, namespace) {
   // Each namespace's items carry their own pact-store value.
   const STORE = `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
+  // search also lists locked items, without unlocking anything. What it prints, which can hold the value, goes no further.
+  const refuseLocked = t => {
+    const r = tool(['search', 'pact-store', STORE, 'pact-target', t]);
+    if (r.stdout.trim() !== '') refuse('store/locked');
+    if (!r.ok && !(r.status === 1 && r.stderr.trim() === '')) refuse('store');
+  };
   const read = t => {
     checkTarget(t);
     const r = tool(['lookup', 'pact-store', STORE, 'pact-target', t]);
-    if (r.status === 1 && r.stdout === '' && r.stderr.trim() === '') return null;
+    if (r.status === 1 && r.stdout === '' && r.stderr.trim() === '') return refuseLocked(t), null;
     const text = r.stdout.trim();
     if (!r.ok || !B64_TEXT_RE.test(text)) return refuse('store');
     return Buffer.from(text, 'base64');
@@ -375,7 +395,8 @@ function secretServiceNames(io, namespace) {
     write(t, bytes) {
       checkTarget(t);
       const data = Buffer.from(bytes);
-      if (!tool(['store', `--label=the-pact ${t}`, 'pact-store', STORE, 'pact-target', t], data.toString('base64')).ok) refuse('store');
+      const r = tool(['store', `--label=the-pact ${t}`, 'pact-store', STORE, 'pact-target', t], data.toString('base64'));
+      if (!r.ok) refuse(r.stderr.includes('locked') ? 'store/locked' : 'store');
       // A store that answered 0 but kept something else, or nothing, is a failure.
       if (!read(t)?.equals(data)) refuse('store');
     },
@@ -383,6 +404,7 @@ function secretServiceNames(io, namespace) {
       checkTarget(t);
       const r = tool(['clear', 'pact-store', STORE, 'pact-target', t]);
       if (!r.ok && !(r.status === 1 && r.stderr.trim() === '')) refuse('store');
+      refuseLocked(t);
     },
   };
 }

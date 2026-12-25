@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import * as fsMod from 'node:fs';
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -254,6 +254,31 @@ for (const platform of ['linux']) {
   });
 }
 
+// PACT-480: a locked keyring has its own refusal, under either name.
+test('on a locked Secret Service, a token under either name refuses store/locked, and a missing one reads as none', () => {
+  const locked = e => e instanceof Refusal && e.id === 'store/locked' && e.message === 'store/locked';
+  for (const names of [['old'], ['new'], ['old', 'new']]) {
+    for (const service of [false, true]) {
+      const w = world('linux');
+      if (names.includes('old')) OLD.linux(w).set(Buffer.from(SECRET));
+      if (names.includes('new')) NEW(w).set(Buffer.from(SECRET));
+      for (const { fail } of [w.st, w.kr]) fail.add('locked');
+      const store = makeStore(w.io, { namespace: 'signet', service });
+      for (const op of ['read', 'delete']) assert.throws(() => store[op](T), locked, `${names} ${op}, service ${service}`);
+      const absent = 'the-pact/signet/codex/token';
+      assert.equal(store.read(absent), null);
+      store.delete(absent);
+      if (!service) assert.throws(() => store.write(absent, Buffer.from('v')), locked);
+    }
+  }
+  // One name doesn't answer and the other is locked: forget hears that a token is there.
+  const w = world('linux');
+  NEW(w).set(Buffer.from(SECRET));
+  w.st.fail.add('lookup');
+  w.kr.fail.add('locked');
+  assert.throws(() => makeStore(w.io, { namespace: 'signet', service: true }).read(T), locked);
+});
+
 // C14: --store file never loads the package: it works with the package missing, and a platform store then refuses store.
 test('--store file works with the package missing, and a platform store refuses store', t => {
   const dir = tempDir(t);
@@ -297,7 +322,7 @@ test('on a Secret Service, every old-name call carries its own namespace pact-st
     store.write(target, Buffer.from('v'));
     store.read(target);
     store.delete(target);
-    assert.deepEqual(w.st.spawns.map(([, args]) => args[0]), ['store', 'lookup', 'lookup', 'clear']);
+    assert.deepEqual(w.st.spawns.map(([, args]) => args[0]), ['store', 'lookup', 'lookup', 'clear', 'search']);
     for (const [, args] of w.st.spawns) assert.equal(args[args.indexOf('pact-store') + 1], value, args.join(' '));
   }
 });
@@ -427,4 +452,28 @@ test('real store: an item stored at the base reads back unchanged, migrates, and
     store.delete(t);
   }
   assert.equal(store.read(t), null, 'delete removed both names');
+});
+
+// PACT-480, on a real gnome-keyring: its own D-Bus session, home and made-up password, so it is never the machine's keyring.
+test('real store: a locked keyring refuses store/locked, and unlocking gives the item back', { skip: !(REAL && process.platform === 'linux') && 'CI and PACT_KEYRING_TESTS=1 only, on Linux' }, t => {
+  const dir = tempDir(t);
+  const ks = pathToFileURL(join(REPO, 'pact', 'tools', 'keystore.mts')).href;
+  const code = `
+    import * as fs from 'node:fs'; import { spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os';
+    const { makeStore } = await import(${JSON.stringify(ks)});
+    const store = makeStore({ platform: 'linux', env: process.env, home: process.env.HOME, tmp: tmpdir(), fs, spawn: spawnSync }, { namespace: 'signet' });
+    for (const op of ['read', 'delete']) try { store[op]('${T}'); console.log(op, 'ok'); } catch (e) { console.log(op, e.id); }`;
+  const script = `
+    # Up to 10 s for a command to pass: the daemon answers a little after it starts.
+    wait_for() { for i in $(seq 100); do "$@" > /dev/null 2>&1 && return; sleep 0.1; done; return 1; }
+    owned() { dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.NameHasOwner string:org.freedesktop.secrets | grep -q true; }
+    unlock() { printf made-up | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null; }
+    attrs="pact-store the-pact-signet pact-target ${T}"
+    unlock && wait_for owned && printf dg== | secret-tool store --label=probe $attrs
+    dbus-send --session --print-reply --dest=org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service.Lock array:objpath:/org/freedesktop/secrets/collection/login > /dev/null
+    "$NODE" --input-type=module -e "$CODE" > "$HOME/answers"
+    unlock && wait_for secret-tool lookup $attrs && secret-tool lookup $attrs >> "$HOME/answers"`;
+  const { DISPLAY, WAYLAND_DISPLAY, ...env } = process.env;
+  const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script], { env: { ...env, HOME: dir, XDG_RUNTIME_DIR: dir, XDG_DATA_HOME: join(dir, 'data'), NODE: process.execPath, CODE: code }, encoding: 'utf8', timeout: 60_000 });
+  assert.deepEqual(readFileSync(join(dir, 'answers'), 'utf8').trim().split('\n'), ['read store/locked', 'delete store/locked', 'dg=='], r.stderr);
 });

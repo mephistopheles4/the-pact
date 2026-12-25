@@ -50,6 +50,8 @@ On Windows the store keeps the token with Enterprise persistence: a roaming prof
 
 If a call refuses `store-migrate`, the key store could not copy a Secret Service item to its new name. The old item is untouched and still read, so keep using signet; if it repeats, run `status` and tell the owner.
 
+If a call refuses `store/locked` ("the keyring is locked"), the Secret Service on Linux could not read or change what it holds: unlock the keyring in your desktop session or your own terminal, then run the same command again. A token there stays until then, and `forget` says it did not finish.
+
 A keyring that doesn't answer makes the login fail: `pass-cli` keeps the key that encrypts its session there. On Linux that is the kernel's own keyring, not the Secret Service, so a headless machine may have it and a container may not. signet keeps that key in a file only on Linux after `setup --store file`, and never falls back to one.
 
 ### The file store

@@ -1444,6 +1444,28 @@ test('PACT-478: forget and a mint name a temporary key file that could not be de
   assert.equal(fs.existsSync(folder), false);
 });
 
+test('PACT-480: forget and a mint say when the keyring is locked, the mint asks for no new token, and forget finishes once it is unlocked', async t => {
+  const { w, service, folder, run } = await mixedWorld(t);
+  service.dropNew();
+  service.fail.add('locked');
+  assert.equal(await run('forget', '--provider', 'antigravity'), 1, all(w));
+  assert.match(all(w), /forget: token in the Secret Service failed/);
+  assert.equal(refusal(w), 'store/locked');
+  // The same with the Secret Service as the store.
+  fs.rmSync(folder, { recursive: true });
+  assert.equal(await run('forget', '--provider', 'antigravity'), 1, all(w));
+  assert.equal(refusal(w), 'store/locked');
+  const io = { ...w.io, credStore: undefined, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  clear(w);
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(all(w), /refused store\/locked/);
+  assert.equal(w.fetches.length, 0);
+  service.fail.clear();
+  assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+  assert.ok(w.fetches.some(f => f.url === REVOKE_URL), 'the token is revoked once it can be read');
+  assert.deepEqual(service.targets(), [tokenTarget('claude')]);
+});
+
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
 test('PACT-293 C2: an npm .cmd for claude or codex is run by its absolute path on Windows, and never found elsewhere', { timeout: 60_000 }, async t => {
   if (process.platform === 'win32') {
