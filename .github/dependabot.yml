@@ -1,7 +1,7 @@
 # Keeps the gate workflow's pinned actions current (#166). Each update is a
 # pull request that edits .github/workflows/gate.yml, so it is read as a change
-# to the gate before it merges. The cooldown holds a new release back two
-# weeks before it is proposed.
+# to the gate before it merges. The cooldown holds a new release back a
+# week before it is proposed.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,7 +9,7 @@ updates:
     schedule:
       interval: weekly
     cooldown:
-      default-days: 14
+      default-days: 7
     commit-message:
       prefix: "chore(deps)"
     # codeql.yml pins init and analyze to one commit, and the gate fails if
@@ -20,14 +20,14 @@ updates:
           - "github/codeql-action/*"
   # The pact's own packages (PACT-290): each update is a pull request that
   # edits pact/deps/package-lock.json, read like any change before it merges,
-  # with the same two-week cooldown, and held to the lockfile check in
+  # with the same one-week cooldown, and held to the lockfile check in
   # gates/tests/deps.test.mts (npm's registry, a sha512 hash, no install script).
   - package-ecosystem: npm
     directory: /pact/deps
     schedule:
       interval: weekly
     cooldown:
-      default-days: 14
+      default-days: 7
     commit-message:
       prefix: "chore(deps)"
     groups:

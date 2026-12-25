@@ -3,7 +3,7 @@
 # the newest b<number> release (llama.cpp marks its builds pre-release, so
 # releases/latest never names one). A newer build goes in the job summary
 # only: the pin PR picks a build at
-# least 14 days old (ADR 0166). The run fails only when the lookup does. It
+# least 7 days old (ADR 0166). The run fails only when the lookup does. It
 # runs only on its schedule and by hand, so it never blocks a pull request.
 name: clef-pins
 
@@ -33,5 +33,5 @@ jobs:
             echo "NEXT: run clef-pins again by hand; if it fails again, check the SERVER pin in clef, in pact/tools, and GitHub's status. Never add a token (ADR 0200)."
             exit 1
           fi
-          if [ "$pin" = "$latest" ]; then line="current: ggml-org/llama.cpp $pin"; else line="NEWER: ggml-org/llama.cpp $pin -> $latest (report only: the pin PR picks a build at least 14 days old, ADR 0166)"; fi
+          if [ "$pin" = "$latest" ]; then line="current: ggml-org/llama.cpp $pin"; else line="NEWER: ggml-org/llama.cpp $pin -> $latest (report only: the pin PR picks a build at least 7 days old, ADR 0166)"; fi
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"

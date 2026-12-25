@@ -846,13 +846,29 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
 
-test('dependabot keeps the pinned actions current, holding a release back two weeks', () => {
-  const src = readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
-  assert.match(src, /package-ecosystem: github-actions/);
-  assert.match(src, /default-days: 14/);
-  // PACT-290: the pact's own packages too, with the same cooldown, in one weekly pull request.
-  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/);
-  assert.match(src, /package-ecosystem: github-actions\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/);
+/** Each update entry in dependabot.yml that is not weekly, or does not hold a release back exactly 7 days. */
+const uncooled = (src: string) => src.split(/^ {2}- package-ecosystem: /m).slice(1)
+  .filter(entry => !/\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 7\n {4}\w/.test(entry)).map(entry => entry.split('\n')[0]);
+const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
+
+test('dependabot keeps the pinned actions current, holding a release back a week', () => {
+  const src = dependabot();
+  assert.deepEqual(uncooled(src), []);
+  assert.match(src, /- package-ecosystem: github-actions\n {4}directory: \/\n/);
+  // PACT-290: the pact's own packages too, in one weekly pull request.
+  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n/);
+  assert.equal(src.match(/\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/g)?.length, 2);
+});
+
+test('PACT-479: a wait of 14 days, or none, is seen in either entry', () => {
+  for (const bad of ['    cooldown:\n      default-days: 14\n', '']) {
+    const [head, ...entries] = dependabot().split(/(?=^ {2}- package-ecosystem: )/m);
+    entries.forEach((entry, i) => {
+      const planted = entry.replace('    cooldown:\n      default-days: 7\n', bad);
+      assert.notEqual(planted, entry, 'the plant changed the entry');
+      assert.equal(uncooled(head + entries.with(i, planted).join('')).length, 1);
+    });
+  }
 });
 
 // #311 C4: on Linux under CI a wrong environment fails the test; anywhere else it skips.

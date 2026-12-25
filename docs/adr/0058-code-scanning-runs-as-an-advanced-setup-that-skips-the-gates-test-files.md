@@ -32,7 +32,7 @@ Three, each under the number it had in the threat model then. Today they fall un
 
 - **R26. The test files aren't scanned.** They take no outside input: they read the repo and write temp folders, and CodeQL's JavaScript queries look for untrusted input reaching a sink. This holds only while nothing shipped imports them, which the premise test guards.
 - **R27. A pull request from a branch in this repo runs its own copy of the workflow and its guard, with the write token, as soon as it opens,** before anyone reviews it. Only the owner's account can push branches here, and a fork's run gets a read-only token; the owner's review and merge keep such an edit off `main`, not its first run. That pull request's own code-scanning result is not evidence for it.
-- **R28. The workflow's token can read every open alert and change or dismiss alerts on `main`.** Its exposure is bounded by pinned GitHub-owned actions, Dependabot's 14-day cooldown and the Dependabot skip.
+- **R28. The workflow's token can read every open alert and change or dismiss alerts on `main`.** Its exposure is bounded by pinned GitHub-owned actions, Dependabot's 7-day cooldown and the Dependabot skip.
 
 ## Never a debug re-run
 
@@ -49,3 +49,4 @@ Two of the 21 alerts sit in shipped code. They are reviewed under #243, and #239
 ## How this was decided
 
 - **2026-12-24.** PACT-409: the page names both test file endings, and says where the risks and the debug rule stand now. Default setup is off, so the section on the wait for it is gone, and so is the security route.
+- **2026-12-25.** PACT-479: Dependabot's cooldown, one of R28's bounds, is 7 days, down from 14.
