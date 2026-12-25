@@ -629,6 +629,8 @@ function planIdentity({
   const recordedOld = core.IDENTITY_ENV_RETIRED.some(k => (record ? Object.hasOwn(record.identityEnv, k) || Object.hasOwn(record.codexEnv, k) : false));
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && identityPart.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
   for (const rel of identityRemovals) idLines.push(`  ~/${rel}: would be removed${oldFiles.includes(rel) ? " (left by gh-app)" : ''}`);
+  const identityRules = codexPart.CODEX_IDENTITY_RULES_REL;
+  if (!identitySwitch && io.present(live(home, identityRules)) && (linkIn(identityRules) || !io.isFile(live(home, identityRules)))) idLines.push(`WARN: ~/${identityRules} is not removed, since it is, or goes through, a link, or is not a file; delete it by hand, or Codex keeps running git's push, fetch and pull outside its sandbox.`);
   return {
     identityOn, refusal, gitconfigRel, idLines, placeholderFor, turningOff, oldFiles, cleanerRel, cleanerText,
     cleanerNow, cleanerWill, removals, cleanerLines, keyFolder, recordedOld, oldHelper,
