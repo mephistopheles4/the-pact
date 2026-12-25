@@ -1048,7 +1048,7 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   assert.match(dry.stdout, /^ {2}~\/\.gemini\/antigravity-cli\/settings\.json: the pact's grants would be removed\r?$/m, dry.out);
   const off = await applyBoundInProcess(repo, h, { env: NO_SESSION });
   passed(off);
-  for (const r of [dry, off]) assert.doesNotMatch(r.stdout, /still lets Antigravity/, r.out);
+  for (const r of [dry, off]) assert.doesNotMatch(r.stdout, /may let Antigravity/, r.out);
   assert.equal(existsSync(at(h, core.CODEX_IDENTITY_RULES_REL)), false);
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? ['read_url(github.com)'] : ['read_url(github.com)', ...s2.wanted]);
