@@ -238,7 +238,7 @@
         ".gemini/antigravity-cli/settings.json: permissions.allow[]: string",
         ".gemini/config/config.json: userSettings.globalPermissionGrants.allow[]: string"
       ] },
-      "github-app": { "status": "missing", "claim": "No setting gives a command an environment, so gh and git run as the app only in the guard's two literal forms.", "issue": "PACT-265" },
+      "github-app": { "status": "missing", "claim": "Not needed: gh and git run as the app through the guard's two exact forms, and the guard denies their plain forms. On Windows a live session committed, pushed and opened a pull request as the app. Nobody has tried it on macOS or Linux.", "issue": "PACT-459" },
       "auto-mode": { "status": "missing", "claim": "The install sets no mode for Antigravity: a fresh home starts in auto. What the pact's tools can do in auto mode's sandbox on an installed machine is unproved: docs/log/2026-12-21-antigravity-auto-sandbox.md.", "issue": "PACT-351" }
     }
   }
