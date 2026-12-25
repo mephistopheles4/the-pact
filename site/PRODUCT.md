@@ -38,7 +38,7 @@ The pact writes down which decisions stay with the person, what the agent settle
 - It describes the install as it is today. PACT-162 has more pull requests to come, and the page follows each that changes a first install.
 - Visits are counted with Plausible, on the live address only. No forms, embeds or scripts from elsewhere. The layout leaves room for videos, and nothing waits for one.
 - Articles stay on aymandiab.com. The site may link to them.
-- What is specific to the pact should be easy to swap, since grimoire may copy the site later. Nothing is built for grimoire now.
+- What is specific to the pact should be easy to swap, since grimoire may copy the site later. The creature is the one part built for both: `src/scripts/wisp/creature.mts` and `rules.js` are the same files on grimoire's site, and a change goes to both.
 - Terms follow `CONTEXT.md` at the repository root.
 
 ## Brand Commitments

@@ -6,4 +6,20 @@
 .talk{position:relative;z-index:31;isolation:isolate;clip-path:inset(0)}
 .talk>.wisp-night{z-index:0;mix-blend-mode:normal}
 .talk>:not(.wisp-night){position:relative;z-index:1}
+/* The rings it closes (scripts/wisp/keeper.mts): beside a heading in the margin, or at its end where there is no margin,
+   and round each step's drawing in the conversation. --f is how far a ring has been walked. */
+.ringed{position:relative}
+.ring{position:absolute;overflow:visible;fill:none;stroke:var(--pine-deep);stroke-width:.1;pointer-events:none}
+.ring circle{stroke-dasharray:1 1;stroke-dashoffset:calc(1 - var(--f,0));opacity:calc(var(--f,0)*20)}
+.ring path{stroke-width:.16;stroke-dasharray:1 1;stroke-dashoffset:1;opacity:0}
+.ring.shut circle{stroke-dasharray:none;opacity:1}
+.ring.shut path{stroke-dashoffset:0;opacity:1}
+.on-head{width:53.76px;height:53.76px;right:calc(100% + 18px);top:50%;translate:0 -50%}
+.talk .ring{stroke:var(--lit)}
+.rail .on-step{position:absolute;--wide:120px;--pad:6px;width:calc(var(--wide)*1.48);padding:0;stroke-width:.03;left:50%;top:calc(var(--shape)*var(--wide)/2 + var(--pad));translate:-50% -50%}
+/* The step's drawing lets the glow through. */
+.rail.ringed svg{background:none}
+@media(max-width:1240px){.on-head{position:static;float:right;width:38.08px;height:38.08px;margin:0 0 4px 12px;translate:none}}
+@media(max-width:860px){.rail .on-step{--wide:60px;--pad:2px}}
+@media(prefers-reduced-motion:no-preference){.ring path{transition:stroke-dashoffset .35s ease-out}}
 @media print,(forced-colors:active){.wisp{display:none}}
