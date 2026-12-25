@@ -34,3 +34,4 @@ signet.test.mts a SIGTERM that reaches the --child shim just before its program 
 signet.test.mts a SIGINT that reaches the --child shim just after its program starts leaves no program running
 signet.test.mts a SIGHUP that reaches the --child shim just after its program starts leaves no program running
 guard.test.mts PACT-416: outside Windows Antigravity's hook denies when node is missing or the wrapper ends any other way, and says what to do
+keystore.test.mts real store: a locked keyring refuses store/locked, and unlocking gives the item back

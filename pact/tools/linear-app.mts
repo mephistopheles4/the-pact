@@ -1464,7 +1464,7 @@ async function forget(io, p) {
     rec = readRecord(io, p);
   } catch (e) {
     failed.push('token read');
-    // Locked: the token stays for a retry to revoke, so nothing needs rotating.
+    // Locked: a token under its old name stays for a retry to revoke, so nothing needs rotating.
     locked = isLocked(e);
     unread = name !== null && !locked;
   }
