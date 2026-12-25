@@ -556,7 +556,7 @@ nothing sent.
 | `post/signer` | A `status` post whose `signer` isn't `status-<issue>`, or another kind signed `status-<n>` |
 | `post/status` | A create post of `corrected`, one of `confirmed` with a `relayed` or `tracker` passage, or a chat-marked `decision` posted `pending` |
 | `post/when` | A passage's `when` isn't a real date, carries a time of day, or is after tomorrow in UTC |
-| `post/tracker` | A `tracker` passage whose comment is another author's, in another repo, doesn't hold the passage's text, or whose text outside its `[left out]` spans is under 20 characters, with touching spans or more than three; `where` is `quote[n].comment` or `quote[n].text`, and none of the comment's text is printed |
+| `post/tracker` | A `tracker` passage whose comment is another author's, in another repo, doesn't hold the passage's text, or whose text outside its `[left out]` spans is under 20 characters, with touching spans or more than three; `where` is `quote[n].comment` or `quote[n].text`, or, [with a person pinned](poster-app.md), `quote[n].comment (edited)`, and none of the comment's text is printed |
 | `post/owned-line` | A `body_file` outside a fence, or `intent.text`, `intent.corrected`, `intent_skip`, `intent_none` or `start_none`, or a passage's `offer`, holds a line the poster owns, or the intent fields hold a heading, a fence opening or an HTML heading |
 | `text/hidden-line` | The rendered body, before its `Signed:` line, opens an HTML comment or a fold it doesn't close, or the `body_file` of a post that carries the owner's words leaves a fence open |
 | `file/unreadable` | The file can't be read |
@@ -574,7 +574,7 @@ nothing sent.
 | `edit/decision` | The item or the new body holds the words "owner decision" |
 | `edit/ask` | An edit of an ask item whose `quote`, `intent`, `intent_skip`, `intent_none` or `start_none` differs from the item's own: a passage's text, `offer`, source, comment, `when` or `role`, a no-owner-words reason, or the read-back text; or, with `where` as `item`, an item whose block the poster can't read because a line was added around its signature |
 | `edit/status` | A read-back move other than staying, or `pending` to `confirmed` or `corrected`; or a move with no `intent.comment`; or a kept status whose comment or corrected text differs |
-| `edit/confirm` | The cited decision isn't the `gh` login's, isn't on the item's own issue or pull request, isn't a chat-marked confirmed ask item, doesn't name the item in `Answers:`, has an intent text the move doesn't match, or doesn't hold exactly one signature label; `where` is `intent.comment`, and none of the comment's text is printed |
+| `edit/confirm` | The cited decision isn't the `gh` login's, isn't on the item's own issue or pull request, isn't a chat-marked confirmed ask item, doesn't name the item in `Answers:`, has an intent text the move doesn't match, or doesn't hold exactly one signature label; `where` is `intent.comment`, or, [with a person pinned](poster-app.md), `intent.comment (person)`, `intent.comment (edited)` or `intent.comment (form)`, and none of the comment's text is printed |
 | `secret/env` | The value of a secret environment variable; the line names the variable, never the value |
 | `text/hidden` | A hidden character |
 

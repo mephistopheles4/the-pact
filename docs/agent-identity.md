@@ -4,7 +4,7 @@
 when unset; the builder's Settings dialog shows it. A project configuration may
 not set it, and no preset or builder file turns it on. While it is on, agent
 sessions in Claude Code, Codex and Antigravity reach GitHub as a GitHub App you
-create under your own account, one app for each harness (provider `claude`,
+create under your own account or an organization's, one app for each harness (provider `claude`,
 `codex` or `antigravity`). The app's name is yours to choose: the examples use
 "Mephisto's Homunculus" for Claude Code, "Mephisto's Wagner" for Codex and
 "Mephisto's Euphorion" for Antigravity, and nothing in the pact names them.
@@ -18,6 +18,7 @@ credential helper.
 <!-- toc -->
 
 - [Setting it up](#setting-it-up)
+  - [An organization's app](#an-organizations-app)
   - [Another account](#another-account)
 - [Where the key is kept](#where-the-key-is-kept)
 - [How a session reaches GitHub](#how-a-session-reaches-github)
@@ -35,15 +36,16 @@ credential helper.
 You need GitHub CLI (`gh`), signed in as you, in your own terminal. For each
 provider you use:
 
-1. **Make the app** on GitHub, under your own settings, Developer settings,
-   GitHub Apps. Turn the webhook off and subscribe to no events. Give it
+1. **Make the app** on GitHub, under your own settings, or the
+   organization's, Developer settings, GitHub Apps. Turn the webhook off and subscribe to no events. Give it
    repository permissions on contents, pull requests and issues (read and
    write) and metadata (read): the pact's steps use those. You may grant
    more; every token the app gets carries every permission you grant it.
    Keep it private unless it must work on
-   [another account](#another-account). Use an app you own: the pact takes the
-   account that owns the app for you, so with someone else's app, only their
-   comments count as the owner's words.
+   [another account](#another-account). Use an app you own, or one an
+   [organization](#an-organizations-app) owns. With a person's app, only the
+   comments of the person who owns it count as the owner's words, so don't use
+   someone else's. With an organization's, only yours do.
 2. **Make a fresh private key** on the app's page. GitHub downloads it as a
    `.pem` file.
 3. **Install the app** on selected repositories or on all of them. On all of
@@ -68,7 +70,9 @@ provider you use:
    ```
 
    `<app id>` is the App ID on the app's page on GitHub, and `<app slug>` its
-   name as the app's address shows it (`github.com/apps/<app slug>`). Codex's
+   name as the app's address shows it (`github.com/apps/<app slug>`). The
+   `<owner>` in the pattern is the account that owns the app, the organization
+   for an organization's app. Codex's
    is the same with `codex.yml`. Antigravity's is the same command with no
    variable: its app lives in gh-app-auth's default config.
 6. **Check the key's place:** run `gh app-auth list --format json` with the same
@@ -83,6 +87,47 @@ run prints the setup command and refuses. Codex and Antigravity are set up once
 their config exists; until then the dry run names each with its setup command,
 and their sessions keep your own login. Claude Code cloud
 (`CLAUDE_CODE_REMOTE` set) is never set up.
+
+### An organization's app
+
+An organization never writes a comment, so with its app the words that count
+are one person's: the account `gh` is signed in as at the first apply. Nobody
+else in the organization counts, whatever their role. The apply's identity step
+prints who it took:
+
+```text
+the organization example-org owns the app; only jo's comments count as the owner's words. If that isn't you: sign gh in as yourself, move ~/.pact/github.json aside, and apply again.
+```
+
+- **Read that line.** At the first apply nothing else checks the account, so a
+  shared login that `gh` was signed in as becomes the person. The same holds
+  whenever the pin is made again: after a rollback, after turning the switch
+  off and on, or when the file can't be read; and at the first apply that names
+  a person, for an organization's app already set up.
+- **Later applies hold the person** by account id. With `gh` signed in as
+  someone else, the apply refuses and leaves the pin as it was. A new login on
+  the same account is taken up.
+- **It is per computer.** A colleague who sets up the same app on their own
+  computer is the person there, and only there.
+- **If a company manages your login,** whoever runs its sign-in system may be able
+  to sign in as you, and what they write then counts as yours.
+- **Colleagues can edit your comments,** in a repository they can write to, and
+  GitHub still shows you as the author. So the poster takes only a comment of
+  yours that GitHub doesn't show as edited. To fix one, post a new one.
+- **The organization's owners can write as its app,** since they can make a key
+  for it. They can also do whatever the app is allowed to do in every repository
+  it is installed on, yours included. So what the app posts never confirms a read-back, and one you confirmed
+  only in chat normally stays pending, which holds up no work. A plain "yes" in
+  your own comment doesn't move it either: that takes a whole decision in
+  [the poster's layout](poster.md#ask-items-and-the-read-back), typed by you.
+- **The app's pull requests still count as insiders' code,** so whoever can
+  make a key for the app can open one that a session checks out and runs.
+- **GitHub may hide a private app** from a member who doesn't manage it. The
+  apply then refuses: ask an owner of the organization to make you a manager of
+  the app.
+- **Nobody has tried this with a real organization yet.** The tests use
+  stand-ins for GitHub, so the first organization to use it is the first live
+  run.
 
 ### Another account
 
@@ -158,7 +203,10 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   config, must show exactly one app, named by its slug, with its key in the
   keyring. Then, as you, it reads `users/<slug>[bot]` and `apps/<slug>`: the
   app's id must be the config's, with no webhook event. The account that owns
-  the app is the owner the pact pins, and the step prints it. It takes whatever
+  the app is the owner the pact pins, and the step prints it. Where that is an
+  organization, it also reads `user`, the account `gh` is signed in as, keeps
+  its login and id as the pinned person, and
+  [prints it](#an-organizations-app). It takes whatever
   permissions you granted the app. Nothing checks that the app is yours, so read
   the account the step prints.
 - **Its config, rewritten.** Setup always records one account and the number of
@@ -175,8 +223,10 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   it warns and says what to do next, and the apply goes on: there may be no such
   repository, the app may not be installed there, or its key or config doesn't
   work.
-- **The pin, `~/.pact/github.json`:** your login and id, and for each provider
-  its app id, slug, bot login and bot id. The poster and the tracker-authors
+- **The pin, `~/.pact/github.json`:** as `owner`, the login and id of the
+  account that owns the apps; for an organization's, as `person`, yours; and for
+  each provider its app id, slug, bot login and bot id. With no `person`, the
+  owner is the person whose words count. The poster and the tracker-authors
   checker read it. Every provider's app must be under the same owner.
 - **The agent gitconfig, `~/.pact/gh-app-<provider>.gitconfig`:** your own
   `~/.gitconfig` (and `~/.config/git/config` where it exists) included, then
@@ -385,6 +435,11 @@ $s = "$HOME/.pact/gh-app-auth/setup"; foreach ($p in 'claude', 'codex') { if (Te
 The app then works on that one account only. If you installed the app again
 since you last ran setup, the kept number is old: run the older version's setup
 command instead.
+
+An organization's app needs one more look. A version from before the pin named a
+person refuses a pin that does: its poster and its checker stop until its own
+apply rewrites the file without the person. The next apply of a newer version
+picks the person again, so read [the line it prints](#an-organizations-app).
 
 To go back to a commit from before gh-app-auth:
 
