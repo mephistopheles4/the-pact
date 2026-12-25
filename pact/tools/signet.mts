@@ -1037,14 +1037,14 @@ function hasState(io, p, row) {
 /**
  * forget, whatever the setting: the steps of each manager that holds state for the provider, or a
  * leftover a part-failed forget may have left (Proton's keyring key, op's saved path), then the key folder tidied; names
- * each failed step. Its closing line names each manager that held a token or folder, or the setting's.
+ * each failed step, and then leaves the key folder, by which a retry finds the file store. Its closing line names each manager that held a token or folder, or the setting's.
  */
 function forget(io, p, b) {
   const held = Object.values(BACKENDS).filter(row => hasState(io, p, row));
   const rows = Object.values(BACKENDS).filter(row => held.includes(row) || row.leftover(io, p));
   const failed = rows.flatMap(row => row.forget(io, p));
   try {
-    if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
+    if (!failed.length && io.credStore.kind === 'file') tidyKeyFolder(io, NS);
   } catch {
     failed.push('token');
   }

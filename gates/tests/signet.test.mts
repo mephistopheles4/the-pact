@@ -701,7 +701,9 @@ test('PACT-239: forget removes pass-cli\'s key file and says so, with pass-cli g
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
   assert.match(w.err.join(''), /forget: session folder, which holds pass-cli's key file, failed/);
   assert.ok(!w.out.includes(said));
+  // The retry is a new process too: it still finds the file store.
   w.io.fs = fs;
+  delete w.io.credStore;
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
   assert.ok(!existsSync(key));
   assert.ok(w.out.includes(said));
