@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scrubPayload } from './analytics.js';
+import { scrubPayload } from './payload.mts';
 
 test('only the campaign parameters of an address are sent', () => {
   const kept = 'ref=hn&source=a&utm_source=b&utm_medium=c&utm_campaign=d&utm_content=e&utm_term=f';

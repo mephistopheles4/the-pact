@@ -8,7 +8,7 @@ npm ci --ignore-scripts
 npm run dev      # work on it
 npm run build    # write dist/
 npm run preview  # look at dist/
-npm test         # check what the visit counter may send
+npm test         # the unit tests, which CI's gate job runs too, with nothing installed
 ```
 
 It needs Node 24.22 or a later 24.
