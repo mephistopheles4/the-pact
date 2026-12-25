@@ -9,7 +9,8 @@
 // all of github.com, and its agent gitconfig, and reads the helpers back under
 // the agent environment. Where the app works is GitHub's to say: a last read
 // of its installation only warns. The pact uses only `exec` and the helper, configured by the
-// install. Every decision is a function in install-identity-core.mts. Each refusal is
+// install. Its decisions are in install-identity-core.mts, and in install-codex.mts and
+// install-antigravity.mts for those harnesses' files. Each refusal is
 // a REFUSED line with its NEXT line; nothing prints a token, a key or a
 // file's content.
 import { spawnSync } from 'node:child_process';

@@ -14,17 +14,17 @@ PACT-451. `gates/install-core.mts` held every decision the install makes, about 
   | `gates/install-json.mts` | how settings JSON is read and written exactly |
   | `gates/install-settings.mts` | the merge into `settings.json` |
   | `gates/install-hooks.mts` | the pact's hooks and the status line |
-  | `gates/install-guard.mts` | the guard's hook in every app |
+  | `gates/install-guard.mts` | the guard's hook in every harness |
   | `gates/install-identity-core.mts` | the agent-identity step |
   | `gates/install-codex.mts` | Codex's files |
   | `gates/install-antigravity.mts` | Antigravity's files |
   | `gates/install-backup.mts` | the backup and its prune |
 
-- **`gates/install-core.mts` keeps what they share:** the paths, the guard's rules, the refusals and their next steps, printing, and the install record. It imports none of the modules, and no two modules import each other, directly or through a third.
+- **`gates/install-core.mts` keeps what they share:** the paths, the guard's rules, the refusals and their next steps, printing, and the install record. The size limits and a few settings lists stay with them, though one module uses each. It imports none of the modules, and no two modules import each other, directly or through a third.
 - **An importer names the module.** The runner calls `codexPart.X`, so a call says which job it belongs to. The core passes nothing on for a module.
 - **The modules make decisions only.** They read and write nothing, and nothing runs when one is imported, as [ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md) says of the core.
 - **The builder kit still holds the core alone.** The page's build needs only what the core keeps, so [ADR 0070](0070-the-builder-is-part-of-the-pact.md)'s kit gains no file.
-- **A test finds a text in whichever module holds it.** `moduleFiles(..., 'install')` lists every install file, and the check that each refusal names its way out reads that list, so a new module is read without being added anywhere.
+- **A test finds a text in whichever module holds it.** `moduleFiles(..., 'install')` lists every install file, and the check that each refusal names its way out reads that list, so that check reads a new module by itself. Add a new module to `gates/tests/install-modules.mts` and to the file list in `install-smoke.test.mts`.
 
 This amends [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md) and [ADR 0039](0039-the-install-is-a-node-bootstrap-and-a-staged-runner.md), which named one file.
 

@@ -177,9 +177,6 @@ export const IDENTITY_ENV_HIDDEN = Object.freeze({ GIT_CONFIG_GLOBAL: 'the agent
  */
 // Old identity files the upgrade removes (PACT-287 S3.D12).
 export const IDENTITY_OLD_FILES = Object.freeze(['.pact/gh-path.json', '.pact/gh-app-calls.json']);
-
-// ------------------------------------------------------------ the pin, the gitconfig and the record
-
 export const IDENTITY_OLD_KEY_FOLDER = '.local/share/the-pact-gh-app';
 /** Whether a gitconfig's text names the old helper, gh-app.mjs. */
 export const oldHelperIn = (text: string) => /^\s*helper\s*=.*gh-app\.mjs/im.test(text);
@@ -198,6 +195,8 @@ export const IDENTITY_OFF_STEPS = Object.freeze([
   '  for each config: GH_APP_AUTH_CONFIG=<config> gh app-auth remove --app-id <app id> (Antigravity: the same without the variable)',
   '  then: gh extension remove app-auth',
 ]);
+
+// ------------------------------------------------------------ the pin, the gitconfig and the record
 
 const PIN_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const PIN_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;

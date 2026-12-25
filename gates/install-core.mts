@@ -16,7 +16,7 @@
 import { GH_FORM } from '../pact/guard/github-commands.mts';
 import { AUTO_COMPACT_MAX, AUTO_COMPACT_MIN, AUTO_COMPACT_STEP, HARNESS_ID_RE } from './shared.mts';
 
-// The old builder agents, which a first install deletes (#262). Not RETIRED_AGENTS above.
+// The old builder agents, which a first install deletes (#262). Not shared.mts's RETIRED_AGENTS.
 export const RETIRED = Object.freeze(['agents/builder.md', 'agents/spec-builder.md', 'agents/security-builder.md']);
 export const TOOLS_DEST = '.pact/tools/';
 export const SEARCH_DEST = `${TOOLS_DEST}search-mcp.mjs`;

@@ -289,6 +289,8 @@ export function statusLinePlan(live: Map<string, any>, overlay: Map<string, any>
   return { value: want, op: ours ? 'updated' : original === null ? 'set' : 'wrapped' };
 }
 
+/** The key of the Antigravity CLI's status line entry. */
+export const AG_STATUS_KEY = 'usage.antigravity.statusLine';
 export const STATUS_LINES = Object.freeze({
   set: ["  set statusLine (the pact's snapshot command)"],
   wrapped: ['  statusLine: wraps your command', "  WARN: the pact's snapshot command now runs your status line command with the same input and shows its output; turning usage-pause off, or taking Claude Code out, puts yours back as it was."],
@@ -344,7 +346,6 @@ export function installNode({ path, execPath, version, platform, realpath, isFil
   };
   const real = resolved(execPath) ?? execPath;
   const win = platform === 'win32';
-  // No node:path here: the builder's page bundles this file.
   const sep = win ? '\\' : '/';
   const parent = (p: string) => p.replace(/[\\/][^\\/]*$/, '');
   const program = real.slice(parent(real).length + 1);
@@ -385,5 +386,3 @@ export const hookNodeGoneLines = (path: string) => [
 ];
 /** Said for Codex and Antigravity when the Node's path can't go bare in a shell line. */
 export const HOOK_NODE_NOTE = "NOTE: your Node's path holds a character a shell could misread, so the pact's hooks here start plain node, looked up on the PATH each time.";
-/** The key of the Antigravity CLI's status line entry. */
-export const AG_STATUS_KEY = 'usage.antigravity.statusLine';

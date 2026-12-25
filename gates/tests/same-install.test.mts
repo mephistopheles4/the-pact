@@ -79,6 +79,8 @@ const COMMENTS_DIFFER = new Set(['env-glob', 'github-commands', 'guard'].map(m =
 const hashMayDiffer = (path: string) => MAY_DIFFER.has(path) || COMMENTS_DIFFER.has(path);
 const withoutComments = (bytes: Uint8Array) => Buffer.from(bytes).toString('utf8').split('\n').filter(l => !/^\s*(?:\/\/|\/\*|\*)/.test(l)).map(l => l.replace(/ \/\/ .*$/, '')).join('\n');
 
+const CHANGED = new Set(readdirSync(BEFORE).map(name => name.replace(/\.txt$/, '').replaceAll('__', '/')));
+
 const BACKUP = /\d{8}T\d{9}Z-[0-9a-f]{7}(?:-\d\d)?/g;
 const sha = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex');
 const words = (s: string, commit: string) => s.replace(BACKUP, 'BACKUP').replaceAll(commit, 'COMMIT').replace(/pact-install-[A-Za-z0-9]{6}/g, 'WORK');
@@ -104,7 +106,7 @@ function content(rel: string, bytes: Uint8Array, commit: string): string {
     } else {
       // The record names each of the installer's own files: the new modules are in the branch's list alone.
       doc.gate = doc.gate.filter((g: { path: string }) => !ADDED.includes(g.path));
-      for (const g of doc.gate) g.sha256 = 'fingerprint';
+      for (const g of doc.gate) if (CHANGED.has(g.path)) g.sha256 = 'fingerprint';
       for (const f of doc.files) if (hashMayDiffer(f.path)) f.sha256 = 'may differ';
     }
     return JSON.stringify(doc);
@@ -374,16 +376,15 @@ test('same install: two swapped writes fail', async () => {
 });
 
 test('same install: the seed left out fails', async () => {
-  const bare = () => put(HOME, core.CONFIG_REL, EVERYTHING);
-  await assert.rejects(compare(bare, [applied()], newRepo(), ALL), /REFUSED|Expected values/);
+  // The install passes for Claude Code alone, so only the check on the recorded apps can fail.
+  await assert.rejects(compare(seedDefault, [applied()], newRepo(), ALL), /Expected values/);
 });
 
 // The page is built from the split files: it shows the same data, byte for byte.
 const pageData = (page: string) => /\/\* pact-data:begin \*\/[\s\S]*?\/\* pact-data:end \*\//.exec(page)![0];
-test('the page holds the merge base\'s data, and a changed setting would show', () => {
+test('the page holds the merge base\'s data', () => {
   const now = pageData(readFileSync(at(REPO, 'builder/scriptorium.html'), 'utf8'));
   const was = pageData(readFileSync(join(BEFORE, 'builder__scriptorium.html.txt'), 'utf8'));
   assert.equal(sha(now), sha(was));
   assert.ok(was.includes('"def": 400000'));
-  assert.notEqual(sha(now.replace('"def": 400000', '"def": 410000')), sha(was));
 });

@@ -1,5 +1,5 @@
-// The guard's hook in every app: its rules, its launcher, its trial, and its
-// entry in each app's hooks file.
+// The guard's hook in every harness: which of the core's rules are on, its
+// launcher, its trial, and its entry in each harness's hooks file.
 // Decisions only, with no I/O, as gates/install-core.mts says. Nothing here runs on import.
 import { GUARD_DEST, GUARD_RULES, GUARD_TABLE_DEST, formatPlain, refuse, targetOk } from './install-core.mts';
 import { PACT_STATUS_RE, POSIX_HOOK_NODE_RE, STATUS_LINES, barePath, innerHooks, ownStatusLine, pathKey, shellPath, statusLinePlan, statusParts } from './install-hooks.mts';
