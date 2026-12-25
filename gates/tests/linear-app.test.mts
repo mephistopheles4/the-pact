@@ -1322,30 +1322,43 @@ test('C5: forget removes the pact\'s entry only, and says so when it leaves anot
   assert.ok(!w.spawns.some(s => s.args[1] === 'remove'), 'no remove ran');
 });
 
-test('PACT-475: with the file store and no Secret Service, a second forget finishes one that failed on the harness entry', async t => {
-  const w = world(t);
-  await setUp(w, 'antigravity');
-  w.io.platform = 'linux';
-  // Nothing here answers as a Secret Service.
-  w.io.spawn = () => ({ status: 2, stdout: '', stderr: '' });
-  w.io.keyring = {};
-  mkdirSync(keyFolder(w.home, 'linear-app'), { recursive: true });
-  makeStore(w.io, { namespace: 'linear-app', file: true }).write(tokenTarget('antigravity'), w.store.get(tokenTarget('antigravity')));
-  // Each forget is a new process, which finds its store by itself.
-  const forget = () => {
-    delete w.io.credStore;
-    clear(w);
-    return main(['forget', '--provider', 'antigravity'], w.io);
-  };
-  const entry = readFileSync(agFile(w), 'utf8');
-  writeFileSync(agFile(w), '{ not json');
-  assert.equal(await forget(), 1);
-  assert.match(all(w), /^forget: Antigravity entry failed$/m);
-  writeFileSync(agFile(w), entry);
-  assert.equal(await forget(), 0, all(w));
-  assert.deepEqual(JSON.parse(readFileSync(agFile(w), 'utf8')).mcpServers, {});
-  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), {});
-  assert.equal(fs.existsSync(keyFolder(w.home, 'linear-app')), false);
+test('PACT-475: with the file store and no Secret Service, a second forget finishes one that failed, and nothing mints in between', async t => {
+  const steps: [string, (w: any, folder: string) => void][] = [
+    ['Antigravity entry', w => writeFileSync(agFile(w), '{ not json')],
+    ['token read', (_w, folder) => writeFileSync(join(folder, readdirSync(folder)[0]), '{ not json')],
+  ];
+  for (const [step, spoil] of steps) {
+    const w = world(t);
+    await setUp(w, 'antigravity');
+    await setUp(w, 'claude');
+    // Claude Code's entry is gone already, so its forget needs no program.
+    writeFileSync(join(w.home, '.claude.json'), '{}');
+    w.io.platform = 'linux';
+    // Nothing here answers as a Secret Service.
+    w.io.spawn = () => ({ status: 2, stdout: '', stderr: '' });
+    w.io.keyring = {};
+    const folder = keyFolder(w.home, 'linear-app');
+    mkdirSync(folder, { recursive: true });
+    makeStore(w.io, { namespace: 'linear-app', file: true }).write(tokenTarget('antigravity'), w.store.get(tokenTarget('antigravity')));
+    // Each run is a new process, which finds its store by itself.
+    const run = (...args: string[]) => {
+      delete w.io.credStore;
+      clear(w);
+      return main(args, w.io);
+    };
+    const entry = readFileSync(agFile(w), 'utf8');
+    spoil(w, folder);
+    assert.equal(await run('forget', '--provider', 'antigravity'), 1, step);
+    assert.ok(w.err.includes(`forget: ${step} failed\n`), all(w));
+    writeFileSync(agFile(w), entry);
+    assert.notEqual(await run('mint', '--provider', 'antigravity'), 0, step);
+    assert.equal(refusal(w), 'config/missing');
+    assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
+    assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+    assert.deepEqual(JSON.parse(readFileSync(agFile(w), 'utf8')).mcpServers, {}, step);
+    assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), {}, step);
+    assert.equal(fs.existsSync(folder), false, step);
+  }
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
