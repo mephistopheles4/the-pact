@@ -101,7 +101,7 @@ export const REASONS = Object.freeze({
   store: 'the key store failed',
   'store-migrate': 'the key store could not copy an item to its new name; the item under its old name is untouched',
   'store/none': 'no secret store answers here: start a Secret Service (such as gnome-keyring), or run setup with --store file to keep the token and the login key in files only you can read',
-  'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token there, or forget every provider to move it',
+  'store/file': 'a key folder is in use at ~/.local/share/the-pact-signet: run setup with --store file to keep the token and the login key in files, or forget every provider to move it',
   forget: 'forget did not finish: the lines above say which step failed',
   manager: 'the password-manager setting is not proton-pass or 1password',
   'manager/other': "this provider holds the other password manager's token",

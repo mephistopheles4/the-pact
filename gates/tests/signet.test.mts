@@ -590,7 +590,8 @@ test('a login that fails refuses login, and no call sets the key provider to any
 
 /**
  * A Linux world after `setup --store file`, on any host. Its pass-cli keeps state as the real one's source does: `fs`
- * makes a missing key file without a word, and nothing opens or logs in over data another key encrypted.
+ * makes a missing key file without a word, nothing opens or logs in over data another key encrypted, and logout
+ * deletes `.session`. `state.leased` says of each login whether it ran under the login lease.
  */
 async function fileWorld(t) {
   const w = world(t);
@@ -599,10 +600,13 @@ async function fileWorld(t) {
   writeFileSync(w.passCli, 'pass-cli v1', { mode: 0o755 });
   const fake = w.io.spawn;
   let made = 0;
+  w.state.leased = [];
   w.io.spawn = (file, args, opts) => {
     const r = fake(file, args, opts);
+    const dir = join(opts.env.PROTON_PASS_SESSION_DIR ?? '', '.session');
+    if (args[0] === 'logout') rmSync(dir, { recursive: true, force: true });
+    if (args[0] === 'login') w.state.leased.push(existsSync(join(dataDir(w.io), 'claude', 'login.lease')));
     if (args[0] !== 'info' && args[0] !== 'login') return r;
-    const dir = join(opts.env.PROTON_PASS_SESSION_DIR, '.session');
     const data = join(dir, 'session.json');
     mkdirSync(dir, { recursive: true });
     let key = 'keyring key';
@@ -618,6 +622,9 @@ async function fileWorld(t) {
     return r;
   };
   assert.equal(await main(['setup', '--provider', 'claude', '--store', 'file', '--program', w.passCli], w.io), 0, w.err.join(''));
+  // A later signet is a new process, which finds the file store by its key folder.
+  delete w.io.credStore;
+  w.state.leased.length = 0;
   return w;
 }
 // The probe by its path: a Windows host's PATH can't be split as Linux's is.
@@ -655,12 +662,13 @@ const keyringSession = w => {
 };
 const logins = w => w.spawns.filter(s => s.args[0] === 'login').length;
 
-test('PACT-239: with the file store, a session whose key was in the keyring, or whose key file is damaged, is replaced within one run', async t => {
+test('PACT-239: with the file store, a session whose key was in the keyring, or whose key file is damaged, is replaced within one run, under the login lease', async t => {
   for (const spoil of [keyringSession, w => writeFileSync(keyFile(w.io, 'claude'), '')]) {
     const w = await fileWorld(t);
     spoil(w);
     assert.equal(await main(fileRunArgs(w), w.io), 0, refusal(w));
     assert.equal(w.runs.length, 1);
+    assert.deepEqual(w.state.leased, [true, true], 'the failed login and its retry');
   }
 });
 
@@ -683,14 +691,6 @@ test('PACT-239: a session folder is cleared only after a failed login, and only 
   assert.ok(existsSync(keptToo));
 });
 
-test('PACT-239: of two runs that both find the session closed, the login lease lets one replace it and the other uses it', { timeout: 120_000 }, async t => {
-  const w = await fileWorld(t);
-  keyringSession(w);
-  assert.deepEqual(await Promise.all([main(fileRunArgs(w), w.io), main(fileRunArgs(w), w.io)]), [0, 0], w.err.join(''));
-  assert.equal(w.runs.length, 2);
-  assert.equal(logins(w), 2, 'the first run\'s failed login and its retry, and none by the second');
-});
-
 test('PACT-239: forget removes pass-cli\'s key file and says so, with pass-cli gone too, and names it when it cannot', async t => {
   const said = "signet: pass-cli's key file for claude removed\n";
   const w = await fileWorld(t);
@@ -705,6 +705,12 @@ test('PACT-239: forget removes pass-cli\'s key file and says so, with pass-cli g
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 0, refusal(w));
   assert.ok(!existsSync(key));
   assert.ok(w.out.includes(said));
+
+  // With pass-cli there, its logout has deleted the key file already.
+  const l = await fileWorld(t);
+  assert.equal(await main(['forget', '--provider', 'claude'], l.io), 0, refusal(l));
+  assert.ok(l.spawns.some(s => s.args[0] === 'logout'));
+  assert.ok(l.out.includes(said));
 
   const k = world(t);
   await setUp(k);

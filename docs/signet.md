@@ -59,7 +59,7 @@ A keyring that doesn't answer makes the login fail: `pass-cli` keeps the key tha
 - **The token,** in clear text, in `~/.local/share/the-pact-signet/`.
 - **`pass-cli`'s login key,** with Proton Pass, in `~/.local/share/the-pact-signet-data/<provider>/session/.session/local.key`, beside the session it encrypts.
 
-Any program running as you can read both, and so can whoever holds a backup of those folders. The key opens everything in the session folder: the live session (about two hours), part of the token, and the keys of the vaults the agent has used. A copy keeps those vault keys after the session ends, and after you forget or revoke the agent. They open nothing without the encrypted items, which are at Proton.
+Any program running as you can read both, and so can whoever holds a backup of those folders. The key opens everything in the session folder: the live session (about two hours), part of the token, and the keys of every vault the agent can reach. A copy keeps those vault keys after the session ends, and after you forget or revoke the agent. They open nothing without the encrypted items, which are at Proton.
 
 Use it only where your home is on a local disk, not a network or synced folder or a Windows drive under `/mnt/`, and never with `HOME` inside a repository. Leave both folders out of your backups if you can.
 
