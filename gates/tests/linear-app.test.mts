@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mts';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mts';
-import { Refusal, timeLeft } from '../../pact/tools/keystore.mts';
+import { Refusal, keyFolder, makeStore, timeLeft } from '../../pact/tools/keystore.mts';
 import { BACKENDS } from '../../pact/tools/signet.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir } from './tree.mts';
@@ -1320,6 +1320,32 @@ test('C5: forget removes the pact\'s entry only, and says so when it leaves anot
   assert.deepEqual(w.state.codex.get('linear-homunculus'), other);
   assert.match(all(w), /the Codex entry linear-homunculus is not linear-app's, so it stays/);
   assert.ok(!w.spawns.some(s => s.args[1] === 'remove'), 'no remove ran');
+});
+
+test('PACT-475: with the file store and no Secret Service, a second forget finishes one that failed on the harness entry', async t => {
+  const w = world(t);
+  await setUp(w, 'antigravity');
+  w.io.platform = 'linux';
+  // Nothing here answers as a Secret Service.
+  w.io.spawn = () => ({ status: 2, stdout: '', stderr: '' });
+  w.io.keyring = {};
+  mkdirSync(keyFolder(w.home, 'linear-app'), { recursive: true });
+  makeStore(w.io, { namespace: 'linear-app', file: true }).write(tokenTarget('antigravity'), w.store.get(tokenTarget('antigravity')));
+  // Each forget is a new process, which finds its store by itself.
+  const forget = () => {
+    delete w.io.credStore;
+    clear(w);
+    return main(['forget', '--provider', 'antigravity'], w.io);
+  };
+  const entry = readFileSync(agFile(w), 'utf8');
+  writeFileSync(agFile(w), '{ not json');
+  assert.equal(await forget(), 1);
+  assert.match(all(w), /^forget: Antigravity entry failed$/m);
+  writeFileSync(agFile(w), entry);
+  assert.equal(await forget(), 0, all(w));
+  assert.deepEqual(JSON.parse(readFileSync(agFile(w), 'utf8')).mcpServers, {});
+  assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), {});
+  assert.equal(fs.existsSync(keyFolder(w.home, 'linear-app')), false);
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.

@@ -1429,7 +1429,10 @@ async function guide(io, only, { vault, item }) {
   }
 }
 
-/** forget (store only): revoke the stored token, delete it and the provider's entry. */
+/**
+ * forget (store only): revoke the stored token, delete it and the provider's entry. After a failed step it keeps what a
+ * retry needs: the entry's name in linear-app.json, and the key folder, by which the retry finds the file store.
+ */
 async function forget(io, p) {
   noTls(io);
   const failed = [];
@@ -1450,11 +1453,11 @@ async function forget(io, p) {
   if (gone === 'failed') say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
     io.credStore.delete(tokenTarget(p));
-    if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
   } catch {
     failed.push('token');
   }
   // Only the pact's own entry is removed.
+  let entryLeft = false;
   if (name) {
     try {
       const h = harnessFor(io, p);
@@ -1464,17 +1467,23 @@ async function forget(io, p) {
         say(io, `linear-app: ${HARNESS[p]} entry ${name} removed`);
       } else if (e.kind === 'other') say(io, `linear-app: the ${HARNESS[p]} entry ${name} is not linear-app's, so it stays`);
     } catch {
+      entryLeft = true;
       failed.push(`${HARNESS[p]} entry`);
     }
   }
   try {
     const cfg = readConfig(io);
-    if (cfg[p]) {
+    if (cfg[p] && !entryLeft) {
       delete cfg[p];
       writeConfig(io, cfg);
     }
   } catch {
     failed.push('linear-app.json');
+  }
+  try {
+    if (!failed.length && io.credStore.kind === 'file') tidyKeyFolder(io, NS);
+  } catch {
+    failed.push('token');
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
   if (failed.length) refuse('forget');
