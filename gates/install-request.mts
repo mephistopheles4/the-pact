@@ -85,7 +85,7 @@ export function applyLine(paths, commit, renderedHash, platform, from = null) {
 // ------------------------------------------------------------ the commit's tree
 
 /** True for a path the install stages: AGENTS.md, the KIT_EXTRA files, builder/, pact/ (the pact's tools in pact/tools/ among it, #280), harnesses/, and gates/ but its tests. */
-export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|gates|harnesses)\//.test(rel) && !/^gates\/((tests|eslint|mdlint|typecheck)\/|package(-lock)?\.json$)/.test(rel));
+export const isStaged = rel => rel === 'AGENTS.md' || KIT_EXTRA.includes(rel) || (/^(builder|pact|gates|harnesses)\//.test(rel) && !/^gates\/((tests|mdlint|testlint|typecheck)\/|package(-lock)?\.json$)/.test(rel));
 
 /**
  * The commit's tree from `ls-tree -r -z` bytes (S6, G7), checked again from

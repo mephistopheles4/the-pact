@@ -81,7 +81,7 @@ for (const [label, over, says] of [
 test('typecheck: tsc is given every .mts file, and of the tests leaves out only those in .mjs', () => {
   const { include, exclude } = JSON.parse(readFileSync(join(REPO, 'tsconfig.json'), 'utf8'));
   assert.ok(include.includes('**/*.mts'), include.join(' '));
-  assert.deepEqual(exclude, ['**/node_modules', 'gates/tests/**/*.mjs', 'gates/eslint/canary', '**/private', 'site', 'builder/scriptorium.mjs']);
+  assert.deepEqual(exclude, ['**/node_modules', 'gates/tests/**/*.mjs', 'gates/testlint/canary', '**/private', 'site', 'builder/scriptorium.mjs']);
 });
 
 // PACT-210 C4: a test that has not moved to TypeScript is not checked.
@@ -129,11 +129,12 @@ function lockProblems(lock) {
 const lockFile = () => JSON.parse(readFileSync(join(REPO, 'gates', 'package-lock.json'), 'utf8'));
 
 // The three checks (PACT-395): each pin, and the files git tracks for them in gates/.
-const PINS = ['@types/node', 'eslint', 'markdownlint-cli2', 'typescript'];
+const PINS = ['@types/node', 'markdownlint-cli2', 'oxlint', 'oxlint-plugin-eslint', 'typescript'];
 const FILES = [
-  ...['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mts', 'eslint.config.mjs', 'eslint.d.ts'].map(f => `eslint/${f}`),
   ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mts', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
   'package-lock.json', 'package.json',
+  ...['bad.test.mts', 'cast.mts', 'clean.mts', 'source-pins.test.mts', 'wait.mts'].map(f => `testlint/canary/gates/tests/${f}`),
+  ...['check.mts', 'oxlint.config.mts'].map(f => `testlint/${f}`),
   ...['baseline.json', 'check.mts', 'tsconfig.page.json'].map(f => `typecheck/${f}`),
 ];
 test("checks: the lock file takes each package from npm's registry, by hash", () => {

@@ -143,7 +143,7 @@ This section covers installing the pact itself, not other packages or tools.
   lens or settle what a lens sent back. Anything else goes to
   `pact/posting.md` or this repo's own guide.
 - **Read closely:** `pact/tools/`, `docs/toc.mjs`, CI's three checks
-  (`gates/eslint/`, `gates/mdlint/`, `gates/typecheck/`) and their package list,
+  (`gates/mdlint/`, `gates/testlint/`, `gates/typecheck/`) and their package list,
   `gates/tests/old-scripts.txt`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (the rest of `gates/` but its tests),

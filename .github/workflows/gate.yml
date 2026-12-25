@@ -46,7 +46,7 @@
 # runs TypeScript over the scripts. The Markdown lint (PACT-316) holds the
 # Markdown git does not ignore to the allowlist in .markdownlint-cli2.jsonc.
 # The test-hygiene lint (PACT-319) holds gates/tests to
-# gates/eslint/eslint.config.mjs's restricted-syntax rules (no timer,
+# gates/testlint/oxlint.config.mts's restricted-syntax rules (no timer,
 # stopwatch, short timeout or shipped code read as text). No check fixes a
 # file.
 #
@@ -151,7 +151,7 @@ jobs:
       - name: Markdown lint
         run: env -u NODE_OPTIONS node gates/mdlint/check.mts
       - name: Test-hygiene lint
-        run: env -u NODE_OPTIONS node gates/eslint/check.mts
+        run: env -u NODE_OPTIONS node gates/testlint/check.mts
       - name: Package signatures and provenance
         run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
   gate-macos:

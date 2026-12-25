@@ -268,19 +268,21 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then fetches the pa
 
 ## The test-hygiene lint
 
-CI's `gate` job runs [`gates/eslint/check.mts`](../../gates/eslint/check.mts) after the Markdown lint. It runs ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax` rules, as [`gates/eslint/eslint.config.mjs`](../../gates/eslint/eslint.config.mjs) sets them, over `gates/tests/`, and never fixes a file. Inline `eslint-disable` comments are off, so no comment lifts a rule. `gates/tests/wait.mts` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code. It reads `.mjs` and `.mts` alike, with the types blanked out by Node's `stripTypeScriptTypes`, whose experimental warning is expected.
+CI's `gate` job runs [`gates/testlint/check.mts`](../../gates/testlint/check.mts) after the Markdown lint. It runs [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) over every script in `gates/tests/`, and never fixes a file. The rules are ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax`, from the `oxlint-plugin-eslint` package. [`gates/testlint/oxlint.config.mts`](../../gates/testlint/oxlint.config.mts) sets them. `gates/tests/wait.mts` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code.
 
-- **Run it** in CI; athanor has no network to fetch ESLint. On the host, only with the lead's yes:
+- **Run it** in CI; athanor has no network to fetch Oxlint. On the host, only with the lead's yes:
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
-  node gates/eslint/check.mts
+  node gates/testlint/check.mts
   ```
 
-  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `eslint: pass`.
-- **The canary.** Each run first lints `gates/eslint/canary/` and refuses unless every rule catches its planted case in `bad.mjs` and the clean cases, the shared wait and the pins file report nothing. It lints each canary file again as a `.mts` test, with a type added, and expects the same.
-- **What it doesn't see:** shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, a short time handed to the product as a setting that the test must then beat (hand it the test's own clock, or a limit that only ends a hang), and whether each pin has its `// Pin:` reason. Review reads for these.
-- **A new ESLint version** is a pull request of its own, as for the Markdown linter: `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.
+  The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `testlint: pass`.
+- **No comment lifts a rule.** Oxlint obeys an `oxlint-disable` comment and has no setting against it. So the check itself refuses any line that holds `oxlint-disable`, `eslint-disable` or their `-enable` forms, and any block comment that sets ESLint. A string with those words is refused too: split it. An `oxlint-suppressions.json` at the repo root, which Oxlint would obey, stops the check.
+- **Types hide nothing.** To a selector a cast is a node of its own, so `(globalThis as any).setTimeout` is no member of `globalThis`. The config's `at` and `down` look through up to two casts. Use them in a new selector, and plant its cast case in the canary.
+- **The canary.** The same run reads `gates/testlint/canary/`. The check refuses unless every rule catches its planted case, as it stands in `bad.test.mts` and behind a type in `cast.mts`. The clean cases, the shared wait and the pins file must report nothing.
+- **What it doesn't see:** a watched name more than two casts deep, shipped code read into a name and matched later, a path to shipped code kept in a name before it is read, a timer reached through a name put together at run time, a short time handed to the product as a setting that the test must then beat (hand it the test's own clock, or a limit that only ends a hang), and whether each pin has its `// Pin:` reason. Review reads for these.
+- **A new Oxlint version** is a pull request of its own, as for the Markdown linter. `oxlint` and `oxlint-plugin-eslint` move together, pinned to one exact version, since Oxlint's JavaScript plugins are in alpha. Change both pins by hand, then run `npm install --prefix gates --ignore-scripts --no-bin-links --before <date 14 days ago>`.
 
 ## The audit gate
 
