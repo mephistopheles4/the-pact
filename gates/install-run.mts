@@ -734,12 +734,12 @@ function planAntigravity({
     ...agConfigWarnLines.map(w => `  ${w}`),
     ...agCliWarnLines.map(w => `  ${w}`),
   ];
-  // The final check's look at each file, where the install writes it or keeps a grant in it: the same steps would change nothing.
+  // The final check's look at each file, where the install writes it or keeps a grant in it.
   const agKeeps = agGrantSteps.some(([wanted]) => wanted.length > 0);
-  const agLook = (path: string, next: typeof antigravityPart.antigravityGrantsNext | typeof antigravityPart.antigravitySettingsAllowNext) => listPart.grantsLook(path, text => applyGrantSteps(text, next, agGrantSteps)?.changed === false);
+  const agLook = (path: string, keys: string[]) => listPart.grantsLook(path, text => antigravityPart.antigravityGrantsHold(text, keys, agGrantSteps));
   const agLooks = {
-    config: agConfigWill || (agKeeps && agConfigBytes !== null && agPosterRes !== null) ? [agLook(core.ANTIGRAVITY_CONFIG_REL, antigravityPart.antigravityGrantsNext)] : [],
-    cli: agCliWill || (agKeeps && agCliBytes !== null && agCliRes !== null) ? [agLook(hooksPart.AG_CLI_SETTINGS, antigravityPart.antigravitySettingsAllowNext)] : [],
+    config: agConfigWill || (agKeeps && agConfigBytes !== null && agPosterRes !== null) ? [agLook(core.ANTIGRAVITY_CONFIG_REL, ['userSettings', 'globalPermissionGrants', 'allow'])] : [],
+    cli: agCliWill || (agKeeps && agCliBytes !== null && agCliRes !== null) ? [agLook(hooksPart.AG_CLI_SETTINGS, ['permissions', 'allow'])] : [],
   };
   if (keyFolder) idLines.push(`  ~/${identityPart.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? identityPart.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? identityPart.IDENTITY_OFF_STEPS : [])];
@@ -966,7 +966,7 @@ function planHooks({
 
 /** The one list of the files this install changes or holds (gates/install-list.mts), from the parts of the plan above. */
 function planList({
-  home, recordBytes, claude, ghProviders, claudeGuardOn, depsTree, liveDeps, depsWill, claudeRecorded, linkIn, links,
+  home, recordBytes, claude, claudeGuardOn, depsTree, liveDeps, depsWill, claudeRecorded, linkIn, links,
   repoFiles, liveAt, p, owner, settingsRel, liveBytes, liveSettings, gitconfigRel, placeholderFor, cleanerRel,
   cleanerText, cleanerNow, cleanerWill, removals, agConfigBytes, agConfigWill, agCliBytes, agCliWill, agLooks,
   settingsWill, merged, codexRecorded, codexHandoffsRecorded, policyBytes, policyText, codexPlan, handoffsPlan,

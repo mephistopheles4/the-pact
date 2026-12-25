@@ -257,7 +257,7 @@ test('bad case: a changed pact hook is drift, a hooks file that is not a strict 
   }
 });
 
-// The undo steps are followed by hand, so they must allow what the guard's apply backs up.
+// The undo steps are followed by hand, so they must allow what the guard's apply backs up (PACT-470 C4).
 test('bad case: the undo steps allow each hooks file the apply backs up, one it made included', async t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -274,8 +274,9 @@ test('bad case: the undo steps allow each hooks file the apply backs up, one it 
   assert.deepEqual(record(h).files.filter(hooksFile), []);
   const undo = readFileSync(join(REPO, 'docs', 'install.md'), 'utf8').replaceAll('\r\n', '\n').split('\n## Undo an apply\n')[1].split('\n## ')[0];
   const rule = start => undo.split(/\n(?=   - |\d\. )/).find(b => b.startsWith(`   - ${start}`)).replace(/\s+/g, ' ');
-  assert.match(rule('each path is under'),/hooks file \(`~\/\.codex\/hooks\.json`, `~\/\.gemini\/config\/hooks\.json`/);
-  assert.match(rule('each `was: absent` path'), /a hooks file under its `entries`/);
+  assert.match(rule('each path is in'), /\(#what-a-backup-can-list\)/);
+  assert.ok(undo.includes(`\n| \`${CODEX}\`, \`${AG}\` |`), 'a row for the hooks files');
+  assert.match(rule('each `was: absent` path'), /a shared file under its `entries`/);
 });
 
 test('bad case: a hooks path only the install record names is held to the same bound, under a harness that isn\'t found or that the install doesn\'t have', async t => {

@@ -68,10 +68,12 @@ export function settingsLooks({ claude, guardOn, entries, recorded, merged }: { 
 /** What the look at a hooks file reads: each hook the pact keeps there, and each it took out. `f` is the file's plan. */
 export function hooksLook(f: { path: string, want: any[], recorded: any[], entries: any[], merged: Map<string, any> }): Look {
   const gone = f.recorded.filter(e => guardDrift({ recorded: [e] }, f.merged).length > 0);
+  // Only the pact's status line is merged into the CLI's settings file.
+  const what = f.path === AG_CLI_SETTINGS ? 'status line' : 'pact-guard hook';
   return {
     kind: 'entries',
-    ok: `${f.path} (${f.want.length ? 'pact-guard hook' : "the pact's hooks taken out"})`,
-    bad: `${f.path} (${f.want.length ? 'the pact-guard hook is not there' : "a hook of the pact's is still there"})`,
+    ok: `${f.path} (${f.want.length ? what : `the pact's ${what} taken out`})`,
+    bad: `${f.path} (the ${what} is ${f.want.length ? 'not' : 'still'} there)`,
     holds: text => {
       const now = text === null ? (f.want.length ? null : new Map()) : readSettings(text);
       return now !== null && !guardDrift({ recorded: f.entries }, now).length && gone.every(e => guardDrift({ recorded: [e] }, now).length > 0);
@@ -82,8 +84,8 @@ export function hooksLook(f: { path: string, want: any[], recorded: any[], entri
 /** What the look at Codex's config.toml reads. */
 export const codexLook = (kept: Parameters<typeof codexConfigHolds>[1]): Look => ({ kind: 'entries', ok: `${CODEX_CONFIG_REL} (the pact's keys)`, bad: `${CODEX_CONFIG_REL} (a key of the pact's is missing, or one it took out is there)`, holds: text => codexConfigHolds(text, kept) });
 
-/** What the look at an Antigravity settings file reads: `settled` says whether the plan's grants would change nothing in the text. */
-export const grantsLook = (path: string, settled: (text: string) => boolean): Look => ({ kind: 'entries', ok: `${path} (the pact's grants)`, bad: `${path} (a grant of the pact's is missing, or one it took out is there)`, holds: text => settled(text ?? '{}') });
+/** What the look at an Antigravity settings file reads: `hold` says whether the text holds the plan's grants. */
+export const grantsLook = (path: string, hold: (text: string) => boolean): Look => ({ kind: 'entries', ok: `${path} (the pact's grants)`, bad: `${path} (a grant of the pact's is missing, or one it took out is there)`, holds: text => hold(text ?? '{}') });
 
 /** What the look at an agent gitconfig reads while it holds the placeholder: the pact's part, which comes first. */
 export const placeholderLook = (path: string): Look => ({ kind: 'entries', ok: `${path} (the helper reset)`, bad: `${path} (the helper reset is not there)`, holds: text => text !== null && text.startsWith(IDENTITY_GITCONFIG_PLACEHOLDER) });
@@ -135,5 +137,5 @@ export function changeList({ files, written, deleted, removals, live, harnessOf,
   return [...list.values()];
 }
 
-/** The dry run's note for each file the backup leaves out: information, since the install goes on as it always has. */
-export const leftOutLines = (list: Listed[]) => list.filter(e => e.leftOut).map(e => `NOTE: ~/${formatPlain(e.path)} is reached through a link, or is not a file, so the backup holds no copy of it. The agent-identity step still writes it as usual.`);
+/** The dry run's note for each file the backup leaves out: information, and no reason to stop. */
+export const leftOutLines = (list: Listed[]) => list.filter(e => e.leftOut).map(e => `NOTE: ~/${formatPlain(e.path)} is reached through a link, or is not a file, so the backup holds no copy of it. Keep one of your own if you may want it back.`);

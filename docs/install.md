@@ -431,7 +431,7 @@ Every `--apply` first copies what it will replace into
 commit the apply installs, such as `20261018T143005123Z-addaa8a`; the backup
 holds your files from before that commit. It copies each file it
 overwrites or deletes, each settings file it merges into, and the
-install record, all from the one list of files the apply changes. A `manifest.json` lists each copy with its SHA-256, and each
+install record. A `manifest.json` lists each copy with its SHA-256, and each
 file the apply adds as `absent`, so [Undo an apply](#undo-an-apply) can put
 everything back. If the copy can't be made in full, the apply refuses and
 changes nothing. An agent of yours that shares a pact agent's name is left as
@@ -447,10 +447,12 @@ the agent files it wrote and still holds as it wrote them.
   push out an older backup: copy aside one you mean to keep.
 - **With agent-identity on,** a backup also covers the files the identity step
   writes after the install. The step can write one through a link, which a
-  backup never copies: a dry-run `NOTE:` names such a file, and the install
-  goes on as usual. Keep a copy of your own if you may want to undo it.
+  backup never copies: a dry-run `NOTE:` names such a file. It is no reason to
+  stop; keep a copy of your own if you may want it back.
 - **The copies are plain and unencrypted.** Your settings file can hold API
-  keys, and a key you rotate stays in the old copies until they are pruned or
+  keys, and so can lines of your own in an agent gitconfig, or a gh-app-auth
+  config whose key isn't in the keyring; the keyring itself is never copied.
+  A key you rotate stays in the old copies until they are pruned or
   you delete them. They take your system's default modes, and on Windows the
   `~/.pact` folder's access list (out of scope: they stay on your machine; see
   the [threat model](threat-model.md#scope)'s Scope).
@@ -585,7 +587,9 @@ parts:
 - **`Backup: <n> file(s) to copy into .pact/backups/ before the first write`.**
   What `--apply` copies first (step 3), ending `(settings.json included)` when
   the merge writes your settings. The dry run doesn't preview the prune: it
-  doesn't say which old backups the apply will remove (step 3). Three warnings
+  doesn't say which old backups the apply will remove (step 3). A `NOTE:` before
+  it names each file the backup leaves out, one the agent-identity step reaches
+  through a link. Three warnings
   may follow it:
   - `WARN: .pact/backups holds <n> leftover staging folder(s) ...` names what
     an apply that stopped mid-backup left. Each may hold a copy of your
@@ -792,7 +796,8 @@ yours or the pact's default; every apply line the dry run prints carries it, and
 is the commit the dry run checked: if your clone moved on since, the apply
 refuses, so run the dry run again. `--apply` also refuses on drift or a
 working tree with uncommitted changes. After it copies the files, it checks
-each one's hash again. A good install ends with:
+each one's hash again, and in a file you share with the pact it checks the
+pact's own entries only. A good install ends with:
 
 ```text
 BACKUP STARTED
@@ -806,6 +811,8 @@ RESULT: pass
 ```
 
 The `pruned` lines show only when the apply removed old backups (step 3).
+With agent-identity on, the `Installed` line adds that the agent-identity step
+checks its own files next.
 With no earlier install record, the line before the result says that
 `/pact:inscribe` sets a project up, unless that command is off.
 These `WARN:` lines may follow, with or without them: `WARN: .pact/backups holds
@@ -1829,7 +1836,7 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
      `~/.pact/config.json`;
    - none is under `.pact/blocks/`, `.pact/presets/`,
      `.pact/backups/`, `.pact/handoffs/`, `.pact/config.json`,
-     `.pact/builder.json` or a `.credentials` file, the paths the install
+     `.pact/builder.json`, `.pact/last-setup.json` or a `.credentials` file, the paths the install
      never touches;
    - each `was: file` copy's SHA-256 matches its entry, by `sha256sum` or
      `shasum -a 256`, or `Get-FileHash` in PowerShell (compare ignoring case);
@@ -1862,10 +1869,8 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
    link, never through it: `rm "$HOME/<path>"` on Linux and macOS,
    `cmd /c rmdir "$HOME\<path>"` in PowerShell, with the path's slashes turned
    to backslashes, and no `-r` or `/s`. In a copied skill folder, delete the
-   files your record lists, then the empty folders. From another shared file,
-   take out only the pact's entries, as
-   [What a backup can list](#what-a-backup-can-list) names them, and delete the
-   file only if nothing else is left in it.
+   files your record lists, then the empty folders. For another shared file, do
+   what its row in [What a backup can list](#what-a-backup-can-list) says.
 6. **Make each `was: link` entry again:**
    `ln -s "$HOME/<target>" "$HOME/<path>"`, or
    `New-Item -ItemType Junction -Path "$HOME\<path>" -Target "$HOME\<target>"`
@@ -1879,8 +1884,8 @@ backup in `~/.pact/backups/` undoes one apply (step 3):
 
 ### What a backup can list
 
-A path ending in `/` stands for every file in that folder. These hold the
-pact's own files alone, so each is copied back or deleted whole:
+A path ending in `/` stands for the files the backup lists in that folder; your
+own files there are never listed. Each of these is copied back or deleted whole:
 
 | Path | What it is |
 | --- | --- |
@@ -1893,25 +1898,35 @@ pact's own files alone, so each is copied back or deleted whole:
 | `.codex/rules/pact-identity.rules` | Codex's rules for the agent's app; *not in the record* |
 
 Under `.pact/`, the agent-identity step's files are *not in the record* either:
-`github.json`, `identity.json`, `gh-app-<harness>.gitconfig` and the files in
-`gh-app-auth/`. A backup can list one as `absent` that was never made: with
+`github.json`, `identity.json` and the files in `gh-app-auth/`. A backup can list one as `absent` that was never made: with
 nothing at the path, there is nothing to do.
 
 These you share with the pact, or with a program that writes to them:
 
+Where the backup lists one as `absent`, take out only the entries its row names,
+and delete the file only if nothing else is left in it.
+
 | Path | How to put it back |
 | --- | --- |
-| `.claude/settings.json` | copy it back |
-| `.codex/hooks.json`, `.gemini/config/hooks.json` | copy it back, once you have read it |
+| `.claude/settings.json` | copy it back; if it was `absent`, delete it, with anything Claude Code wrote there since |
+| `.codex/hooks.json`, `.gemini/config/hooks.json` | copy it back, once you have read it; if it was `absent`, take out the pact's hooks, as step 5 says |
+| `.pact/gh-app-<harness>.gitconfig` | change only the part down to the `# pact: the lines below are yours` line, to match the backup's copy, or, if it was `absent`, take that part out; *not in the record* |
 | `.codex/config.toml` | never copy it back, which would undo what you or Codex wrote since, such as a tighter approval setting. Change only the pact's entries to match the backup's copy: the keys the pact set under `[shell_environment_policy.set]` (your record lists them), `allow_login_shell`, an older install's `shell_environment_policy.ignore_default_excludes` line, and the `.pact/handoffs` path in `writable_roots` |
 | `.gemini/config/config.json` | never copy it back, since Antigravity keeps your own grants in it. In `userSettings.globalPermissionGrants.allow`, change only the grants that name a `.pact` path or `gh app-auth`, and the `read_file` ones for `.pact` and Node's folder, to match the backup's copy; *not in the record* on Windows |
-| `.gemini/antigravity-cli/settings.json` | the same grants, in `permissions.allow`, and `statusLine`; *not in the record* when it holds the grants alone |
-| `.config/gh/extensions/gh-app-auth/config.yml` | copy it back. It is gh-app-auth's settings for Antigravity's app; *not in the record* |
+| `.gemini/antigravity-cli/settings.json` | never copy it back: change only the same grants, in `permissions.allow`, and `statusLine`, to match the backup's copy, once you have read it. Stop on a `statusLine` command or a grant that neither you nor the pact set; *not in the record* when it holds the grants alone |
+| `.config/gh/extensions/gh-app-auth/config.yml` | copy it back; if it was `absent`, delete it. It is gh-app-auth's settings for Antigravity's app; *not in the record* |
 
 With agent-identity on, gh also holds the program gh-app-auth, which no backup
 copies. To take it out, run `gh extension remove app-auth`.
 
-**Full uninstall.** Pick the oldest backup that lists `install.json` as
+**Full uninstall.** First set `agent-identity` to `false` and `tools` to `[]` in
+`~/.pact/config.json`, and apply. That takes out what your record doesn't list:
+Codex's two rules files, which let commands run with no prompt, Antigravity's
+grants, and the agent-identity step's files but gh-app-auth's own, which stay
+([Turning it off](agent-identity.md#turning-it-off)). If you can't apply, go
+through each path marked *not in the record* in
+[What a backup can list](#what-a-backup-can-list) by hand, as its row says for
+one that was `absent`. Then pick the oldest backup that lists `install.json` as
 `absent`, the first by name: your first install's. Run step 3's checks on it
 while your current record is still there; there, a `was: absent` path your
 current record doesn't list passes if it isn't on disk, and one that is on disk
@@ -1934,7 +1949,8 @@ pact's hook entries and `autoCompactWindow` out with it; had you no backup of
 it, remove the entries that call the deleted script by hand. If you had no `settings.json` before, step 5
 deletes it, with anything Claude Code wrote there since.
 
-**Installed before backups.** If no backup in `.pact/backups/` lists
+**Installed before backups.** Start with the first apply Full uninstall names.
+If no backup in `.pact/backups/` lists
 `install.json` as `absent`, or each one that does was taken after you
 moved the record aside, your first install predates backups. Put
 back your own copies of your rules file, settings and agents. With no copy of

@@ -1,5 +1,5 @@
-// The one list of the files an apply changes (PACT-470, gates/install-list.mts):
-// the backup, the final check and the undo guide in docs/install.md follow it.
+// The one list of the files an apply changes (PACT-470): the backup, the final
+// check and the undo guide follow it.
 // Each install runs into a throwaway home with every harness, tool and switch
 // on, and the real agent-identity step runs after it against a stand-in for gh.
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { findProgram, identityStep } from '../install-identity.mts';
 import { DEFAULT_COMMANDS, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
-import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepo, sharedRepoFor } from './install-harness.mts';
+import { applyBoundInProcess, home, installInProcess, makeRepo, passed, sharedRepo, sharedRepoFor } from './install-harness.mts';
 import { core } from './install-modules.mts';
 import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
@@ -41,7 +41,7 @@ function fullHome(t: TestContext) {
 }
 
 /** Runs the real identity step for each provider, against a stand-in for gh that keeps its own files outside the home. */
-function realSteps(t: TestContext, h: string, step = identityStep) {
+function realSteps(t: TestContext, h: string) {
   const data = tempDir(t, 'pact-gh-data-');
   const ext = join(data, 'extensions', core.GH_APP_AUTH.name);
   const binary = join(ext, `${core.GH_APP_AUTH.name}${process.platform === 'win32' ? '.exe' : ''}`);
@@ -56,14 +56,14 @@ function realSteps(t: TestContext, h: string, step = identityStep) {
       [`apps/${slug}`]: { id: 2000 + i, slug, owner: { login: 'example-owner', id: 1000, type: 'User' }, events: [], permissions: {} },
     };
     const run = (cmd: string, args: string[], opts: any): any => {
-      if (cmd !== 'gh') return spawnSync(cmd, args, { ...opts, encoding: 'utf8' });
+      if (cmd !== 'gh') return spawnSync(cmd, args, { ...opts, encoding: 'utf8', timeout: 60000 });
       const done = (v: unknown) => ({ status: v === undefined ? 1 : 0, stdout: JSON.stringify(v ?? null), stderr: '' });
       if (args[0] === 'app-auth' && args[1] === 'list') return done({ github_apps: [{ name: slug, app_id: 2000 + i, installation_id: 77, private_key_source: 'keyring', patterns: ['github.com/example-owner/'], priority: 5 }], pats: null });
       if (args[0] === 'app-auth') return done({ repositories: [] });
       return done(answers[args[1]]);
     };
     const out: string[] = [];
-    const code = step({ home: h, provider, env, run, realpath: p => p, find: name => (name === 'gh' ? 'gh' : realGit), out: l => out.push(l), digests: { [core.ghAppAuthAsset(process.platform, process.arch) as string]: sha('stand-in') } });
+    const code = identityStep({ home: h, provider, env, run, realpath: p => p, find: name => (name === 'gh' ? 'gh' : realGit), out: l => out.push(l), digests: { [core.ghAppAuthAsset(process.platform, process.arch) as string]: sha('stand-in') } });
     assert.equal(code, 0, out.join('\n'));
   }
 }
@@ -100,35 +100,61 @@ function plant(root: string, rel: string, from: string, to: string) {
   writeFileSync(at(root, rel), s.replace(from, () => to));
 }
 
-/** The paths the guide's tables give, those ending in a slash as folders. */
-function guidePaths() {
+/** The paths the guide's tables give, those ending in a slash as folders, and those it marks as not in the record. */
+function guide() {
   const doc = readFileSync(join(REPO, 'docs', 'install.md'), 'utf8').replaceAll('\r\n', '\n');
   const section = /^### What a backup can list\n([\s\S]*?)^\*\*Full uninstall/m.exec(doc);
   assert.ok(section, 'docs/install.md has the section');
-  const cells = section[1].split('\n').filter(l => l.startsWith('| `')).map(l => l.split('|')[1]);
-  return cells.flatMap(c => [...c.matchAll(/`([^`]+)`/g)].map(m => m[1]));
+  const named = (text: string) => [...text.matchAll(/`([^`]+)`/g)].flatMap(m => (m[1].includes('<harness>') ? PROVIDERS.map(p => m[1].replace('<harness>', p)) : [m[1]]));
+  const rows = section[1].split('\n').filter(l => l.startsWith('| `'));
+  const step = /^Under `\.pact\/`, ([\s\S]*?)\. A backup/m.exec(section[1]);
+  assert.ok(step?.[1].includes('*not in the record*'), 'the guide names the identity step\'s files');
+  const paths = (ls: string[]) => ls.flatMap(l => named(l.split('|')[1]));
+  return { paths: paths(rows), unrecorded: [...paths(rows.filter(l => l.includes('*not in the record*'))), ...named(step[1]).map(p => `.pact/${p}`)] };
 }
+const covers = (paths: string[], p: string) => paths.some(g => (g.endsWith('/') ? p.startsWith(g) : p === g));
 
-test('PACT-470: every file an install with everything on changes, the identity step\'s included, is in its backup\'s manifest, and so is each it takes out when all is switched off', NO_GIT, async t => {
+// PACT-470 C1, C4
+test('PACT-470: every file an install with everything on changes, the identity step\'s included, is in its backup\'s manifest and the undo guide, and so is each it takes out when all is switched off', NO_GIT, async t => {
   const h = fullHome(t);
+  const before = snapshot(h);
   assert.deepEqual(await unlisted(h, async () => {
     passed(await applyBoundInProcess(sharedRepo(), h, ENV));
     realSteps(t, h);
   }), []);
 
-  // The undo guide's tables take each path, and each file shared with the owner has a row of its own.
-  const guide = guidePaths();
+  // Each entry says what was there, and a file that was has its copy.
   const entries = newest(h);
-  assert.deepEqual(entries.map(e => e.path).filter(p => !guide.some(g => (g.endsWith('/') ? p.startsWith(g) : p === g))), []);
+  const folder = join(at(h, '.pact/backups'), backups(h).at(-1) as string);
+  for (const e of entries) {
+    assert.equal(e.was, before.has(e.path) ? 'file' : 'absent', e.path);
+    if (e.was === 'file') assert.equal(readFileSync(at(folder, e.path), 'base64'), before.get(e.path), e.path);
+  }
+
+  // The guide's step 3 takes each entry, and each file shared with the owner has a row of its own.
+  const { paths, unrecorded } = guide();
   const record = JSON.parse(readFileSync(at(h, core.RECORD_REL), 'utf8'));
+  const recorded = [...record.files, ...record.links, ...record.entries].map((e: Entry) => e.path);
+  const absent = entries.filter(e => e.was === 'absent' && e.path !== core.RECORD_REL).map(e => e.path);
+  assert.deepEqual(entries.map(e => e.path).filter(p => !covers(paths, p)), []);
+  assert.deepEqual(absent.filter(p => !recorded.some(r => r === p || r.startsWith(`${p}/`)) && !covers(unrecorded, p)), []);
+  const never = ['.pact/blocks/', '.pact/presets/', '.pact/backups/', '.pact/handoffs/', '.pact/config.json', '.pact/builder.json', '.pact/last-setup.json'];
+  assert.deepEqual(entries.map(e => e.path).filter(p => covers(never, p)), []);
   const shared = [...record.entries.map((e: Entry) => e.path), ...PROVIDERS.flatMap(p => core.identityStepFiles(p).map(f => f.path))].filter(p => !p.startsWith('.pact/'));
-  assert.deepEqual([...new Set(shared)].filter(p => !guide.includes(p)), []);
+  assert.deepEqual([...new Set(shared)].filter(p => !paths.includes(p)), []);
   for (const p of new Set(shared)) assert.ok(entries.some(e => e.path === p), `${p} is in the manifest`);
+
+  // Full uninstall's first apply takes out what no record lists: Codex's rules files and Antigravity's grants.
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify({ ...ON, tools: [], settings: { ...ON.settings, 'agent-identity': false } }));
+  passed(await applyBoundInProcess(sharedRepo(), h, ENV));
+  for (const rel of ['.codex/rules/pact-cleaner.rules', '.codex/rules/pact-identity.rules']) assert.ok(before.has(rel) || !existsSync(at(h, rel)), rel);
+  for (const rel of [core.ANTIGRAVITY_CONFIG_REL, core.AG_CLI_SETTINGS]) assert.doesNotMatch(readFileSync(at(h, rel), 'utf8'), /gh app-auth|poster/, rel);
 
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify(OFF));
   assert.deepEqual(await unlisted(h, async () => passed(await applyBoundInProcess(sharedRepo(), h, ENV))), []);
 });
 
+// PACT-470 C1
 test('PACT-470 bad case: a write the list doesn\'t name shows, from the runner and from the identity step', NO_GIT, async t => {
   const repo = makeRepo(t, root => {
     plant(root, 'gates/install-run.mts', "  writing = true;\n  say('Applying.');\n  for", "  writing = true;\n  say('Applying.');\n  writeFileSync(join(home, '.codex', 'stray.txt'), 'x');\n  for");
@@ -141,17 +167,18 @@ test('PACT-470 bad case: a write the list doesn\'t name shows, from the runner a
   }), ['.codex/stray.txt', core.IDENTITY_RECORD_REL].sort());
 });
 
-// Edits the files <home>/edits.json names after the last write and before the final check.
+// Edits the files <home>/edits.json names after the last write and before the final check; `$1` in an edit is its first group.
 const LOOK = '  // Verify: each file on the list, by its own look (X7).';
 const editing = () => sharedRepoFor('edits', root => plant(root, 'gates/install-run.mts', LOOK, `  for (const [rel, from, to] of JSON.parse(readFileSync(join(home, 'edits.json'), 'utf8'))) {
     const was = readFileSync(live(home, rel), 'utf8');
-    const now = was.replace(new RegExp(from), () => to);
+    const now = was.replace(new RegExp(from), to);
     if (now === was) say(\`NOT EDITED \${rel}\`);
     writeFileSync(live(home, rel), now);
   }
 ${LOOK}`));
 const mismatches = (r: { stdout: string }) => r.stdout.split(/\r?\n/).filter(l => /^(MISMATCH|NOT EDITED)/.test(l)).sort();
 
+// PACT-470 C2, C7
 test('PACT-470: the final check reports each file whose pact entry is gone, whole files and the record included', async t => {
   const h = fullHome(t);
   const cuts = [
@@ -176,8 +203,14 @@ test('PACT-470: the final check reports each file whose pact entry is gone, whol
     assert.equal(found.filter(l => l === `MISMATCH ${name}` || l.startsWith(`MISMATCH ${name} (`)).length, cuts.filter(([p]) => p === rel).length, `${rel}\n${found.join('\n')}`);
   }
   assert.doesNotMatch(r.stdout, /all files verified/, r.out);
+
+  // The other key the pact keeps in config.toml, alone: its folder among the writable roots.
+  const roots = fullHome(t);
+  writeFileSync(join(roots, 'edits.json'), JSON.stringify([['.codex/config.toml', 'handoffs', 'other']]));
+  assert.match(mismatches(await applyBoundInProcess(editing(), roots, ENV)).join('\n'), /^MISMATCH \.codex\/config\.toml \([^\n]*$/);
 });
 
+// PACT-470 C3, C7
 test('PACT-470: an edit of the owner\'s in a shared file is no mismatch', async t => {
   const h = fullHome(t);
   writeFileSync(join(h, 'edits.json'), JSON.stringify([
@@ -187,6 +220,8 @@ test('PACT-470: an edit of the owner\'s in a shared file is no mismatch', async 
     ['.gemini/config/hooks.json', '^\\{', '{"mine": {},'],
     ['.gemini/config/config.json', '"command\\(mine\\)"', '"command(mine)", "command(mine too)"'],
     [core.AG_CLI_SETTINGS, '"allow": \\[', '"allow": ["command(mine)",'],
+    // The list's last grant, one of the pact's, moved to the front and repeated.
+    ...['.gemini/config/config.json', core.AG_CLI_SETTINGS].map(rel => [rel, '"allow": \\[([\\s\\S]*?),\\s*("(?:[^"\\\\]|\\\\.)*")\\s*\\]', '"allow": [$2, $1, $2]']),
     ['.pact/gh-app-claude.gitconfig', '$', '[alias]\n\tx = y\n'],
   ]));
   const r = await applyBoundInProcess(editing(), h, ENV);
@@ -195,20 +230,24 @@ test('PACT-470: an edit of the owner\'s in a shared file is no mismatch', async 
   assert.match(r.stdout, /; all files verified, and the agent-identity step checks its own next\.\r?$/m, r.out);
 });
 
+// PACT-470 C2
 test('PACT-470: with all switched off, an entry the apply took out that is back is reported', async t => {
   const h = fullHome(t);
   writeFileSync(join(h, 'edits.json'), '[]');
   passed(await applyBoundInProcess(editing(), h, ENV));
   const rels = ['.claude/settings.json', '.codex/hooks.json', '.codex/config.toml', '.gemini/config/hooks.json', '.gemini/config/config.json', core.AG_CLI_SETTINGS];
-  const before = rels.map(rel => [rel, '^[\\s\\S]*$', readFileSync(at(h, rel), 'utf8')]);
+  const before = rels.map(rel => [rel, '^[\\s\\S]*$', readFileSync(at(h, rel), 'utf8').replaceAll('$', '$$$$')]);
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify(OFF));
   writeFileSync(join(h, 'edits.json'), JSON.stringify(before));
   const r = await applyBoundInProcess(editing(), h, ENV);
   assert.equal(r.code, 1, r.out);
   const found = mismatches(r).join('\n');
   for (const rel of rels) assert.ok(found.includes(`MISMATCH ${rel === rels[0] ? 'settings.json' : rel} (`), `${rel}\n${found}`);
+  // The CLI's settings file has two parts, the status line and the grants.
+  assert.equal(found.split(`MISMATCH ${core.AG_CLI_SETTINGS} (`).length - 1, 2, found);
 });
 
+// ADR 0242
 test('PACT-470: a file only the identity step writes, reached through a link, is left out of the backup with a note, and the install still passes', async t => {
   const h = fullHome(t);
   const rel = core.ghAppAuthConfigRel('antigravity');
@@ -221,26 +260,8 @@ test('PACT-470: a file only the identity step writes, reached through a link, is
   const dry = await installInProcess(sharedRepo(), h, ENV);
   passed(dry);
   const notes = dry.stdout.split(/\r?\n/).filter(l => l.includes('the backup holds no copy'));
-  assert.deepEqual(notes, [`NOTE: ~/${rel} is reached through a link, or is not a file, so the backup holds no copy of it. The agent-identity step still writes it as usual.`]);
+  assert.equal(notes.length, 1, notes.join('\n'));
+  assert.ok(notes[0].startsWith(`NOTE: ~/${rel} `), notes[0]);
   passed(await applyBoundInProcess(sharedRepo(), h, ENV));
   assert.ok(!newest(h).some(e => e.path === rel));
-});
-
-test('PACT-470: the check of Codex\'s config.toml reads the pact\'s keys alone, each present with its value or gone', () => {
-  const text = 'allow_login_shell = false\n[shell_environment_policy.set]\nA = "1"\nMINE = "x"\n[sandbox_workspace_write]\nwritable_roots = ["/mine", "/pact"]\n';
-  const none = { env: {}, envGone: {}, root: null, rootGone: null, policyGone: false };
-  const rows: [Partial<typeof none> & Record<string, unknown>, boolean][] = [
-    [{ env: { A: '1', allow_login_shell: 'false' }, root: '/pact' }, true],
-    [{ env: { A: '2' } }, false],
-    [{ env: { B: '1' } }, false],
-    [{ root: '/other' }, false],
-    [{ envGone: { A: '1' } }, false],
-    [{ envGone: { A: '2', B: '1' } }, true],
-    [{ envGone: { allow_login_shell: 'false' } }, false],
-    [{ rootGone: '/pact' }, false],
-    [{ rootGone: '/other' }, true],
-  ];
-  for (const [kept, holds] of rows) assert.equal(core.codexConfigHolds(text, { ...none, ...kept } as any), holds, JSON.stringify(kept));
-  assert.equal(core.codexConfigHolds('not toml [', none), false);
-  assert.equal(core.codexConfigHolds(null, none), true);
 });

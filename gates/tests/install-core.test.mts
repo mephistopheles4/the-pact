@@ -2560,3 +2560,42 @@ test('PACT-360 C6: codexHandoffsPlan adds, preserves, removes, and refuses unsup
     assert.ok(core.nextFor(res.refusal.rule)?.startsWith('NEXT: '), res.refusal.rule);
   }
 });
+
+// PACT-470 C2, C3
+test('PACT-470: the check of Codex\'s config.toml reads the pact\'s keys alone, each present with its value or gone', () => {
+  const text = 'allow_login_shell = false\n[shell_environment_policy.set]\nA = "1"\nMINE = "x"\n[sandbox_workspace_write]\nwritable_roots = ["/mine", "/pact"]\n';
+  const none = { env: {}, envGone: {}, root: null, rootGone: null, policyGone: false };
+  const rows: [Partial<typeof none> & Record<string, unknown>, boolean][] = [
+    [{ env: { A: '1', allow_login_shell: 'false' }, root: '/pact' }, true],
+    [{ env: { A: '2' } }, false],
+    [{ env: { B: '1' } }, false],
+    [{ root: '/other' }, false],
+    [{ envGone: { A: '1' } }, false],
+    [{ envGone: { A: '2', B: '1' } }, true],
+    [{ envGone: { allow_login_shell: 'false' } }, false],
+    [{ rootGone: '/pact' }, false],
+    [{ rootGone: '/other' }, true],
+  ];
+  for (const [kept, holds] of rows) assert.equal(core.codexConfigHolds(text, { ...none, ...kept } as any), holds, JSON.stringify(kept));
+  const policy = 'shell_environment_policy.ignore_default_excludes = false # the pact: secret-named variables stay out of the shells Codex starts\n';
+  assert.equal(core.codexConfigHolds(policy, { ...none, policyGone: true }), false);
+  assert.equal(core.codexConfigHolds(policy, none), true);
+  assert.equal(core.codexConfigHolds('not toml [', none), false);
+  assert.equal(core.codexConfigHolds(null, none), true);
+});
+
+// PACT-470 C2, C3
+test('PACT-470: the check of an Antigravity allow list wants each grant the pact keeps and none it took out, in any order', () => {
+  const steps: [string[], (g: unknown) => boolean][] = [[['pact a', 'pact b'], g => String(g).startsWith('pact ')]];
+  const rows: [unknown, boolean][] = [
+    [['mine', 'pact a', 'pact b'], true],
+    [['pact b', 'pact a', 'pact b', 'mine'], true],
+    [['mine', 'pact a'], false],
+    [['pact a', 'pact b', 'pact old'], false],
+    ['pact a', false],
+    [undefined, false],
+  ];
+  for (const [allow, holds] of rows) assert.equal(core.antigravityGrantsHold(JSON.stringify({ permissions: { allow } }), ['permissions', 'allow'], steps), holds, JSON.stringify(allow));
+  assert.equal(core.antigravityGrantsHold('{}', ['permissions', 'allow'], [[[], () => true]]), true);
+  assert.equal(core.antigravityGrantsHold('{ not json', ['permissions', 'allow'], [[[], () => true]]), false);
+});

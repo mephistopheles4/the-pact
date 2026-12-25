@@ -19,7 +19,7 @@ PACT-451. `gates/install-core.mts` held every decision the install makes, about 
   | `gates/install-codex.mts` | Codex's files |
   | `gates/install-antigravity.mts` | Antigravity's files |
   | `gates/install-backup.mts` | the backup and its prune |
-  | `gates/install-list.mts` | the one list of the files an apply changes, which the backup and the final check read ([ADR 0241](0241-one-list-of-the-files-an-apply-changes.md)) |
+  | `gates/install-list.mts` | the one list of the files an apply changes, which the backup and the final check read ([ADR 0242](0242-one-list-of-the-files-an-apply-changes.md)) |
 
 - **`gates/install-core.mts` keeps what they share:** the paths, the guard's rules, the refusals and their next steps, printing, and the install record. The size limits and a few settings lists stay with them, though one module uses each. It imports none of the modules, and no two modules import each other, directly or through a third.
 - **An importer names the module.** The runner calls `codexPart.X`, so a call says which job it belongs to. The core passes nothing on for a module.
@@ -32,7 +32,7 @@ PACT-451. `gates/install-core.mts` held every decision the install makes, about 
   | `readSource` | the commit's staged files against its tree, the plain copy, the record, the gate's fingerprints, Node, the packages |
   | `runChecks` | the configuration, the render, what is switched on for which harness, seam A, the overlay, the warnings |
   | `installProject` | a project install, which ends here |
-  | `planHome` | what a home install will change, in six parts: files, identity, Antigravity, settings, Codex, hooks |
+  | `planHome` | what a home install will change, in six parts: files, identity, Antigravity, settings, Codex, hooks; then the list of the files they change |
   | `report` | the plan as text, for a dry run and an apply, the gate block last |
   | `bind` | the review output and the end of a dry run; for an apply, its checks and the backup |
   | `applyHome` | the writes, with the record written after each change it lists |
@@ -52,4 +52,4 @@ This amends [ADR 0032](0032-gate-modules-split-into-a-core-and-a-thin-wrapper.md
 ## How this was decided
 
 - **2026-12-24.** PACT-451, in two pull requests: the modules, then the runner's stages.
-- **2026-12-25.** PACT-470: `install-list.mts` joins the modules ([ADR 0241](0241-one-list-of-the-files-an-apply-changes.md)).
+- **2026-12-25.** PACT-470: `install-list.mts` joins the modules ([ADR 0242](0242-one-list-of-the-files-an-apply-changes.md)).

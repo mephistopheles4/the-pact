@@ -55,11 +55,12 @@ how every session in every repo behaves. So:
   commit. The dry run prints the whole apply command; run it as printed.
 - **The script confirms the hashes.** After `--apply` it re-hashes every live
   file against the bytes it checked and installed: the rendered bytes for the
-  rules file and the work file, and the repo copy for every other file. It exits non-zero on a
+  rules file and the work file, and the repo copy for every other file. In a file
+  shared with the owner it reads the pact's own entries only. It exits non-zero on a
   mismatch. Check that it exited zero.
 - **Read a backup by its manifest only.** Each apply backs up what it replaces
   into `~/.pact/backups/`, and a backup can hold a copy of
-  `settings.json`. A session checks one only by reading its `manifest.json`
+  `settings.json` or of the agent app's files. A session checks one only by reading its `manifest.json`
   and comparing hashes with a hash command; it never opens a copy, and posts
   only the verdict and counts. An undo is the owner's, by hand
   ([Undo an apply](../install.md#undo-an-apply)).
