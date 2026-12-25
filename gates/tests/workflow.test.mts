@@ -77,6 +77,8 @@ const MDLINT = 'env -u NODE_OPTIONS node gates/mdlint/check.mts';
 const TESTLINT = 'env -u NODE_OPTIONS node gates/testlint/check.mts';
 // PACT-316: the table-of-contents check runs after the suite and before the fetch.
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
+// PACT-488: the site's unit tests, with nothing installed for them. Node's test runner passes when it finds no test file, so the step looks for one itself and fails.
+const SITE_TESTS = `if [ -z "$(git ls-files 'site/*.test.*')" ]; then echo "The site has no test file."; echo "NEXT: put its tests back under site/, named *.test.js or *.test.mts."; exit 1; fi\nenv -u NODE_OPTIONS node --test 'site/**/*.test.*'\n`;
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
 const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
 // PACT-290, the owner's ask: the audit gate is a job of its own, so an advisory is reported once, not once per job; it reads every lockfile and installs nothing.
@@ -88,7 +90,7 @@ const KEYRING_ENV = { PACT_KEYRING_TESTS: '1' };
 const LINUX_FULL = `fetch() { sudo timeout -k 5 45 apt-get -qq "$@" || sudo timeout -k 5 45 apt-get -qq "$@"; }\nfetch update\nfetch install -y --no-install-recommends --download-only gnome-keyring libsecret-tools\nsudo apt-get install -y -qq --no-install-recommends --no-download gnome-keyring libsecret-tools\ndbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && ${FULL}'\n`;
 // Each job's id, runner, Node version, full-tier line, dry-run step, the steps after the full tier (a run line, or { run, env }) and the full tier's env.
 const GATE_JOBS: [string, string, string, string, string, any[], any][] = [
-  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, CHECKS_FETCH, TYPECHECK, MDLINT, TESTLINT, SIGS], KEYRING_ENV],
+  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, SITE_TESTS, CHECKS_FETCH, TYPECHECK, MDLINT, TESTLINT, SIGS], KEYRING_ENV],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gates/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE, SIGS], KEYRING_ENV],
   ['gate-windows', 'windows-2025', '24', `${WINDOWS_TEMP}${FULL} --skips gates/tests/windows-skips.txt\n`, `${WINDOWS_TEMP}${REAL_DRY_STEP}`, [SIGS], KEYRING_ENV],
@@ -643,8 +645,8 @@ const FETCH_STEP = "      - name: Fetch the checks' packages\n        run: " + C
 const CHECK_STEP = '      - name: Type check\n        run: ' + TYPECHECK + '\n';
 const SUITE_STEP = "      - name: Gate suite, full tier\n        env:\n          PACT_KEYRING_TESTS: '1'\n        run: |\n" + LINUX_FULL.split('\n').filter(Boolean).map(l => `          ${l}\n`).join('');
 for (const [label, plant, says] of [
-  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 8 does not run " + TYPECHECK],
-  ["lets the checks' packages run install scripts", s => s.replace(CHECKS_FETCH, CHECKS_FETCH.replace(' --ignore-scripts', '')), "gate's step 7 does not run " + CHECKS_FETCH],
+  ['drops the type check', s => s.replace(CHECK_STEP, ''), "gate's step 9 does not run " + TYPECHECK],
+  ["lets the checks' packages run install scripts", s => s.replace(CHECKS_FETCH, CHECKS_FETCH.replace(' --ignore-scripts', '')), "gate's step 8 does not run " + CHECKS_FETCH],
   ["lets the pact's packages run install scripts", s => s.replace(DEPS, DEPS.replace(' --ignore-scripts', '')), "gate's step 3 does not run " + DEPS],
   ["fetches the pact's packages after the dry run", s => s.replace(/(\n {2}gate:\n[\s\S]*?)( {6}- name: Fetch the pact's packages\n {8}run: [^\n]*\n)( {6}- name: Install dry run[^\n]*\n(?: {8}[^\n]*\n)+)/, '$1$3$2'), "gate's step 3 does not run " + DEPS],
   ['drops the audit job', s => s.replace(/\n {2}audit:\n[\s\S]*?(?=\n {2}gate:\n)/, ''), JOB_IDS],
@@ -654,7 +656,9 @@ for (const [label, plant, says] of [
   ["runs the suite without the key store's real-backend tests", s => s.replace(/(\n {2}gate-windows:\n[\s\S]*?)\n {8}env:\n {10}PACT_KEYRING_TESTS: '1'/, '$1'), 'gate-windows does not run the full tier'],
   // ADR 0095: the Windows job's temp folder is on the checkout's drive.
   ["leaves the Windows suite's temp folder on the default drive", s => s.replace(/(name: Gate suite, full tier\n {8}shell: bash\n[\s\S]*?)\n {10}export TEMP=[^\n]*/, '$1'), 'gate-windows does not run the full tier'],
-  ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 9 does not run " + MDLINT],
+  ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 10 does not run " + MDLINT],
+  // PACT-488 C3, C5: the step fails when the site has no test file.
+  ["lets the site's unit tests pass when there are none", s => s.replace(/ {10}if \[ -z [^\n]*\n/, ''), "gate's step 7 does not run " + SITE_TESTS],
 ] satisfies [string, (...args: any[]) => any, string][]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');

@@ -2,7 +2,7 @@
 
 A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every pull request and every push to `main`. A ruleset requires two of its jobs to pass, so a pull request that fails them can't merge.
 
-- **What it runs.** Three jobs, `gate` on Linux, `gate-macos` and `gate-windows`, each run the install's dry run against an empty temporary home and then the `full` tier. Their steps, and why CI runs `full`, are in [ADR 0095](0095-ci-runs-the-gate-on-windows-too.md) and [ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md). `gate` alone also runs the checks that don't depend on the platform, after the suite: the tables of contents, the type check, the Markdown lint and the test-hygiene lint. Two more jobs, `audit` and `gate-node26`, are not required and are not Test evidence.
+- **What it runs.** Three jobs, `gate` on Linux, `gate-macos` and `gate-windows`, each run the install's dry run against an empty temporary home and then the `full` tier. Their steps, and why CI runs `full`, are in [ADR 0095](0095-ci-runs-the-gate-on-windows-too.md) and [ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md). `gate` alone also runs the checks that don't depend on the platform, after the suite: the tables of contents, the site's unit tests, the type check, the Markdown lint and the test-hygiene lint. Two more jobs, `audit` and `gate-node26`, are not required and are not Test evidence.
 - **How it is locked down:**
   - a read-only token (`permissions: contents: read`);
   - no secret, no deployment environment, and no `pull_request_target` or `workflow_run`;
@@ -32,3 +32,4 @@ A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every 
 - **2026-10-09:** #153's spec, S11 and D2, signed off in revision 6. Built in #166 (PR #201). The lead turned on the required check at the owner's word.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds. A read of the ruleset that day showed the three required checks, and no rule that a branch be up to date.
 - **2026-12-25.** PACT-479: a new release waits 7 days, down from 14, at the owner's word.
+- **2026-12-25.** PACT-488: `gate` also runs the site's unit tests, which no CI job ran.

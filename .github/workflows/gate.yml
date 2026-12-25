@@ -36,7 +36,9 @@
 # session; its password, pact-ci, guards nothing but probe items.
 #
 # After the suite, the gate job runs docs/toc.mjs --check, which fails on a
-# missing or stale table of contents. Then one npm ci fetches the packages of
+# missing or stale table of contents. Then it runs the site's unit tests
+# (PACT-488), which need no package, and fails when it finds no test file: the
+# test runner alone would pass. Then one npm ci fetches the packages of
 # the three checks in gates/ (PACT-395), pinned by hash in
 # gates/package-lock.json, with no install script run and no bin linked. The
 # fetch comes after the suite, so these packages can't fake the dry run's or
@@ -144,6 +146,10 @@ jobs:
           dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gates/tests/run.mjs full'
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
+      - name: Site unit tests
+        run: |
+          if [ -z "$(git ls-files 'site/*.test.*')" ]; then echo "The site has no test file."; echo "NEXT: put its tests back under site/, named *.test.js or *.test.mts."; exit 1; fi
+          env -u NODE_OPTIONS node --test 'site/**/*.test.*'
       - name: Fetch the checks' packages
         run: env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check
