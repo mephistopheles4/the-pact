@@ -18,6 +18,7 @@
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { awaitOwnEnd } from './wait.mts';
 
 /**
  * A synchronous child's limit when its caller set none: a minute under run.mjs's TEST_TIMEOUT_MS, so the child's own error
@@ -67,9 +68,10 @@ const NAME_BYTES = 400;
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
 async function watchFile(file: string) {
   const { afterEach, beforeEach } = await import('node:test');
-  const shared = new SharedArrayBuffer(8 + NAME_BYTES);
-  const ticks = new Int32Array(shared, 0, 2);
-  const name = new Uint8Array(shared, 8);
+  // Three counts, then the last event's text: how many events, that text's length, and whether the thread is ending the file.
+  const shared = new SharedArrayBuffer(12 + NAME_BYTES);
+  const ticks = new Int32Array(shared, 0, 3);
+  const name = new Uint8Array(shared, 12);
   const tick = (event: string, test: string) => {
     // encodeInto stops at the last whole character that fits.
     const text = Buffer.alloc(NAME_BYTES);
@@ -81,6 +83,14 @@ async function watchFile(file: string) {
   };
   beforeEach(t => tick('started', t.name));
   afterEach(t => tick('ended', t.name));
+  // The thread ends the file's children before the file. Without the child that held it open, the file could then finish by
+  // itself, counted as passed, and take the thread with it before the rest is ended (PACT-467). So it fails, and waits here.
+  // Not covered: a file whose own 'exit' handlers were already running, or end the process before this one runs.
+  process.on('exit', () => {
+    if (!Atomics.load(ticks, 2)) return;
+    process.exitCode = 1;
+    awaitOwnEnd(ticks);
+  });
   // No execArgv: the thread must not load this preload again. Unref'd, so it never keeps a finished file alive.
   new Worker(new URL('./hang-watch.mts', import.meta.url), { workerData: { shared, file, quietMs: QUIET_MS }, execArgv: [] }).unref();
 }

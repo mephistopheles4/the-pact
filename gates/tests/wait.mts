@@ -75,6 +75,17 @@ export function untilStill(ticks, quietMs) {
   while (Atomics.wait(ticks, 0, seen, quietMs) !== 'timed-out') seen = Atomics.load(ticks, 0);
 }
 
+/**
+ * How long a test file that hang-watch.mts is ending waits for its own end. The thread only has its report to print and its
+ * kills to make, so this only ends a hang. Past it the file still fails, but a child not ended by then is left.
+ */
+const END_MS = 60_000;
+
+/** Blocks a test file that is finishing by itself until hang-watch.mts ends it: for hang-limits.mts alone. Nothing wakes it. */
+export function awaitOwnEnd(ticks) {
+  Atomics.wait(ticks, 2, 1, END_MS);
+}
+
 /** One pass over the input that copies each character: work that grows in step with its length, whatever the characters. */
 const linearPass = input => {
   const parts = [];
