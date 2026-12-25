@@ -23,6 +23,9 @@ import { tempDir, writeTree } from './tree.mts';
 import { ratioToLinear } from './wait.mts';
 import { countWork } from './work.mts';
 
+/** What guardCommand takes; a call off Windows leaves out the system folder. */
+type GuardCommand = Parameters<typeof core.guardCommand>[0];
+
 const WIN = process.platform === 'win32';
 const { DEPS_NEXT } = await import(pathToFileURL(join(REPO, 'pact', 'deps-load.mts')).href);
 const guard = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'guard.mts')).href);
@@ -374,7 +377,7 @@ test('a long adversarial command is judged in time near one linear pass over it,
 });
 
 test('the hook command names its script by full path: the wrapper with NODE_OPTIONS cleared, and on Windows the launcher through cmd.exe', () => {
-  assert.equal(core.guardCommand({ script: "/home/o'x/.pact/guard/codex.mjs", platform: 'linux' }), "env -u NODE_OPTIONS node '/home/o'\\''x/.pact/guard/codex.mjs'");
+  assert.equal(core.guardCommand({ script: "/home/o'x/.pact/guard/codex.mjs", platform: 'linux' } as GuardCommand), "env -u NODE_OPTIONS node '/home/o'\\''x/.pact/guard/codex.mjs'");
   // One text for cmd and PowerShell: the launcher beside the wrapper, its exit code passed on.
   const win = 'C:\\Windows\\System32\\cmd.exe /d /c call "C:\\Users\\a b\\.pact\\guard\\codex.cmd" ; exit $LASTEXITCODE';
   for (const systemRoot of ['C:\\Windows', 'C:\\WINDOWS', 'c:\\windows\\', undefined]) assert.equal(core.guardCommand({ script: 'C:\\Users\\a b\\.pact\\guard\\codex.mjs', platform: 'win32', systemRoot }), win, String(systemRoot));
@@ -430,12 +433,12 @@ const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wi
 const SHELL = { claude: 'cmd', codex: POWERSHELL, antigravity: 'cmd' };
 
 /** The hook run as the harness runs it: the rendered command's exact text, through the platform's shell, the call on standard input. */
-function runHook(at, format, stdin, { env = {}, shell = SHELL[format], path, cwd = at.cwd } = {}) {
+function runHook(at, format, stdin, { env = {}, shell = SHELL[format], path, cwd = at.cwd }: { env?: Record<string, any>; shell?: any; path?: any; cwd?: any } = {}) {
   const command = core.guardCommand({ script: join(at.dir, `${format}.mjs`), platform: process.platform, systemRoot: process.env.SystemRoot });
   const base: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (!['path', 'node_options', 'nodefaultcurrentdirectoryinexepath'].includes(k.toLowerCase())) base[k] = v;
   base.PATH = path ?? [dirname(process.execPath), process.env.PATH ?? process.env.Path].join(delimiter);
-  const options = { cwd, input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin), encoding: 'utf8', env: { ...base, ...env }, timeout: 60_000 };
+  const options = { cwd, input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin), encoding: 'utf8' as const, env: { ...base, ...env }, timeout: 60_000 };
   const r = !WIN ? spawnSync('/bin/sh', ['-c', command], options)
     : shell === 'cmd' ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], { ...options, windowsVerbatimArguments: true })
       : spawnSync(shell, ['-NoProfile', '-Command', command], options);
@@ -500,7 +503,7 @@ for (const format of core.GUARD_FORMATS) {
     for (const command of ['ls\ngit worktree remove w', 'git worktree \\\nremove w', 'git worktree `\nremove w', "cat <<'EOF'\ntext\nEOF\ngit worktree remove w", '"git" \'worktree\' remove "w x"']) denied(runHook(at, format, CALLS[format](command)), format, blocks('worktree-remove'));
     for (const command of ['git status', 'git commit -m "x; git worktree remove w"', "git commit -F - <<'EOF'\ngit worktree remove w\nEOF"]) assert.deepEqual(runHook(at, format, CALLS[format](command)), SILENT, command);
     // PACT-202 C4: a table whose rows carry no why answers as before.
-    const bare = installed(t, ALL.map(({ why, ...r }) => r));
+    const bare = installed(t, ALL.map(({ why, ...r }) => r) as any);
     denied(runWrapper(bare, format, CALLS[format](ONE['worktree-remove'])), format, blocksBare('worktree-remove'));
     const bareAsk = format === 'codex' ? 'This needs the owner: ask them to run it in a terminal.' : `The pact's guard asks the owner before this command (rule cleaner-override).`;
     denied(runWrapper(bare, format, CALLS[format](ONE['cleaner-override'])), format, bareAsk, 'force_ask');
@@ -655,7 +658,7 @@ const want = (format, command = COMMAND) => ({ format, group: core.guardGroup(fo
 const read = text => core.readSettings(text);
 const shown = m => JSON.parse(core.settingsText(m));
 const OWNER = { matcher: '^Bash$', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
-const entry = (command, extra = { statusMessage: 'pact-guard', onFailure: 'block' }) => ({ matcher: '^Bash$', hooks: [{ type: 'command', command, timeout: 15, ...extra }] });
+const entry = (command, extra: Record<string, any> = { statusMessage: 'pact-guard', onFailure: 'block' }) => ({ matcher: '^Bash$', hooks: [{ type: 'command', command, timeout: 15, ...extra }] });
 
 test('C16: the merge adds the pact\'s group beside the person\'s, in each harness\'s shape, with a 15 s timeout', () => {
   const codex = core.guardMerge(read(JSON.stringify({ description: 'd', hooks: { PreToolUse: [OWNER], Stop: [OWNER] } })), { want: [want('codex')] });
@@ -733,7 +736,7 @@ test('PACT-356: a recorded Codex entry with no onFailure is replaced in place by
 
 test('PACT-416: an update replaces Antigravity\'s recorded entry in place with no drift, and a rollback puts the older one back', () => {
   const path = '.gemini/config/hooks.json';
-  const now = core.guardCommand({ script: '/home/u/.pact/guard/antigravity.mjs', platform: 'linux' });
+  const now = core.guardCommand({ script: '/home/u/.pact/guard/antigravity.mjs', platform: 'linux' } as GuardCommand);
   const before = "env -u NODE_OPTIONS node '/home/u/.pact/guard/antigravity.mjs'";
   for (const [from, to] of [[before, now], [now, before]]) {
     const holding = command => ({ 'pact-guard': { PreToolUse: [OWNER, JSON.parse(core.settingsText(core.guardGroup('antigravity', command))), OWNER] } });
@@ -900,7 +903,7 @@ function identityHome(t, { providers = ['claude', 'codex', 'antigravity'], rules
   // The call's folder, a repository's, which Codex's state check reads project config files up from.
   const work = join(home, 'work');
   mkdirSync(join(work, '.git'), { recursive: true });
-  const ask = (command, provider = 'claude', { shell, env = envOf(provider), cwd = work, platform = process.platform, answer = guard.answerCall } = {}) => answer({ command, provider, env, tableFile, platform, shell, ...(cwd === null ? {} : { cwd }) });
+  const ask = (command, provider = 'claude', { shell, env = envOf(provider), cwd = work, platform = process.platform, answer = guard.answerCall }: { shell?: any; env?: any; cwd?: string; platform?: string; answer?: any } = {}) => answer({ command, provider, env, tableFile, platform, shell, ...(cwd === null ? {} : { cwd }) });
   return { home, pactDir, tableFile, codexSet, codexConfig, toml, envOf, ask, work, gitconfig: p => slash(join(pactDir, `gh-app-${p}.gitconfig`)) };
 }
 
@@ -1203,7 +1206,7 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   const at = identityHome(t);
   for (const provider of ['claude', 'codex', 'antigravity']) assert.equal(at.ask('ls', provider), null, `${provider}: as written`);
   // Claude Code: its hook's own environment.
-  const env = at.envOf('claude');
+  const env: Record<string, any> = at.envOf('claude');
   refused(at, 'claude', 'GIT_CONFIG_GLOBAL', { ...env, GIT_CONFIG_GLOBAL: '' });
   refused(at, 'claude', 'GH_APP_AUTH_CONFIG', { ...env, GH_APP_AUTH_CONFIG: `${at.home}/${DUMMY}.yml` });
   refused(at, 'claude', 'GH_CONFIG_DIR', { ...env, GH_CONFIG_DIR: DUMMY });
@@ -1291,7 +1294,7 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   assert.equal(at.ask('ls', 'codex', { cwd: sub }), null);
   checkDeny(at.ask('ls', 'codex', { cwd: null }), 'identity-state', 'no folder');
   checkDeny(at.ask('ls', 'codex', { cwd: 'relative/folder' }), 'identity-state', 'a folder that is not absolute');
-  assert.throws(() => at.ask('ls', 'codex', { cwd: 7 }), { code: 'call' });
+  assert.throws(() => at.ask('ls', 'codex', { cwd: 7 as any }), { code: 'call' });
   // Antigravity, which has no environment of the install's: no GH_APP_ key, the gitconfig as in the others, the default config as recorded.
   // PACT-387: alone, the variable came from the app that started this one, which no install can clear; with more wrong, the install's step stays.
   refused(at, 'antigravity', 'GH_APP_AUTH_CONFIG', { ...at.envOf('antigravity'), GH_APP_AUTH_CONFIG: DUMMY }, /NEXT: GH_APP_AUTH_CONFIG came from the program that started this session.* start Antigravity on its own/);
@@ -1348,7 +1351,7 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
     [`${body}leak = "${SECRET}" x\n`, 'a parse error beside a secret'],
     [body.replace('GH_TOKEN = ""', '# note\rGH_TOKEN = ""'), 'a lone carriage return'],
     [Buffer.concat([Buffer.from(`${body}x = "`), Buffer.from([0xff]), Buffer.from('"\n')]), 'bytes that are not UTF-8'],
-  ]) {
+  ] as [any, string][]) {
     writeFileSync(at.codexConfig, bytes);
     lost('config.toml', what);
     assert.equal(at.ask('ls', 'codex').reason, fixed, what);
@@ -1498,7 +1501,7 @@ test('PACT-287: a table deny answers before an identity check, and an identity c
 
 const ASK_UNITS = ['git commit;', 'mise x ', 'git -c a=b ', 'gh api -p ', 'env -u X ', `@"${' '.repeat(64)}`, 'a; ', 'x && ', '<< a ', 'git * ', 'git ', '@\' ', '(', '"', 'env -u ', '$env:A=1 ', 'export A ', 'Remove-Item Env: ', 'gh app-auth exec -- '];
 /** Nested or mixed shapes, each a command that grows with `k` and what the guard answers; at 50000 they are 450,000 to 900,000 characters. */
-const ASK_SHAPES = [
+const ASK_SHAPES: [(...args: any[]) => any, string, string][] = [
   [k => `gh app-auth token\n${'${'.repeat(9 * k)}`, 'codex', 'identity-app-auth'],
   [k => `${'A'.repeat(8 * k)} ${'x{'.repeat(2 * k)}; git push`, 'antigravity', 'identity-antigravity-git'],
   [k => `[${'a='.repeat(9 * k)}; gh app-auth token`, 'codex', 'identity-app-auth'],
@@ -1628,7 +1631,7 @@ const hookEnv = env => ({ ...Object.fromEntries(Object.keys(process.env).filter(
 
 test('PACT-287: each wrapper gives the identity checks\' answers in its own shape, through the hook\'s exact command', t => {
   const at = identityInstalled(t);
-  const claude = (command, env = at.envOf('claude'), tool_name = 'Bash') => runHook(at, 'claude', { tool_name, tool_input: { command }, cwd: at.cwd }, { env: hookEnv(env) });
+  const claude = (command, env: any = at.envOf('claude'), tool_name = 'Bash') => runHook(at, 'claude', { tool_name, tool_input: { command }, cwd: at.cwd }, { env: hookEnv(env) });
   const reasonOf = (provider, command, opts?) => at.ask(command, provider, opts).reason;
   // Claude Code: the state check reads the hook's own environment, and a check's reason passes through whole.
   assert.deepEqual(claude('git push'), SILENT);
@@ -1915,7 +1918,7 @@ function codexAllows(rulesText, tokens) {
 
 // #PACT-378 C2, C3: each taught command, taken from the text that teaches it, passes the guard alone and meets its
 // harness's allow rule; chained in Antigravity it is refused. A home that needs quotes is PACT-390's case.
-for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
+for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]] as [string, boolean][]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
   const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mts')).href);
   const guarded = ['claude', ...core.GUARD_FORMATS];
   assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');

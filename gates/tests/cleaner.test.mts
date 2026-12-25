@@ -106,7 +106,7 @@ function noPath(f, out) {
 }
 
 /** A process call that records each call and passes it through, or answers for it. */
-function recording(answer = () => null) {
+function recording(answer: (...args: any[]) => any = () => null) {
   const calls = [];
   const spawn = (file, args, opts) => {
     calls.push({ file, args, opts });
@@ -181,9 +181,9 @@ function fakeIo(root, spec, { fail = {} } = {}) {
 }
 
 /** realOf with a spy for the real-path call. */
-function spied(p, io, platform = process.platform) {
+function spied(p, io, platform: any = process.platform) {
   const seen = [];
-  const result = realOf(p, x => {
+  const result = realOf(p, (x: any): any => {
     seen.push(x);
     return x;
   }, platform, io);
@@ -393,7 +393,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       rmSync(join(f.home, '.claude'), { recursive: true, force: true });
       symlinkSync(join(f.home, 'no-such-folder'), join(f.home, '.claude'), process.platform === 'win32' ? 'junction' : 'dir');
     }],
-  ]) {
+  ] as [string, (...args: any[]) => any][]) {
     plant();
     for (const args of [['show'], ['remove', '--yes', '0000000000']]) {
       const u = f.run(args, { cwd: here });
@@ -498,7 +498,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
         [{ Lnk: { link: SHARE }, lnk: 'dir' }, 'LNK'],
         [{ kx: 'dir', [`${cp(0x212a)}x`]: { link: SHARE } }, 'Kx'],
         [{ Lnk: { link: 'real' }, real: 'dir' }, 'lnk'], // a single case match that is a link, to a plain local folder
-      ]) {
+      ] as [Record<string, any>, string][]) {
         const root = fresh(st);
         const io = fakeIo(root, Object.fromEntries(Object.entries(spec).map(([k, v]) => [join(root, k), v])));
         expectGiven(join(root, part, 'x'), io);
@@ -550,7 +550,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       seen.push(p);
       return p;
     };
-    for (const [p, platform] of [['/net/nohost.invalid/x', 'linux'], ['/NeT/nohost.invalid/x', 'darwin'], ['/network/SERVERS/nohost.invalid/x', 'darwin']]) {
+    for (const [p, platform] of [['/net/nohost.invalid/x', 'linux'], ['/NeT/nohost.invalid/x', 'darwin'], ['/network/SERVERS/nohost.invalid/x', 'darwin']] as [string, NodeJS.Platform][]) {
       assert.equal(realOf(p, rp, platform), resolve(p), `${platform} ${p}`);
     }
     assert.deepEqual(seen, []);
@@ -606,7 +606,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', script, junction, '\\??\\UNC\\nohost.invalid\\s'], { encoding: 'utf8' });
       assert.equal(r.status, 0, `the junction was not set: ${r.stdout}${r.stderr}`);
       // gate-windows saw ENOENT, which libuv also gives a failed network lookup: lstat followed the target, so the walk never calls it.
-      let thrown;
+      let thrown: any;
       assert.throws(() => lstatSync(junction), e => {
         thrown = e;
         return true;
@@ -640,7 +640,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
     assert.equal(result, join(root, 'real', 'x'));
     io.check();
     // The other branches: a parent step, an absolute link, an entry that is no folder, a part no listing shows, a folder that cannot be listed, and a case-folded name.
-    for (const [p, platform, fail] of [[[root, 'lnk', '..', 'real', 'x'].join(sep)], [join(root, 'abs', 'x')], [join(root, 'dev', 'x')], [join(root, 'gone', 'x')], [join(root, 'real', 'x'), process.platform, { [join(root, 'real')]: 'EACCES' }], [join(root, 'REAL', 'x'), 'win32']]) {
+    for (const [p, platform, fail] of [[[root, 'lnk', '..', 'real', 'x'].join(sep)], [join(root, 'abs', 'x')], [join(root, 'dev', 'x')], [join(root, 'gone', 'x')], [join(root, 'real', 'x'), process.platform, { [join(root, 'real')]: 'EACCES' }], [join(root, 'REAL', 'x'), 'win32']] as [string, string?, Record<string, any>?][]) {
       spied(p, fakeIo(root, spec, { fail }), platform);
     }
     assert.deepEqual(calls, []);
@@ -847,7 +847,7 @@ test('a hook planted through core.hooksPath does not run, and a git in --repo, t
   f.git(f.root, 'branch', 'probe');
   assert.ok(existsSync(mark), 'the planted hook runs without the cleaner');
   rmSync(mark);
-  const env = { ...f.env, PATH: `.${delimiter}${f.env.PATH ?? f.env.Path}` };
+  const env = { ...f.env, PATH: `.${delimiter}${(f.env as NodeJS.ProcessEnv).PATH ?? (f.env as NodeJS.ProcessEnv).Path}` };
   const tags = tagsOf(f.run(['show', '--repo', f.root], { env }).out);
   const r = f.run(['remove', '--repo', f.root, '--yes', tags.join(',')], { env });
   assert.equal(r.code, 0, r.out);
@@ -1038,7 +1038,7 @@ test('PACT-350: show fetches no missing object, runs no ssh command for one, and
 // PACT-52 C2, C4: each usage refusal names its next step in one NEXT: line of fixed words, straight above the RESULT line, whatever was typed
 test('PACT-52: each usage refusal prints a NEXT line that says what to do, above the RESULT line, with no argument echoed', t => {
   const f = makeRepo(t);
-  const cases = [
+  const cases: [string[], string, RegExp][] = [
     [['zzwipe'], 'usage/command', /`show` or `remove`/],
     [['show', '--zzbogus'], 'usage/unknown-option', /`--recoverable`.*`--repo <dir>`.*`--worktree <name>`.*`--yes <tag>.*`--override <folder>=<tag>/],
     [['show', '--repo'], 'usage/value', /takes a value straight after it/],
@@ -1157,7 +1157,7 @@ test('--recoverable keeps a worktree where a filter program could run: a worktre
   sm.add('nosub');
   cases.push([sm, 'withsub', `${kept}  populated submodules:\n    "sub"\n`]);
 
-  for (const [f, name, want] of cases) {
+  for (const [f, name, want] of cases as [any, string, string][]) {
     const rec = recorded();
     const r = f.run(['show', '--recoverable'], { spawn: rec.spawn });
     assert.equal(r.code, 0, `${name}: ${r.out}`);
@@ -1563,8 +1563,8 @@ test('the walk treats a folder whose real path differs as a link and does not en
   const w = f.add('odd');
   mkdirSync(join(w, 'x', 'y'), { recursive: true });
   const seen = [];
-  const real = p => (resolve(p) === resolve(w, 'x', 'y') ? join(tempDir(t, 'pact-cleaner-elsewhere-'), 'y') : realpathSync.native(p));
-  const readdir = (d, o) => {
+  const real: any = p => (resolve(p) === resolve(w, 'x', 'y') ? join(tempDir(t, 'pact-cleaner-elsewhere-'), 'y') : realpathSync.native(p));
+  const readdir: any = (d, o) => {
     seen.push(resolve(d));
     return readdirSync(d, o);
   };
@@ -1573,7 +1573,7 @@ test('the walk treats a folder whose real path differs as a link and does not en
   assert.ok(!seen.includes(resolve(w, 'x', 'y')), 'that folder is not read');
   // A root that is itself a link, swapped in after the caller's check, is a failed read, so its worktree is kept.
   const elsewhere = tempDir(t, 'pact-cleaner-elsewhere-');
-  assert.throws(() => walkTree(w, readdir, p => (resolve(p) === resolve(w) ? elsewhere : realpathSync.native(p)), process.platform));
+  assert.throws(() => walkTree(w, readdir, (p: any): any => (resolve(p) === resolve(w) ? elsewhere : realpathSync.native(p)), process.platform));
 });
 
 // #454 C1: the block of a kept worktree names what a removal by hand would lose; remove leaves one that gained a link after show.
@@ -1954,7 +1954,7 @@ test('#523 C7: each hard keep gets no override tag, with an untracked file in it
   g.git(quiet, 'update-index', '--assume-unchanged', 'a.txt');
   assert.match(block(g.run(['show']).out, 'quiet'), /^ {2}no override: git is told not to check edits in these files/m);
   // The base-side check, on worktrees with no untracked file so git can refuse for the submodule alone: a gitlink and a modules folder.
-  for (const [name, setup] of [['gitlink-only', gitlink], ['md-only', modules]]) {
+  for (const [name, setup] of [['gitlink-only', gitlink], ['md-only', modules]] as [string, (...args: any[]) => any][]) {
     const clean = f.add(name);
     setup(clean);
     const rm = spawnSync('git', ['worktree', 'remove', clean], { cwd: f.root, env: f.env, encoding: 'utf8' });
@@ -2301,7 +2301,7 @@ test('#523 C24: a failed new read withholds the override tag, and the run goes o
 const JOB = 'a1b2c3d4';
 const sessionsOf = f => join(f.home, '.claude', 'sessions');
 /** A status file named <pid>.json, as Claude Code writes it. */
-function plantSession(f, cwd, over = {}) {
+function plantSession(f, cwd, over: Record<string, any> = {}) {
   const pid = over.pid ?? 4242;
   const doc = { pid, kind: 'bg', status: 'idle', jobId: JOB, sessionId: `${over.jobId ?? JOB}-0000-4000-8000-000000000000`, cwd, ...over };
   mkdirSync(sessionsOf(f), { recursive: true });
@@ -2309,14 +2309,14 @@ function plantSession(f, cwd, over = {}) {
   return doc;
 }
 /** A worktree with a finished session and the lock Claude Code holds for it. */
-function finished(f, name, over = {}) {
+function finished(f, name, over: Record<string, any> = {}) {
   const dir = f.add(name);
   sessionLock(f, name, `claude session ${name} (pid ${over.lockPid ?? over.pid ?? 4242})`);
   plantSession(f, dir, over);
   return dir;
 }
 /** PATH holding a fake claude (or none) and git's own folder, so no real claude on this host is found. */
-function stopEnv(t, f, { claude = true, shim } = {}) {
+function stopEnv(t, f, { claude = true, shim }: { claude?: boolean; shim?: any } = {}) {
   const bin = tempDir(t, 'pact-cleaner-bin-');
   let exe = join(bin, process.platform === 'win32' ? 'claude.exe' : 'claude');
   if (claude && !shim) writeFileSync(exe, '', { mode: 0o755 });
@@ -2330,11 +2330,11 @@ function stopEnv(t, f, { claude = true, shim } = {}) {
  * The io of a run that can stop: the stand-in for `claude stop <id>` runs `during`, removes the session file whose
  * jobId it is given and answers `answer` (exit 0 by default). Time is a fake clock moved by the sleeps.
  */
-function stopIo(t, f, { afterStatus, claude = true, shim, answer = { status: 0, stdout: '', stderr: '' }, during, alive = () => false } = {}) {
+function stopIo(t, f, { afterStatus, claude = true, shim, answer = { status: 0, stdout: '', stderr: '' }, during, alive = () => false }: { afterStatus?: any; claude?: boolean; shim?: any; answer?: Record<string, any>; during?: any; alive?: (...args: any[]) => any } = {}) {
   const { env, exe, shimDir } = stopEnv(t, f, { claude, shim });
   const clock = { now: 0, sleeps: [] };
   let statusSeen = false;
-  const isClaude = file => file === exe;
+  const isClaude: (file: any, t?: any) => any = file => file === exe;
   const rec = recording((file, all, opts) => {
     // The first status read of a run is remove's own; what `afterStatus` does lands before the re-read of S3.2.
     if (afterStatus && !statusSeen && all.includes('status')) {
@@ -2446,7 +2446,7 @@ test('PACT-80 C2, C9: remove with the tag stops the session once, waits for the 
 test('PACT-80 C3: a stop that fails or times out leaves the worktree, its branch and its lock', t => {
   const f = makeRepo(t);
   const dir = finished(f, 'fin');
-  for (const [why, answer] of [['exit 1', { status: 1, stdout: '', stderr: '' }], ['timeout', { status: null, error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) }]]) {
+  for (const [why, answer] of [['exit 1', { status: 1, stdout: '', stderr: '' }], ['timeout', { status: null, error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) }]] as [string, any][]) {
     const s = stopIo(t, f, { answer });
     const r = f.run(yesOf(f, s, 'fin'), s.over);
     assert.match(r.out, /^worktree fin: left, the session did not stop$/m, `${why}: ${r.out}`);
@@ -2481,7 +2481,7 @@ test('PACT-80 C4: a session that is anything but kind bg, idle, an 8-hex jobId o
   };
   // Each record the reader would make from that status file, against the rule itself (PACT-311): the base is finished,
   // and each case is not.
-  const rec = (over = {}) => {
+  const rec = (over: Record<string, any> = {}) => {
     const pid = over.pid ?? 4242;
     return { pid, kind: 'bg', status: 'idle', jobId: JOB, sessionId: `${over.jobId ?? JOB}-0000-4000-8000-000000000000`, cwd: f.root, ...over, file: `${over.file ?? pid}.json` };
   };
@@ -2540,7 +2540,7 @@ test('PACT-80 C5: a session that turns live, or changes its pair, after remove r
     ['live', f => writeFileSync(join(sessionsOf(f), '4242.json'), JSON.stringify({ pid: 4242, kind: 'bg', status: 'busy', jobId: JOB, sessionId: `${JOB}-0`, cwd: f.wt('fin') }))],
     // A pair that changes and stays finished: a new jobId, its sessionId matching, still idle.
     ['pair', f => writeFileSync(join(sessionsOf(f), '4242.json'), JSON.stringify({ pid: 4242, kind: 'bg', status: 'idle', jobId: '55555555', sessionId: '55555555-0', cwd: f.wt('fin') }))],
-  ]) {
+  ] as [string, (...args: any[]) => any][]) {
     const f = makeRepo(t);
     const dir = finished(f, 'fin');
     let fx;
@@ -2556,7 +2556,7 @@ test('PACT-80 C5: a session that turns live, or changes its pair, after remove r
 
 // PACT-80 C6
 test('PACT-80 C6: on the yes path a worktree git would refuse is left and its session not stopped', t => {
-  for (const [why, edit] of [['untracked', dir => writeFileSync(join(dir, 'new.txt'), 'x')], ['changed', dir => writeFileSync(join(dir, 'a.txt'), 'edited\n')]]) {
+  for (const [why, edit] of [['untracked', dir => writeFileSync(join(dir, 'new.txt'), 'x')], ['changed', dir => writeFileSync(join(dir, 'a.txt'), 'edited\n')]] as [string, (...args: any[]) => any][]) {
     const f = makeRepo(t);
     const dir = finished(f, 'fin');
     edit(dir);
@@ -2627,7 +2627,7 @@ test('PACT-293 C2: with only npm claude.cmd on PATH, remove stops a finished ses
 
 // PACT-116 C4
 test('a deny rule for claude stop, or a settings.json that is not JSON, keeps no finished session\'s worktree: remove stops the session and removes it', t => {
-  for (const [why, settings] of [['a deny rule', { permissions: { deny: ['Bash(claude stop *)'] } }], ['not JSON', '{"permissions": ']]) {
+  for (const [why, settings] of [['a deny rule', { permissions: { deny: ['Bash(claude stop *)'] } }], ['not JSON', '{"permissions": ']] as [string, Record<string, any> | string][]) {
     const f = makeRepo(t);
     const dir = finished(f, 'fin');
     writeSettings(f, settings);
@@ -2806,7 +2806,7 @@ test('PACT-170 B10: walkTree returns a folder whose real path differs as reparse
   mkdirSync(join(d, 'node_modules', '.pnpm', 'y'), { recursive: true });
   symlinkSync(join(d, 'node_modules', '.pnpm', 'y'), join(d, 'node_modules', 'y'), linkKind);
   const other = tempDir(t, 'pact-cleaner-elsewhere-');
-  const real = p => (resolve(p) === resolve(d, 'node_modules', 'x') ? join(other, 'x') : realpathSync.native(p));
+  const real: any = p => (resolve(p) === resolve(d, 'node_modules', 'x') ? join(other, 'x') : realpathSync.native(p));
   const w = walkTree(d, readdirSync, real, process.platform);
   assert.deepEqual(w.links, ['node_modules/x', 'node_modules/y']);
   assert.deepEqual(w.reparse, ['node_modules/x']);
@@ -2874,7 +2874,7 @@ test('PACT-170 C4: git\'s one line on a refusal: the last fatal line, paths made
   assert.match(q.out, /^worktree quiet: left, git refused: it holds changed or untracked files\n {2}git said nothing$/m, q.out);
 
   const wt = process.platform === 'win32' ? 'C:\\Repo\\.claude\\worktrees\\w' : '/repo/.claude/worktrees/w';
-  const paths = [[wt, '.claude/worktrees/w'], [process.platform === 'win32' ? 'C:\\Repo' : '/repo', '<repo>']];
+  const paths: [string, string][] = [[wt, '.claude/worktrees/w'], [process.platform === 'win32' ? 'C:\\Repo' : '/repo', '<repo>']];
   const said = stderr => cleaner.gitSaid(stderr, paths);
   // A child's fetch error comes first, git's own refusal last: the child's line and its credential never print.
   const both = `fatal: unable to access 'https://u:p@h/r/': no\nfatal: '${wt.replace(/\\/g, '/')}' contains modified or untracked files, use --force to delete it\n`;
@@ -2977,7 +2977,7 @@ test('PACT-170 C7: show over 2000 package links does work in line with the links
     pnpm(f.add('big'), n);
     let count = 0;
     // Real-path calls and git starts count too: walkTree calls node:fs's own real-path call on each folder it reaches.
-    const native = realpathSync.native;
+    const native: any = realpathSync.native;
     realpathSync.native = (...a) => {
       count += 1;
       return native(...a);
@@ -3041,7 +3041,7 @@ const withJob = (f, name, short, over = {}) => {
  * answers `list()`; `rm` answers `rm(id)` (exit 0 by default); `stop` removes the status files of its job.
  * `afterBranch` runs after each real `git branch -d`; `failRemove` makes every `git worktree remove` exit 1.
  */
-function sessionIo(t, f, { states = {}, rm, list, claude = true, afterBranch, failRemove } = {}) {
+function sessionIo(t, f, { states = {}, rm, list, claude = true, afterBranch, failRemove }: { states?: Record<string, any>; rm?: any; list?: any; claude?: boolean; afterBranch?: any; failRemove?: any } = {}) {
   const { env, exe } = stopEnv(t, f, { claude });
   const ok = { status: 0, stdout: '', stderr: '' };
   const rec = recording((file, args, opts) => {
@@ -3349,7 +3349,7 @@ test('PACT-184: a claude rm that writes more than a pipe buffer holds still coun
 
 const SETTLED = '  submodules, clean, every commit on a remote; remove passes --force once for them:';
 /** A repository whose main commit holds a submodule `sub`, cloned from a second repository, so its remote-tracking refs hold its commits. */
-function subRepo(t, { gitmodules, prep } = {}) {
+function subRepo(t, { gitmodules, prep }: { gitmodules?: any; prep?: any } = {}) {
   const f = makeRepo(t);
   const src = makeRepo(t);
   prep?.(src);
@@ -3687,7 +3687,7 @@ test('PACT-245 C4: show and remove --yes succeed without ~/.claude or claude on 
   const emptyHome = tempDir(t, 'pact-cleaner-nocl-');
   const gitBin = findGit(f.env);
   assert.ok(gitBin, 'git must be found on PATH');
-  const gitOnlyEnv = { ...f.env };
+  const gitOnlyEnv: Record<string, any> = { ...f.env };
   for (const k of Object.keys(gitOnlyEnv)) if (k.toLowerCase() === 'path') delete gitOnlyEnv[k];
   gitOnlyEnv.PATH = dirname(gitBin);
   assert.equal(findClaude(gitOnlyEnv), null, 'isolated PATH must not contain claude');
@@ -3770,7 +3770,7 @@ test('PACT-267 C3: when git refuses, the branch stays if it moved, if anything e
     // Past every check, so only the tip given to update-ref holds it.
     'a tip moved at the last moment': ['git refused it\n {2}git said: "[^"\n]+"', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'update-ref'],
   };
-  for (const [name, [why, change, fails, at = '-d']] of Object.entries(cases)) {
+  for (const [name, [why, change, fails, at = '-d']] of Object.entries<any[]>(cases)) {
     const f = makeRepo(t);
     behind(f);
     f.add('other');

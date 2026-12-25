@@ -17,6 +17,9 @@ import { REPO } from './text.mts';
 import { longTmp, tempDir } from './tree.mts';
 import { afterImmediates, alive, until } from './wait.mts';
 
+/** What serverArgs takes; the tests leave out the fields a case has no use for. */
+type ServerArgs = Parameters<typeof clef.serverArgs>[0];
+
 const CLEF_PATH = join(REPO, 'pact', 'tools', 'clef.mts');
 const WIN = process.platform === 'win32';
 
@@ -171,14 +174,14 @@ const QUESTIONS = {
 
 // #PACT-106 C1: the list is fixed, with -c 65536 -ub 8192 -b 8192 on every backend.
 test('serverArgs: the list is fixed, the key is a file, and Vulkan adds -ngl 99', () => {
-  const a = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', vulkan: false });
+  const a = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', vulkan: false } as ServerArgs);
   assert.deepEqual(a, ['--host', '127.0.0.1', '--port', '4242', '--api-key-file', '/k/run.key', '--no-webui', '--no-slots', '--cors-origins', 'http://127.0.0.1.invalid', '-c', '65536', '-ub', '8192', '-b', '8192', '-m', '/m/x.gguf']);
-  const v = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', vulkan: true });
+  const v = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', vulkan: true } as ServerArgs);
   assert.deepEqual(v, [...a.slice(0, 10), '-ngl', '99', ...a.slice(10)]);
   assert.ok(!a.includes('--api-key'), 'no key on the command line');
   // Metal offloads as Vulkan does; macOS's CPU key names no device, so Metal is never used.
-  assert.deepEqual(clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', metal: true }), v);
-  const c = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', noDevice: true });
+  assert.deepEqual(clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', metal: true } as ServerArgs), v);
+  const c = clef.serverArgs({ port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf', noDevice: true } as ServerArgs);
   assert.deepEqual(c, [...a.slice(0, 10), '--device', 'none', ...a.slice(10)]);
   assert.ok(!c.includes('-ngl'));
 });
@@ -186,14 +189,14 @@ test('serverArgs: the list is fixed, the key is a file, and Vulkan adds -ngl 99'
 // #PACT-91 C-U11: `-nr` ends the list on a CPU backend, after `--device none`, and never appears on Vulkan or Metal.
 test('serverArgs: a CPU backend ends with -nr, after --device none, and a GPU backend never holds it', () => {
   const base = { port: 4242, keyFile: '/k/run.key', modelPath: '/m/x.gguf' };
-  const cpu = clef.serverArgs({ ...base, cpu: true });
+  const cpu = clef.serverArgs({ ...base, cpu: true } as ServerArgs);
   assert.deepEqual(cpu.slice(-3), ['-m', '/m/x.gguf', '-nr']);
-  assert.deepEqual(cpu.slice(0, -1), clef.serverArgs(base), 'the CPU list is the plain list plus -nr');
-  const mac = clef.serverArgs({ ...base, cpu: true, noDevice: true });
-  assert.deepEqual(mac.slice(0, -1), clef.serverArgs({ ...base, noDevice: true }), 'the macOS CPU list is the no-device list plus -nr');
+  assert.deepEqual(cpu.slice(0, -1), clef.serverArgs(base as ServerArgs), 'the CPU list is the plain list plus -nr');
+  const mac = clef.serverArgs({ ...base, cpu: true, noDevice: true } as ServerArgs);
+  assert.deepEqual(mac.slice(0, -1), clef.serverArgs({ ...base, noDevice: true } as ServerArgs), 'the macOS CPU list is the no-device list plus -nr');
   assert.equal(mac.at(-1), '-nr');
   assert.ok(mac.indexOf('--device') < mac.indexOf('-nr'));
-  for (const gpu of [{ vulkan: true }, { metal: true }, {}]) assert.ok(!clef.serverArgs({ ...base, ...gpu }).includes('-nr'), JSON.stringify(gpu));
+  for (const gpu of [{ vulkan: true }, { metal: true }, {}]) assert.ok(!clef.serverArgs({ ...base, ...gpu } as ServerArgs).includes('-nr'), JSON.stringify(gpu));
 });
 
 // #PACT-91 C-U11: serve passes the setup's backend, so every CPU key (macOS arm64 CPU included) launches with -nr last and no GPU key does.
@@ -426,7 +429,7 @@ test('serve: ends the server and itself after the idle time, removing run.json a
  * check does.
  */
 function testClock() {
-  const c = { at: Date.now(), reads: 0 };
+  const c: Record<string, any> = { at: Date.now(), reads: 0 };
   c.now = () => (c.reads++, c.at);
   c.checked = async () => {
     const n = c.reads;
@@ -720,7 +723,7 @@ async function stopFixture(f) {
 
 /** Seconds an ensure waits for ready: the most it takes, so it only ends a hang. */
 const LONG_WAIT = 60;
-const ensure = (f, o = {}) => clef.ensure({ dir: f.dir, ...o, supervisorCommand: o.supervisorCommand ?? wrapperFor(f) });
+const ensure = (f, o: Record<string, any> = {}): Promise<any> => clef.ensure({ dir: f.dir, ...o, supervisorCommand: o.supervisorCommand ?? wrapperFor(f) });
 
 /** A live process that is not a supervisor, ended when the fixture is. */
 function sleeperProcess(f) {
@@ -901,7 +904,7 @@ test('sweepOrphans: ends a process whose exe lies under runtime/ and whose paren
     return t.skip('this machine cannot make a link');
   }
   const killed = [];
-  const ended = clef.sweepOrphans({ dir: f.dir, procRoot: proc, kill: pid => killed.push(pid), liveSupervisorPid: 555 });
+  const ended = clef.sweepOrphans({ dir: f.dir, procRoot: proc, kill: (pid): any => killed.push(pid), liveSupervisorPid: 555 });
   assert.deepEqual([...ended].sort(), [101, 102, 108]);
   assert.deepEqual(killed.sort(), [101, 102, 108]);
 });
@@ -910,7 +913,7 @@ test('sweepOrphans: ends a process whose exe lies under runtime/ and whose paren
 test('a full setup is served from the full model file, and main refuses a variant change while that supervisor runs', async t => {
   const f = fixture(t);
   f.stoppers.push(() => stopFixture(f));
-  const full = clef.paths(f.dir, clef.SERVER, clef.MODELS.full).model;
+  const full = clef.paths(f.dir, clef.SERVER, clef.MODELS.full as any).model;
   writeFileSync(full, 'x');
   writeFileSync(f.p.setup, JSON.stringify({ ...JSON.parse(readFileSync(f.p.setup, 'utf8')), model: clef.MODELS.full.sha256, variant: 'full' }));
   await startServe(t, f);
@@ -918,7 +921,7 @@ test('a full setup is served from the full model file, and main refuses a varian
   const { args } = await f.recorded();
   assert.equal(args[args.indexOf('-m') + 1], full);
   const out = [];
-  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, platform: 'win32', arch: 'x64', exists: () => true, out: l => out.push(l) };
+  const base: any = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, platform: 'win32', arch: 'x64', exists: () => true, out: l => out.push(l) };
   assert.equal(await clef.main(['setup', '--variant', 'flash', '--yes'], base), 2);
   assert.equal(out.at(-1), 'RESULT: refused clef-running');
 });
@@ -928,7 +931,7 @@ test('a full setup is served from the full model file, and main refuses a varian
 test('main: setup refuses clef-running while a supervisor is live, on Linux without /usr/bin/setpriv too, before any fetch', async t => {
   const f = fixture(t);
   f.stoppers.push(() => stopFixture(f));
-  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome };
+  const base: any = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome };
   const out = [];
   // #PACT-92 C-U6: with nothing running, setup's plan on Linux without setpriv gets past every check of main's own. A host with no glibc is refused for that, by the plan.
   const code = await clef.main(['setup'], { ...base, platform: 'linux', arch: 'x64', exists: () => false, free: Number.MAX_SAFE_INTEGER, out: l => out.push(l) });
@@ -954,7 +957,7 @@ test('main: setup refuses clef-running while a supervisor is live, on Linux with
 test('main: ensure, status, stop and remove run from the clef folder (remove from its parent), and ensure prints one JSON line', async t => {
   const f = fixture(t);
   const moved = [];
-  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: d => moved.push(d), account: f.cfgHome };
+  const base: any = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: d => moved.push(d), account: f.cfgHome };
   const out = [];
   writeFileSync(f.p.setup, '{');
   assert.equal(await clef.main(['ensure'], { ...base, out: l => out.push(l) }), 3);
@@ -1057,7 +1060,7 @@ test('ensure: with --wait N and a supervisor that is already starting, it waits 
   assert.equal(live.health.ready, false);
   assert.equal((await ensure(f, { wait: 0 })).out.state, 'starting');
   // The stub turns ready only once this ensure's first check has found it not ready, so a ready answer shows ensure waited.
-  let firstSaw;
+  let firstSaw: any;
   const waiting = ensure(f, { wait: LONG_WAIT, liveCheck: async dir => (firstSaw = await clef.liveSupervisor(dir)) });
   await until(() => firstSaw, 'ensure checks the supervisor');
   assert.equal(firstSaw.health.ready, false);
@@ -1106,11 +1109,11 @@ test('ensure: the orphan sweep runs only while it holds run.lock', async t => {
   }
   const killed = [];
   writeFileSync(f.run.lock, `${process.pid}\n`);
-  await ensure(f, { wait: 0, platform: 'linux', procRoot: proc, kill: p => killed.push(p) });
+  await ensure(f, { wait: 0, platform: 'linux', procRoot: proc, kill: (p): any => killed.push(p) });
   assert.deepEqual(killed, [], 'someone else holds the lock: nothing is ended');
   clefRm(f.run.lock);
   f.stoppers.push(() => stopFixture(f));
-  await ensure(f, { wait: LONG_WAIT, platform: 'linux', procRoot: proc, kill: p => killed.push(p) });
+  await ensure(f, { wait: LONG_WAIT, platform: 'linux', procRoot: proc, kill: (p): any => killed.push(p) });
   assert.deepEqual(killed, [201], 'holding the lock: the orphan is ended');
 });
 
@@ -1190,7 +1193,7 @@ for (const [what, cfg, asked] of [
   ['answers 200 whatever the key', { anyBearer: true }, ['none']],
   ['takes any key', { stranger: 'any key' }, ['none', 'wrong']],
   ['refuses every key', { stranger: 'no key' }, ['none', 'wrong', 'right']],
-]) {
+] as [string, Record<string, any>, string[]][]) {
   test(`serve: a program that ${what} is never ready`, async t => {
     const propsLog = join(fixtureDir(t), 'props.txt');
     const f = fixture(t, { ...cfg, propsLog });
@@ -1322,7 +1325,7 @@ test('ensure: a caller that saw no supervisor, then finds the lock free, starts 
   // This caller's first check ran just before the supervisor wrote run.json; the check is held back to that moment.
   let checks = 0;
   const launches = [];
-  const r = await clef.ensure({
+  const r: any = await clef.ensure({
     dir: f.dir,
     wait: 0,
     liveCheck: dir => (checks++ === 0 ? null : clef.liveSupervisor(dir)),
@@ -1405,7 +1408,7 @@ test('main: a stop or a remove that leaves things as they were ends in RESULT: f
 
 /** A fake keeper process: its sends are recorded, and a send's callback runs on the next turn. */
 function fakeProc() {
-  const p = new EventEmitter();
+  const p: any = new EventEmitter();
   p.sent = [];
   p.exits = [];
   p.send = (m, cb) => {
@@ -1418,7 +1421,7 @@ function fakeProc() {
 }
 /** A fake server child that records the signals it is sent. */
 function fakeServer(pid = 4242) {
-  const c = new EventEmitter();
+  const c: any = new EventEmitter();
   c.pid = pid;
   c.signals = [];
   c.kill = sig => c.signals.push(sig);
@@ -1427,15 +1430,15 @@ function fakeServer(pid = 4242) {
 const MSG = { file: '/r/llama-server', args: ['--x'], cwd: '/r', env: { PATH: '/usr/bin:/bin' } };
 
 test('keep: refuses clef-keep without an IPC channel', () => {
-  const p = new EventEmitter();
+  const p: any = new EventEmitter();
   assert.throws(() => clef.keep({ proc: p }), e => e instanceof clef.Refused && e.code === 'clef-keep');
 });
 
 test('keep: spawns what the one message names, sends {pid}, and on the server\'s exit leaves only from {gone}\'s send callback', async () => {
   const p = fakeProc();
   const srv = fakeServer();
-  let spawned;
-  clef.keep({ proc: p, spawnFn: (file, args, o) => ((spawned = { file, args, o }), srv) });
+  let spawned: any;
+  clef.keep({ proc: p, spawnFn: (file: any, args: any, o?: any): any => ((spawned = { file, args, o }), srv) });
   p.emit('message', MSG);
   assert.deepEqual([spawned.file, spawned.args, spawned.o.cwd, spawned.o.env, spawned.o.shell], [MSG.file, MSG.args, MSG.cwd, MSG.env, false]);
   assert.deepEqual(spawned.o.stdio, ['ignore', 'inherit', 'inherit']);
@@ -1563,7 +1566,7 @@ test('main: keep without an IPC channel refuses clef-keep and works out no folde
   assert.equal(code, 2);
   assert.equal(out.at(-1), 'RESULT: refused clef-keep');
   // From a command line there is no message to act on, so no program is started.
-  const children = () => process._getActiveHandles().filter(h => h.constructor?.name === 'ChildProcess').length;
+  const children = () => (process as any)._getActiveHandles().filter(h => h.constructor?.name === 'ChildProcess').length;
   const before = children();
   await clef.main(['keep'], { out: () => {}, chdir: () => assert.fail('no folder work') });
   assert.equal(children(), before, 'no child process was started');
@@ -1598,7 +1601,7 @@ test('serve on the keeper line: the keeper is forked in serveEnv\'s environment,
   for (const platform of new Set([process.platform, 'linux'])) {
     const f = fixture(t);
     const env = { ...process.env, ...POISON, CLAUDE_CONFIG_DIR: f.cfgHome };
-    let seen;
+    let seen: any;
     await startServe(t, f, { ...KEEPER, platform, env, onKeeperOptions: o => (seen = o) });
     await ready(f);
     const named = Object.keys(clef.serveEnv(env, platform, f.p.runtime)).filter(k => platform !== 'linux' || k !== 'LD_LIBRARY_PATH');
@@ -1611,7 +1614,7 @@ test('serve on the keeper line: the keeper is forked in serveEnv\'s environment,
 });
 
 // #PACT-82 C-M5: the darwin rows of setup.json reach the server's arguments through serve.
-for (const [row, backend, flags] of [['darwin-arm64-cpu', 'cpu', ['--device', 'none']], ['darwin-arm64-metal', 'metal', ['-ngl', '99']]]) {
+for (const [row, backend, flags] of [['darwin-arm64-cpu', 'cpu', ['--device', 'none']], ['darwin-arm64-metal', 'metal', ['-ngl', '99']]] as [string, string, string[]][]) {
   test(`serve: a ${row} setup gives the server ${flags.join(' ')}`, async t => {
     const f = fixture(t);
     const a = clef.SERVER.archives[row];
@@ -1690,7 +1693,7 @@ test('serve on the keeper line: the idle time ends the server, counted from read
 
 test('serve on the keeper line: a missing server executable leaves run.fail (exit) and no keeper', async t => {
   const f = fixture(t);
-  await assert.rejects(clef.serve({ dir: f.dir, exe: join(f.root, 'no-such-server'), pdeathsig: false, idleMs: 60_000, checkMs: 60_000, pollMs: 50, ...KEEPER, keeperPidMs: 5000 }), e => e.code === 'clef-setup');
+  await assert.rejects(clef.serve({ dir: f.dir, exe: join(f.root, 'no-such-server'), pdeathsig: false, idleMs: 60_000, checkMs: 60_000, pollMs: 50, ...KEEPER, keeperPidMs: 5000 }), (e: any) => e.code === 'clef-setup');
   assert.ok(existsSync(f.run.fail));
   assert.equal(existsSync(f.run.key), false);
 });
@@ -1730,7 +1733,7 @@ async function startWithoutSetpriv(t) {
 // #PACT-92 C-U5
 test('Linux without setpriv: a sweep leaves a live supervisor\'s server, and a supervisor killed outright leaves no server behind', { skip: NOT_LINUX }, async t => {
   const { f, run } = await startWithoutSetpriv(t);
-  const sweep = liveSupervisorPid => clef.sweepOrphans({ dir: f.dir, kill: () => {}, liveSupervisorPid });
+  const sweep = liveSupervisorPid => clef.sweepOrphans({ dir: f.dir, kill: (): any => {}, liveSupervisorPid });
   assert.deepEqual(sweep(run.pid), [], 'its grandparent is the live supervisor');
   assert.deepEqual(sweep(null), [run.serverPid], 'the sweep does see this server: with no supervisor named it would end it');
   process.kill(run.pid, 'SIGKILL');
@@ -1771,7 +1774,7 @@ test('Linux without setpriv: with the supervisor and the keeper both killed, ens
   clefRm(f.run.lock);
   // The keyed probe, its kill only recorded, so the orphan is still there for the /proc sweep.
   const keyed = [];
-  assert.deepEqual(await clef.sweepServer({ dir: f.dir, boundMs: 60_000, kill: p => keyed.push(p) }), { result: 'ended', pid: run.serverPid });
+  assert.deepEqual(await clef.sweepServer({ dir: f.dir, boundMs: 60_000, kill: (p): any => keyed.push(p) }), { result: 'ended', pid: run.serverPid });
   assert.deepEqual(keyed, [run.serverPid]);
   assert.equal((await ensure(f, { wait: LONG_WAIT, line, kill, supervisorCommand })).out.state, 'ready');
   assert.deepEqual(ended, [run.serverPid], 'the /proc sweep ended it');
@@ -1831,12 +1834,12 @@ test('sweep: an orphan is ended only after it refuses no key and a wrong key and
 for (const [label, cfgExtra, rec, asked] of [
   ['whose listener takes any key', { stranger: 'any key' }, {}, ['none', 'wrong']],
   ['dated before boot', {}, { started: new Date(0).toISOString() }, []],
-]) {
+] as [string, Record<string, any>, Record<string, any>, any[]][]) {
   test(`sweep: a record ${label} ends nothing and is removed`, async t => {
     const f = fixture(t);
     const o = await orphan(f, cfgExtra, rec);
     const killed = [];
-    const r = await clef.sweepServer({ dir: f.dir, boundMs: 0, kill: p => killed.push(p) });
+    const r = await clef.sweepServer({ dir: f.dir, boundMs: 0, kill: (p): any => killed.push(p) });
     assert.equal(r.result, 'dropped');
     assert.deepEqual(killed, []);
     assert.deepEqual(o.props(), asked, 'the run\'s key never went out');
@@ -1884,7 +1887,7 @@ test('sweep: a live pid whose port stays closed for 2 s ends nothing and is remo
   // The sweep's own clock and pause, so the 2 s pass on the clock it reads and the test spends none of them.
   let clock = Date.now();
   const t1 = clock;
-  const sweep = clef.sweepServer({ dir: f.dir, boundMs: 5000, kill: p => killed.push(p), now: () => clock, pause: async ms => { clock += ms; } });
+  const sweep = clef.sweepServer({ dir: f.dir, boundMs: 5000, kill: (p): any => killed.push(p), now: () => clock, pause: async ms => { clock += ms; } });
   assert.equal((await sweep).result, 'dropped');
   assert.ok(clock - t1 >= 2000, 'it waited the 2 s');
   assert.ok(clock - t1 < 3000, 'and not much past them');
@@ -1919,7 +1922,7 @@ test('remove --yes on the keeper line: an orphan is swept and ended, then the fo
 test('main: setup on the keeper line (macOS, and Linux without setpriv) refuses clef-orphan while a recorded server is still loading, before any fetch', async t => {
   const f = fixture(t);
   const o = await orphan(f, { propsNotReady: true });
-  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, orphanWaitMs: 0 };
+  const base: any = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, orphanWaitMs: 0 };
   const machines = [{ platform: 'darwin', arch: 'arm64', exists: () => true }, { platform: 'linux', arch: 'x64', exists: p => p !== '/usr/bin/setpriv' }];
   for (const machine of machines) {
     for (const argv of [['setup', '--yes'], ['setup']]) {
@@ -1937,7 +1940,7 @@ test('main: setup on the keeper line (macOS, and Linux without setpriv) refuses 
 test('main: setup --yes on macOS sweeps an old server with a 60 second bound', async t => {
   const f = fixture(t);
   const seen = [];
-  const base = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, platform: 'darwin', arch: 'arm64', exists: () => true, out: () => {} };
+  const base: any = { env: { CLAUDE_CONFIG_DIR: f.cfgHome }, cwd: tempDir(t, 'clef-start-'), chdir: () => {}, transport: { request: () => { throw new Error('a request was made'); } }, account: f.cfgHome, platform: 'darwin', arch: 'arm64', exists: () => true, out: () => {} };
   assert.equal(await clef.main(['setup', '--yes'], { ...base, sweep: async o => (seen.push(o.boundMs), { result: 'kept', pid: 1 }) }), 2);
   assert.deepEqual(seen, [60_000]);
   assert.equal(await clef.main(['setup', '--yes'], { ...base, orphanWaitMs: 300, sweep: async o => (seen.push(o.boundMs), { result: 'kept', pid: 1 }) }), 2);
@@ -1973,7 +1976,7 @@ test('main: on macOS, serve from the runtime folder named in another case is acc
 // every test has ended, ends it, and fails the file, so a leak fails fast with its name instead of holding the job.
 after(async () => {
   const own = new Set([process.stdin, process.stdout, process.stderr]);
-  const open = () => process._getActiveHandles().filter(h => !own.has(h) && (h.constructor?.name === 'ChildProcess' || (h.constructor?.name === 'Socket' && !h.destroyed)));
+  const open = () => (process as any)._getActiveHandles().filter(h => !own.has(h) && (h.constructor?.name === 'ChildProcess' || (h.constructor?.name === 'Socket' && !h.destroyed)));
   // A process a test has just ended can take a moment to be reaped; one still open at HANG_MS is a leak, named below.
   await until(() => !open().length, 'every child and pipe the tests opened is closed').catch(() => {});
   const left = open();
