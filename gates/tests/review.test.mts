@@ -27,7 +27,7 @@ function inputs(t) {
   return { rules, diff, rulesFile: join(d, 'CLAUDE.md'), diffFile: join(d, 'config.diff') };
 }
 
-function review(t, folder, home?, { fault, faultDir, own } = {}) {
+function review(t, folder, home?, { fault, faultDir, own }: { fault?: any; faultDir?: any; own?: any } = {}) {
   const i = inputs(t);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
@@ -132,7 +132,7 @@ for (const [label, make] of [
       return join(home, '.pact', 'deep', 'review');
     },
   ],
-]) {
+] as [string, (...args: any[]) => any][]) {
   test(`bad case: ${label} refuses, and a folder the run created is removed`, t => {
     const base = tempDir(t);
     const home = join(base, 'home');
@@ -254,7 +254,7 @@ function outwardClaude(t) {
 
 function reviewAs(t, fakeHome, folder) {
   const i = inputs(t);
-  const env = { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [REVIEW, folder, tempDir(t, 'pact-review-home-'), i.rulesFile, i.diffFile], { encoding: 'utf8', env });
   return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr };

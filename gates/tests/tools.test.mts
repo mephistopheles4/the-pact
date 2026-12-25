@@ -13,7 +13,7 @@ import { TOOLS_WITHOUT_PART } from '../render-core.mjs';
 import { pactData } from '../../builder/build.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { stage } from './payload.mts';
-import { REPO, assertFails, assertPasses, moduleResult, withoutOpenMarks } from './text.mts';
+import { type Row, REPO, assertFails, assertPasses, moduleResult, withoutOpenMarks } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const TOOL = 'pact/tools/poster.mjs';
@@ -36,7 +36,7 @@ test('the pact tool list is the fixed names, and it and the module list are froz
     const r = runSeamA(stage(t, tree), undefined, { tools: 'poster' });
     return moduleResult(r.code, r.stdout, r.stderr);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'subfolder', plant: t => ({ ...t, 'pact/tools/more/poster.mjs': GOOD }), fails: ['tool-path'], why: 'a tool is exactly pact/tools/<name>.mjs' },
     { id: 'unlisted-name', plant: t => ({ ...t, 'pact/tools/sender.mjs': GOOD }), fails: ['tool-file-name'], why: 'a second tool needs a gate change' },
     { id: 'not-a-module', plant: t => ({ ...t, 'pact/tools/poster.md': GOOD }), fails: ['tool-file-name'], why: 'only a .mjs file is a tool' },
@@ -172,7 +172,7 @@ function renderWith(t, config, { source = SOURCE, out = tempDir(t, 'pact-render-
     const r = renderWith(t, config);
     return moduleResult(r.code, r.stdout, r.stderr);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'not-a-list', plant: () => ({ config: '{"schema": 1, "tools": "poster"}' }), fails: ['config-tools'], why: 'a list, not one name' },
     { id: 'an-object', plant: () => ({ config: '{"schema": 1, "tools": {"poster": true}}' }), fails: ['config-tools'], why: 'a list, not a map' },
     { id: 'unknown-name', plant: () => ({ config: '{"schema": 1, "tools": ["sender"]}' }), fails: ['config-tools'], why: 'a name that is not a pact tool' },
@@ -265,7 +265,7 @@ test('a project configuration may not hold tools', t => {
     const r = renderWith(t, config);
     return moduleResult(r.code, r.stdout, r.stderr);
   };
-  const rows = [{ id: 'unknown-model', plant: () => ({ config: '{"schema": 1, "decision-model": "clef"}' }), fails: ['config-decision-model'], says: /decision-model must be clef-flash or clef-full/, why: 'two names and no other' }];
+  const rows: Row[] = [{ id: 'unknown-model', plant: () => ({ config: '{"schema": 1, "decision-model": "clef"}' }), fails: ['config-decision-model'], says: /decision-model must be clef-flash or clef-full/, why: 'two names and no other' }];
   test('render decision-model key: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`render decision-model key: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('render decision-model key: base passes after the rows', async t => assertPasses(await run(base(), t)));

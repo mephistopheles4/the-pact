@@ -39,7 +39,7 @@ function setup(t, used = 0, { deps = true, loader = true } = {}) {
 
 /** Run the hook for `input`; the window argument is 400000 unless `window` is given, and `env` adds to a clean environment. */
 function run(ctx, input, { window = '400000', env = {} } = {}) {
-  const clean = { ...process.env, ...env };
+  const clean: NodeJS.ProcessEnv = { ...process.env, ...env };
   delete clean.NODE_OPTIONS;
   if (!('CLAUDE_CODE_AUTO_COMPACT_WINDOW' in env)) delete clean.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
   const r = spawnSync(process.execPath, [ctx.script, window], { input: typeof input === 'string' ? input : JSON.stringify({ session_id: SID, transcript_path: ctx.transcript, cwd: ctx.cwd, ...input }), encoding: 'utf8', env: clean });

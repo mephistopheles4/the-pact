@@ -18,7 +18,7 @@ const { main } = await import(pathToFileURL(join(REPO, 'bin', 'pact.mjs')).href)
 async function bootstrap(t, repo, dir, { tty = false, answer = 'no', choice = ['--default'], env: extra = {}, argv = [] } = {}) {
   const lines = [];
   const prompts = [];
-  const env = { ...process.env, ...extra };
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
   delete env.NODE_OPTIONS;
   const code = await main({
     argv: [...choice, '--home', dir, ...argv],

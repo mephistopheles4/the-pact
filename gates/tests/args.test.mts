@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readArgs } from '../../pact/tools/args.mts';
 
-const types = { post: 'string', 'dry-run': 'boolean' };
+const types: Record<string, 'string' | 'boolean'> = { post: 'string', 'dry-run': 'boolean' };
 
 test('readArgs: an option is --name as its own word, its value the next word, whatever that word starts with unless the caller says', () => {
   assert.deepEqual(readArgs(['--post', '--dry-run', '--dry-run'], types), [{ name: 'post', value: '--dry-run', inline: false, at: 0 }, { name: 'dry-run', value: undefined, inline: false, at: 2 }]);

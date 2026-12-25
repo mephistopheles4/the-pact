@@ -17,7 +17,7 @@ const SOURCE = join(REPO, 'pact', 'rules.md');
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 
 /** Run the renderer on `src` into a fresh output folder (or `out`), against an empty home folder (or `home`). */
-function render(t, src, { out, args, home } = {}) {
+function render(t, src, { out, args, home }: { out?: any; args?: any; home?: any } = {}) {
   const dir = out ?? tempDir(t, 'pact-render-out-');
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
@@ -43,7 +43,7 @@ function refusedWith(r, rule) {
 /** The whole tree under `root`: each path, and each file's hash. */
 function treeState(root) {
   return readdirSync(root, { recursive: true, withFileTypes: true })
-    .map(e => {
+    .map((e: any) => {
       const p = join(e.parentPath ?? e.path, e.name);
       return `${e.isFile() ? 'file' : e.isDirectory() ? 'dir' : 'other'} ${p.slice(root.length)} ${e.isFile() ? sha256(readFileSync(p)) : ''}`;
     })

@@ -249,7 +249,7 @@ test('a configuration with skills: the dry run lists them by repo and says this 
   const repo = sharedRepo();
   const h = home(t);
   const pin = 'c'.repeat(40);
-  writeFileSync(configPath(h), JSON.stringify({ ...JSON.parse(EXAMPLE), skills: [{ repo: 'someone/skills', commit: pin, paths: ['skills/alpha', 'skills/beta'] }] }));
+  writeFileSync(configPath(h), JSON.stringify({ ...JSON.parse(EXAMPLE as any), skills: [{ repo: 'someone/skills', commit: pin, paths: ['skills/alpha', 'skills/beta'] }] }));
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   const lines = dry.stdout.replaceAll('\r\n', '\n').split('\n');
@@ -404,7 +404,7 @@ for (const [what, config, next, block] of [
   ['an app entry that takes another app\'s path', { harnesses: { install: ['claude', 'mine'], own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.claude/CLAUDE.md' } }] } }, /^NEXT: give your own app entry paths no other app uses .*~\/\.pact\/config\.json/m],
   ['an app-only block never closed', { edits: [{ mark: 'moves', op: 'replace', file: 'moves.md' }] }, /^NEXT: close each pact:if .*~\/\.pact\/blocks/m, '<!-- pact:if subagents -->\nMine.\n'],
   ['a rules cap too small', { harnesses: { own: [{ id: 'claude', rules: { path: '~/.claude/CLAUDE.md', cap: 100 } }] } }, /^NEXT: shorten .*rules\.cap if ~\/\.pact\/config\.json/m],
-]) {
+] as [string, Record<string, any>, RegExp, string?][]) {
   test(`bad case: ${what} in the configuration refuses a dry run, and its next step is to fix that file`, async t => {
     const h = home(t);
     writeFileSync(configPath(h), JSON.stringify({ schema: 1, ...config }));

@@ -111,7 +111,7 @@ test('C10: the tree check holds no quote, so either shell passes it on unchanged
 
 test('C10: the tree check takes the folder from its last argument, so a session that pipes the script to node gets the same record, and a run naming no folder fails', t => {
   const { root, main } = repos(t);
-  const away = { cwd: root, env: env(), encoding: 'utf8' };
+  const away = { cwd: root, env: env(), encoding: 'utf8' } as const;
   const piped = spawnSync(process.execPath, ['-', main], { ...away, input: script() });
   assert.equal(piped.status, 0, piped.stderr);
   assert.equal(piped.stdout, record(main));

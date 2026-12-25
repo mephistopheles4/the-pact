@@ -89,7 +89,7 @@ for (const [name, dirty] of [
       writeFileSync(p, was);
     },
   ],
-]) {
+] as [string, (...args: any[]) => any][]) {
   test(`node: ${name} makes the tree dirty: the dry run says so, and --apply refuses`, t => {
     const repo = makeRepo(t);
     dirty(repo);

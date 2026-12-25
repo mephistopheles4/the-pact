@@ -200,7 +200,7 @@ test('the key store reads, writes and deletes through the package under the D9 n
   bad.sec.items.set(T, 'not base64!');
   assert.throws(() => bad.store.read(T), isStore);
   bad.io.spawn = () => ({ status: 1, stdout: '', stderr: SECRET });
-  for (const call of [() => bad.store.read(T), () => bad.store.write(T, bytes), () => bad.store.delete(T)]) assert.throws(call, e => isStore(e) && !String(e.stack).includes(SECRET));
+  for (const call of [() => bad.store.read(T), () => bad.store.write(T, bytes), () => bad.store.delete(T)]) assert.throws(call, (e: any) => isStore(e) && !String(e.stack).includes(SECRET));
 
   const lin = world('linux');
   lin.store.write(T, bytes);
@@ -216,11 +216,11 @@ test('the key store reads, writes and deletes through the package under the D9 n
   // An error the package throws is the fixed store refusal: its message, which here carries a secret, is dropped.
   for (const platform of ['win32', 'linux']) {
     // Each failing call is paired with the store call that reaches it, on a stored item, so a swallowed error fails the test.
-    for (const [op, call] of [['getSecret', s => s.read(T)], ['setSecret', s => s.write(T, bytes)], ['deleteCredential', s => s.delete(T)]]) {
+    for (const [op, call] of [['getSecret', s => s.read(T)], ['setSecret', s => s.write(T, bytes)], ['deleteCredential', s => s.delete(T)]] as [string, (...args: any[]) => any][]) {
       const w = world(platform);
       w.store.write(T, bytes);
       w.kr.fail.add(op);
-      assert.throws(() => call(w.store), e => isStore(e) && !String(e.stack).includes(SECRET), `${platform} ${op}`);
+      assert.throws(() => call(w.store), (e: any) => isStore(e) && !String(e.stack).includes(SECRET), `${platform} ${op}`);
     }
   }
 });
@@ -290,7 +290,7 @@ for (const platform of ['linux']) {
     assert.equal(NEW(w).get(), null);
 
     // A failed half of write or delete refuses store, so the caller never sees a forget done with a copy left.
-    for (const [op, call] of [['setSecret', s => s.write(T, b)], ['deleteCredential', s => s.delete(T)]]) {
+    for (const [op, call] of [['setSecret', s => s.write(T, b)], ['deleteCredential', s => s.delete(T)]] as [string, (...args: any[]) => any][]) {
       w = world(platform);
       OLD[platform](w).set(a);
       NEW(w).set(a);
@@ -298,7 +298,7 @@ for (const platform of ['linux']) {
       assert.throws(() => call(w.store), isStore, op);
     }
     // The old half fails: store refuses, and the new name is untouched, since the old name goes first.
-    for (const [op, call] of [['store', s => s.write(T, b)], ['clear', s => s.delete(T)]]) {
+    for (const [op, call] of [['store', s => s.write(T, b)], ['clear', s => s.delete(T)]] as [string, (...args: any[]) => any][]) {
       w = world(platform);
       OLD[platform](w).set(a);
       NEW(w).set(a);

@@ -3,16 +3,17 @@
 // counts them, so a test compares the count at one size with the count at twice it.
 import { Session } from 'node:inspector';
 
+type Cost = [object, string, (on: any, args: any[], result?: any) => number];
 /** The native calls that read or build text or a list, each with the characters or items one call goes through at most. */
-const COSTS = [
+const COSTS: Cost[] = [
   [String.prototype, 'indexOf', (s, [part, from = 0], r) => (r === -1 ? s.length : r + part.length) - Math.min(from, s.length)],
   [String.prototype, 'includes', (s, [, from = 0]) => s.length - Math.min(from, s.length)],
   [String.prototype, 'lastIndexOf', (s, [, from = s.length], r) => Math.min(from, s.length) - Math.max(r, 0)],
-  ...['slice', 'substring', 'toLowerCase', 'toUpperCase', 'trim', 'trimStart', 'trimEnd', 'repeat'].map(name => [String.prototype, name, (_s, _args, r) => r.length]),
-  ...['split', 'replaceAll'].map(name => [String.prototype, name, s => s.length]),
+  ...['slice', 'substring', 'toLowerCase', 'toUpperCase', 'trim', 'trimStart', 'trimEnd', 'repeat'].map((name): Cost => [String.prototype, name, (_s, _args, r) => r.length]),
+  ...['split', 'replaceAll'].map((name): Cost => [String.prototype, name, s => s.length]),
   [Array.prototype, 'indexOf', (list, [, from = 0], r) => (r === -1 ? list.length : r + 1) - Math.min(from, list.length)],
   [Array.prototype, 'includes', (list, [, from = 0]) => list.length - Math.min(from, list.length)],
-  ...['slice', 'concat', 'splice', 'join'].map(name => [Array.prototype, name, (_list, _args, r) => r.length]),
+  ...['slice', 'concat', 'splice', 'join'].map((name): Cost => [Array.prototype, name, (_list, _args, r) => r.length]),
 ];
 
 /**
@@ -26,7 +27,7 @@ export async function countWork(url) {
   const session = new Session();
   session.connect();
   const post = (method, params?) => {
-    let answer;
+    let answer: any;
     session.post(method, params, (e, result) => {
       if (e) throw e;
       answer = result;
