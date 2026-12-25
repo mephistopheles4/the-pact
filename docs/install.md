@@ -1913,18 +1913,24 @@ otherwise:
 | `.codex/hooks.json`, `.gemini/config/hooks.json` | copy it back, once you have read it; if it was `absent`, take out the pact's hooks, as step 5 says |
 | `.pact/gh-app-<harness>.gitconfig` | change only the part down to the `# pact: the lines below are yours` line, to match the backup's copy, or, if it was `absent`, take that part out; *not in the record* |
 | `.codex/config.toml` | never copy it back, which would undo what you or Codex wrote since, such as a tighter approval setting. Change only the pact's entries to match the backup's copy: the keys the pact set under `[shell_environment_policy.set]` (your record lists them), `allow_login_shell`, an older install's `shell_environment_policy.ignore_default_excludes` line, and the `.pact/handoffs` path in `writable_roots` |
-| `.gemini/config/config.json` | never copy it back, since Antigravity keeps your own grants in it. In `userSettings.globalPermissionGrants.allow`, change only the grants that name a `.pact` path or `gh app-auth`, and the `read_file` ones for `.pact` and Node's folder, to match the backup's copy; *not in the record* on Windows |
+| `.gemini/config/config.json` | never copy it back, since Antigravity keeps your own grants in it. In `userSettings.globalPermissionGrants.allow`, change only the grants that name a `.pact` path or `gh app-auth`, and the `read_file` ones for `.pact` and Node's folder, to match the backup's copy, once you have read it. Stop on a grant that neither you nor the pact set; *not in the record* on Windows |
 | `.gemini/antigravity-cli/settings.json` | never copy it back: change only the same grants, in `permissions.allow`, and `statusLine`, to match the backup's copy, once you have read it. Stop on a `statusLine` command or a grant that neither you nor the pact set; *not in the record* when it holds the grants alone |
 | `.config/gh/extensions/gh-app-auth/config.yml` | copy it back; if it was `absent`, delete it. It is gh-app-auth's settings for Antigravity's app; *not in the record* |
 
 With agent-identity on, gh also holds the program gh-app-auth, which no backup
 copies. To take it out, run `gh extension remove app-auth`.
 
-**Full uninstall.** First set `agent-identity` to `false` and `tools` to `[]` in
-`~/.pact/config.json`, and apply. That takes out what your record doesn't list:
-Codex's two rules files, which let commands run with no prompt, Antigravity's
-grants, and the agent-identity step's files but gh-app-auth's own, which stay
-([Turning it off](agent-identity.md#turning-it-off)). If you can't apply, go
+**Full uninstall.** If you use `signet` or `linear-app`, first run its `forget`
+for each provider ([signet](signet.md), [linear-app](linear-app.md)), since the
+next step deletes the tool that clears its saved login. Then set
+`agent-identity` to `false` and `tools` to `[]` in `~/.pact/config.json`, and
+apply. That takes out what your record doesn't list: Codex's two rules files,
+which let commands run with no prompt, Antigravity's command grants, and the
+agent-identity step's files but gh-app-auth's own, which stay
+([Turning it off](agent-identity.md#turning-it-off)). Check that both rules
+files are gone, and delete by hand one you reach through a link, which the
+install leaves. Antigravity's `read_file` grants go as the two rows for its
+settings files say. If you can't apply, go
 through each path marked *not in the record* in
 [What a backup can list](#what-a-backup-can-list) by hand, as its row says for
 one that was `absent`. Then pick the oldest backup that lists `install.json` as

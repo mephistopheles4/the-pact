@@ -144,10 +144,10 @@ test('PACT-470: every file an install with everything on changes, the identity s
   assert.deepEqual([...new Set(shared)].filter(p => !paths.includes(p)), []);
   for (const p of new Set(shared)) assert.ok(entries.some(e => e.path === p), `${p} is in the manifest`);
 
-  // Full uninstall's first apply takes out what no record lists: Codex's rules files and Antigravity's grants.
+  // Full uninstall's first apply takes out what no record lists: Codex's rules files and Antigravity's command grants.
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify({ ...ON, tools: [], settings: { ...ON.settings, 'agent-identity': false } }));
-  passed(await applyBoundInProcess(sharedRepo(), h, ENV));
-  for (const rel of ['.codex/rules/pact-cleaner.rules', '.codex/rules/pact-identity.rules']) assert.ok(before.has(rel) || !existsSync(at(h, rel)), rel);
+  assert.deepEqual(await unlisted(h, async () => passed(await applyBoundInProcess(sharedRepo(), h, ENV))), []);
+  for (const rel of ['.codex/rules/pact-cleaner.rules', '.codex/rules/pact-identity.rules']) assert.ok(!existsSync(at(h, rel)), rel);
   for (const rel of [core.ANTIGRAVITY_CONFIG_REL, core.AG_CLI_SETTINGS]) assert.doesNotMatch(readFileSync(at(h, rel), 'utf8'), /gh app-auth|poster/, rel);
 
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify(OFF));
