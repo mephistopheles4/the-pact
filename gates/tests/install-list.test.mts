@@ -270,7 +270,7 @@ test('PACT-470: a file only the identity step writes, reached through a link, is
 test('PACT-473: with agent-identity off, each file that keeps its permissions is named with what to do, and the install still passes', async t => {
   const h = fullHome(t);
   const rel = core.CODEX_IDENTITY_RULES_REL;
-  const warned = (r: { stdout: string }) => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} is not removed`) && l.includes('delete it by hand'));
+  const warned = (r: { stdout: string }) => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} stays`) && l.includes('delete it by hand'));
   passed(await applyBoundInProcess(sharedRepo(), h, ENV));
   writeFileSync(at(h, rel), 'left\n');
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify(OFF));
@@ -308,4 +308,34 @@ test('PACT-473: with agent-identity off, each file that keeps its permissions is
   await silent(ON);
   rmSync(at(h, rel));
   await silent(OFF);
+});
+
+// PACT-474 C1, C2, C3
+test('PACT-474: with agent-identity off, each file that still holds permissions like the pact\'s is named on every install, and none is changed', async t => {
+  const h = fullHome(t);
+  const grants = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig');
+  const named = (r: { stdout: string }) => [core.CODEX_IDENTITY_RULES_REL, core.ANTIGRAVITY_CONFIG_REL, core.AG_CLI_SETTINGS].map(rel => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} st`) && l.includes('by hand, unless you wrote')).length);
+  const off = { ...OFF, harnesses: { install: PROVIDERS } };
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify(off));
+  const clean = await applyBoundInProcess(sharedRepo(), h, ENV);
+  passed(clean);
+  assert.deepEqual(named(clean), [0, 0, 0], clean.out);
+
+  // The files as a repair after the switch-off leaves them.
+  const left: Record<string, string> = {
+    [core.CODEX_IDENTITY_RULES_REL]: 'left\n',
+    [core.ANTIGRAVITY_CONFIG_REL]: JSON.stringify({ userSettings: { globalPermissionGrants: { allow: ['command(mine)', ...grants] } } }),
+    [core.AG_CLI_SETTINGS]: JSON.stringify({ permissions: { allow: ['command(mine)', ...grants] } }),
+  };
+  writeTree(h, left);
+  passed(await applyBoundInProcess(sharedRepo(), h, ENV));
+  const held = Object.keys(left).map(rel => readFileSync(at(h, rel), 'utf8'));
+  const allowed = [JSON.parse(held[1]).userSettings.globalPermissionGrants.allow, JSON.parse(held[2]).permissions.allow];
+  for (const allow of allowed) for (const g of ['command(mine)', ...grants]) assert.ok(allow.includes(g), g);
+  for (const run of [installInProcess, applyBoundInProcess]) {
+    const r = await run(sharedRepo(), h, ENV);
+    passed(r);
+    assert.deepEqual(named(r), [1, 1, 1], r.out);
+    assert.deepEqual(Object.keys(left).map(rel => readFileSync(at(h, rel), 'utf8')), held);
+  }
 });

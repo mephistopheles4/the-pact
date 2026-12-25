@@ -630,7 +630,7 @@ function planIdentity({
   const oldHelper = core.GH_ENV_PROVIDERS.some(p => io.isFile(live(home, gitconfigRel(p))) && identityPart.oldHelperIn(io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? ''));
   for (const rel of identityRemovals) idLines.push(`  ~/${rel}: would be removed${oldFiles.includes(rel) ? " (left by gh-app)" : ''}`);
   const identityRules = codexPart.CODEX_IDENTITY_RULES_REL;
-  if (!identitySwitch && io.present(live(home, identityRules)) && (linkIn(identityRules) || !io.isFile(live(home, identityRules)))) idLines.push(`WARN: ~/${identityRules} is not removed, since it is, or goes through, a link, or is not a file; delete it by hand, or Codex keeps running git's push, fetch and pull outside its sandbox.`);
+  if (!identitySwitch && !offFiles.includes(identityRules) && io.present(live(home, identityRules))) idLines.push(`WARN: ~/${identityRules} stays, so Codex still runs gh app-auth and git's push, fetch and pull outside its sandbox with no prompt; delete it by hand, unless you wrote it yourself.`);
   return {
     identityOn, refusal, gitconfigRel, idLines, placeholderFor, turningOff, oldFiles, cleanerRel, cleanerText,
     cleanerNow, cleanerWill, removals, cleanerLines, keyFolder, recordedOld, oldHelper,
@@ -710,11 +710,17 @@ function planAntigravity({
   const agCliRes = agCliPlain && agCliBaseText !== null ? applyGrantSteps(agCliBaseText, antigravityPart.antigravitySettingsAllowNext, agGrantSteps) : null;
   const agCliOffChanged = agIdentityOff && agCliBytes !== null && Boolean(antigravityPart.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], antigravityPart.isIdentityGrant)?.changed);
   if (agCliOffChanged) idLines.push(`  ~/${hooksPart.AG_CLI_SETTINGS}: the pact's grants would be removed`);
+  // PACT-474: after the apply that switched off, a grant like the pact's may be the owner's, and no record says whose, so it is named and stays.
+  const agStays = (rel: string) => idLines.push(`WARN: ~/${rel} still lets Antigravity run gh app-auth or git's push, fetch and pull with no prompt; delete those grants by hand, unless you wrote them yourself.`);
+  if (!identitySwitch && !agIdentityOff) {
+    if (agConfigBytes !== null && antigravityPart.antigravityGrantsNext(agConfigBytes.toString('utf8'), [], antigravityPart.isIdentityGrant)?.changed) agStays(core.ANTIGRAVITY_CONFIG_REL);
+    if (agCliBytes !== null && antigravityPart.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], antigravityPart.isIdentityGrant)?.changed) agStays(hooksPart.AG_CLI_SETTINGS);
+  }
   const agCliWill = Boolean(agCliRes?.changed);
   const agCliBad = !agCliPlain || (agCliBaseText !== null && agCliRes === null);
   const agCliWarnLines = agCliBad && (agTaken || agRemoving || turningOff || agCliBytes !== null) ? [`WARN: ~/${hooksPart.AG_CLI_SETTINGS} is not a valid JSON object the install reads; leaving it untouched.`] : [];
   // A config.json the install can't change keeps the rules it holds; off Windows, the read grants' own warning says so.
-  const agConfigWarn = `WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.${!identitySwitch && agTaken ? " Delete by hand the pact's grants in it for gh app-auth and for git's push, fetch and pull; a later install doesn't, with agent-identity off." : ''}`;
+  const agConfigWarn = `WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.${!identitySwitch && agTaken ? " Delete by hand its grants for gh app-auth and for git's push, fetch and pull, unless you wrote them yourself." : ''}`;
   const agConfigBad = !agConfigPlain || (agBaseText !== null && agPosterRes === null);
   const agConfigWarnLines = agConfigBad && (agTaken || agIdentityOff) && !(process.platform !== 'win32' && agSandboxPlan !== null) ? [agConfigWarn] : [];
   const agAclPlan = process.platform === 'win32' && agTaken ? antigravityPart.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
