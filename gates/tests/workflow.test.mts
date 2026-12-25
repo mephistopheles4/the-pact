@@ -846,9 +846,9 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
 
-/** Each update entry in dependabot.yml that is not weekly, or does not hold every release back exactly 7 days. */
+/** Each update entry in dependabot.yml that is not weekly, or does not hold every release back exactly 7 days. readYaml reads the 7 as text. */
 const uncooled = (src: string): string[] => readYaml(src).updates
-  .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== '{"default-days":7}').map((u: any) => u['package-ecosystem']);
+  .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== '{"default-days":"7"}').map((u: any) => u['package-ecosystem']);
 const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
 
 // PACT-479 C5, and PACT-290: the pact's own packages too, in one weekly pull request.
