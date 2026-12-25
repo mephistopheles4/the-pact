@@ -1,5 +1,6 @@
-// The keeper: Wisp's work down the page. At each checkpoint the reader passes, a heading or a step of the
-// conversation, it walks a circle once and closes it. The closed ring stays, so the page fills with what is settled.
+// The keeper: Wisp's work down the page. At each heading and each step of the conversation the reader passes, it walks a
+// circle once and closes it. The closed ring stays, so the page fills with what is settled. A ring here is that drawn
+// circle; wisp.ring() is the ripple it gives off.
 import { ease } from '../../../vendor/wisp/skin.js';
 import type { Creature, Goal, Work } from './creature.mts';
 

@@ -3,7 +3,7 @@
 //
 //   banner  it works behind each action as the route plays, waits behind the gate and pulses with it,
 //           implodes when the gate is pressed, then helps the stack down at done
-//   page    past the banner it closes a ring at each checkpoint the reader passes (wisp/keeper.mts)
+//   page    past the banner it closes a ring at each heading and step the reader passes (wisp/keeper.mts)
 //   hand    its tail comes to the link or the button the pointer rests on (wisp/creature.mts)
 import { clamp, ease, inkOf, mix } from '../../vendor/wisp/skin.js';
 import { createCreature } from './wisp/creature.mts';
@@ -163,7 +163,7 @@ function start() {
   wisp.start({
     banner,
     isPaused: () => stage.classList.contains('paused'),
-    // Waiting, behind the gate or behind done, with nothing left to happen.
+    // Behind the gate, or behind done, with nothing left to happen.
     still() {
       if (stage.classList.contains('wait') || !readRoute()) return false;
       acceptedAt = stage.classList.contains('accepted') ? wisp.time() - 9 : null;
