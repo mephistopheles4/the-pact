@@ -141,7 +141,7 @@ are unproved or missing there.
   the brackets. A tier table can have a Light column, for the stages a workflow runs on the
   light model; the default's has none. A name no harness has gets a warning when it
   stands in a table saved as text, and is refused in the `sensitive` key and by
-  a Scriptorium save into a folder. An `agentModels` key that names no pact agent warns.
+  a Scriptorium save. An `agentModels` key that names no pact agent warns.
   Refusals: `harness-shape`, and `agent-effort` for an agent file with no valid
   effort.
 - **What each harness receives.**
@@ -851,7 +851,8 @@ It installs these files in your home folder:
   `agent-identity` setting is on; the identity step also installs gh-app-auth
   through gh, outside `~/.pact` ([agent-identity](agent-identity.md));
 - `.pact/builder/`, the builder kit `/pact:scriptorium` (`pact-scriptorium`) runs: the builder
-  (`builder/build.mts` and its parts module), the shipped page and presets,
+  (`builder/build.mts` and its parts module), the script that saves a setup the page sent
+  (`builder/save.mts` and its module), the shipped page and presets,
   the pact's agents, the renderer it checks parts with, the brand mark, the
   example builder file, the pact's default configuration
   (`builder/default-config/`, which the install renders from its stage, and
@@ -860,7 +861,7 @@ It installs these files in your home folder:
   configuration, as `pact/rules.source.md`. It holds no file named
   `CLAUDE.md`. The kit's builder writes a page by default to
   `.pact/scriptorium.html`, never a link or folder; the install leaves that
-  file alone. Given `--out`, it writes only to a new file outside any repo,
+  file alone, as it does `.pact/last-setup.json`, the save script's note of its last save. Given `--out`, it writes only to a new file outside any repo,
   `~/.pact`, the Claude home folder and any `.claude` or `.pact` folder;
 - `.claude/settings.json`, merged as the dry run showed;
 - `.pact/install.json`, the record the next install compares against, written
@@ -1059,8 +1060,10 @@ when it asks, or pass `--default`; an existing `~/.pact/config.json` is kept
 and used. To build your own configuration first, choose Scriptorium, or pass
 `--builder`: it runs the clone's builder, on `~/.pact/builder.json` when you
 have one, writes the page to `~/.pact/scriptorium.html`, prints its path and
-installs nothing. Save from the page into `~/.pact`, run the command again and
-choose the default: it uses what you saved.
+installs nothing. Press **Send to your agent** on the page and paste the setup into your
+agent's chat. Your agent saves it into `~/.pact`; then run the command again and
+choose the default: it uses what was saved. With `--home`, the setup's command saves into
+that home folder too.
 
 On a machine whose npm cache lacks the [pact's packages](#the-pacts-packages),
 the dry run refuses with `deps-not-cached` and says to run it again with

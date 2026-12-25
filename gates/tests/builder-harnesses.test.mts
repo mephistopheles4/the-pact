@@ -10,8 +10,10 @@ import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mts';
+import { agentOf } from '../../builder/save-core.mts';
 import { renderHarnesses } from '../harness-render.mts';
 import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mts';
+import { savedBuilder, savedConfig, writePageFiles } from './page-save.mts';
 import { RENDER, REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
@@ -22,7 +24,7 @@ const plain = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document; what they return is cloned into this realm. */
 function logic(page = PAGE) {
-  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'keepFolderKeys', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderWith', 'clearAgentModel', 'savedAgentModels', 'across', 'acrossTable', 'unnamedAgents', 'touchedSettings'];
+  const names = ['PACT', 'shownPlaybooks', 'initialState', 'buildFiles', 'pactKnown', 'harnessList', 'setHarnessIn', 'setHarnessModel', 'addHarness', 'removeHarness', 'receives', 'problems', 'touchedAgents', 'startState', 'changesOf', 'builderHalf', 'clearAgentModel', 'savedAgentModels', 'across', 'acrossTable', 'unnamedAgents', 'touchedSettings'];
   const got = vm.runInContext(`${scriptOf(page)}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   // A state stays the page realm's object, so each setter changes it in place.
   return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, typeof v !== 'function' ? plain(v) : k === 'initialState' || k === 'startState' ? v : (...a) => plain(v(...a))]));
@@ -125,7 +127,7 @@ test('PACT-376 bad case: a cell naming a harness nobody described stops a save o
     s.parts.tiers[0].build = 'executor model, medium (mine: low, gone: high)';
     return lib.problems(s).filter(p => p.where === 'tiers').map(p => [p.level, p.text]);
   };
-  const text = id => `a cell gives ${id} its own effort, and no app has that id. NEXT: fix the name, take it out under Agents, or add that app there, then save again.`;
+  const text = id => `a cell gives ${id} its own effort, and no app has that id. NEXT: fix the name, take it out under Agents, or add that app there, then send again.`;
   assert.deepEqual(said(logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'))), [['error', text('gone')]]);
   assert.deepEqual(said(L), [['warn', text('mine')], ['warn', text('gone')]]);
 });
@@ -135,7 +137,7 @@ for (const [name, change, says] of [
   ['a reserved id', { id: 'pact' }, /id/],
   ['an id with a capital', { id: 'Mine' }, /id/],
   ['a path inside ~/.pact', { rules: { path: '~/.pact/RULES.md' } }, /\.pact/],
-]) {
+] satisfies [string, Record<string, any>, RegExp][]) {
   test(`bad own harness: ${name} is refused by the page`, () => {
     const s = L.initialState();
     assert.match(L.addHarness(s, { ...OWN, ...change }) ?? '', says);
@@ -147,17 +149,17 @@ const EXISTING = JSON.stringify({ schema: 1, harnesses: { install: ['claude', 'c
 
 test('C24: a save keeps the folder\'s harnesses when the page changed none', () => {
   const s = L.initialState();
-  const kept = L.keepFolderKeys(L.buildFiles(s), EXISTING, s.harnesses);
+  const kept = savedConfig(L, L.buildFiles(s), EXISTING, s.harnesses);
   assert.deepEqual(JSON.parse(kept.files[0].text).harnesses, JSON.parse(EXISTING).harnesses);
 });
 
 test('C24: a save keeps the folder’s agent settings the page did not change, field by field', () => {
   const existing = JSON.stringify({ schema: 1, agents: { scout: { model: 'my-model', effort: 'high' }, 'data-lens': { effort: 'low' } } });
   const s = L.initialState();
-  const untouched = L.keepFolderKeys(L.buildFiles(s), existing, s.harnesses);
+  const untouched = savedConfig(L, L.buildFiles(s), existing, s.harnesses);
   assert.deepEqual(JSON.parse(untouched.files[0].text).agents, JSON.parse(existing).agents);
   s.agents.scout.effort = 'medium';
-  const changed = L.keepFolderKeys(L.buildFiles(s), existing, s.harnesses, L.touchedAgents(s));
+  const changed = savedConfig(L, L.buildFiles(s), existing, s.harnesses, L.touchedAgents(s));
   assert.deepEqual(JSON.parse(changed.files[0].text).agents, { scout: { model: 'my-model', effort: 'medium' }, 'data-lens': { effort: 'low' } });
 });
 
@@ -165,7 +167,7 @@ test('C24: a save applies only what the page changed over the folder\'s harnesse
   const s = L.initialState();
   L.setHarnessIn(s, 'codex', false);
   L.setHarnessModel(s, 'codex', 'planning', 'plan-x');
-  const kept = L.keepFolderKeys(L.buildFiles(s), EXISTING, s.harnesses);
+  const kept = savedConfig(L, L.buildFiles(s), EXISTING, s.harnesses);
   const got = JSON.parse(kept.files[0].text).harnesses;
   // The folder's list keeps what the page never showed and gains nothing untouched; its own model stays.
   assert.deepEqual(got.install, ['claude', 'old']);
@@ -179,7 +181,7 @@ function installerRenders(t, state) {
   const home = tempDir(t, 'pact-harness-home-');
   const out = tempDir(t, 'pact-harness-out-');
   const files = L.buildFiles(state);
-  writeTree(join(home, '.pact'), Object.fromEntries(files.filter(f => !f.agent).map(f => [f.path, f.text])));
+  writePageFiles(home, files);
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), out, home, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
@@ -246,7 +248,7 @@ test('PACT-287 C22: a Scriptorium fill of rules that name the old tool-gh-app ma
   assert.doesNotMatch(rulesWith(O, false), /Use your pinned GitHub App|tool-gh-app/);
 });
 
-const SHOWN_STATES = [
+const SHOWN_STATES: [string, (s: any) => void][] = [
   ['a page with nothing changed', () => {}],
   ['edited parts, limits, tools, commands, an agent, an override and an own harness', s => {
     s.parts.moves[0].text = 'I sense the work my own way.';
@@ -383,7 +385,7 @@ test('C24: the page at its fixed path starts each agent at the folder’s settin
   const P = logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'));
   const s = P.initialState();
   assert.deepEqual(plain(s.agents.scout), { model: 'my-model', effort: 'high' });
-  const saved = () => P.keepFolderKeys(P.buildFiles(s), config, s.harnesses, P.touchedAgents(s));
+  const saved = () => savedConfig(P, P.buildFiles(s), config, s.harnesses, P.touchedAgents(s));
   const agents = () => JSON.parse(saved().files[0].text).agents;
   assert.deepEqual(agents(), JSON.parse(config).agents);
   const { model, effort } = P.PACT.agents.find(a => a.name === 'scout');
@@ -431,13 +433,13 @@ for (const [name, files, says] of [
   ['a config.json that is not JSON', { '.pact/config.json': '{' }, /config\.json/],
   ['an own harness the installer refuses', { '.pact/config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ ...OWN, rules: { path: '/etc/x.md' } }] } }) }, /harness-path/],
   ['a record that is not JSON', { '.pact/install.json': 'x' }, /install\.json/],
-]) {
+] satisfies [string, Record<string, string>, RegExp][]) {
   test(`bad machine file: ${name} is a finding, and the page is still written with the known harnesses`, t => {
     const m = machine(t, { '.claude/keep': '', ...files });
     const r = m.cli(['--builder', EXAMPLE]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(r.stdout.split('\n').some(l => l.startsWith('FINDING harnesses') && says.test(l)), r.stdout);
-    assert.ok(!r.stdout.includes('/etc/x.md'), 'no path from the file is printed');
+    assert.ok(!(r.stdout + r.stderr).includes('/etc/x.md'), 'no path from the file is printed');
     const P = logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'));
     assert.deepEqual(P.harnessList(P.initialState()).map(x => x.id), ['claude']);
   });
@@ -466,18 +468,18 @@ test('PACT-111 C9: over a folder’s own entry, clearing one agent’s model rem
   const existing = JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'codex', agentModels: { scout: 'a', 'data-lens': 'b' } }] } });
   const s = L.initialState();
   L.clearAgentModel(s, 'codex', 'scout');
-  const kept = JSON.parse(L.keepFolderKeys(L.buildFiles(s), existing, L.changesOf(s)).files[0].text);
+  const kept = JSON.parse(savedConfig(L, L.buildFiles(s), existing, L.changesOf(s)).files[0].text);
   assert.deepEqual(kept.harnesses.own[0].agentModels, { 'data-lens': 'b' });
 });
 
 /** A home whose pact folder holds the page's saved files, the way a save leaves it. */
 function savedMachine(t, state) {
   const files = L.buildFiles(state);
-  const builder = L.builderWith(null, state);
+  const builder = savedBuilder(L, null, state);
   return machine(t, {
     '.claude/keep': '',
     '.codex/keep': '',
-    ...Object.fromEntries(files.filter(f => !f.agent).map(f => [`.pact/${f.path}`, f.text])),
+    ...Object.fromEntries(files.filter(f => agentOf(f.path) === null).map(f => [`.pact/${f.path}`, f.text])),
     ...(builder.text ? { '.pact/builder.json': builder.text } : {}),
   });
 }
@@ -495,7 +497,7 @@ test('PACT-111 C9: a page rebuilt from the saved configuration shows it, and sav
   const again = P.startState();
   assert.deepEqual(P.savedAgentModels(again), [{ id: 'codex', name: 'Codex', agent: 'data-lens', model: 'big-model' }]);
   const config = readFileSync(join(m.home, '.pact', 'config.json'), 'utf8');
-  const kept = P.keepFolderKeys(P.buildFiles(again), config, P.changesOf(again), P.touchedAgents(again));
+  const kept = savedConfig(P, P.buildFiles(again), config, P.changesOf(again), P.touchedAgents(again));
   assert.deepEqual(JSON.parse(kept.files[0].text).harnesses, JSON.parse(config).harnesses);
 });
 
@@ -624,7 +626,7 @@ test('PACT-111 C10: with no config.json, --overview shows the pact’s default c
 for (const [name, place, says] of [
   ['a git work tree', t => { const d = tempDir(t, 'pact-overview-repo-'); mkdirSync(join(d, '.git')); return join(d, 'o.html'); }, /git work tree/],
   ['an existing file', t => { const d = tempDir(t, 'pact-overview-'); writeTree(d, { 'o.html': 'kept' }); return join(d, 'o.html'); }, /new file/],
-]) {
+] satisfies [string, (t: any) => string, RegExp][]) {
   test(`bad --overview: ${name} is refused and nothing is written`, t => {
     const m = machine(t, { '.claude/keep': '' });
     const out = place(t);

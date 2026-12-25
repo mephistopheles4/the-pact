@@ -23,10 +23,10 @@ const T = "gates/tests/t.test.mts(4,1): error TS2339: Property 'z' does not exis
 const PAGE_BASELINE = { ...BASELINE, 'builder/scriptorium.mjs': { TS2339: 1 } };
 
 /** One run over a compiler result and a baseline, with what it wrote. */
-function outcome({ result = said(A, B), page = said(), baseline = JSON.stringify(BASELINE), unchecked = '', args = [] } = {}) {
+function outcome({ result = said(A, B), page = said(), baseline = JSON.stringify(BASELINE), args = [] } = {}) {
   const wrote = [];
   const runs = [];
-  const r = check({ args, compile: project => (runs.push(project), project === 'tsconfig.json' ? result : page), baseline, unchecked, write: text => wrote.push(JSON.parse(text)) });
+  const r = check({ args, compile: project => (runs.push(project), project === 'tsconfig.json' ? result : page), baseline, write: text => wrote.push(JSON.parse(text)) });
   if (r.ok) assert.deepEqual(runs, ['tsconfig.json', 'gates/typecheck/tsconfig.page.json']);
   return { ...r, text: r.lines.join('\n'), wrote };
 }
@@ -64,10 +64,8 @@ for (const [label, over, says] of [
   ['a baseline that holds null', { baseline: 'null' }, 'baseline.json'],
   ['a baseline that holds null under --lower', { baseline: 'null', args: ['--lower'] }, 'baseline.json'],
   ['a page script complaint the baseline does not name', { page: said(P) }, P],
-  ['a complaint in a TypeScript test the list does not name', { result: said(A, B, T) }, T],
+  ['a complaint in a TypeScript test', { result: said(A, B, T) }, T],
   ['a complaint in a test helper with an odd name', { result: said(A, B, T.replace('t.test', 'a+b')) }, 'gates/tests/a+b.mts'],
-  ['a listed test with no complaint left', { unchecked: 'gates/tests/t.test.mts\n' }, 'gates/tests/t.test.mts'],
-  ['a shipped script on the list of tests', { unchecked: 'a.mts\n' }, 'may name only .mts files'],
   ['a page project that never started', { page: { status: null, signal: null, error: new Error('spawn ENOENT'), stdout: '', stderr: '' } }, 'spawn ENOENT'],
   ['a page project that crashed', { page: { ...said(P), status: 134, stderr: 'fatal' }, baseline: JSON.stringify(PAGE_BASELINE) }, 'exit 134'],
 ] as [string, Record<string, any>, string][]) {
@@ -86,9 +84,9 @@ test('typecheck: tsc is given every .mts file, and of the tests leaves out only 
   assert.deepEqual(exclude, ['**/node_modules', 'gates/tests/**/*.mjs', 'gates/eslint/canary', '**/private', 'site', 'builder/scriptorium.mjs']);
 });
 
-// PACT-210 C4: a test that moved with its old complaints is on the list, and one that has not moved is not checked.
-test('typecheck: a listed test and a .mjs test may complain', () => {
-  assert.equal(outcome({ result: said(A, B, T, T.replace('.mts', '.mjs')), unchecked: '# why\ngates/tests/t.test.mts\n' }).ok, true);
+// PACT-210 C4: a test that has not moved to TypeScript is not checked.
+test('typecheck: a .mjs test may complain', () => {
+  assert.equal(outcome({ result: said(A, B, T.replace('.mts', '.mjs')) }).ok, true);
 });
 
 test('typecheck: the page project counts the page script once, and nothing in the files it imports', () => {
@@ -136,7 +134,7 @@ const FILES = [
   ...['canary/bad.mjs', 'canary/clean.mjs', 'canary/source-pins.test.mjs', 'canary/wait.mjs', 'check.mts', 'eslint.config.mjs', 'eslint.d.ts'].map(f => `eslint/${f}`),
   ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mts', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
   'package-lock.json', 'package.json',
-  ...['baseline.json', 'check.mts', 'tsconfig.page.json', 'unchecked-tests.txt'].map(f => `typecheck/${f}`),
+  ...['baseline.json', 'check.mts', 'tsconfig.page.json'].map(f => `typecheck/${f}`),
 ];
 test("checks: the lock file takes each package from npm's registry, by hash", () => {
   const lock = lockFile();

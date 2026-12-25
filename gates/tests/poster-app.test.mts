@@ -36,7 +36,7 @@ const TOKEN_KEYS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_E
 
 // ---------------------------------------------------------------- a home, and a fake gh with gh-app-auth in it
 
-const appEntry = (provider, appId = IDS.app) => ({ app_id: appId, slug: `example-owner-${provider}`, bot_login: `example-owner-${provider}[bot]`, bot_id: IDS.bot });
+const appEntry = (provider, appId: number = IDS.app) => ({ app_id: appId, slug: `example-owner-${provider}`, bot_login: `example-owner-${provider}[bot]`, bot_id: IDS.bot });
 const pinText = apps => JSON.stringify({ owner: { login: OWNER, id: IDS.owner }, apps });
 
 /** Where a test home's gh and gh-app-auth programs sit: files the install's record names, never run. */
@@ -68,7 +68,7 @@ function makeHome(t, { apps = { claude: appEntry('claude') }, configs, pin = pin
  * is what the repo holds, by API path; `target` is the one repo there is, and `repoOwner` the owner GitHub gives for it.
  * `notInstalled` is a repo GitHub names no installation of the app for.
  */
-function github(home, { target = TARGET, repoOwner = target.split('/')[0], items = {}, notInstalled = false, listFails = false, list } = {}) {
+function github(home, { target = TARGET, repoOwner = target.split('/')[0], items = {}, notInstalled = false, listFails = false, list }: { target?: string, repoOwner?: string, items?: Record<string, any>, notInstalled?: boolean, listFails?: boolean, list?: any } = {}) {
   const calls = [];
   const store = structuredClone(items);
   const configOf = env => {
@@ -135,7 +135,7 @@ function github(home, { target = TARGET, repoOwner = target.split('/')[0], items
 /** One app-mode setup: the home, the fake gh, and the `io` the poster takes, its `io.app` the real file reads. */
 function setup(t, { home = makeHome(t), gh = {}, app = true, env = {} } = {}) {
   const g = github(home, gh);
-  const io = { gh: g.runner(env), env, home: '/srv/home/tester', tmp: '/tmp', user: 'tester', host: 'buildhost' };
+  const io: Record<string, any> = { gh: g.runner(env), env, home: '/srv/home/tester', tmp: '/tmp', user: 'tester', host: 'buildhost' };
   if (app) {
     io.app = {
       home,
@@ -208,7 +208,7 @@ test('PACT-287 C10: in app mode a post goes out as the bot through gh app-auth e
 
 // PACT-287 C10: each check before anything is sent refuses with its NEXT line, and nothing is written as anyone.
 test('PACT-287 C10: a missing pin or config, or a config naming another app or a second one stops the post with pin/check, and nothing is sent', async t => {
-  const rows = [
+  const rows: [string, (((...args: any[]) => any) | null), string, any?, string?][] = [
     ['the pin is not the pinned shape', s => writeFileSync(pinFile(s.home), '{"owner":{"login":"x","id":1},"apps":{"claude":{"app_id":1}}}'), 'pin/shape'],
     ['the pin is not JSON', s => writeFileSync(pinFile(s.home), 'not json'), 'pin/shape'],
     ['the provider\'s config is missing', s => rmSync(appConfigFile(s.home, 'claude')), 'config/missing'],
@@ -273,7 +273,7 @@ test('C6: a dry run in app mode still checks as, runs nothing, and says the app\
 
 // #604 C6: with no io.app, no pin file, or no app in the pin, the poster is as it was
 test('C6: with no io.app, no pin file, or a pin with no app in it, a post is the owner\'s, as before, with no gh-app-auth call', async t => {
-  const cases = [
+  const cases: [string, { app?: boolean, prepare?: (...args: any[]) => any }][] = [
     ['no io.app, with a pin file present', { app: false }],
     ['no pin file', { prepare: s => rmSync(pinFile(s.home)) }],
     ['a pin with no app in it', { prepare: s => writeFileSync(pinFile(s.home), pinText({})) }],
@@ -514,7 +514,7 @@ test('S8: edit/confirm accepts the bot\'s "Heard in chat by" decision and the ow
     ['the heard mark under the owner', decisionItem({ login: OWNER })],
     ['a heard mark naming another signer', decisionItem({ mark: 'Heard in chat by other-session.' })],
     ['another account', decisionItem({ login: 'someone-else' })],
-  ]) {
+  ] satisfies [string, any][]) {
     const w = editWorld(t, dec);
     const x = await run(t, w, 'issue-edit', confirmDoc);
     assert.ok(refusedBy(x, 'edit/confirm', 'intent.comment'), `${what}: ${text(x)}`);
@@ -657,7 +657,7 @@ test('the schema\'s as field takes a login or a bot login, and nothing past [bot
  * Run a copy of the real poster file as a child on a dry run, installed in its own home's `.pact/tools` folder, with
  * HOME and USERPROFILE set to another home and nothing on PATH. `own` and `named` are each home's pin text, if any.
  */
-function child(t, { own, named, as = null } = {}) {
+function child(t, { own, named, as = null }: { own?: string, named?: string, as?: string | null } = {}) {
   const dir = tempDir(t, 'pact-poster-app-child-');
   const home = join(dir, 'own');
   const other = join(dir, 'named');

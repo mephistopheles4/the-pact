@@ -210,7 +210,8 @@ how every session in every repo behaves. So:
 - **The builder page.** [`builder/scriptorium.html`](../../builder/scriptorium.html)
   builds a configuration without writing JSON. Its own script is
   [`builder/scriptorium.mjs`](../../builder/scriptorium.mjs): edit it there,
-  never in the page. After a change to it, the pact text, the renderer's
+  never in the page. After a change to it, a module it
+  bundles (such as `builder/save-core.mts`), the pact text, the renderer's
   lists, the example blocks or a preset in `builder/presets/`, run
   `node builder/build.mts` to refresh the page; a gate test fails until you do. After a change to the pact text, the builder or
   `builder/presets/level-3-full.json`, also run
