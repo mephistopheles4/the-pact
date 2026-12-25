@@ -3961,7 +3961,7 @@ test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own
   assert.equal(cleaner.pidDomain('linux', { read: () => { throw new Error('no'); }, link: () => 'pid:[1]', host: () => 'h' }), null, 'a machine id that does not read');
   assert.equal(cleaner.pidDomain('win32', { host: () => '' }), null, 'an empty host name');
   // PACT-270: the form Claude Code 2.1.354 wrote on a Mac.
-  assert.equal(cleaner.pidDomain('darwin', { host: () => 'HOST' }), 'darwin');
+  assert.equal(cleaner.pidDomain('darwin', { host: () => '' }), 'darwin');
   assert.equal(cleaner.pidDomain('win32', { host: () => 'HOST' }), 'win32:host');
 
   // A stopped session whose status file outlives it: the wait after the stop ends, and the worktree goes.
@@ -3971,6 +3971,20 @@ test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own
   const s = stopIo(t, f, { alive: () => up, during: () => { up = false; plantSession(f, f.wt('fin'), { pidDomain: own, jobId: undefined, kind: 'interactive' }); } });
   const r = f.run(yesOf(f, s, 'fin'), s.over);
   assert.match(r.out, /^worktree fin: session stopped, removed$/m, r.out);
+});
+
+// PACT-270 C5
+test('PACT-270 C5: a session live on another Mac that shares the home folder reads as gone, and its uncommitted files still stop a yes', t => {
+  const f = makeRepo(t);
+  const w = f.add('w');
+  writeFileSync(join(w, 'new.txt'), 'x');
+  plantSession(f, w, { kind: 'interactive', pidDomain: 'darwin' });
+  const io = { pidDomain: cleaner.pidDomain('darwin'), alive: () => false };
+  const shown = f.run(['show'], io);
+  assert.match(block(shown.out, 'w'), /^ {2}untracked files, lost if overridden \(1\):\n {4}"new\.txt"$/m, shown.out);
+  const r = f.run(['remove', '--yes', tagsOf(shown.out).join(',')], io);
+  assert.match(r.out, /^worktree w: left, git refused: it holds changed or untracked files$/m, r.out);
+  assert.equal(readFileSync(join(w, 'new.txt'), 'utf8'), 'x');
 });
 
 // PACT-267 C9

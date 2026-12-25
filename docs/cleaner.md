@@ -139,8 +139,9 @@ a third line, a step kept for the owner, says who may pass it.
   another machine, container, sandbox or WSL start keeps the worktree; the next
   Claude Code start there clears the file. The macOS value names no machine, so
   with a home folder shared between two Macs, a session running on the other Mac
-  can read as gone here: don't run the cleaner while the other Mac has sessions
-  open.
+  can read as gone here. Its uncommitted files and unpushed commits still stop a
+  yes, but a clean, pushed worktree can go from under it, with its ignored
+  files. Don't run the cleaner while the other Mac has sessions open.
 - **Commits found nowhere else, on a detached HEAD:** a worktree whose
   detached HEAD has commits on no branch and no remote. After the folder
   goes, nothing would name them. On a branch the same commits are a soft risk
