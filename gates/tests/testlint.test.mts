@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CANARY, check } from '../testlint/check.mts';
+import { CANARY, check, list } from '../testlint/check.mts';
 import { REPO } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
 
 type Diagnostic = { message: string; code: string; filename: string; labels: { span: { line: number } }[] };
 const says = (filename: string, line: number, rule: string): Diagnostic => ({ message: `test-hygiene/${rule}: planted.`, code: 'eslint-js(planted)', filename, labels: [{ span: { line } }] });
@@ -45,6 +46,13 @@ for (const [label, over, want] of [
     assert.match(text, /\nNEXT: .+$/);
   });
 }
+
+test('testlint: lists every script, one in a folder and one whose name starts with a dot too, and no folder', t => {
+  const root = tempDir(t, 'testlint-');
+  assert.deepEqual(list(root), []);
+  writeTree(root, Object.fromEntries(['.a.test.mts', 'b.mjs', 'c.txt', '.x/y/d.mts', 'e.mts/f.txt'].map(f => [`gates/tests/${f}`, ''])));
+  assert.deepEqual(list(root), ['gates/tests/.a.test.mts', 'gates/tests/.x/y/d.mts', 'gates/tests/b.mjs']);
+});
 
 // As CI starts it: the argument is refused before the packages are looked for, so the run is the same without them.
 test('testlint: run as a script, a refusal exits 1', () => {

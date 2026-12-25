@@ -15,7 +15,7 @@
 // where a bad package could fake their results; the type checker and the Markdown linter are fetched late too.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,8 +27,8 @@ const SUPPRESSIONS = 'oxlint-suppressions.json';
 
 /** What each canary file reports, as "line rule" pairs; the rule is the message's test-hygiene/<rule>. */
 export const CANARY = Object.freeze({
-  'bad.mts': ['2 timer', '3 timer', '4 timer', '5 stopwatch', '6 stopwatch', '7 stopwatch', '8 limit', '9 timeout', '10 timeout', '11 copy', '12 source', '13 comment', '13 timer', '14 comment', '16 comment', '17 comment', '18 comment', '19 comment', '20 timer', '21 timer', '22 source', '23 comment'],
-  'cast.mts': ['3 timer', '4 timer', '5 timer', '6 timer', '7 stopwatch', '8 stopwatch', '9 limit', '10 limit', '11 timeout', '12 timeout', '13 copy', '14 source', '15 source', '16 timer', '17 timer', '18 timer', '19 timer', '20 timer', '21 stopwatch'],
+  'bad.test.mts': ['2 timer', '3 timer', '4 timer', '5 stopwatch', '6 stopwatch', '7 stopwatch', '8 limit', '9 timeout', '10 timeout', '11 copy', '12 source', '13 comment', '13 timer', '14 comment', '16 comment', '17 comment', '18 comment', '19 comment', '20 timer', '21 timer', '22 source', '23 comment'],
+  'cast.test.mts': ['3 timer', '4 timer', '5 timer', '6 timer', '7 stopwatch', '8 stopwatch', '9 limit', '10 limit', '11 timeout', '12 timeout', '13 copy', '14 source', '15 source', '16 timer', '17 timer', '18 timer', '19 timer', '20 timer', '21 stopwatch', '22 timer', '23 timer', '24 timer', '25 timer', '26 timer', '27 timer', '28 stopwatch', '29 timeout'],
   'clean.mts': [],
   'wait.mts': [],
   'source-pins.test.mts': [],
@@ -87,7 +87,11 @@ const fail = (out: string[], why: keyof typeof NEXT) => ({ ok: false, out: [...o
 const lint = (files: string[]): Run => spawnSync(process.execPath, [OXLINT, '-c', join(HERE, 'oxlint.config.mts'), '--disable-nested-config', '--no-ignore', '--format=json', ...files], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
 
 /** Every script under gates/tests/, one whose name starts with a dot too, which a glob would skip. */
-const list = () => readdirSync(join(REPO, 'gates', 'tests'), { recursive: true, encoding: 'utf8' }).filter(f => /\.m[jt]s$/.test(f)).map(f => `gates/tests/${f.replaceAll('\\', '/')}`).sort();
+export function list(root = REPO) {
+  const dir = join(root, 'gates', 'tests');
+  const entries = existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : [];
+  return entries.filter(e => !e.isDirectory() && /\.m[jt]s$/.test(e.name)).map(e => relative(root, join(e.parentPath, e.name)).replaceAll('\\', '/')).sort();
+}
 
 /** The whole check; returns what to print and whether it passed. A test hands in its own `run`, `exists` and `tests`. */
 export function check(args: string[], { run = lint, exists = existsSync as (path: string) => boolean, tests = list() } = {}) {

@@ -135,7 +135,7 @@ const PINS = ['@types/node', 'markdownlint-cli2', 'oxlint', 'oxlint-plugin-eslin
 const FILES = [
   ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mts', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
   'package-lock.json', 'package.json',
-  ...['bad.mts', 'cast.mts', 'clean.mts', 'source-pins.test.mts', 'wait.mts'].map(f => `testlint/canary/gates/tests/${f}`),
+  ...['bad.test.mts', 'cast.test.mts', 'clean.mts', 'source-pins.test.mts', 'wait.mts'].map(f => `testlint/canary/gates/tests/${f}`),
   ...['check.mts', 'oxlint.config.mts'].map(f => `testlint/${f}`),
   ...['baseline.json', 'check.mts', 'tsconfig.page.json', 'unchecked-tests.txt'].map(f => `typecheck/${f}`),
 ];

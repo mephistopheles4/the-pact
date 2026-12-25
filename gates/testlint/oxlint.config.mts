@@ -63,7 +63,8 @@ const castSyntax = [...timerProps, ...stopwatchProps].flatMap(({ object, propert
 // Node drops a type-only declaration and runs the real timer, but to no-restricted-globals the name is then the file's own.
 const TIMER_ID = `name=/^(${TIMER_NAMES.join('|')})$/`;
 const typeOnlySyntax = [
-  { selector: `:matches(VariableDeclaration[declare=true] > VariableDeclarator, TSDeclareFunction, ClassDeclaration[declare=true], TSInterfaceDeclaration, TSTypeAliasDeclaration, TSModuleDeclaration, TSEnumDeclaration)[id.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+  { selector: `:matches(VariableDeclaration[declare=true] > VariableDeclarator, TSDeclareFunction, ClassDeclaration[declare=true], TSInterfaceDeclaration, TSTypeAliasDeclaration, TSModuleDeclaration, TSEnumDeclaration, TSImportEqualsDeclaration)[id.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+  { selector: `VariableDeclaration[declare=true] > VariableDeclarator > :matches(ObjectPattern, ArrayPattern).id Identifier[${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
   { selector: `:matches(ImportDeclaration[importKind='type'] > *, ImportSpecifier[importKind='type'])[local.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
 ];
 const timerSyntax = [
