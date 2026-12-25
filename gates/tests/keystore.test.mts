@@ -271,6 +271,13 @@ test('on a locked Secret Service, a token under either name refuses store/locked
       if (!service) assert.throws(() => store.write(absent, Buffer.from('v')), locked);
     }
   }
+  // An unlocked item one lookup missed: search prints its value, and the refusal carries none of it.
+  const missed = world('linux');
+  const value = Buffer.from(SECRET);
+  OLD.linux(missed).set(value);
+  const { spawn } = missed.io;
+  missed.io.spawn = (file, args, opts) => (args[0] === 'lookup' ? { status: 1, stdout: '', stderr: '' } : spawn(file, args, opts));
+  assert.throws(() => missed.store.read(T), (e: any) => locked(e) && !String(e.stack).includes(value.toString('base64')));
   // One name doesn't answer and the other is locked: forget hears that a token is there.
   const w = world('linux');
   NEW(w).set(Buffer.from(SECRET));
@@ -462,7 +469,8 @@ test('real store: a locked keyring refuses store/locked, and unlocking gives the
     import * as fs from 'node:fs'; import { spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os';
     const { makeStore } = await import(${JSON.stringify(ks)});
     const store = makeStore({ platform: 'linux', env: process.env, home: process.env.HOME, tmp: tmpdir(), fs, spawn: spawnSync }, { namespace: 'signet' });
-    for (const op of ['read', 'delete']) try { store[op]('${T}'); console.log(op, 'ok'); } catch (e) { console.log(op, e.id); }`;
+    if (process.env.STEP === 'write') store.write('${T}-new', Buffer.from('v'));
+    else for (const t of ['${T}', '${T}-new']) for (const op of ['read', 'delete']) try { store[op](t); console.log(op, 'ok'); } catch (e) { console.log(op, e.id); }`;
   const script = `
     # Up to 10 s for a command to pass: the daemon answers a little after it starts.
     wait_for() { for i in $(seq 100); do "$@" > /dev/null 2>&1 && return; sleep 0.1; done; return 1; }
@@ -470,10 +478,12 @@ test('real store: a locked keyring refuses store/locked, and unlocking gives the
     unlock() { printf made-up | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null; }
     attrs="pact-store the-pact-signet pact-target ${T}"
     unlock && wait_for owned && printf dg== | secret-tool store --label=probe $attrs
+    # An item under each name alone.
+    STEP=write "$NODE" --input-type=module -e "$CODE" && secret-tool clear $attrs-new
     dbus-send --session --print-reply --dest=org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service.Lock array:objpath:/org/freedesktop/secrets/collection/login > /dev/null
     "$NODE" --input-type=module -e "$CODE" > "$HOME/answers"
     unlock && wait_for secret-tool lookup $attrs && secret-tool lookup $attrs >> "$HOME/answers"`;
-  const { DISPLAY, WAYLAND_DISPLAY, ...env } = process.env;
+  const { DISPLAY, WAYLAND_DISPLAY, GNOME_KEYRING_CONTROL, ...env } = process.env;
   const r = spawnSync('dbus-run-session', ['--', 'bash', '-c', script], { env: { ...env, HOME: dir, XDG_RUNTIME_DIR: dir, XDG_DATA_HOME: join(dir, 'data'), NODE: process.execPath, CODE: code }, encoding: 'utf8', timeout: 60_000 });
-  assert.deepEqual(readFileSync(join(dir, 'answers'), 'utf8').trim().split('\n'), ['read store/locked', 'delete store/locked', 'dg=='], r.stderr);
+  assert.deepEqual(readFileSync(join(dir, 'answers'), 'utf8').trim().split('\n'), ['read store/locked', 'delete store/locked', 'read store/locked', 'delete store/locked', 'dg=='], r.stderr);
 });

@@ -762,6 +762,8 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
   }
   if (r?.status === 125) {
     const line = String(r?.stderr ?? '').split(/\r?\n/).find(l => /^signet: [\x20-\x7e]{1,300}$/.test(l));
+    // signet's words for it are the same as here.
+    if (line === `signet: ${REASONS['store/locked']}`) refuse('store/locked');
     if (line) say(io, `linear-app: signet said: ${line}`, 'err');
     refuse('signet/refused');
   }
@@ -1150,11 +1152,13 @@ function signetOn(io) {
 /**
  * The provider's manager when signet says it is ready for the provider, else null: status exits 0,
  * holds a token, names a manager on its `manager:` line, and that manager's program line isn't missing.
+ * A locked keyring refuses: signet's token is there.
  */
 async function signetManager(io: any, p: string): Promise<Manager | null> {
   const st = await inEmptyFolder(io, cwd => io.run(io.execPath, [signetScript(io), 'status', '--provider', p], { cwd, env: cleanEnv(io.env), stdio: ['ignore', 'pipe', 'pipe'], timeout: 60 * 1000 }));
   const lines = String(st?.stdout ?? '').split(/\r?\n/).map(l => l.trim());
   const id = lines.find(l => l.startsWith('manager: '))?.slice('manager: '.length);
+  if (id === 'locked') refuse('store/locked');
   const m = id !== undefined && Object.hasOwn(MANAGERS, id) ? MANAGERS[id as keyof typeof MANAGERS] : null;
   const ready = st?.status === 0 && m !== null && lines.includes('token: present') && lines.some(l => l.startsWith(`${m.program}: `) && l !== `${m.program}: missing`);
   return ready ? m : null;
@@ -1287,8 +1291,8 @@ async function status(io, only) {
       if (!rec) line = 'absent';
       else if (rec.expires <= io.now()) line = `expired ${day}`;
       else line = `present, expires ${day}, scopes ${[...rec.scopes].sort().join(',')}`;
-    } catch {
-      line = 'unknown (the store is not answering)';
+    } catch (e) {
+      line = isLocked(e) ? 'unknown (the keyring is locked)' : 'unknown (the store is not answering)';
     }
     say(io, `${p} token: ${line}`);
     if (cfg[p]) {
@@ -1455,11 +1459,14 @@ async function forget(io, p) {
   }
   let rec = null;
   let unread = false;
+  let locked = false;
   try {
     rec = readRecord(io, p);
-  } catch {
+  } catch (e) {
     failed.push('token read');
-    unread = name !== null;
+    // Locked: the token stays for a retry to revoke, so nothing needs rotating.
+    locked = isLocked(e);
+    unread = name !== null && !locked;
   }
   const service = io.credStore.kind === 'file' ? makeStore(io, { namespace: NS, service: true }) : null;
   let older = null;
@@ -1485,7 +1492,7 @@ async function forget(io, p) {
   // A token that could not be read may still work, deleted or not.
   if (gone === 'failed' || unread) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
-    io.credStore.delete(tokenTarget(p));
+    if (!locked) io.credStore.delete(tokenTarget(p));
   } catch {
     failed.push('token');
   }

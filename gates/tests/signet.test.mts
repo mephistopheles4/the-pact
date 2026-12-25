@@ -837,6 +837,11 @@ test('PACT-480: forget, setup, run and status say when the keyring is locked, an
     assert.notEqual(await run(args[0], '--provider', 'codex', ...args.slice(1)), 0, args[0]);
     locked();
   }
+  // Setup for a provider with no token yet, whose write is what fails, and for one whose other manager's token is there.
+  for (const p of ['claude', 'test-1p']) {
+    assert.equal(await run('setup', '--provider', p, '--manager', 'proton-pass', '--program', w.passCli), 1, p);
+    locked();
+  }
   assert.equal(await run('status', '--provider', 'codex'), 0, w.err.join(''));
   assert.match(w.out.join(''), /token: unknown \(the keyring is locked\)/);
   service.fail.clear();

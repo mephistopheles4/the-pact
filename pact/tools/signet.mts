@@ -724,23 +724,25 @@ async function setup(io, p, b, { store, passCli }) {
   // The saved path is shared by every provider: a failed setup puts back the one it found.
   const pinBefore = readOptionalText(io, b.targets.pinFile(io));
   let ok = false;
+  let locked = false;
   try {
     writeText(io, b.targets.pinFile(io), `${JSON.stringify({ path, version }, null, 2)}\n`);
     io.credStore.write(b.targets.token(p), Buffer.from(token));
     ok = b.activate(io, p, pin);
-  } catch {
-    ok = false;
+  } catch (e) {
+    locked = isLocked(e);
   }
   if (!ok) {
     try {
       io.credStore.delete(b.targets.token(p));
-    } catch {
+    } catch (e) {
       // said by the refusal below
+      locked ||= isLocked(e);
     }
     if (io.credStore.kind === 'file') for (const path of leftTemps(io, NS, b.targets.token(p))) sayTemp(io, path);
     removeTree(io, b.targets.folder(io, p));
     restorePin(io, pinBefore, b);
-    refuse('login');
+    refuse(locked ? 'store/locked' : 'login');
   }
   say(io, `signet: ${p} ready`);
   // PACT-322, D18: the package writes Windows credentials with Enterprise persistence.

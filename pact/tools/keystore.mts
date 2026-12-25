@@ -376,7 +376,7 @@ function secretServiceNames(io, namespace) {
   // Each namespace's items carry their own pact-store value.
   const STORE = `the-pact-${namespace}`;
   const tool = (args, input = '') => run(SECRET_TOOL, args, { input, keep: true });
-  // search also lists locked items, without unlocking anything. What it prints, which can hold the value, goes no further.
+  // search also lists locked items. What it prints, which can hold the value, goes no further.
   const refuseLocked = t => {
     const r = tool(['search', 'pact-store', STORE, 'pact-target', t]);
     if (r.stdout.trim() !== '') refuse('store/locked');
