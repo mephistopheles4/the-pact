@@ -28,8 +28,8 @@
 // PR as pull:<n>@<head sha>, joined by single spaces; "none" when no flag is
 // true. A pending review, unsubmitted and seen only by its author, is left out.
 //
-// With an agent app pinned (#599, S4 and S9.7), the pinned owner's account is
-// the owner and a pinned app's PR can be insiders' code. An app counts as
+// With an agent app pinned (#599, S4 and S9.7), the pinned person, else
+// the pinned owner's account, is the owner and a pinned app's PR can be insiders' code. An app counts as
 // pinned only when ~/.pact/github.json exists and a provider's gh-app-auth
 // config is in place (PACT-287 S3.D10); the command line reads both and hands
 // them to check() as { text, config }. Without both, nothing here changes. The pin is checked against GitHub's own records on every run, under
@@ -203,7 +203,9 @@ function parsePin(text) {
   } catch {
     throw new Stop('stop/pin');
   }
-  if (!sameKeys(pin, ['owner', 'apps']) || !sameKeys(pin.owner, ['login', 'id']) || !LOGIN_RE.test(pin.owner.login ?? '') || !isId(pin.owner.id) || !isObject(pin.apps)) throw new Stop('stop/pin');
+  const isAccount = a => sameKeys(a, ['login', 'id']) && LOGIN_RE.test(a.login ?? '') && isId(a.id);
+  const named = sameKeys(pin, ['owner', 'person', 'apps']);
+  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person)) || !isObject(pin.apps)) throw new Stop('stop/pin');
   for (const [p, a] of Object.entries<any>(pin.apps)) {
     if (!APP_PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) throw new Stop('stop/pin');
     if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) throw new Stop('stop/pin');
@@ -213,14 +215,15 @@ function parsePin(text) {
 
 /**
  * The pin against GitHub's own records, read through `run`. `who` is the
- * `user` record. A /user other than the pin's owner stops (stop/owner), and so
- * does a slug whose bot is not the pinned one (stop/bot). An app record whose
+ * `user` record. A /user other than the one whose words count, the pin's
+ * `person` or else its `owner`, stops (stop/owner), and so does a slug whose bot is not the pinned one (stop/bot). An app record whose
  * id or owner differs from the pin, or that subscribes to an event, drops that
  * app: its PRs are outsiders' code, and a note says so. The app's permissions
  * are the owner's to change and are not compared. Returns { apps, notes }.
  */
 function checkPin(run, pin, who) {
-  if (who.id !== pin.owner.id || !sameLogin(who.login, pin.owner.login)) throw new Stop('stop/owner');
+  const person = pin.person ?? pin.owner;
+  if (who.id !== person.id || !sameLogin(who.login, person.login)) throw new Stop('stop/owner');
   const apps = [];
   const notes = [];
   for (const [provider, a] of Object.entries<any>(pin.apps)) {

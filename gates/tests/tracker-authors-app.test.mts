@@ -222,6 +222,10 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
     { id: 'string-app-id', plant: pinOf({ apps: { claude: { ...pinOf().apps.claude, app_id: '2000001' } } }), fails: ['stop/pin'], why: 'an app id written as a string' },
     { id: 'bad-owner-login', plant: pinOf({ owner: { login: 'bad login', id: OWNER_ID } }), fails: ['stop/pin'], why: 'an owner login that is not a GitHub login' },
     { id: 'owner-extra-field', plant: pinOf({ owner: { login: OWNER, id: OWNER_ID, email: 'x' } }), fails: ['stop/pin'], why: 'an owner entry with a field the pin does not have' },
+    { id: 'person-without-id', plant: pinOf({ person: { login: 'jo' } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person with no id' },
+    { id: 'person-extra-field', plant: pinOf({ person: { login: 'jo', id: 5, type: 'User' } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person with a field the pin does not have' },
+    { id: 'person-null', plant: pinOf({ person: null }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person that is no record' },
+    { id: 'bad-person-login', plant: pinOf({ person: { login: 'bad login', id: 5 } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person login that is not a GitHub login' },
     { id: 'apps-an-array', plant: pinOf({ apps: [] }), fails: ['stop/pin'], why: 'apps written as an array' },
   ];
   const base = () => run(prRecords(bot()));
@@ -236,6 +240,32 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
     });
   }
   test('agent app checker stops on a pin file: base passes after the rows', () => assertPasses(base()));
+}
+
+// ------------------------------------------------------------ PACT-418: an organization owns the app
+
+// PACT-418 claim 5: the pinned person's records count, nobody else's; the app must still be the organization's.
+{
+  const JO = person('jo', 1000005);
+  const pin = pinInput(pinOf({ person: { login: 'jo', id: 1000005 } }));
+  const as = (who, recs, over = {}) => run(recs, { user: JSON.stringify(who), ...over }, pin);
+  test('PACT-418 claim 5: with a person pinned the checker counts that person\'s comments and PRs, and the app\'s PR', () => {
+    const recs = prRecords(JO);
+    recs.comments.push(comment(101, { user: JO }), comment(102, { user: person('sam', 1000006) }), comment(103, { user: JO, updated_at: '2026-01-03T03:04:05Z' }));
+    recs.pull.comments = 3;
+    const r = as(JO, recs);
+    assertPasses(r);
+    assert.deepEqual(r.out.split('\n').filter(l => l.startsWith('SUMMARY:')), [`SUMMARY: pr 7 as jo; true: pull:7@${SHA} comment:101`], r.out);
+    assert.ok(insiders(as(JO, prRecords(bot()))));
+  });
+  test('PACT-418 claim 5: with a person pinned the checker stops for another member, the person\'s login under another id, and the organization itself', () => {
+    for (const who of [person('sam', 1000006), person('jo', 1000006), owner()]) assertFails(as(who, prRecords(JO)), ['stop/owner']);
+  });
+  test('PACT-418 claim 5: with a person pinned an app another account owns, the person included, is not counted', () => {
+    const r = as(JO, prRecords(bot()), { [`apps/${APP_SLUG}`]: JSON.stringify(app({ owner: { id: JO.id } })) });
+    assertPasses(r);
+    assert.ok(!insiders(r), r.out);
+  });
 }
 
 // #599 C7: a pinned app's comment is data, though its code counts.

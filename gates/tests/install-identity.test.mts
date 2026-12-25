@@ -213,6 +213,7 @@ function world(t, opts = {}) {
   const answers = {
     [`users/${encodeURIComponent(APP.bot_login)}`]: { login: APP.bot_login, id: APP.bot_id, type: 'Bot' },
     [`apps/${APP.slug}`]: { id: opts.idOnGitHub ?? APP.app_id, slug: APP.slug, owner: opts.appOwner === undefined ? OWNER : opts.appOwner, events: opts.events ?? [], permissions: opts.permissions ?? { contents: 'write', pull_requests: 'write', metadata: 'read' } },
+    ...(opts.user === undefined ? {} : { user: opts.user }),
   };
   const calls = [];
   const out = [];
@@ -240,7 +241,7 @@ function world(t, opts = {}) {
     out: l => out.push(l),
     digests: opts.digests ?? { [asset]: sha(FAKE_BINARY) },
   });
-  return { home, ext, binary, calls, out, step, gh: (...a) => calls.filter(c => a.every((w, i) => c.args[i] === w)) };
+  return { home, ext, binary, calls, out, answers, step, gh: (...a) => calls.filter(c => a.every((w, i) => c.args[i] === w)) };
 }
 
 /** A refusal the step printed: exit 1, its REFUSED line naming `rule`'s words, then that rule's NEXT line. */
@@ -787,4 +788,67 @@ test('PACT-287: the step reads only --home, --provider and --clone, each once', 
   assert.deepEqual(parseStepArgs(['--home', h, '--provider', 'codex']), { home: h, provider: 'codex', clone: null });
   assert.deepEqual(parseStepArgs(['--home', h, '--provider', 'codex', '--clone', c]), { home: h, provider: 'codex', clone: c });
   for (const bad of [[], ['--home', '/h'], ['--home', '/h', '--provider', 'claude', '--x', 'y'], ['--home', '/h', '--home', '/i', '--provider', 'claude']]) assert.equal(parseStepArgs(bad), null, bad.join(' '));
+});
+
+// ------------------------------------------------------------ PACT-418: an organization owns the app
+
+const ORG = Object.freeze({ login: 'example-org', id: 501, type: 'Organization' });
+const JO = Object.freeze({ login: 'jo', id: 601, type: 'User' });
+const pinOf = w => join(w.home, '.pact', 'github.json');
+const plantPin = (w, text) => {
+  mkdirSync(dirname(pinOf(w)), { recursive: true });
+  writeFileSync(pinOf(w), text);
+};
+const orgPin = (person?) => `${JSON.stringify({ owner: { login: 'example-org', id: 501 }, ...(person ? { person } : {}), apps: { claude: APP } }, null, 2)}\n`;
+const PERSON_LINE = "agent identity (claude): the organization example-org owns the app; only jo's comments count as the owner's words. If that isn't you: sign gh in as yourself, move ~/.pact/github.json aside, and apply again.";
+
+test('PACT-418 claim 1: with an organization\'s app the step pins the organization as owner and the signed-in account as person, and says who counts', { skip: realGit === null && 'no git on PATH' }, t => {
+  // GitHub's record holds far more than the login and id: only those two are kept.
+  const w = world(t, { appOwner: ORG, user: { ...JO, email: 'jo@example.invalid' } });
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
+  assert.equal(w.out.filter(l => l === PERSON_LINE).length, 1, w.out.join('\n'));
+});
+
+// The exact bytes the version before the person key wrote: an existing install's file must not change.
+const PERSONAL_PIN = '{\n  "owner": {\n    "login": "Some-Owner",\n    "id": 77\n  },\n  "apps": {\n    "claude": {\n      "app_id": 4242,\n      "slug": "pact-agent",\n      "bot_login": "pact-agent[bot]",\n      "bot_id": 9001\n    }\n  }\n}\n';
+test('PACT-418 claim 2: with a personal app the pin is byte for byte what it was, a second apply keeps it, and the signed-in account is never read', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { appOwner: { ...OWNER, type: 'User' }, user: JO });
+  for (const run of ['first', 'second']) {
+    assert.equal(w.step(), 0, w.out.join('\n'));
+    assert.equal(readFileSync(pinOf(w), 'utf8'), PERSONAL_PIN, run);
+  }
+  assert.equal(w.gh('api', 'user').length, 0);
+  assert.ok(!w.out.some(l => l.includes('comments count')), w.out.join('\n'));
+});
+
+test('PACT-418 claim 6: another account at a later apply refuses and leaves the pin, the same id with a new login updates it, and an organization\'s pin with no person gains one', { skip: realGit === null && 'no git on PATH' }, t => {
+  const w = world(t, { appOwner: ORG, user: JO });
+  plantPin(w, orgPin());
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
+  w.answers.user = { login: 'sam', id: 602, type: 'User' };
+  w.out.length = 0;
+  refusedWith(w, w.step(), 'identity-pin-person');
+  assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
+  w.answers.user = { ...JO, login: 'jo-renamed' };
+  w.out.length = 0;
+  assert.equal(w.step(), 0, w.out.join('\n'));
+  assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo-renamed', id: 601 }));
+});
+
+test('PACT-418 claim 7: a signed-in account GitHub won\'t give, or one that is no person, refuses and writes no pin; an app gh can\'t see gets its own way out', t => {
+  const { id, ...noId } = JO;
+  for (const [what, user] of [['the read fails', undefined], ['an organization', { ...JO, type: 'Organization' }], ['a bot', { ...JO, type: 'Bot' }], ['no id', noId], ['no login', { id, type: 'User' }], ['a login the pin can\'t hold', { ...JO, login: 'jo_corp' }]] as const) {
+    const w = world(t, { appOwner: ORG, user });
+    refusedWith(w, w.step(), 'identity-read');
+    assert.equal(existsSync(pinOf(w)), false, what);
+  }
+  const hidden = world(t);
+  delete hidden.answers[`apps/${APP.slug}`];
+  assert.equal(hidden.step(), 1);
+  const at = hidden.out.findIndex(l => l.startsWith('REFUSED: '));
+  assert.match(hidden.out[at], /could not read apps\/pact-agent/);
+  assert.match(hidden.out[at + 1], /^NEXT: check which account gh is signed in as.*organization's private app.*manager/);
+  assert.equal(existsSync(pinOf(hidden)), false);
 });

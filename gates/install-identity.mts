@@ -188,8 +188,10 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     if (stray.length) stop('identity-stray-file', `gh-app-auth's data folder holds a file the install doesn't expect: ~/${stray[0]}${stray.length > 1 ? ` (and ${stray.length - 1} more)` : ''}. Its content is not read.`);
 
     // The app and the account that owns it, read in public as the owner (S3.D6).
-    const api = (path, rule) => {
-      const text = ok(ghRun(['api', path], owners), 'identity-read', `gh could not read ${path} from GitHub.`);
+    const api = (path, rule, next: string | null = null) => {
+      const read = ghRun(['api', path], owners);
+      if (next !== null && (read.error || read.status !== 0)) stop('identity-read', `gh could not read ${path} from GitHub.`, next);
+      const text = ok(read, 'identity-read', `gh could not read ${path} from GitHub.`);
       try {
         return JSON.parse(text);
       } catch {
@@ -199,16 +201,18 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const botLogin = `${app.name}[bot]`;
     const bot = api(`users/${encodeURIComponent(botLogin)}`, 'identity-read');
     if (bot?.login !== botLogin || !Number.isSafeInteger(bot.id) || bot.id <= 0) stop('identity-config', `${provider}'s app is not named by its slug: GitHub has no ${botLogin}.`);
-    const onGitHub = api(`apps/${app.name}`, 'identity-read');
+    const onGitHub = api(`apps/${app.name}`, 'identity-read', identityPart.IDENTITY_APP_UNSEEN_NEXT);
     const problem = identityPart.identityAppProblem(onGitHub, app.app_id);
     if (problem) stop(problem.rule, problem.why);
     const owner = { login: onGitHub.owner.login, id: onGitHub.owner.id };
     say(`${botLogin} (app ${app.app_id}): owned by ${owner.login}, key in the keyring, no events`);
+    // An organization writes no comment, so its app is pinned with the signed-in person, whose words count.
+    const person = onGitHub.owner.type === 'Organization' ? identityPart.identityPerson(api('user', 'identity-read')) ?? stop('identity-read', "GitHub's answer for the account gh is signed in as is not a person's account with a login and an id; sign gh in as yourself.") : null;
 
     // The pin record and the agent gitconfig, each written whole, then the read-back (S3.D3, S3.D6).
     const pinFile = at(home, '.pact/github.json');
     const pinned = { app_id: app.app_id, slug: app.name, bot_login: botLogin, bot_id: bot.id };
-    const pin = identityPart.identityPinNext(existsSync(pinFile) ? readFileSync(pinFile, 'utf8') : null, owner, provider, pinned);
+    const pin = identityPart.identityPinNext(existsSync(pinFile) ? readFileSync(pinFile, 'utf8') : null, owner, person, provider, pinned);
     if ('refusal' in pin) stop(pin.refusal.rule, pin.refusal.why);
     const cfgFile = identityPart.identityGitconfigPath(home, provider);
     let mine = '';
@@ -235,6 +239,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     }
     place(tmp, cfgFile);
     writeWhole(pinFile, pin.text);
+    if (person) say(identityPart.identityPersonLine(owner, person));
     // The entry setup wrote, kept for going back, then the install's own over it, its bytes recorded for the guard,
     // which refuses a call once they change.
     if (setup) writeWhole(at(home, identityPart.ghAppAuthSetupRel(provider)), identityPart.ghAppAuthConfigText(app, setup));

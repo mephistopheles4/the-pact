@@ -1596,20 +1596,22 @@ function askChecks(plan, ask) {
  * comment by another author is read no further. `who` names the logins:
  * `owner` wrote an owner's decision, and in app mode `bot` wrote a "Heard in
  * chat by" decision (#599, S8); each is read by its own mark and no other.
+ * With a person pinned `who` has no `bot`, and personal() is asked too.
  */
 function confirmChecks(plan, ask, who, io, ctx) {
-  const refusals = [{ rule: 'edit/confirm', where: 'intent.comment' }];
   // The item's own number, and the line a decision answering it carries. A review thread reply is no ask item, so no decision answers one: refused before any read.
   const own = { 'issue-edit': ['issue', plan.issue], 'pull-request-edit': ['pull request', plan.pr], 'issue-comment-edit': ['comment', plan.comment] }[plan.surface];
-  if (own === undefined) return { refusals };
+  if (own === undefined) return { refusals: [{ rule: 'edit/confirm', where: 'intent.comment' }] };
+  const refusals = [{ rule: 'edit/confirm', where: who.id === undefined ? 'intent.comment' : 'intent.comment (person)' }];
   const read = reader(io)(ghArgs('GET', `repos/${plan.repo.owner}/${plan.repo.name}/issues/comments/${plan.intent.comment}`, false));
   if (!read.ok) return { lines: [saidLine(read.stderr, ctx), 'RESULT: unavailable'] };
   const item = parseJson(read.stdout);
   const usable = isObject(item) && typeof item.user?.login === 'string' && typeof item.issue_url === 'string' && (item.body === null || typeof item.body === 'string');
   if (!usable) return { lines: ['the cited comment read could not be read', 'RESULT: unavailable'] };
-  const byOwner = item.user.login === who.owner;
+  const byOwner = byPerson(item, who);
   const byBot = who.bot !== undefined && item.user.login === who.bot;
   if (!byOwner && !byBot) return { refusals };
+  if (editedUnder(item, who)) return { refusals: [{ rule: 'edit/confirm', where: 'intent.comment (edited)' }] };
   const number = plan.surface === 'pull-request-edit' ? plan.pr : plan.issue;
   if (item.issue_url.toLowerCase() !== `https://api.github.com/repos/${plan.repo.owner}/${plan.repo.name}/issues/${number}`.toLowerCase()) return { refusals };
   const body = item.body ?? '';
@@ -1644,7 +1646,7 @@ function askEdit(plan, body, who, io, ctx): { refusals?: { rule: string, where: 
     if (d.label === undefined) return d;
   }
   if ((plan.quote ?? []).some(q => q.source === 'tracker')) {
-    const t = trackerChecks(plan, who.owner, io, ctx);
+    const t = trackerChecks(plan, who, io, ctx);
     if (t.lines || t.refusals.length) return t;
   }
   return {};
@@ -1870,13 +1872,19 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
 const DRY_TRACKER = 'dry-run: no tracker comment was read; post/tracker did not run';
 const DRY_EDIT = 'dry-run: the item was not read; edit/changed, edit/ask, edit/status, edit/confirm, post/tracker and the content scan of the full body did not run';
 
+/** Whether the one whose words count wrote a comment: by login, and with a person pinned (`who.id`) by account id too, so a login they gave up passes for no one. */
+const byPerson = (item, who) => item.user.login === who.owner && (who.id === undefined || item.user.id === who.id);
+/** Whether, with a person pinned, a comment is not known to be unedited: anyone who can write to an organization's repo can edit another's comment, and GitHub still shows its first author. */
+const editedUnder = (item, who) => who.id !== undefined && (typeof item.created_at !== 'string' || item.updated_at !== item.created_at);
+
 /**
  * The tracker comments a quote cites, read before the post goes (S3.2): each
- * must sit in this repo, be the login's own, and hold the passage's text.
+ * must sit in this repo, be written by the one whose words count (`who`), and
+ * hold the passage's text; with a person pinned, it must be unedited too.
  * Returns { refusals } or, when a read fails or gives nothing usable,
  * { lines } for an `unavailable` result. No text from a comment reaches output.
  */
-function trackerChecks(plan, login, io, ctx) {
+function trackerChecks(plan, who, io, ctx) {
   const refusals = [];
   const seen = new Map();
   const prefix = `https://api.github.com/repos/${plan.repo.owner}/${plan.repo.name}/issues/`.toLowerCase();
@@ -1894,7 +1902,8 @@ function trackerChecks(plan, login, io, ctx) {
     const url = item.issue_url.toLowerCase();
     const sits = url.startsWith(prefix) && isNumber(url.slice(prefix.length));
     // Another author's comment, or one in another repo, is read no further.
-    if (item.user.login !== login || !sits) refusals.push({ rule: 'post/tracker', where: `quote[${i}].comment` });
+    if (!byPerson(item, who) || !sits) refusals.push({ rule: 'post/tracker', where: `quote[${i}].comment` });
+    else if (editedUnder(item, who)) refusals.push({ rule: 'post/tracker', where: `quote[${i}].comment (edited)` });
     else if (!inComment(q.text, item.body ?? '')) refusals.push({ rule: 'post/tracker', where: `quote[${i}].text` });
   }
   return { refusals };
@@ -1915,6 +1924,8 @@ export const NEXT_FOR = Object.freeze({
   'edit/ask item': "NEXT: the item holds the owner's words, but its last lines aren't the read-back, a blank line and the signature, so an edit would drop them. Someone changed it by hand: ask the owner to move what was added there above `## Why this exists` on GitHub, then edit; or post a new comment instead.",
   'edit/status': "NEXT: a read-back moves only from pending to confirmed or corrected, and the move names the owner's decision comment in intent.comment. To leave it, send the item's own status, comment and corrected text unchanged.",
   'edit/confirm': "NEXT: intent.comment must be this login's own decision comment on this item's issue or pull request, an ask item the owner confirmed in chat that names this item in Answers:. Post that decision first, then edit.",
+  'edit/confirm intent.comment (person)': "NEXT: an organization owns this app, so only the pinned person's own unedited decision comment on this item confirms a read-back, never one the app posted. Leave the read-back pending, which holds up no work, until that person posts the decision from their own GitHub account and intent.comment names it.",
+  'edit/confirm intent.comment (edited)': "NEXT: the decision comment was edited, and in an organization's repo others can edit it. Ask the pinned person to post the decision again as a new comment and name that one in intent.comment; leave the read-back pending meanwhile.",
   'post/missing intent': "NEXT: a post with a quote needs its Understood intent: give `intent` ({ text, status }), what you took the owner's words to mean. If there is nothing to read into them, give `intent_skip` instead, one line saying why, and no `intent`.",
   'post/field intent_skip': 'NEXT: give `intent` or `intent_skip`, never both, and no `intent_skip` on a decision, on a post with no quote or beside `no_block`. Keep the one that fits and post again.',
   'post/missing quote.intent': "NEXT: an issue, pull request or spec carries the owner's words that started the intent. Give a passage with `role` `intent` (or `both`), or, if no owner words started it, `intent_none`: one line of why, such as \"it came from a session's note\". It shows as \"No owner words started the intent: <why>\".",
@@ -1943,6 +1954,7 @@ export const NEXT_FOR = Object.freeze({
   'post/status': "NEXT: a new post's read-back can't be `corrected`, and is `confirmed` only when there is a quote and every quote is from chat; a decision from chat is posted `confirmed`, never `pending`. Fix `intent.status` and run again.",
   'post/when': "NEXT: a passage's `when` is a real date as `YYYY-MM-DD`, with no time of day, and no later than tomorrow in UTC.",
   'post/tracker': "NEXT: a `tracker` passage quotes this login's own comment in this repo, word for word, with at least 20 characters outside its `[left out]` spans, no touching spans and at most three. Fix the passage, or give its source as chat or relayed.",
+  'post/tracker quote[n].comment (edited)': "NEXT: the quoted comment was edited, and in an organization's repo others can edit it. Ask the pinned person to post the words again as a new comment and quote that one, or give the passage's source as chat or relayed.",
   'post/owned-line': "NEXT: take the poster's own line (a signature, a decision mark, or a label or heading of the owner's words) out of the named field; the poster writes them. The read-back fields take no heading or fence either.",
   'post/owned-line quote[n].offer': "NEXT: an offer is the agent's words, so it can't hold a line the poster writes, such as a signature, a label or a decision mark, or the words \"owner decision\". Put `[left out]` in place of that part, and never reword the rest.",
   'file/unreadable': "NEXT: the named file can't be read. Check its name and that you may read it; a body file sits in the post file's folder. Then run again.",
@@ -1994,8 +2006,8 @@ const DRY_APP = "dry-run: the app's config check did not run";
 
 /**
  * The first stage of a run: the arguments, the plan, the scans and the dry run,
- * with nothing read from GitHub. `app` is null in owner mode, else { bot, owner }
- * from the pin (#599, S8). Returns { result }, a finished run, or the plan and
+ * with nothing read from GitHub. `app` is null in owner mode, else { bot, owner,
+ * person } from the pin (#599, S8), `person` only where an organization owns the app. Returns { result }, a finished run, or the plan and
  * what the second stage needs.
  */
 function prepare(argv, io, app) {
@@ -2048,10 +2060,10 @@ function prepare(argv, io, app) {
 
 /**
  * The second stage: the identity checks, the reads and the one write. `io.gh`
- * is the runner that writes. In app mode `app` is { bot, owner }, the pin's,
+ * is the runner that writes. In app mode `app` is { bot, owner, person }, the pin's,
  * `io.gh` runs as the app, and `io.read` is the owner's own gh, which does
- * every read; the app's login is the poster's, the pinned owner's the
- * owner's (#599, S8). Returns { code, lines }.
+ * every read; the app's login is the poster's, and the pinned
+ * person's, else the pinned owner's, is the owner's (#599, S8). Returns { code, lines }.
  */
 function send(s, io, app) {
   const { plan, p, args, edit, tracked } = s;
@@ -2067,7 +2079,8 @@ function send(s, io, app) {
     let who;
     if (app) {
       login = app.bot;
-      who = { post: login, owner: app.owner.login, bot: login };
+      // An organization's owners can write as its app, so with a person pinned the bot confirms nothing.
+      who = app.person ? { post: login, owner: app.person.login, id: app.person.id } : { post: login, owner: app.owner.login, bot: login };
     } else {
       const token = envValue(io.env, 'GH_TOKEN') || envValue(io.env, 'GITHUB_TOKEN');
       if (token && plan.as === undefined) return refused([{ rule: 'as/missing', where: 'as' }]);
@@ -2090,7 +2103,7 @@ function send(s, io, app) {
     checkedLogin = login;
     if (edit) return editItem(plan, p, args, who, io, ctx, st => { phase = st; });
     if (tracked) {
-      const t = trackerChecks(plan, who.owner, io, ctx);
+      const t = trackerChecks(plan, who, io, ctx);
       if (t.lines) return { code: 4, lines: t.lines };
       if (t.refusals.length) return refused(t.refusals);
     }
@@ -2175,7 +2188,9 @@ export function parsePin(text) {
   } catch {
     return null;
   }
-  if (!sameKeys(pin, ['owner', 'apps']) || !sameKeys(pin.owner, ['login', 'id']) || !isLogin(pin.owner.login) || !isId(pin.owner.id) || !isObject(pin.apps)) return null;
+  const isAccount = a => sameKeys(a, ['login', 'id']) && isLogin(a.login) && isId(a.id);
+  const named = sameKeys(pin, ['owner', 'person', 'apps']);
+  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person)) || !isObject(pin.apps)) return null;
   for (const [p, a] of Object.entries<any>(pin.apps)) {
     if (!PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) return null;
     if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) return null;
@@ -2278,7 +2293,7 @@ export async function postAsApp(argv, io) {
     const provider = pickProvider(pin, PROVIDERS, postedAs(argv));
     if (provider === null) return post(argv, io);
     const entry = pin.apps[provider];
-    const app = { bot: entry.bot_login, owner: pin.owner };
+    const app = { bot: entry.bot_login, owner: pin.owner, person: pin.person };
     const s = prepare(argv, io, app);
     if (s.result) return s.result;
     if (!io.app.isFile(appConfigFile(home, provider))) return stoppedApp(rule, 'config/missing');

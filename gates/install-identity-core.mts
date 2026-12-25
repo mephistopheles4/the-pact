@@ -203,10 +203,11 @@ const PIN_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const PIN_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 
 /**
- * The pin record's text read whole (`~/.pact/github.json`): `{ owner: { login, id }, apps }`, or null when it is not
- * the pin's exact shape. Nothing is looked up.
+ * The pin record's text read whole (`~/.pact/github.json`): `{ owner: { login, id }, apps }`, with `person`, in the
+ * owner's shape, where an organization owns the apps; or null when it is not the pin's exact shape. `owner` is the
+ * account that owns the apps, and `person`, else `owner`, is whose words count. Nothing is looked up.
  */
-export function identityPin(text): { owner: { login: string, id: number }, apps: Record<string, { app_id: number, slug: string, bot_login: string, bot_id: number }> } | null {
+export function identityPin(text): { owner: { login: string, id: number }, person?: { login: string, id: number }, apps: Record<string, { app_id: number, slug: string, bot_login: string, bot_id: number }> } | null {
   let pin;
   try {
     pin = JSON.parse(text);
@@ -215,24 +216,36 @@ export function identityPin(text): { owner: { login: string, id: number }, apps:
   }
   const keys = (o, want) => o !== null && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length === want.length && want.every(k => Object.hasOwn(o, k));
   const isId = n => Number.isSafeInteger(n) && n > 0;
-  if (!keys(pin, ['owner', 'apps']) || !keys(pin.owner, ['login', 'id']) || typeof pin.owner.login !== 'string' || !PIN_LOGIN_RE.test(pin.owner.login) || !isId(pin.owner.id)) return null;
+  const isAccount = a => keys(a, ['login', 'id']) && typeof a.login === 'string' && PIN_LOGIN_RE.test(a.login) && isId(a.id);
+  const named = keys(pin, ['owner', 'person', 'apps']);
+  if (!(named || keys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person))) return null;
   if (pin.apps === null || typeof pin.apps !== 'object' || Array.isArray(pin.apps)) return null;
   for (const [p, v] of Object.entries<any>(pin.apps)) {
     if (!PIN_PROVIDERS.includes(p) || !keys(v, ['app_id', 'slug', 'bot_login', 'bot_id']) || !isId(v.app_id) || !isId(v.bot_id) || typeof v.slug !== 'string' || !PIN_SLUG_RE.test(v.slug) || v.bot_login !== `${v.slug}[bot]`) return null;
   }
-  return { owner: { login: pin.owner.login, id: pin.owner.id }, apps: Object.fromEntries(Object.entries<any>(pin.apps).map(([p, a]) => [p, { app_id: a.app_id, slug: a.slug, bot_login: a.bot_login, bot_id: a.bot_id }])) };
+  return { owner: { login: pin.owner.login, id: pin.owner.id }, ...(named ? { person: { login: pin.person.login, id: pin.person.id } } : {}), apps: Object.fromEntries(Object.entries<any>(pin.apps).map(([p, a]) => [p, { app_id: a.app_id, slug: a.slug, bot_login: a.bot_login, bot_id: a.bot_id }])) };
 }
+
+/** The person an organization's app is pinned with, from GitHub's `user` record: its login and id alone, or null when it is no person's account the pin can hold. */
+export function identityPerson(user): { login: string, id: number } | null {
+  return user?.type === 'User' && typeof user.login === 'string' && PIN_LOGIN_RE.test(user.login) && Number.isSafeInteger(user.id) && user.id > 0 ? { login: user.login, id: user.id } : null;
+}
+/** What the step prints of an organization's app: the first apply takes the signed-in account, so this line is what shows a wrong one. */
+export const identityPersonLine = (owner: { login: string }, person: { login: string }) => `the organization ${owner.login} owns the app; only ${person.login}'s comments count as the owner's words. If that isn't you: sign gh in as yourself, move ~/.pact/github.json aside, and apply again.`;
+/** The way out when `gh` can't read the app: GitHub may hide an organization's private app from a member who doesn't manage it. */
+export const IDENTITY_APP_UNSEEN_NEXT = "NEXT: check which account gh is signed in as, and for an organization's private app, ask an owner there to make you a manager of it; then run the dry run again and apply with the command it prints. Only a missing sign-in needs the owner: gh auth login, in their own terminal.";
 
 /**
  * github.json's next text with one provider's app pinned (PACT-287 S3.D6), the other providers kept, or a refusal
- * ({ rule, why }) when the file already pins another owner.
+ * ({ rule, why }) when the file already pins another owner or another person. `person` is null for a personal app.
  */
-export function identityPinNext(text: string | null, owner: { login: string, id: number }, provider: string, app: { app_id: number, slug: string, bot_login: string, bot_id: number }) {
+export function identityPinNext(text: string | null, owner: { login: string, id: number }, person: { login: string, id: number } | null, provider: string, app: { app_id: number, slug: string, bot_login: string, bot_id: number }) {
   const was = text === null ? null : identityPin(text);
   if (was && was.owner.id !== owner.id) return { refusal: { rule: 'identity-pin-owner', why: '.pact/github.json pins another owner than the account that owns this app.' } };
+  if (person && was?.person && was.person.id !== person.id) return { refusal: { rule: 'identity-pin-person', why: `.pact/github.json pins ${was.person.login} as the person whose words count, and gh is signed in as ${person.login}.` } };
   const apps = { ...(was ? was.apps : {}), [provider]: app };
   const sorted = Object.fromEntries(PIN_PROVIDERS.filter(p => Object.hasOwn(apps, p)).map(p => [p, apps[p]]));
-  return { text: `${JSON.stringify({ owner, apps: sorted }, null, 2)}\n` };
+  return { text: `${JSON.stringify({ owner, ...(person ? { person } : {}), apps: sorted }, null, 2)}\n` };
 }
 
 /** One gitconfig value: raw when plain, else quoted with " and \ escaped. */
