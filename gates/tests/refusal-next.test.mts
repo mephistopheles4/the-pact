@@ -1,5 +1,5 @@
 // Every refusal names its way out (PACT-209). Each refusal a pact tool, the
-// install, the release bootstrap, the builder, the test runner or docs/toc.mjs prints says
+// install, the release bootstrap, the builder, its save script, the test runner or docs/toc.mjs prints says
 // what failed and then, on a NEXT: line, what to do instead. Each keeps its next
 // steps in a table beside its refusals: these cases hold every refusal word its
 // code can print to an entry there, and drive one refusal of each through its
@@ -20,6 +20,7 @@ import * as searchMcp from '../../pact/tools/search-mcp.mts';
 import * as signet from '../../pact/tools/signet.mts';
 import * as linearApp from '../../pact/tools/linear-app.mts';
 import * as builder from '../../builder/build.mts';
+import * as saver from '../../builder/save.mts';
 import * as toc from '../../docs/toc.mjs';
 import * as bootstrap from '../../bin/pact.mjs';
 import * as prTitle from '../../.github/scripts/check-pr-title.mjs';
@@ -182,6 +183,15 @@ test("PACT-209: the builder's check and the test runner print a NEXT line after 
   const said = lines(ran.stdout + ran.stderr);
   assert.ok(said.some(l => l.startsWith('RESULT: refused')), said.join('\n'));
   assert.equal(said[said.findIndex(l => l.startsWith('RESULT: refused')) - 1], runner.NEXT_FOR.usage, said.join('\n'));
+});
+
+test('PACT-154: every refusal of the save script has a NEXT line, and a usage refusal prints it', () => {
+  const rules = words(source('builder/save.mts'), /\brefuse\('([a-z-]+)'/g);
+  assert.ok(rules.length > 10, rules.join(' '));
+  assert.deepEqual(rules.filter(r => !Object.hasOwn(saver.NEXT_FOR, r)), []);
+  const r = saver.save([]);
+  assert.equal(r.code, 1, r.lines.join('\n'));
+  assert.deepEqual(r.lines.slice(1), [saver.NEXT_FOR.usage, 'RESULT: refused']);
 });
 
 // PACT-320: the page's script is bundled; a module that won't bundle, and a missing bundler, each print their NEXT line.

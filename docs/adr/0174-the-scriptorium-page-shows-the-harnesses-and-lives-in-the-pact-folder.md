@@ -9,7 +9,7 @@ Amends [ADR 0171](0171-the-scriptorium-page-has-a-fixed-path.md) (spec 0007 S11)
 - **The page runs the installer's harness code.** The page's script imports `gates/harnesses.mts` and `gates/harness-render.mts`, and the build bundles them ([ADR 0218](0218-the-scriptorium-page-script-is-bundled-with-esbuild-wasm.md)), so the page chooses, checks and renders as the install does. A test holds what the page shows to what the renderer writes.
 - **The builder kit grows.** It gains `gates/install-core.mts`, `gates/harnesses.mts`, `gates/harness-render.mts` and `harnesses/known.json`.
 - **The builder reads the machine only when it writes the fixed-path page.** It reads `config.json`'s `harnesses`, `settings`, `agents`, `commands`, `commandsOff`, `tools` and `decision-model`, the harness ids in `install.json`, and which detect folders exist. Own-harness paths go in as `~/` paths. What the install would refuse is a finding naming its rule, never the file's text. For the committed page and an `--out` page it reads none of it.
-- **A save keeps `harnesses`.** It applies each change made on the page, a harness taken in or out, one model, one harness added or removed, over what the folder's `config.json` holds. A downloaded file reads no folder. Before, a save dropped the key.
+- **A save keeps `harnesses`.** It applies each change made on the page, a harness taken in or out, one model, one harness added or removed, over what the folder's `config.json` holds.
 
 ## Why
 
@@ -40,3 +40,4 @@ This gathers the reasons of [spec 0021](https://github.com/mephistopheles4/the-p
 
 - **2026-12-24.** PACT-429: the Harnesses dialog's controls moved into Agents, and the page also reads the saved settings, so a save no longer drops them ([ADR 0237](0237-one-agents-panel-sets-every-model-and-effort.md)).
 - **2026-12-24.** PACT-409: the build bundles the harness code, as ADR 0218 set, instead of copying it.
+- **2026-12-24.** PACT-154: the page sends its setup to the agent, and a script saves it ([ADR 0241](0241-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

@@ -142,7 +142,7 @@ test('the shared values with no other check are the fixed ones', () => {
   assert.equal(shared.WORK_DEST, '.pact/work.md');
   assert.equal(shared.WORKFLOWS_MAX, 12);
   assert.match('m'.repeat(128), shared.AGENT_MODEL_RE);
-  assert.deepEqual(shared.BUILDER_KIT, ['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gates/harness-render.mjs', 'gates/harnesses.mjs', 'gates/install-core.mjs', 'gates/render-core.mjs', 'gates/render.mjs', 'gates/shared.mjs', 'gates/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
+  assert.deepEqual(shared.BUILDER_KIT, ['builder/build.mjs', 'builder/default-config.mjs', 'builder/parts.mjs', 'builder/save-core.mjs', 'builder/save.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'pact/rules.source.md', 'docs/brand/scriptorium/scriptorium-mark.svg', 'examples/pact-config/builder.json', 'gates/harness-render.mjs', 'gates/harnesses.mjs', 'gates/install-core.mjs', 'gates/render-core.mjs', 'gates/render.mjs', 'gates/shared.mjs', 'gates/strict-json.mjs', 'harnesses/known.json', 'pact/deps-load.mjs', 'pact/guard/env-glob.mjs', 'pact/guard/github-commands.mjs']);
   assert.equal(shared.BUILDER_KIT_PATTERNS.length, 9, 'NEXT: give a new pattern a path it takes and one it refuses, below.');
   assert.ok(Object.isFrozen(shared.BUILDER_KIT) && Object.isFrozen(shared.BUILDER_KIT_PATTERNS));
   for (const id of ['claude', 'a', 'a-1', 'a'.repeat(32)]) assert.match(id, shared.HARNESS_ID_RE);

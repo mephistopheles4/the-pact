@@ -5,8 +5,8 @@
 // node:vm, with no page, and through the renderer. A save installed by the
 // install script is in builder-install.test.mts.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash, webcrypto } from 'node:crypto';
+import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -20,6 +20,7 @@ import { isStaged } from '../install-request.mts';
 import { BUILDER_KIT, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
 import { gateCode } from './gate-files.mts';
+import { savedBuilder, savedConfig, saveSetup, writePageFiles } from './page-save.mts';
 import { RENDER, REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 import { timersNow, until } from './wait.mts';
@@ -944,7 +945,9 @@ test('a builder file\'s agent files load into the page, set a pact agent\'s mode
   const file = builderFile(t, { ...GOOD, agentFiles: { scout, 'my-reviewer': mine } }, GOOD_BLOCKS);
   assert.deepEqual(checkBuilder(REPO, file).refusals, []);
   const page = buildPage(REPO, PAGE, file);
-  const out = JSON.parse(vm.runInContext(`${pageScript(page)}\n;const s = initialState(); JSON.stringify({ scout: s.agents.scout, files: buildFiles(s).map(f => f.path), kept: JSON.parse(builderWith(null, s).text).agentFiles })`, vm.createContext({})));
+  const own = pageLogic(page);
+  const s = own.initialState();
+  const out = { scout: s.agents.scout, files: own.buildFiles(s).map(f => f.path), kept: JSON.parse(own.builderWith(null, s).text).agentFiles };
   assert.equal(out.scout.model, 'sonnet');
   assert.deepEqual(out.files.filter(f => f.startsWith('agents/')), ['agents/my-reviewer.md', 'agents/scout.md']);
   assert.deepEqual(out.kept, { 'my-reviewer': mine, scout });
@@ -1001,8 +1004,12 @@ test('a security-set lens off its default saves like a plain one, with no warnin
 
 // ------------------------------------------------------------ the page on a stub DOM
 
-/** Boot the page's script against a small stand-in for the DOM; returns the elements by id and helpers. */
-function bootPage({ picker = false, folder = null, page = PAGE, measure = null } = {}) {
+/**
+ * Boot the page's script against a small stand-in for the DOM; returns the elements by id and helpers. `link` is the
+ * window.pageLink a host gives the page, and `copies` whether the clipboard takes a text. `sent` lists each text either took,
+ * and `saved` is what the last send said, then the files in its setup.
+ */
+function bootPage({ link = undefined as any, copies = true, page = PAGE, measure = null } = {}) {
   const script = pageScript(page);
   // With `measure`, a card's offsetHeight is what it says, and animation frames wait in a queue that `flush` runs once.
   const queue = [];
@@ -1019,18 +1026,29 @@ function bootPage({ picker = false, folder = null, page = PAGE, measure = null }
     addEventListener(e, f) { (this.listeners[e] ||= []).push(f); }
     remove() {}
     focus() {}
+    select() {}
     click() { (this.listeners.click || []).forEach(f => f({})); if (this.onclick) this.onclick({}); }
     get text() { return [this.textContent, ...this.children.map(c => c.text)].join(' ').replace(/\s+/g, ' ').trim(); }
   }
   const ids = {};
   const document = { createElement: t => new N(t), createTextNode: t => Object.assign(new N('#text'), { textContent: t }), getElementById: id => (ids[id] ||= new N('div')), documentElement: new N('html'), body: new N('body'), addEventListener() {} };
-  const window = { localStorage: { getItem: () => null, setItem() {} }, scrollTo() {}, addEventListener() {}, isSecureContext: picker, ...(picker ? { showDirectoryPicker: async () => { if (folder) return typeof folder === 'function' ? folder() : folder; throw Object.assign(new Error('x'), { name: 'AbortError' }); } } : {}) };
-  vm.runInContext(script, vm.createContext({ TextEncoder, document, window, Node: N, URL, Blob: class {}, ...timersNow(), performance: { now: () => 0 }, requestAnimationFrame: measure ? f => queue.push(f) : () => 0 }));
+  const sent: { to: string, text: string }[] = [];
+  const window = { localStorage: { getItem: () => null, setItem() {} }, scrollTo() {}, addEventListener() {}, ...(link && { pageLink: { on: link.on, send: async text => { sent.push({ to: 'chat', text }); return link.send(text); } } }) };
+  const navigator = { clipboard: { writeText: async text => { if (!copies) throw new Error('x'); sent.push({ to: 'clipboard', text }); } } };
+  vm.runInContext(script, vm.createContext({ TextEncoder, crypto: webcrypto, navigator, document, window, Node: N, ...timersNow(), performance: { now: () => 0 }, requestAnimationFrame: measure ? f => queue.push(f) : () => 0 }));
   const find = (n, pred, out = []) => { if (pred(n)) out.push(n); n.children.forEach(c => find(c, pred, out)); return out; };
   const button = (root, label) => find(root, n => n.tag === 'button' && n.text.startsWith(label))[0];
   const flush = () => queue.splice(0).forEach(f => f(1e6));
-  return { ids, find, button, flush };
+  const saved = () => [ids['output'].text, ...(sent.length ? JSON.parse(sent.at(-1)!.text).files.flatMap(f => [f.path, f.text]) : [])].join('\n');
+  return { ids, find, button, flush, sent, saved };
 }
+
+/** Press Send to your agent, and wait for the dialog that every press ends in. */
+const send = async P => {
+  delete P.ids.export?.attrs.open;
+  P.button(P.ids.actions, 'Send to your agent').click();
+  await until(() => P.ids.export.attrs.open === '', 'the send ends');
+};
 
 /** Open Settings on a stub page and return the dialog's node. */
 const openSettings = P => {
@@ -1054,15 +1072,89 @@ const typeInto = (box, text) => {
 // The page's stub tests on labels and layout folded into this one smoke test (#262): the page boots, opens its
 // dialogs, and an edited move reaches the saved configuration. How the page looks is the owner's to judge, in a browser.
 // #262: a move typed with Windows line endings saves as one reflowed paragraph.
-test('stub page: the page boots, Settings and Agents open, and an edited move saves as a replace edit with LF only', () => {
+test('stub page: the page boots, Settings and Agents open, and an edited move saves as a replace edit with LF only', async () => {
   const P = bootPage();
   assert.ok(openAgents(P, 'data-lens').children.length, 'Agents opens');
   openSettings(P);
   typeInto(P.find(P.ids.settings, n => n.tag === 'textarea' && n.attrs['aria-label'] === 'Move 1 text')[0], 'I sense the work\r\nmy own way.');
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /"mark": "moves",\s*"op": "replace"/);
-  assert.match(P.ids.output.text, /I sense the work my own way\./);
-  assert.doesNotMatch(P.ids.output.text, /\r/);
+  await send(P);
+  assert.match(P.saved(), /"mark": "moves",\s*"op": "replace"/);
+  assert.match(P.saved(), /I sense the work my own way\./);
+  assert.doesNotMatch(P.saved(), /\r/);
+});
+
+// PACT-154 P1: the chat first, then the clipboard, then the text itself; each gets the same setup, whole.
+test('stub page: a send goes to the chat, else to the clipboard, else into a text box, the same setup each time', async () => {
+  const words = P => P.find(P.ids.output, n => /^(Sent|Copied|This browser)/.test(n.textContent)).map(n => n.textContent.split('.')[0]);
+  const box = P => P.find(P.ids.output, n => n.tag === 'textarea')[0]?.value;
+  const same = (text: string) => {
+    const { page, sha256, ...rest } = JSON.parse(text);
+    assert.match(page, /^[0-9a-f]{32}$/);
+    assert.equal(sha256, createHash('sha256').update(JSON.stringify({ ...JSON.parse(text), sha256: undefined })).digest('hex'));
+    return rest;
+  };
+  const on = async options => {
+    const P = bootPage(options);
+    await send(P);
+    return { P, to: P.sent.map(s => s.to), says: words(P) };
+  };
+  const chat = await on({ link: { on: true, send: async () => true } });
+  assert.deepEqual([chat.to, chat.says, box(chat.P)], [['chat'], ['Sent to your agent'], undefined]);
+  const setup = same(chat.P.sent[0].text);
+  assert.equal(setup.scriptorium, 1);
+  for (const [why, link, to] of [
+    ['no link', undefined, ['clipboard']],
+    ['a link that is off', { on: false, send: async () => true }, ['clipboard']],
+    ['a send not taken', { on: true, send: async () => false }, ['chat', 'clipboard']],
+    ['a send that throws', { on: true, send: async () => { throw new Error('x'); } }, ['chat', 'clipboard']],
+  ] as const) {
+    const copy = await on({ link });
+    assert.deepEqual([copy.to, copy.says], [to, ['Copied']], why);
+    assert.deepEqual(same(copy.P.sent.at(-1)!.text), setup, why);
+  }
+  const shown = await on({ copies: false });
+  assert.deepEqual([shown.to, shown.says], [[], ['This browser would not copy it']]);
+  assert.deepEqual(same(box(shown.P)), setup);
+});
+
+// PACT-154 P2: an error stops the send; a warning goes along with it.
+test('stub page: an error to fix sends and copies nothing, and a warning alone does not stop a send', async t => {
+  const P = bootPage({ link: { on: true, send: async () => true } });
+  const usage = () => P.find(openSettings(P), n => n.tag === 'input' && n.attrs.type === 'number' && n.attrs['aria-label'] === 'Weekly limit, percent')[0];
+  typeInto(usage(), '400');
+  await send(P);
+  assert.deepEqual(P.sent, []);
+  assert.match(P.ids.output.text, /Nothing was sent\. Fix what is marked Fix.*Fix · usage-pause/);
+  typeInto(usage(), '80');
+  await send(P);
+  assert.equal(P.sent.length, 1);
+  assert.doesNotMatch(P.ids.output.text, /Nothing was sent/);
+  const { tiers } = copyParts(DEFAULT_PARTS);
+  tiers[0].build = 'executor model, medium (mine: low)';
+  const warned = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { ...GOOD, tiers })) });
+  await send(warned);
+  assert.equal(warned.sent.length, 1);
+  assert.match(warned.ids.output.text, /Check · tiers · .*mine.*Copied/);
+});
+
+// PACT-154 P8: one button, no way to write a file, and no two switches with one name.
+test('the page holds no Export, no folder save and no download, and each switch on the canvas has its own name', () => {
+  assert.doesNotMatch(PAGE, /showDirectoryPicker|createObjectURL|Save to a folder|\bdownload:/);
+  const P = bootPage();
+  assert.equal(P.button(P.ids.actions, 'Export'), undefined);
+  assert.equal(P.button(P.ids.actions, 'Send to your agent').attrs['data-send'], '');
+  const book = () => P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
+  const books = book().children.map(o => o.attrs.value ?? o.value);
+  assert.equal(books.length, 3);
+  for (const id of books) {
+    book().value = id;
+    book().listeners.change.forEach(f => f({}));
+    // Two blank ones of each kind say the same, so they are numbered.
+    for (const kind of ['Condition', 'Skill']) for (let n = 0; n < 2; n += 1) P.find(P.ids.wf, x => x.className === 'wf-lib' && x.text.startsWith(kind))[0].click();
+    const names = P.find(P.ids.wf, n => n.attrs.role === 'switch' && n.className === 'wf-sw').map(n => n.attrs['aria-label']);
+    assert.ok(names.length > 4, `${id}: ${names.length}`);
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], id);
+  }
 });
 
 /** What the stub tests of the Agents dialog use: its controls by name, and a change made to one. */
@@ -1082,9 +1174,9 @@ const inAgents = P => {
   };
   return { labelled, change, app, open };
 };
-const exported = P => {
-  P.button(P.ids.actions, 'Export').click();
-  return P.ids.output.text;
+const exported = async P => {
+  await send(P);
+  return P.saved();
 };
 
 // PACT-105 S11, C24; PACT-429: the Agents dialog's controls reach the saved configuration and the read-only views.
@@ -1108,7 +1200,7 @@ test('stub page: in Agents, an app left out, a model and an added app reach the 
   assert.doesNotMatch(box.text, /Not added/);
   assert.equal(labelled('Install into My app').checked, true, 'the new app is the one shown');
   assert.match(box.text, /~\/\.mine\/RULES\.md/);
-  const saved = exported(P);
+  const saved = (await exported(P));
   assert.match(saved, /"install": \[\s*"claude",\s*"antigravity",\s*"mine"\s*\]/);
   assert.match(saved, /"planning": "sonnet"/);
   assert.match(saved, /"path": "~\/\.mine\/RULES\.md"/);
@@ -1132,15 +1224,15 @@ test('stub page: Agents sets each tier\'s three efforts, a tier edited in Settin
   app('Antigravity');
   assert.deepEqual(labelled('Antigravity, Quick: light effort').children.map(o => o.attrs.value), ['low', 'medium', 'high', 'xhigh'], 'only efforts the app takes');
   change('Antigravity, Quick: light effort', 'high');
-  assert.match(exported(P), /light model, low \(claude: low, codex: low, antigravity: high\)/);
+  assert.match((await exported(P)), /light model, low \(claude: low, codex: low, antigravity: high\)/);
   assert.match(P.ids.agents.text, /No stage does yet\./);
   // Copy, and the Undo it offers, are the panel's own buttons.
   const copied = /light model, low \(claude: high, codex: high, antigravity: high\)|light model, high/;
-  assert.doesNotMatch(exported(P), copied);
+  assert.doesNotMatch((await exported(P)), copied);
   P.button(P.ids.agents, 'Copy').click();
-  assert.match(exported(P), copied);
+  assert.match((await exported(P)), copied);
   P.button(P.ids.agents, 'Undo').click();
-  assert.doesNotMatch(exported(P), copied);
+  assert.doesNotMatch((await exported(P)), copied);
   openSettings(P);
   assert.deepEqual(efforts(P.ids.settings), []);
   P.find(P.ids.settings, n => n.attrs['aria-label'] === 'Remove Quick')[0].click();
@@ -1168,64 +1260,51 @@ test('stub page: Agents sets each tier\'s three efforts, a tier edited in Settin
   assert.match(P.ids.agents.text, /These do: Build\./);
 });
 
-// PACT-429 claim 7: the folder holds what the page shows, also after a second save, or the page says why not.
-/** A pact folder in memory that starts with the weekly limit `usage`, and a page that saves into the one picked. */
-function savingPage(...usages) {
-  const folders = usages.map(usage => {
-    const held = { 'config.json': JSON.stringify({ schema: 1, settings: { 'usage-pause': usage } }) };
-    const dir = {
-      name: '.pact',
-      held,
-      failAt: '',
-      async getFileHandle(name, opts = {}) {
-        if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
-        return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => { if (dir.failAt === name) throw new Error('disk'); return { write: async text => { held[name] = text; }, close: async () => {} }; } };
-      },
-      async getDirectoryHandle() { return dir; },
-    };
-    return dir;
+// PACT-429 claim 7, PACT-154 P4: the folder holds what the page shows, also after a second send, or the save says why not.
+/** A made-up home for each weekly limit in `usages`, whose pact folder holds it, and one page whose sends are saved into the one picked. */
+function savingPage(t, ...usages) {
+  const homes = usages.map(usage => {
+    const home = tempDir(t, 'pact-saving-');
+    mkdirSync(join(home, '.pact'));
+    writeFileSync(join(home, '.pact', 'config.json'), JSON.stringify({ schema: 1, settings: { 'usage-pause': usage } }));
+    return home;
   });
-  // The browser gives a new handle for each pick; isSameEntry tells whether it is the same folder.
-  const handle = f => ({ name: f.name, of: f, getFileHandle: f.getFileHandle, getDirectoryHandle: f.getDirectoryHandle, isSameEntry: async o => o.of === f });
-  let picked = folders[0];
-  const P = bootPage({ picker: true, folder: () => handle(picked) });
-  /** Set the weekly limit, or tick agent identity, save into folder `n`, and return the page's words. */
-  const save = async (n, { usage, identity } = {}) => {
-    picked = folders[n];
-    const named = (type, re) => P.find(openSettings(P), x => x.tag === 'input' && x.attrs.type === type && re.test(x.attrs['aria-label'] ?? ''))[0];
-    if (usage !== undefined) typeInto(named('number', /Weekly limit/), String(usage));
+  const P = bootPage();
+  const at = (n, name) => join(homes[n], '.pact', name);
+  /** Set the weekly limit, tick agent identity or write the first move, send, save into home `n`, and return the script's words. */
+  const save = async (n, { identity, move }: { identity?: boolean, move?: string } = {}) => {
+    const box = P.find(openSettings(P), x => x.tag === 'input' && x.attrs.type === 'checkbox' && /agent-identity/.test(x.attrs['aria-label'] ?? ''))[0];
     if (identity !== undefined) {
-      const box = named('checkbox', /agent-identity/);
       box.checked = identity;
       box.listeners.change.forEach(f => f({}));
     }
-    P.button(P.ids.actions, 'Export').click();
-    // Two saves can end in the same words, so the last one's go first.
-    P.find(P.ids.output, x => /^Sav(ed|ing failed) /.test(x.textContent)).forEach(x => { x.textContent = ''; });
-    const before = P.ids.output.text;
-    P.button(P.ids.output, 'Save to a folder').click();
-    await until(() => P.ids.output.text !== before, 'the save ends');
-    return P.ids.output.text;
+    if (move !== undefined) typeInto(P.find(P.ids.settings, x => x.attrs['aria-label'] === 'Move 1 text')[0], move);
+    await send(P);
+    return saveSetup(homes[n], P.sent.at(-1)!.text).out;
   };
-  const settings = n => JSON.parse(folders[n].held['config.json']).settings;
-  return { folders, save, settings };
+  const config = n => JSON.parse(readFileSync(at(n, 'config.json'), 'utf8'));
+  return { homes, at, save, config, settings: n => config(n).settings };
 }
 
-test('stub page: a setting changed, saved, changed back and saved again is the folder\'s first value, a save that failed part way included', async () => {
-  const { folders: [folder], save, settings } = savingPage(90);
+test('a setting changed, sent, changed back and sent again is the folder\'s first value, a save that failed part way included', async t => {
+  const { at, save, config, settings } = savingPage(t, 90);
   await save(0, { identity: true });
   assert.deepEqual(settings(0), { 'usage-pause': 90, 'agent-identity': true });
-  assert.doesNotMatch(await save(0, { identity: false }), /changed after this page/);
+  assert.doesNotMatch(await save(0, { identity: false }), /changed after the Scriptorium page/);
   assert.deepEqual(settings(0), { 'usage-pause': 90 });
-  folder.failAt = 'builder.json';
-  assert.match(await save(0, { identity: true }), /failed part way/);
-  folder.failAt = '';
-  assert.doesNotMatch(await save(0, { identity: false }), /changed after this page/);
-  assert.deepEqual(settings(0), { 'usage-pause': 90 });
+  // A block file that can't be written stops the save after it wrote config.json.
+  mkdirSync(at(0, 'blocks'));
+  writeFileSync(at(0, 'blocks/moves.md'), 'old\n');
+  chmodSync(at(0, 'blocks/moves.md'), 0o444);
+  assert.match(await save(0, { identity: true, move: 'Mine.' }), /^REFUSED: .*stopped part way\. \[write\]$/m);
+  assert.deepEqual([settings(0), config(0).edits.length], [{ 'usage-pause': 90, 'agent-identity': true }, 1]);
+  chmodSync(at(0, 'blocks/moves.md'), 0o644);
+  assert.doesNotMatch(await save(0, { identity: false, move: DEFAULT_PARTS.moves[0].text }), /changed after the Scriptorium page/);
+  assert.deepEqual([settings(0), config(0).edits], [{ 'usage-pause': 90 }, undefined]);
 });
 
-test('stub page: a save into one folder never takes a value from another the page saved into', async () => {
-  const { save, settings } = savingPage(90, 70);
+test('a save into one folder never takes a value from another the page was saved into', async t => {
+  const { save, settings } = savingPage(t, 90, 70);
   await save(0, { identity: true });
   await save(1);
   await save(0, { identity: false });
@@ -1233,19 +1312,29 @@ test('stub page: a save into one folder never takes a value from another the pag
   assert.deepEqual([settings(0), settings(1)], [{ 'usage-pause': 90 }, { 'usage-pause': 70 }]);
 });
 
-test('stub page: a folder changed between two saves is used as it stands, even back at an earlier save, and the page says so', async () => {
-  const { folders: [{ held }], save, settings } = savingPage(90);
+test('a page opened later keeps what an earlier one saved', async t => {
+  const first = savingPage(t, 90);
+  await first.save(0, { identity: true });
+  const later = bootPage();
+  typeInto(later.find(openSettings(later), x => x.attrs['aria-label'] === 'Move 1 text')[0], 'Mine.');
+  await send(later);
+  assert.equal(saveSetup(first.homes[0], later.sent[0].text).code, 0);
+  assert.deepEqual([first.settings(0), first.config(0).edits.length], [{ 'usage-pause': 90, 'agent-identity': true }, 1]);
+});
+
+test('a folder changed between two saves is used as it stands, even back at an earlier save, and the save says so', async t => {
+  const { at, save, settings } = savingPage(t, 90);
   await save(0, { identity: true });
-  const earlier = held['config.json'];
+  const earlier = readFileSync(at(0, 'config.json'), 'utf8');
   await save(0, { identity: false });
-  held['config.json'] = earlier;
-  assert.match(await save(0), /config\.json changed after this page last saved it\..*config\.json\.bak/);
+  writeFileSync(at(0, 'config.json'), earlier);
+  assert.match(await save(0), /config\.json changed after the Scriptorium page's last save\..*config\.json\.bak/);
   assert.deepEqual(settings(0), { 'usage-pause': 90, 'agent-identity': true });
-  assert.equal(held['config.json.bak'], earlier);
-  held['builder.json'] = '{"schema":1,"base":"default","mine":1}';
-  assert.match(await save(0), /builder\.json changed after this page last saved it\..*builder\.json\.bak/);
-  assert.equal(JSON.parse(held['builder.json']).mine, 1);
-  delete held['config.json'];
+  assert.equal(readFileSync(at(0, 'config.json.bak'), 'utf8'), earlier);
+  writeFileSync(at(0, 'builder.json'), '{"schema":1,"base":"default","mine":1}');
+  assert.match(await save(0), /builder\.json changed after the Scriptorium page's last save\..*builder\.json\.bak/);
+  assert.equal(JSON.parse(readFileSync(at(0, 'builder.json'), 'utf8')).mine, 1);
+  rmSync(at(0, 'config.json'));
   assert.match(await save(0), /config\.json was gone from the folder/);
   assert.doesNotMatch(await save(0), /changed after|was gone/);
 });
@@ -1300,7 +1389,7 @@ test('stub page: the first layout after the first draw, and Arrange, stack cards
 });
 
 // PACT-96 S7, S8, C7: a card's words are clamped to three lines with the whole text in the tooltip; "In your words" is a textarea, one line in effect.
-test('stub page: card words carry a three-line clamp and their full text, and "In your words" is a three-row text box that turns a newline into a space', () => {
+test('stub page: card words carry a three-line clamp and their full text, and "In your words" is a three-row text box that turns a newline into a space', async () => {
   const P = bootPage();
   const classes = n => String(n.className || '').split(' ');
   const words = () => P.find(P.ids.wf, n => classes(n).includes('wf-words'));
@@ -1315,8 +1404,8 @@ test('stub page: card words carry a three-line clamp and their full text, and "I
   typeInto(box, 'when two\nthings are linked');
   assert.equal(box.value, 'when two things are linked');
   assert.ok(words().some(w => w.textContent === 'when two things are linked'), 'the card shows what was typed');
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /when two things are linked/);
+  await send(P);
+  assert.match(P.saved(), /when two things are linked/);
   // An offer's inspector takes the same box once it is offered "in your words".
   const offer = P.find(P.ids.wf, n => classes(n).includes('wf-cond'))[0];
   offer.listeners.keydown.forEach(f => f({ key: 'Enter', target: offer }));
@@ -1572,7 +1661,7 @@ test('stub page: an invalid command shows its rule under the field, linked by ar
 
 // PACT-99 C1, C2: a skill's place in its stage's run order, ↑ and ↓ that move it past its neighbour there only,
 // the focus kept on the button, and the saved builder file and the rules in the new order.
-test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills only; the line, the focus, the saved file and the rules follow', () => {
+test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills only; the line, the focus, the saved file and the rules follow', async () => {
   const P = bootPage();
   const card = id => P.find(P.ids.wf, n => cardClasses(n).includes('wf-node') && n.dataset.id === id)[0];
   const line = () => P.find(P.ids.wf, n => /^(Runs|Switched off; its place:) \d+ of \d+ at /.test(n.textContent))[0].textContent;
@@ -1580,11 +1669,11 @@ test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills onl
   const disabled = b => Object.hasOwn(b.attrs, 'disabled');
   let focused = null;
   Object.getPrototypeOf(P.ids.wf).focus = function () { focused = this; };
-  const save = () => {
-    P.button(P.ids.actions, 'Export').click();
-    return P.ids.output.text;
+  const save = async () => {
+    await send(P);
+    return P.saved();
   };
-  const before = save();
+  const before = await save();
   // PACT-169: at the start the workflow is the default's, so no playbook is saved until a skill moves.
   assert.ok(!before.includes('workflow-software-delivery.md'), 'no playbook is saved at the start');
   const def = L.PACT.defaultConfig.workflows['software-delivery'];
@@ -1608,14 +1697,13 @@ test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills onl
   assert.equal(line(), 'Runs 4 of 5 at Plan');
   assert.equal(focused, arrow('Run grill-with-docs earlier'));
   arrow('Run grill-with-docs later').click();
-  const after = save();
+  const after = await save();
   const plan = after.split('\n').find(l => l.includes('| Plan |'));
   assert.ok(plan.indexOf('`grimoire:eagle-eye`') < plan.indexOf('`grill-with-docs`'), `the rules list grilling last at Plan: ${plan}`);
   // The off note counts only the skill's own stage: a Design skill switched off leaves Plan's line as it was.
   const switchOff = id => {
     openCard(P, card(id));
-    // The panel's own switch: the cards' switches come first.
-    P.find(P.ids.wf, n => n.attrs['aria-label'] === 'skill on or off').at(-1).click();
+    P.find(P.ids.wf, n => /^Inspect: .* on or off$/.test(n.attrs['aria-label'])).at(-1).click();
   };
   switchOff('design-spec-driven-development');
   openCard(P, card('plan-grill-with-docs'));
@@ -1703,10 +1791,10 @@ test('stub page: fit never zooms below 0.8, and the first view starts at the fir
 });
 
 // #464 T8 C1 to C4: every rule the pact installs is readable on the page, and reading it changes nothing a save writes.
-test('stub page: "The pact" shows the pact\'s text read-only, each file byte for byte, and changes nothing a save writes', () => {
+test('stub page: "The pact" shows the pact\'s text read-only, each file byte for byte, and changes nothing a save writes', async () => {
   const P = bootPage();
-  P.button(P.ids.actions, 'Export').click();
-  const before = P.ids.output.text;
+  await send(P);
+  const before = P.saved();
   P.button(P.ids.actions, 'The pact').click();
   const dialog = P.ids.pacttext;
   assert.match(dialog.text, /The pact's text, not configurable/);
@@ -1743,38 +1831,35 @@ test('stub page: "The pact" shows the pact\'s text read-only, each file byte for
   const beforePoster = src.split('<!-- pact:begin tool-poster -->')[0].split('\n').filter(l => l.trim() && !l.includes('<!-- pact:')).at(-1);
   assert.match(rules, new RegExp(`${beforePoster.replace(/[.*+?^$()[\]{}|\\/]/g, '\\$&')}\\n\\[Only while the poster is on[^\\n]*\\n- \\*\\*[^\\n]*\\n\\[Only in a harness with the cleaner capability:\\]\\n\\[Only while the cleaner is on[^\\n]*\\n- \\*\\*[^\\n]*\\n\\[End of that part\\.\\]`));
   assert.match(rules, /\[Only when you set this line, under Settings:\]\n- \*\*/);
-  P.button(P.ids.actions, 'Export').click();
-  assert.equal(P.ids.output.text, before);
+  await send(P);
+  assert.equal(P.saved(), before);
 });
 
-// #183 T4a (adversarial F1): Export names each skill source the configuration carries before Save, and the page's
+// #183 T4a (adversarial F1): a send names each skill source the configuration carries, and the page's
 // start state (the pact's default) gets the line exactly when the default names skills.
-test('stub page: Export names each skill source the configuration carries before Save, and says nothing when there are none', () => {
+test('stub page: a send names each skill source the configuration carries, and says nothing when there are none', async () => {
   const SKILL = { repo: 'owner/skills', commit: 'a'.repeat(40), paths: ['skills/one', 'skills/two'] };
   const at = '    if (state.skills.length) notes.push(';
   const withSkills = PAGE.replace(at, `    state.skills = [${JSON.stringify(SKILL)}];\n${at}`);
-  assert.notEqual(withSkills, PAGE, 'the plant must reach the Export notes');
+  assert.notEqual(withSkills, PAGE, "the plant must reach the dialog's notes");
   const P = bootPage({ page: withSkills });
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /Check · skills · this configuration names skill sources, which nothing fetches: owner\/skills at aaaaaaa, 2 paths\. Save them only if you chose them\./);
+  await send(P);
+  assert.match(P.saved(), /Check · skills · this configuration names skill sources, which nothing fetches: owner\/skills at aaaaaaa, 2 paths\. Install them only if you chose them\./);
   const plain = bootPage();
-  plain.button(plain.ids.actions, 'Export').click();
-  const named = (DEFAULT_CONFIG.skills ?? []).map(s => `${s.repo} at ${s.commit.slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ');
-  if (named) assert.ok(plain.ids.output.text.includes(`fetch from #183 T4b on: ${named}. Save`), plain.ids.output.text);
-  else assert.doesNotMatch(plain.ids.output.text, /Check · skills/);
+  await send(plain);
+  assert.doesNotMatch(plain.saved(), /Check · skills/);
 });
 
-// #262 addendum 3: Add agent in the Agents panel reaches the saved files, and the save note says a save never deletes.
-test('stub page: Add agent in the Agents panel saves agents/<name>.md, and the save says it deletes nothing', () => {
+// #262 addendum 3: Add agent in the Agents panel reaches the saved files.
+test('stub page: Add agent in the Agents panel sends agents/<name>.md', async () => {
   const P = bootPage();
   const panel = openAgents(P);
   P.find(panel, n => n.tag === 'input' && n.attrs['aria-label'] === 'New agent name')[0].value = 'my-reviewer';
   const add = P.find(P.ids.agents, n => n.tag === 'button' && n.attrs['aria-label'] === 'Add agent')[0];
   assert.equal(add.text, '+');
   add.click();
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /agents\/my-reviewer\.md/);
-  assert.match(P.ids.output.text, /a save deletes nothing/);
+  await send(P);
+  assert.match(P.saved(), /agents\/my-reviewer\.md/);
 });
 
 // #203 S6: each shipped command is one only the owner starts; #PACT-332 C6, PACT-377: but banish and augur, which the model may start.
@@ -1866,11 +1951,13 @@ test('the command line writes a page from a builder file, and refuses to write o
  */
 function pageLogic(page = PAGE) {
   const script = pageScript(page);
-  const ctx = vm.createContext({});
-  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atStart, resetAll, restoreAll, keepFolderKeys, OPT_COMMANDS, OPT_TOOLS, startState, builderWith, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown, rendering });`, ctx);
+  const ctx = vm.createContext({ TextEncoder });
+  const got = vm.runInContext(`${script}\n;({ PACT, initialState, problems, buildFiles, blockProblems, atStart, resetAll, restoreAll, pactKnown, OPT_COMMANDS, OPT_TOOLS, startState, builderHalf, addAgent, resetPrompt, ownProblems, AGENT_TEMPLATE, fileTools, withTools, presetFromText, fileLabel, presetPicks, takePreset, startPicks, takeNote, runPreview, skillRunKind, skillStatus, inventoryKnown, rendering });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
-  const out = { PACT: clone(got.PACT), OPT_COMMANDS: clone(got.OPT_COMMANDS), OPT_TOOLS: clone(got.OPT_TOOLS) };
+  const out: any = { PACT: clone(got.PACT), OPT_COMMANDS: clone(got.OPT_COMMANDS), OPT_TOOLS: clone(got.OPT_TOOLS) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
+  out.builderWith = (existing, s) => savedBuilder(out, existing, s);
+  out.keepFolderKeys = (files, existing) => savedConfig(out, files, existing);
   return out;
 }
 
@@ -1909,7 +1996,9 @@ test('PACT-169 C9: a frozen copy of the current default is tied to it, an older 
   older[1].limit = '1';
   const held = { schema: 1, title: 'Mine', tiers: d.tiers, sensitive: d.sensitive, workflowGraph: d.workflowGraph, costLimits: older };
   const page = buildPage(REPO, PAGE, builderFile(t, held, GOOD_BLOCKS));
-  const out = JSON.parse(vm.runInContext(`${pageScript(page)}\n;const s = initialState(); JSON.stringify({ files: buildFiles(s), builder: JSON.parse(builderWith(null, s).text) })`, vm.createContext({})));
+  const own = pageLogic(page);
+  const start = own.initialState();
+  const out = { files: own.buildFiles(start), builder: JSON.parse(own.builderWith(null, start).text) };
   assert.deepEqual(JSON.parse(out.files[0].text), { ...AT_DEFAULT, edits: [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }] });
   assert.deepEqual(Object.keys(out.builder), ['schema', 'base', 'costLimits']);
   // The saved builder file reloads to the same parts: the default's, with its own cost limits; any other base is refused.
@@ -1920,25 +2009,21 @@ test('PACT-169 C9: a frozen copy of the current default is tied to it, an older 
   // Saved into a folder holding the old configuration: tiers is tied, cost-limits differs, and both files are kept as .bak.
   const oldConfig = '{"schema":1,"edits":[{"mark":"tiers","op":"replace","file":"tiers.md"},{"mark":"cost-limits","op":"replace","file":"cost-limits.md"}]}';
   const oldBuilder = JSON.stringify(held);
-  const files = { 'config.json': oldConfig, 'builder.json': oldBuilder };
-  const written = {};
-  const dir = {
-    name: '.pact',
-    async getFileHandle(name, opts = {}) {
-      if (!Object.hasOwn(files, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
-      return { getFile: async () => ({ text: async () => files[name] }), createWritable: async () => ({ write: async text => { written[name] = text; }, close: async () => {} }) };
-    },
-    async getDirectoryHandle() { return dir; },
-  };
-  const P = bootPage({ picker: true, folder: dir, page });
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /Differs from the pact's default: cost-limits\. A save writes these; every other part follows the default\./);
-  P.button(P.ids.output, 'Save to a folder').click();
-  await until(() => /Saved \d+ files/.test(P.ids.output.text), 'the save ends');
-  assert.equal(written['config.json.bak'], oldConfig);
-  assert.equal(written['builder.json.bak'], oldBuilder);
-  assert.deepEqual(JSON.parse(written['config.json']).edits, [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }]);
-  assert.match(P.ids.output.text, /Saved \d+ files\. Now follows the pact's default: tiers\. Next, run the install's dry run\./);
+  const home = tempDir(t, 'pact-frozen-');
+  const at = name => join(home, '.pact', name);
+  mkdirSync(join(home, '.pact'));
+  writeFileSync(at('config.json'), oldConfig);
+  writeFileSync(at('builder.json'), oldBuilder);
+  const P = bootPage({ page });
+  await send(P);
+  assert.match(P.ids.output.text, /Differs from the pact's default: cost-limits\. Your setup holds these; every other part follows the default\./);
+  const { code, out: said } = saveSetup(home, P.sent.at(-1)!.text);
+  assert.equal(code, 0, said);
+  assert.equal(readFileSync(at('config.json.bak'), 'utf8'), oldConfig);
+  assert.equal(readFileSync(at('builder.json.bak'), 'utf8'), oldBuilder);
+  assert.deepEqual(JSON.parse(readFileSync(at('config.json'), 'utf8')).edits, [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }]);
+  assert.match(said, /^NOTE: now follows the pact's default: tiers$/m);
+  assert.match(said, /^NEXT: delete the setup file, then run the install's dry run, .*gates\/install\.mjs --home "/m);
 });
 
 // PACT-169 C9: a shared file with base gives every part, the ones it leaves out filled from the default configuration.
@@ -1976,23 +2061,6 @@ test('a save keeps a commands list already in the folder\'s config.json, and won
   assert.match(bad.refuse, /config\.json/);
 });
 
-test('a save reads the folder\'s config.json through keepFolderKeys: none there, a refusal on a read error, and a kept list (#203, T2)', async () => {
-  const script = pageScript(PAGE);
-  const ctx = vm.createContext({});
-  const { keepFolderKeysIn, buildFiles, initialState } = vm.runInContext(`${script}\n;({ keepFolderKeysIn, buildFiles, initialState });`, ctx);
-  const files = buildFiles(initialState());
-  // The picked folder is the pact folder: it holds config.json itself.
-  const fail = name => ({ getFileHandle: async () => { throw Object.assign(new Error('x'), { name }); } });
-  const holding = text => ({ getFileHandle: async () => ({ getFile: async () => ({ text: async () => text }) }) });
-  const none = await keepFolderKeysIn(fail('NotFoundError'), files);
-  assert.equal(none.files, files, 'no config.json there: the files go as built');
-  const unreadable = await keepFolderKeysIn(fail('NotReadableError'), files);
-  assert.equal(unreadable.files, undefined, 'nothing to write');
-  assert.match(unreadable.refuse, /could not be read, so nothing was written/);
-  const kept = await keepFolderKeysIn(holding('{"schema":1,"commands":["finis"]}'), files);
-  assert.deepEqual(JSON.parse(kept.files[0].text).commands, ['finis']);
-  assert.match((await keepFolderKeysIn(holding('{'), files)).refuse, /not valid JSON/);
-});
 
 // #203 S10, #PACT-141 C8: the page writes coupled commands/commandsOff once edited (never scriptorium or default names in commands); left as is, keeps both from the folder.
 test('C8: commands and commandsOff are coupled under Leave as is and save cleanly without leaking legacy names', () => {
@@ -2039,7 +2107,7 @@ test('stub page: a shared file opened in Presets starts its agent file rows unti
 });
 
 // #203 S10, #PACT-141 C8: one checkbox per configurable command, scriptorium on and locked, and Leave as is.
-test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Settings saves them; Leave as is drops both lists', () => {
+test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Settings saves them; Leave as is drops both lists', async () => {
   const P = bootPage();
   openSettings(P);
   const box = name => P.find(P.ids.settings, n => n.tag === 'input' && n.attrs['aria-label'] === name)[0];
@@ -2048,24 +2116,13 @@ test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Setting
   assert.equal(box('/pact:make-it-so').checked, false);
   box('/pact:finis').checked = false;
   box('/pact:finis').listeners.change.forEach(f => f({}));
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /"commandsOff": \[\s*"finis"\s*\]/);
+  await send(P);
+  assert.match(P.saved(), /"commandsOff": \[\s*"finis"\s*\]/);
   P.button(P.ids.settings, 'Leave as is').click();
-  P.button(P.ids.actions, 'Export').click();
-  assert.doesNotMatch(P.ids.output.text, /"commands(?:Off)?"/);
+  await send(P);
+  assert.doesNotMatch(P.saved(), /"commands(?:Off)?"/);
 });
 
-// #203, #PACT-141 C8
-test('stub page: the review step warns that a downloaded config.json holds no commands or commandsOff list, with or without a folder picker (#203, T2)', () => {
-  for (const picker of [false, true]) {
-    const P = bootPage({ picker });
-    P.button(P.ids.actions, 'Export').click();
-    const text = P.ids.output.text;
-    assert.ok(P.find(P.ids.output, n => n.tag === 'button' && n.text === 'Download config.json').length, `picker ${picker}: a download button`);
-    assert.match(text, /Unless you set the commands under Settings, a downloaded config\.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands\./, `picker ${picker}`);
-    assert.equal(/keeping any commands and commandsOff lists config\.json already holds unless you set the commands under Settings/.test(text), picker, `picker ${picker}: the save note says Save keeps the list only where Save exists`);
-  }
-});
 // PACT-116 C6
 test('stub page: Settings holds these sections and switches only, and a default save writes no settings key', () => {
   const P = bootPage();
@@ -2094,15 +2151,15 @@ test('a tools list set on the page is saved in the installer\'s order, and wins 
 });
 
 // PACT-128 C13
-test('stub page: one box enables a decision-model menu that starts at Clef Flash; a save writes the choice with its tool', () => {
+test('stub page: one box enables a decision-model menu that starts at Clef Flash; a save writes the choice with its tool', async () => {
   const P = bootPage();
   openSettings(P);
   const node = (tag, label) => P.find(P.ids.settings, n => n.tag === tag && n.attrs['aria-label'] === label)[0];
   const box = () => node('input', 'Install a decision-one model');
   const menu = () => node('select', 'Decision model');
-  const saved = () => {
-    P.button(P.ids.actions, 'Export').click();
-    const text = P.ids.output.text;
+  const saved = async () => {
+    await send(P);
+    const text = P.saved();
     return [/"decision-model": "([a-z-]+)"/.exec(text)?.[1] ?? null, /"tools": (\[[^\]]*\])/.exec(text)?.[1].replace(/\s/g, '') ?? null];
   };
   const choose = (n, key, value) => {
@@ -2111,20 +2168,20 @@ test('stub page: one box enables a decision-model menu that starts at Clef Flash
   };
   assert.deepEqual([box().checked, menu().disabled, menu().value], [false, true, 'clef-flash']);
   assert.deepEqual(menu().children.map(o => o.attrs.value ?? o.value), ['clef-flash', 'clef-full']);
-  assert.deepEqual(saved(), [null, null]);
+  assert.deepEqual(await saved(), [null, null]);
   choose(box(), 'checked', true);
-  assert.deepEqual([menu().disabled, saved()], [false, ['clef-flash', '["clef"]']]);
+  assert.deepEqual([menu().disabled, await saved()], [false, ['clef-flash', '["clef"]']]);
   for (const model of ['clef-full', 'clef-flash']) {
     choose(menu(), 'value', model);
-    assert.deepEqual(saved(), [model, '["clef"]']);
+    assert.deepEqual(await saved(), [model, '["clef"]']);
     assert.equal(menu().value, model);
   }
   choose(box(), 'checked', false);
-  assert.deepEqual(saved(), [null, '[]']);
+  assert.deepEqual(await saved(), [null, '[]']);
   choose(box(), 'checked', true);
   // The commands list has a Leave as is of its own, above the tools'.
   P.find(P.ids.settings, n => n.tag === 'button' && n.text.startsWith('Leave as is')).at(-1).click();
-  assert.deepEqual([box().checked, saved()], [false, [null, null]]);
+  assert.deepEqual([box().checked, await saved()], [false, [null, null]]);
 });
 
 // PACT-128 C13
@@ -2197,8 +2254,8 @@ test('stub page: the poster row is off by default and says what it does; a share
   input.files = [{ name: 'shared.json', text: async () => JSON.stringify({ schema: 1, moves: L.PACT.parts.defaults.moves, tools: [] }) }];
   input.listeners.change.forEach(f => f({}));
   await until(() => /a builder file never turns a tool on/.test(P.ids.presets.text), 'the file was read and refused');
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /"tools": \[\s*"poster"\s*\]/);
+  await send(P);
+  assert.match(P.saved(), /"tools": \[\s*"poster"\s*\]/);
 });
 
 // The owner's request on #284: every checkbox's label text toggles it, so each box sits inside a label.
@@ -2217,79 +2274,53 @@ test('stub page: every checkbox under Settings and in a shared file\'s Presets s
   assert.equal(labelled(P.ids.presets).length, boxes(P.ids.presets).length);
 });
 
-// #280 C5: the download note's tools twin.
-test('stub page: the review step warns that a downloaded config.json holds no tools list either', () => {
-  const P = bootPage();
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /Unless you set the tools under Settings, a downloaded config\.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools\./);
-});
-
 // #183 C4: with no configuration of the person's, the pact's default renders (ADR 0094).
-test('stub page: Save to a picked folder keeps its commands list, and writes nothing over a config.json that isn\'t JSON (#203, T2)', async () => {
-  /** A stand-in folder holding `held` (name -> text); `written` collects what Save writes. */
-  const fakeFolder = held => {
-    const written = {};
-    const dir = {
-      name: '.pact',
-      written,
-      async getFileHandle(name, opts = {}) {
-        if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
-        return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => ({ write: async text => { written[name] = text; }, close: async () => {} }) };
-      },
-      async getDirectoryHandle() { return dir; },
-    };
-    return dir;
-  };
-  const save = async (folder, change: (P: any) => unknown = () => {}) => {
-    const P = bootPage({ picker: true, folder });
+test('stub page: a saved send keeps the folder\'s commands list, and writes nothing over a config.json that isn\'t JSON (#203, T2)', async t => {
+  /** Send from a page after `change`, save over `config`, the folder's text or null, and return the config.json there after. */
+  const save = async (config, change: (P: any) => unknown = () => {}) => {
+    const home = tempDir(t, 'pact-kept-');
+    const at = join(home, '.pact', 'config.json');
+    mkdirSync(dirname(at));
+    if (config !== null) writeFileSync(at, config);
+    const P = bootPage();
     change(P);
-    P.button(P.ids.actions, 'Export').click();
-    const before = P.ids.output.text;
-    P.button(P.ids.output, 'Save to a folder').click();
-    // Every way the save ends sets its status line, which changes the output's text.
-    await until(() => P.ids.output.text !== before, 'the save ends');
-    return folder.written;
+    await send(P);
+    const { code } = saveSetup(home, P.sent.at(-1)!.text);
+    return { code, now: readFileSync(at, 'utf8'), files: readdirSync(dirname(at)) };
   };
   // The page starts from Level 3 · Full, the default configuration, so an untouched save takes it as its base and sets nothing else (PACT-169).
-  const kept = await save(fakeFolder({ 'config.json': '{"schema":1,"commands":["finis"]}' }));
-  assert.deepEqual(JSON.parse(kept['config.json']), { ...AT_DEFAULT, commands: ['finis'] });
-  assert.deepEqual(await save(fakeFolder({ 'config.json': '{"schema":1,"commands":' })), {}, 'nothing is written');
-  assert.deepEqual(JSON.parse((await save(fakeFolder({})))['config.json']), AT_DEFAULT, 'no file there: the save goes as built');
+  const kept = await save('{"schema":1,"commands":["finis"]}');
+  assert.deepEqual(JSON.parse(kept.now), { ...AT_DEFAULT, commands: ['finis'] });
+  assert.deepEqual(await save('{"schema":1,"commands":'), { code: 1, now: '{"schema":1,"commands":', files: ['config.json'] }, 'nothing is written');
+  assert.deepEqual(JSON.parse((await save(null)).now), AT_DEFAULT, 'no file there: the save goes as built');
   // PACT-105 C24: a harness change made on the page reaches the folder's own key, over what it holds.
   const untickCodex = P => {
     openAgents(P);
     inAgents(P).app('Codex');
     inAgents(P).change('Install into Codex', false);
   };
-  const harnessed = await save(fakeFolder({ 'config.json': '{"schema":1,"harnesses":{"install":["codex","old"]}}' }), untickCodex);
-  assert.deepEqual(JSON.parse(harnessed['config.json']).harnesses, { install: ['old'] });
+  const harnessed = await save('{"schema":1,"harnesses":{"install":["codex","old"]}}', untickCodex);
+  assert.deepEqual(JSON.parse(harnessed.now).harnesses, { install: ['old'] });
 });
 // PACT-376 C4, C5: a cell's brackets survive the page, and a name only the folder could explain is checked against the folder.
 test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its effort is changed, and saves; an unknown name refuses the save', async t => {
   const boot = (build, held, change: (P: any) => unknown = () => {}) => {
-    const written = {};
-    const folder = {
-      name: '.pact',
-      async getFileHandle(name, opts = {}) {
-        if (!Object.hasOwn(held, name) && !opts.create) throw Object.assign(new Error('x'), { name: 'NotFoundError' });
-        return { getFile: async () => ({ text: async () => held[name] }), createWritable: async () => ({ write: async text => { written[name] = text; }, close: async () => {} }) };
-      },
-      async getDirectoryHandle() { return folder; },
-    };
+    const home = tempDir(t, 'pact-cells-');
+    mkdirSync(join(home, '.pact'));
+    for (const [name, text] of Object.entries(held)) writeFileSync(join(home, '.pact', name), text as string);
     const { tiers, sensitive } = copyParts(DEFAULT_PARTS);
     tiers[0].build = build;
     change({ tiers, sensitive });
     const file = builderFile(t, { ...GOOD, tiers, sensitive });
     const checked = checkBuilder(REPO, file);
     assert.deepEqual(checked.refusals, []);
-    return { P: bootPage({ picker: true, folder, page: buildPage(REPO, PAGE, file) }), written, findings: checked.findings.filter(f => /^(tiers|sensitive): /.test(f)) };
+    return { P: bootPage({ page: buildPage(REPO, PAGE, file) }), home, findings: checked.findings.filter(f => /^(tiers|sensitive): /.test(f)) };
   };
-  const save = async P => {
-    P.button(P.ids.actions, 'Export').click();
-    const before = P.ids.output.text;
-    P.button(P.ids.output, 'Save to a folder').click();
-    await until(() => P.ids.output.text !== before, 'the save ends');
+  const save = async ({ P, home }) => {
+    await send(P);
+    return saveSetup(home, P.sent.at(-1)!.text).out;
   };
+  const builder = ({ home }) => JSON.parse(readFileSync(join(home, '.pact', 'builder.json'), 'utf8'));
   const all = 'executor model, medium (claude: low, codex: medium, antigravity: high)';
   const known = boot(all, {}, p => (p.tiers.at(-1).build = all));
   assert.deepEqual(known.findings, []);
@@ -2299,8 +2330,8 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
   inAgents(known.P).change('Codex, Quick: building effort', 'high');
   openSettings(known.P);
   known.P.button(known.P.ids.settings, 'Add a tier').click();
-  await save(known.P);
-  const saved = JSON.parse(known.written['builder.json']).tiers;
+  await save(known);
+  const saved = builder(known).tiers;
   assert.equal(saved.length, 4, 'the list is one tier longer');
   assert.equal(saved[0].build, 'executor model, high (claude: low, codex: high, antigravity: high)');
   assert.equal(saved.at(-1).build, all, 'a tier added takes the last one\'s efforts, brackets included');
@@ -2309,42 +2340,41 @@ test('PACT-376: a cell with harnesses\' own efforts loads, stays whole when its 
   const inRoute = p => (p.sensitive.build = mine);
   const unknown = boot(mine, {}, inRoute);
   assert.deepEqual(unknown.findings, ['tiers', 'sensitive'].map(part => `${part}: a cell gives mine its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)`));
-  await save(unknown.P);
-  assert.deepEqual(unknown.written, {});
-  assert.match(unknown.P.ids.output.text, /Nothing was written: tiers: a cell gives mine its own effort, and no app has that id\. NEXT: fix the name/);
+  assert.match(await save(unknown), /^REFUSED: tiers: a cell gives mine its own effort, and no app has that id\. \[app\]\nNEXT: nothing was written\. Ask the owner to fix the name/m);
+  assert.deepEqual(readdirSync(join(unknown.home, '.pact')), []);
   const described = boot(mine, { 'config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ id: 'mine', name: 'Mine', detect: '~/.mine', rules: { path: '~/.mine/R.md' } }] } }) }, inRoute);
-  await save(described.P);
-  assert.equal(JSON.parse(described.written['builder.json']).tiers[0].build, mine);
+  await save(described);
+  assert.equal(builder(described).tiers[0].build, mine);
 });
 
 // PACT-376 C4: once an app is removed, neither the open panel nor an undo step brings its id back into a cell.
-test('PACT-376: a removed app stays out of the cells through an edit in the open panel, an undo and a redo', t => {
+test('PACT-376: a removed app stays out of the cells through an edit in the open panel, an undo and a redo', async t => {
   const tiers = copyParts(DEFAULT_PARTS).tiers;
   tiers[0].build = 'executor model, medium (claude: low, mine: high)';
   const P = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { ...GOOD, tiers })) });
   openAgents(P);
   const { labelled, change, app, open } = inAgents(P);
   const step = name => P.find(P.ids.wf, n => n.attrs['aria-label'] === name)[0].click();
-  const cell = () => /executor model, \w+ \(claude: \w+[^)]*\)/.exec(exported(P).split('**Quick**')[1])[0];
+  const cell = async () => /executor model, \w+ \(claude: \w+[^)]*\)/.exec((await exported(P)).split('**Quick**')[1])[0];
   open('Add an app of your own');
   for (const [field, value] of [['id', 'mine'], ['name', 'Mine'], ['detect folder', '~/.mine'], ['rules file', '~/.mine/R.md']]) typeInto(labelled(`New app: ${field}`), value);
   P.button(P.ids.agents, 'Add this app').click();
   app('Claude Code');
   change('Claude Code, Quick: building effort', 'xhigh');
-  assert.equal(cell(), 'executor model, medium (claude: xhigh, codex: medium, antigravity: medium, mine: high)');
+  assert.equal(await cell(), 'executor model, medium (claude: xhigh, codex: medium, antigravity: medium, mine: high)');
   // PACT-387: an undo before the removal leaves a step to redo, straight after it.
   step('Undo');
-  assert.equal(cell(), 'executor model, medium (claude: low, mine: high)');
+  assert.equal(await cell(), 'executor model, medium (claude: low, mine: high)');
   app('Mine');
   P.button(P.ids.agents, 'Remove Mine').click();
-  assert.equal(cell(), 'executor model, medium (claude: low)');
+  assert.equal(await cell(), 'executor model, medium (claude: low)');
   step('Redo');
-  assert.equal(cell(), 'executor model, medium (claude: xhigh, codex: medium, antigravity: medium)');
+  assert.equal(await cell(), 'executor model, medium (claude: xhigh, codex: medium, antigravity: medium)');
   step('Undo');
-  assert.equal(cell(), 'executor model, medium (claude: low)');
+  assert.equal(await cell(), 'executor model, medium (claude: low)');
   app('Claude Code');
   change('Claude Code, Quick: building effort', 'high');
-  assert.equal(cell(), 'executor model, medium (claude: high, codex: medium, antigravity: medium)');
+  assert.equal(await cell(), 'executor model, medium (claude: high, codex: medium, antigravity: medium)');
 });
 
 // #482 C9: the auto-compact window, a slider beside the usage limits, on at 400000 by default.
@@ -2528,11 +2558,7 @@ function rendererRefuses(t, block) {
 /** Render the real pact with the page's files for `state` in a throwaway home, each where the page says it goes; the renderer's exit code and output. */
 function renderSaved(t, state) {
   const h = tempDir(t, 'pact-builder-home-');
-  for (const f of JSON.parse(JSON.stringify(L.buildFiles(state)))) {
-    const p = join(h, f.agent ? '.claude' : '.pact', ...f.path.split('/'));
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, f.text);
-  }
+  writePageFiles(h, L.buildFiles(state));
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   return spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
@@ -3073,7 +3099,7 @@ test('the weekly limit off saves "usage-pause": false, passes the checks, and th
 });
 
 // #501 C6: the Weekly limit row's chip turns the limit off and back on.
-test('stub page: the Weekly limit chip turns it Off (inputs disabled, summary Off, export false) and On restores 75', () => {
+test('stub page: the Weekly limit chip turns it Off (inputs disabled, summary Off, export false) and On restores 75', async () => {
   const P = bootPage();
   openSettings(P);
   const chips = () => P.find(P.ids.settings, n => n.tag === 'button' && (n.text === 'On' || n.text === 'Off'));
@@ -3084,8 +3110,8 @@ test('stub page: the Weekly limit chip turns it Off (inputs disabled, summary Of
   assert.equal(chips()[1].text, 'Off');
   assert.ok(inputs().length === 2 && inputs().every(n => n.disabled), 'slider and number disabled');
   assert.ok(summary());
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /"usage-pause": false/);
+  await send(P);
+  assert.match(P.saved(), /"usage-pause": false/);
   chips()[1].click();
   assert.equal(chips()[1].text, 'On');
   assert.ok(inputs().length === 2 && inputs().every(n => !n.disabled && n.value === '75'), 'On restores 75');
@@ -3375,7 +3401,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
 });
 
 // PACT-143 C1: Everyday vs Advanced header grouping, single-purpose Inspect panel, #skills dialog, and distilled TOUR_TEXT.
-test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dialog, and multi-playbook tour', t => {
+test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dialog, and multi-playbook tour', async t => {
   const P = bootPage();
   const findGroup = label => P.find(P.ids.actions, n => n.attrs.role === 'group' && n.attrs['aria-label'] === label)[0];
   const everyday = findGroup('Everyday');
@@ -3425,7 +3451,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.match(P.ids.skills.text, /\/pact:scriptorium/);
   assert.match(P.ids.skills.text, /unscanned/i);
   assert.equal(P.find(P.ids.skills, n => String(n.className).includes('vl-callout--caution')).length, 0, 'unscanned default page emits no amber caution banner');
-  assert.equal(P.find(P.ids.skills, n => n.attrs['aria-label'] === 'skill on or off').length, 0);
+  assert.equal(P.find(P.ids.skills, n => / on or off$/.test(n.attrs['aria-label'])).length, 0);
 
   // Build with a scanned yours inventory: header badge deduplicates repeats, live-syncs #skills dialog on canvas/Settings toggles, and Select closes dialog & inspects node.
   const scannedDoc = {
@@ -3441,9 +3467,9 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   const totalNonInstalled = L2.startState().parts.workflowGraph.skills.filter(k => k.on !== false && k.skill !== 'grill-with-docs' && k.skill !== '/pact:banish').length;
   const m1 = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.ok(m1 && Number(m1[1]) > 0 && Number(m1[1]) < totalNonInstalled, `expected deduplicated scanned missing count < ${totalNonInstalled}, got: ${skillsBtn().text}`);
-  const exportBtn = P2.button(P2.ids.actions, 'Export');
-  exportBtn.click();
-  assert.equal(P2.button(P2.ids.actions, 'Export'), exportBtn, 'Export keeps its connected button element on renderOutput');
+  const sendBtn = P2.button(P2.ids.actions, 'Send to your agent');
+  await send(P2);
+  assert.equal(P2.button(P2.ids.actions, 'Send to your agent'), sendBtn, 'Send to your agent keeps its connected button element on renderOutput');
 
   P2.button(P2.ids.actions, 'Skills').click();
   assert.equal(P2.ids.skills.attrs.open, '');
@@ -3453,7 +3479,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.ok(smDetails && !smDetails.open, 'secondary playbook sits collapsed under Skills disclosure');
   assert.match(smDetails.text, /Optional skill packs:.*coreyhaines31\/marketingskills/);
   const eagleCard = P2.find(P2.ids.wf, n => String(n.className).split(' ').includes('wf-skill') && n.dataset.id === 'plan-eagle-eye')[0];
-  const eagleSw = P2.find(eagleCard, n => n.attrs['aria-label'] === 'skill on or off')[0];
+  const eagleSw = P2.find(eagleCard, n => / on or off$/.test(n.attrs['aria-label']))[0];
   eagleSw.click();
   const afterCardOff = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.equal(Number(afterCardOff[1]), Number(m1[1]) - 1, 'canvas switch decrements missing count');
@@ -3528,7 +3554,7 @@ test('PACT-143 C2: dismissible orientation strip with 3-step guide, chat callout
   assert.equal(P.ids.orient.hidden, false);
   assert.match(P.ids.orient.text, /Pick a workflow/);
   assert.match(P.ids.orient.text, /Check Skills & trace/);
-  assert.match(P.ids.orient.text, /Export & dry-run/);
+  assert.match(P.ids.orient.text, /Send & dry-run/);
   assert.match(P.ids.orient.text, /~\/\.pact\/blocks\//);
   assert.match(P.ids.orient.text, /\/pact:help/);
 
@@ -3622,9 +3648,9 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   assert.ok(P.find(wfTable, n => n.tag === 'ol' && String(n.className).includes('wf-trace')).length === 1);
   assert.match(wfTable.text, /behaviour-lens, integrity-lens/);
   const qaCond = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-cond') && n.dataset.id === 'test-qa-pair')[0];
-  P.find(qaCond, n => n.attrs['aria-label'] === 'condition on or off')[0].click();
+  P.find(qaCond, n => / on or off$/.test(n.attrs['aria-label']))[0].click();
   assert.doesNotMatch(wfTable.text, /behaviour-lens, integrity-lens/, 'toggling canvas condition updates live Step-by-step view');
-  P.find(qaCond, n => n.attrs['aria-label'] === 'condition on or off')[0].click();
+  P.find(qaCond, n => / on or off$/.test(n.attrs['aria-label']))[0].click();
 
   P.button(P.ids.wf, 'quick').click();
   assert.match(wfTable.text, /Effective tier: Quick/);
@@ -3774,18 +3800,18 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   const sLayout = L.startState();
   sLayout.parts.playbooks[1].graph.layout = { 'brief-and-angle': { x: 99, y: 99 } };
   assert.deepEqual(Object.keys(JSON.parse(L.builderWith(null, sLayout).text)), ['schema', 'base'], 'layout-only changes on secondary playbooks strip cleanly in playbooksExtra()');
-  P.button(P.ids.actions, 'Export').click();
-  assert.doesNotMatch(P.ids.output.text, /workflow-social-media-post\.md/, 'untouched switch triggers no false-dirty playbook save');
+  await send(P);
+  assert.doesNotMatch(P.saved(), /workflow-social-media-post\.md/, 'untouched switch triggers no false-dirty playbook save');
 
-  // Editing stage name on social-media-post updates Export files and summary; Reset restores active playbook and Preview state.
+  // Editing stage name on social-media-post updates the sent files and summary; Reset restores active playbook and Preview state.
   const stageCard = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-stage') && n.dataset.id === 'brief-and-angle')[0];
   stageCard.listeners.keydown.forEach(f => f({ key: 'Enter', target: stageCard }));
   const inspectPane = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0];
   const nameBox = P.find(inspectPane, n => n.tag === 'input' && n.attrs.type === 'text')[0];
   typeInto(nameBox, 'Brief & Hook');
-  P.button(P.ids.actions, 'Export').click();
-  assert.match(P.ids.output.text, /blocks\/workflow-social-media-post\.md/);
-  assert.match(P.ids.output.text, /Brief & Hook/);
+  await send(P);
+  assert.match(P.saved(), /blocks\/workflow-social-media-post\.md/);
+  assert.match(P.saved(), /Brief & Hook/);
   assert.match(P.ids.summary.text, /1 playbook edited|Playbooks edited/i);
   P.button(wfTable, 'Step-by-step').click();
   P.button(P.ids.reset, 'Reset').listeners['vl-reset'].forEach(f => f({}));

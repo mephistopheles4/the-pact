@@ -27,10 +27,10 @@ RESULT: pass`;
 <Doc
   sections={sections}
   title="Make the pact your own · the pact"
-  description="Change the pact’s workflow, tiers, lenses and commands with your own Scriptorium, or for one project with /pact:inscribe. Nothing changes until you install it."
+  description="Change the pact’s workflow, tiers, lenses and commands with your own Scriptorium, or for one project with /pact:inscribe. Nothing changes until you say so."
 >
   <h1 class="vl-h1">Make it your own</h1>
-  <p class="vl-lead">The pact’s defaults are one person’s. You can change most of them, for every project or for one, and nothing changes until you install it.</p>
+  <p class="vl-lead">The pact’s defaults are one person’s. You can change most of them, for every project or for one, and nothing changes until you say so: an agent file on your yes, the rest when you install.</p>
 
   <section class="step one" id="see">
     <div>
@@ -53,13 +53,14 @@ RESULT: pass`;
         <li><strong>Agents</strong> sets, for each app, whether the pact installs into it, the models your sessions use, and their effort at each tier. It also holds each agent’s own model and prompt, the lens roster, the qualities and the cost limits.</li>
         <li><strong>Presets</strong> start you from another setup, from Level 1 · Beginner to Level 3 · Full, the default. Keep your own in <code>~/.pact/presets/</code>.</li>
       </ul>
-      <p>A save writes your configuration into <code>~/.pact</code>: <code>config.json</code>, and a file in <code>blocks/</code> for each part you changed. Parts you leave alone keep following the pact’s default, so later changes to it still reach you.</p>
+      <p>When you’re done, press <strong>Send to your agent</strong>. The setup goes into the chat, or the page copies it for you to paste there. Your agent saves it, shows you the dry run, and installs only when you say so.</p>
+      <p>The save writes your configuration into <code>~/.pact</code>: <code>config.json</code>, and a file in <code>blocks/</code> for each part you changed. Parts you leave alone keep following the pact’s default, so later changes to it still reach you.</p>
       <p>The page holds your lists in plain text. You can delete it when you’re done; <code>/pact:scriptorium</code> builds it again.</p>
     </div>
   </section>
 
   <Step id="install" name="Install what you saved" label="The part to read, shortened" output={SAVED}>
-    <p>A saved configuration changes nothing by itself. In the pact’s folder, run the dry run and read its <strong>Configuration</strong> block:</p>
+    <p>Your agent does this for you after a send. To do it yourself: a saved configuration changes nothing until it is installed, so in the pact’s folder, run the dry run and read its <strong>Configuration</strong> block:</p>
     <Command text="node gates/install.mjs" />
     <p>If it stops at <code>deps-not-cached</code>, run it again with <code>--fetch</code>, which downloads the npm packages the pact uses.</p>
     <p>A <strong>security defaults</strong> warning comes first whenever your configuration, or the default it builds on, changes the tiers, the sensitive-work list, the workflow, the lenses, the qualities or the cost limits. Those decide how much is checked, so read what it names.</p>
