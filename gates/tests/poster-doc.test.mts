@@ -34,7 +34,10 @@ const BASE = {
 };
 
 const without = (doc, ...names) => Object.fromEntries(Object.entries(doc).filter(([k]) => !names.includes(k)));
-const noGh = () => assert.fail('a refused dry run calls no gh');
+const noGh: (args: string[], input?: any) => any = () => assert.fail('a refused dry run calls no gh');
+
+/** A row: the surface, the document it starts from, the fields that change, and the path the refusal names. */
+type Change = [string, Record<string, any>, Record<string, any>, string];
 
 /** Write the post document (an object, or raw text) and the body file, and run the poster on it. */
 function run(t, surface, doc, { body = 'A plain body.\n', gh = noGh, env = {}, dry = true, extra = {} } = {}) {
@@ -118,7 +121,7 @@ test('C2: the keys __proto__, constructor and toString are each refused post/unk
 
 // #524 C2: a wrong type for each field
 test('C2: a wrong type for each field is refused post/type at its path', t => {
-  const wrong = [
+  const wrong: Change[] = [
     ['issue-comment', NOTE, { repo: 5 }, 'repo'],
     ['issue-comment', NOTE, { as: 5 }, 'as'],
     ['issue-comment', NOTE, { kind: 5 }, 'kind'],
@@ -149,7 +152,7 @@ test('C2: a wrong type for each field is refused post/type at its path', t => {
 
 // #524 C2: a pattern miss for each patterned field
 test('C2: a pattern miss for each patterned field is refused post/pattern, body_file values included', t => {
-  const miss = [
+  const miss: Change[] = [
     ['issue-comment', NOTE, { repo: 'nope' }, 'repo'],
     ['issue-comment', NOTE, { as: 'a b' }, 'as'],
     ['issue-comment', NOTE, { kind: 'bogus' }, 'kind'],
@@ -186,7 +189,7 @@ test('C2: a pattern miss for each patterned field is refused post/pattern, body_
 
 // #524 C2: each bounded field's over-length value
 test('C2: an over-length or empty value for each bounded field is refused post/length', t => {
-  const long = [
+  const long: Change[] = [
     ['issue', ISSUE, { title: '' }, 'title'],
     ['issue', ISSUE, { title: 't'.repeat(121) }, 'title'],
     ['issue', ISSUE, { labels: Array.from({ length: 11 }, (_, i) => `l${i}`) }, 'labels'],
@@ -308,7 +311,7 @@ test('C3: each kind on a surface outside its row is refused post/kind, by S4\'s 
   for (const [kind, row] of Object.entries(table)) {
     for (const surface of row.surfaces) {
       const base = BASE[surface];
-      let doc = { ...without(base, 'quote', 'intent'), kind, ...(row.quoted ? { quote: [QUOTE], intent: INTENT } : {}) };
+      let doc: Record<string, any> = { ...without(base, 'quote', 'intent'), kind, ...(row.quoted ? { quote: [QUOTE], intent: INTENT } : {}) };
       if (kind === 'status') doc = { ...doc, signer: 'status-5' };
       if (kind === 'decision') doc = { ...doc, intent: { ...INTENT, status: 'confirmed' } };
       const r = run(t, surface, doc);
@@ -326,7 +329,7 @@ test('C3: quote or intent on a kind that refuses them is refused, and so is thei
   }
   refuses(run(t, 'pull-request-review', { ...BASE['pull-request-review'], quote: [QUOTE] }), 'post/field', 'quote');
   refuses(run(t, 'review-thread-reply', { ...BASE['review-thread-reply'], intent: INTENT }), 'post/field', 'intent');
-  for (const [surface, doc] of [['issue', ISSUE], ['pull-request', BASE['pull-request']], ['issue-comment', SPEC], ['issue-comment', DECISION]]) {
+  for (const [surface, doc] of [['issue', ISSUE], ['pull-request', BASE['pull-request']], ['issue-comment', SPEC], ['issue-comment', DECISION]] satisfies [string, Record<string, any>][]) {
     const r = run(t, surface, without(doc, 'quote', 'intent'));
     // An issue, pull request or spec names the two quotes it lacks (PACT-77); a decision, its one quote.
     const lacks = doc.kind === 'decision' ? ['quote'] : ['quote.intent', 'quote.start'];
@@ -353,7 +356,7 @@ test('C3: a chat-marked decision posted pending is refused, and so is a confirme
   const tracker = { text: 'The owner said this plainly, on the tracker.', source: 'tracker', comment: 7777, when: '2026-11-10' };
   // A relayed decision carries no mark, so it may be pending; it may never be confirmed.
   assert.equal(run(t, 'issue-comment', { ...DECISION, quote: [relayed], intent: INTENT }).code, 0);
-  for (const [surface, doc] of [['issue', ISSUE], ['pull-request', BASE['pull-request']], ['issue-comment', SPEC], ['issue-comment', DECISION]]) {
+  for (const [surface, doc] of [['issue', ISSUE], ['pull-request', BASE['pull-request']], ['issue-comment', SPEC], ['issue-comment', DECISION]] satisfies [string, Record<string, any>][]) {
     for (const passage of [relayed, tracker, QUOTE]) {
       for (const quote of [[passage], [QUOTE, passage]]) {
         const r = run(t, surface, { ...doc, quote, intent: { ...INTENT, status: 'confirmed' } });
@@ -513,7 +516,7 @@ test('C4: a tracker passage found in the login\'s own comment in this repo posts
 // #524 C4: P20, P25
 test('C4: a tracker passage whose comment is another author\'s, in another repo, or lacks its text is refused post/tracker, with none of the comment in the output', t => {
   const secretBody = 'A private line of the comment, zzcommenttext, that must never be echoed.';
-  const rows = [
+  const rows: [string, any, string][] = [
     ['another author', comment(`${secretBody} ${TRACKED}`, 'someone'), 'quote[0].comment'],
     ['another repo', { ...comment(`${secretBody} ${TRACKED}`), issue_url: 'https://api.github.com/repos/tester/other/issues/3' }, 'quote[0].comment'],
     ['another owner', { ...comment(`${secretBody} ${TRACKED}`), issue_url: 'https://api.github.com/repos/someone/sandbox/issues/3' }, 'quote[0].comment'],

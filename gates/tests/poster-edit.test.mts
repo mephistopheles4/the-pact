@@ -43,7 +43,7 @@ const URLS = {
 const DRY_EDIT = 'dry-run: the item was not read; edit/changed, edit/ask, edit/status, edit/confirm, post/tracker and the content scan of the full body did not run';
 
 /** The items a fake GitHub holds, each with `body` as its current text. */
-function items(body = SIGNED, user = ME) {
+function items(body = SIGNED, user = ME): Record<string, any> {
   const u = { login: user };
   return {
     [`repos/${TARGET}/issues/5`]: { number: 5, body, user: u },
@@ -170,7 +170,7 @@ test('C2: kind, title, labels and answers on an edit are refused post/field, and
 // #413 C2, #524 C2
 test('C2: a signer out of shape, and a body over the limit, are refused', t => {
   const s = 'issue-comment-edit';
-  const cases = [
+  const cases: [{ signer?: string, body?: string }, string, string][] = [
     [{ signer: 'Pact-413' }, 'post/pattern', 'signer'],
     [{ signer: '-pact' }, 'post/pattern', 'signer'],
     [{ signer: 'p'.repeat(51) }, 'post/pattern', 'signer'],
@@ -360,7 +360,7 @@ test("C9: a comment on another item, an issue that is a pull request and a threa
   const odd = items();
   odd[PATHS['review-thread-reply-edit']] = { ...odd[PATHS['review-thread-reply-edit']], in_reply_to_id: '55' };
   odd[PATHS['issue-edit']] = { ...odd[PATHS['issue-edit']], pull_request: 'yes' };
-  for (const [surface, args, store] of [['pull-request-edit', { pr: 5 }, items()], ['review-thread-reply-edit', ARGS['review-thread-reply-edit'], odd], ['issue-edit', ARGS['issue-edit'], odd]]) {
+  for (const [surface, args, store] of [['pull-request-edit', { pr: 5 }, items()], ['review-thread-reply-edit', ARGS['review-thread-reply-edit'], odd], ['issue-edit', ARGS['issue-edit'], odd]] satisfies [string, Record<string, any>, Record<string, any>][]) {
     const w = world({ store });
     const r = edit(t, surface, w, { args });
     assert.equal(r.code, 4, `${surface}: ${text(r)}`);
@@ -440,7 +440,7 @@ test('#503 C4: a status edit drops old Edited: lines, and the author, target, si
     // The item must already be signed status-<n> and nothing else: another session's comment can't become the status comment.
     [items(`Text.\n\nSigned: pact-x\n\n${OLD_REASONS}`), ARGS[s], 'edit/unsigned'],
     [items(`Text.\n\n${OLD_REASONS}`), ARGS[s], 'edit/unsigned'],
-  ]) {
+  ] satisfies [Record<string, any>, Record<string, any>, string][]) {
     const w = world({ store });
     const r = edit(t, s, w, { body: STATUS_BODY, signer: STATUS, args });
     assert.ok(refusedBy(r, rule, 'item'), `${rule}: ${text(r)}`);
@@ -479,7 +479,7 @@ test("PACT-279 C4: an item with its block at the top is edited, its words unchan
     [[{ ...WORDS, text: 'Yes, the second one.' }], INTENT, 'quote[0]'],
     [[{ ...WORDS, offer: 'This, or that.' }], INTENT, 'quote[0].offer'],
     [[WORDS], { ...INTENT, text: 'I read it another way.' }, 'intent'],
-  ]) {
+  ] satisfies [any[], any, string][]) {
     const no = world({ store: items(old) });
     assert.ok(refusedBy(edit(t, 'issue-edit', no, { change: asks(quote, intent) }), 'edit/ask', where), where);
     assert.equal(patches(no).length, 0);
