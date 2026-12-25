@@ -358,7 +358,7 @@ CI's `audit` job runs [`gates/audit.mts`](../../gates/audit.mts): `npm audit` ov
   (`~/.pact/references/tests.md` once installed); this section keeps this
   repo's own specifics.
   Name a timer only in `gates/tests/wait.mts`; its `until(check, what)` takes no
-  time from the caller, and its one deadline, `HANG_MS`, only ends a hang.
+  time from the caller, and that wait's one deadline, `HANG_MS`, only ends a hang.
   [The test-hygiene lint](#the-test-hygiene-lint) refuses a timer, a
   stopwatch, a clock compared, a spawn or test timeout under 60 s, a local copy
   of `until`, `untilEnded` or `comes`, or shipped code read as text and

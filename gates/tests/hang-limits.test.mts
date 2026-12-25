@@ -67,14 +67,14 @@ test('a child that ends in time gives its result as before', () => {
   assert.equal(r.out, '0 42');
 });
 
-/** Runs a test file holding `body` as the runner does, with a short quiet limit; `dir` is where it may leave files, and `first` is loaded before the watch. */
-function watched(t, body, ext = 'mjs', first: string[] = []) {
+/** Runs a test file holding `body` as the runner does, with a short quiet limit; `dir` is where it may leave files, and `firstArgs` are node options put before the watch's own `--import`. */
+function watched(t, body, ext = 'mjs', firstArgs: string[] = []) {
   const dir = tempDir(t, 'pact-hang-watch-');
   const file = join(dir, `planted.test.${ext}`);
   writeFileSync(file, `import { spawn } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\nimport { test } from 'node:test';\nconst dir = ${JSON.stringify(dir)};\n${body}`);
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_OPTIONS: '', PACT_TEST_QUIET_MS: '10000' };
   delete env.NODE_TEST_CONTEXT;
-  const r = spawnSync(process.execPath, [...first, `--import=${PRELOAD}`, '--test', '--test-reporter=spec', file], { encoding: 'utf8', env, timeout: 120_000 });
+  const r = spawnSync(process.execPath, [...firstArgs, `--import=${PRELOAD}`, '--test', '--test-reporter=spec', file], { encoding: 'utf8', env, timeout: 120_000 });
   return { code: r.status, out: r.stdout + r.stderr, dir };
 }
 /** A child that outlives the test that starts it, with its pid left in the folder; it ends itself after a minute. */
@@ -104,10 +104,13 @@ test('PACT-445: a test file kept alive after its tests is ended and named, and t
 
 /**
  * Loaded before the watch, it has the watch's thread hold every kill but its first until the file, finishing by itself, waits for
- * its own end. A file that doesn't wait is gone long before the hold gives up, however slow the machine: that limit only ends a
- * hang. It says that a kill is held, so a test can tell that the hold reached the thread.
+ * its own end. A file that doesn't wait is gone long before the hold gives up at HANG_MS, which only ends a hang.
+ *
+ * It loads first so that its 'exit' handler runs before the watch's: that handler wraps `Atomics.wait`, and the watch's own call to
+ * it then releases the held kills. It says that a kill is held and that the file waits, so a test can tell that both happened.
  */
 const HOLD_KILLS = `--import=data:text/javascript,${encodeURIComponent(`
+import { writeSync } from 'node:fs';
 import workers from 'node:worker_threads';
 import { syncBuiltinESMExports } from 'node:module';
 const inThread = 'data:text/javascript,' + encodeURIComponent(\`
@@ -132,6 +135,7 @@ if (workers.isMainThread) {
   process.on('exit', () => {
     const { wait } = Atomics;
     Atomics.wait = (...args) => {
+      writeSync(2, 'the file waits for its end\\n');
       Atomics.store(waits, 0, 1);
       Atomics.notify(waits, 0);
       return wait(...args);
@@ -139,13 +143,16 @@ if (workers.isMainThread) {
   });
 }`)}`;
 
+// Done when a file that the watch ends always counts as failed, and its children are ended, on every platform.
 test('PACT-467: a file that could finish by itself once the watch ends its first child still fails, and none of its children is left', async t => {
-  // Whichever child is ended first, the file then has nothing left to hold it open. A child left behind ends itself in the end.
+  // Whichever child is ended first, the file then has nothing left to hold it open. A child left
+  // behind ends itself after 3 minutes, well past the last check, so it can't pass for one the watch ended.
   const child = "spawn(process.execPath, ['-e', 'setTimeout(() => {}, 180_000)'], { stdio: 'ignore' })";
   const r = watched(t, `test('leaves two', () => { const both = [${child}, ${child}]; writeFileSync(dir + '/pid', both.map(c => c.pid).join(' ')); for (const c of both) c.once('exit', () => both.forEach(one => one.unref())); });`, 'mjs', [HOLD_KILLS]);
   assert.match(r.out, /HUNG: planted\.test\.mjs: /);
   assert.match(r.out, /a kill is held/);
   assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /the file waits for its end/);
   const pids = readFileSync(join(r.dir, 'pid'), 'utf8').split(' ').map(Number);
   await until(() => !pids.some(alive), 'the left children to be ended');
 });

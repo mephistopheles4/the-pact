@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const { setTimeout: realSetTimeout } = globalThis;
 
 /**
- * The one deadline of every wait (PACT-328): a 30 s floor. The slowest wait measured on CI took 0.97 s (the install printing
+ * The one deadline of every wait a test makes (PACT-328): a 30 s floor. The slowest wait measured on CI took 0.97 s (the install printing
  * BACKUP STARTED, macOS, PR #938's run of all four jobs), and twice that is mostly process start, which a busy runner can
  * stretch many times over; the floor ends a hang well inside run.mjs's TEST_TIMEOUT_MS without failing a slow start.
  */
