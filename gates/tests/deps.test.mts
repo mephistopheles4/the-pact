@@ -38,7 +38,7 @@ for (const [label, plant] of [
   ['as a link', e => (e.link = true)],
   ['from git', e => (e.resolved = 'git+https://github.com/eemeli/yaml.git#abc')],
   ['from a file', e => (e.resolved = 'file:../yaml')],
-]) {
+] as [string, (...args: any[]) => any][]) {
   test(`bad case: the deps lockfile check catches a package taken ${label}`, () => {
     const lock = lockFile();
     plant(lock.packages['node_modules/yaml']);
@@ -79,7 +79,7 @@ test("npmEnv: the runner's allow-list plus npm's own keys, never NODE_OPTIONS or
 });
 
 test('npmArgs: every npm ci omits dev packages, runs no script, links no bin, writes no log, and asks nothing else of the registry', () => {
-  for (const mode of ['offline', 'fetch']) {
+  for (const mode of ['offline', 'fetch'] as const) {
     const a = npmArgs('ci', mode);
     for (const f of ['--omit=dev', '--ignore-scripts', '--no-bin-links', '--logs-max=0', '--no-update-notifier', '--no-audit', '--no-fund']) assert.ok(a.includes(f), `${mode}: ${f}`);
   }
@@ -131,7 +131,7 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   writeFileSync(join(dir, 'node_modules', '.package-lock.json'), JSON.stringify({ ...lock, packages: { 'node_modules/yaml': { version: '2.9.0', integrity: 'sha512-b' } } }));
   assert.equal(treeMatchesLock(dir), false, 'another version');
   // Decision 442: only an optional package whose os, cpu or libc leaves out the running platform may be absent; any other may not.
-  const LINUX = { os: 'linux', cpu: 'x64', libc: 'glibc' };
+  const LINUX = { os: 'linux', cpu: 'x64', libc: 'glibc' } as const;
   const SUNOS = 'node_modules/@napi-rs/keyring-sunos-x64';
   const withOptional = { ...lock, packages: { ...lock.packages, [SUNOS]: { version: '2.1.3', integrity: 'sha512-c', optional: true, os: ['sunos'], cpu: ['x64'] } } };
   writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(withOptional));
@@ -292,7 +292,7 @@ test('bad case: the loader in the builder kit layout loads from ~/.pact/deps, an
   mkdirSync(kit, { recursive: true });
   writeFileSync(join(kit, 'deps-load.mjs'), installedBytes('pact/deps-load.mts'));
   const bare = await import(pathToFileURL(join(kit, 'deps-load.mjs')).href);
-  assert.throws(() => bare.depsRequire('yaml'), e => e instanceof bare.DepsMissing && !/[\\/]/.test(e.message.replace("pact's npm", '')));
+  assert.throws(() => bare.depsRequire('yaml'), (e: any) => e instanceof bare.DepsMissing && !/[\\/]/.test(e.message.replace("pact's npm", '')));
   symlinkSync(join(REPO, 'pact', 'deps'), join(home, '.pact', 'deps'), 'junction');
   const kitLoader = await import(`${pathToFileURL(join(kit, 'deps-load.mjs')).href}?kit`);
   assert.equal(typeof kitLoader.depsRequire('yaml').parseDocument, 'function');

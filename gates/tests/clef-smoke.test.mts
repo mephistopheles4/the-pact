@@ -35,15 +35,15 @@ function tgz(entries) {
 
 const BODY = 'server bytes';
 const ARCHIVE = tgz([{ name: 'b/llama-server', data: BODY }, { name: 'b/README', data: 'not kept' }]);
-const table = (archive = ARCHIVE) => ({
+const table = (archive = ARCHIVE): any => ({
   repo: 'ggml-org/llama.cpp',
   tag: 'b1',
   archives: { [KEY]: { asset: 'llama-b1-bin-macos-arm64.tar.gz', size: archive.length, sha256: sha(archive), kind: 'tgz', exe: 'b/llama-server', files: [['b/llama-server', Buffer.byteLength(BODY), sha(BODY)]] } },
 });
 const serving = bytes => async () => ({ status: 200, headers: {}, body: Readable.from([bytes]) });
-const recorder = (result = { status: 0, stdout: 'version: b1\n', stderr: '' }) => {
+const recorder = (result: Record<string, any> = { status: 0, stdout: 'version: b1\n', stderr: '' }) => {
   const calls = [];
-  const run = (file, args, opts) => (calls.push({ file, args, opts }), result);
+  const run: any = (file, args, opts) => (calls.push({ file, args, opts }), result);
   run.calls = calls;
   return run;
 };
@@ -73,7 +73,7 @@ test('bad case: smoke refuses an archive that is not the pinned bytes, and runs 
   const run = recorder();
   const other = Buffer.from(ARCHIVE);
   other[other.length - 1] ^= 1;
-  await assert.rejects(smoke({ dir, server: table(), transport: serving(other), run }), e => e.code === 'clef-hash');
+  await assert.rejects(smoke({ dir, server: table(), transport: serving(other), run }), (e: any) => e.code === 'clef-hash');
   assert.equal(run.calls.length, 0);
 });
 
@@ -81,7 +81,7 @@ for (const [label, result, says] of [
   ['exits 1', { status: 1, stdout: '', stderr: 'bad' }, /status 1/],
   ['is ended by a signal', { status: null, signal: 'SIGKILL' }, /signal SIGKILL/],
   ['cannot be started', { status: null, error: new Error('spawn ENOENT') }, /spawn ENOENT/],
-]) {
+] satisfies [string, Record<string, any>, RegExp][]) {
   test(`bad case: smoke fails when the server ${label}`, async t => {
     const dir = join(tempDir(t, 'clef-smoke-'), 'pact-clef');
     await assert.rejects(smoke({ dir, server: table(), transport: serving(ARCHIVE), run: recorder(result) }), says);
@@ -91,7 +91,7 @@ for (const [label, result, says] of [
 // The change check: the step runs the server only when the change touches clef.mjs or this script.
 const SHA = 'a'.repeat(39) + 'b';
 const eventFile = ev => () => JSON.stringify(ev);
-const okGit = (names, calls = []) => args => (calls.push(args), args[0] === 'diff' ? { status: 0, stdout: names } : { status: 0, stdout: '' });
+const okGit = (names, calls = []): any => args => (calls.push(args), args[0] === 'diff' ? { status: 0, stdout: names } : { status: 0, stdout: '' });
 const withEvent = (ev, git) => changedFiles({ env: { GITHUB_EVENT_PATH: '/e.json' }, readFile: eventFile(ev), git });
 
 test('smokeNeeded: null runs, an empty list or other files skip, either named path runs', () => {
@@ -121,7 +121,7 @@ for (const [label, run] of [
   ['a failed fetch', () => withEvent({ before: SHA }, args => ({ status: args[0] === 'fetch' ? 128 : 0, stdout: '' }))],
   ['a failed diff', () => withEvent({ before: SHA }, args => ({ status: args[0] === 'diff' ? 1 : 0, stdout: '' }))],
   ['git that cannot start', () => withEvent({ before: SHA }, () => ({ status: null, error: new Error('ENOENT') }))],
-]) {
+] as [string, (...args: any[]) => any][]) {
   test(`bad case: changedFiles gives null (run the smoke) on ${label}`, () => {
     const r = run();
     assert.equal(r, null);

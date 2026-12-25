@@ -11,7 +11,7 @@ import { BANNED_SETTINGS } from '../shared.mts';
 import { gateCode } from './gate-files.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { realHook, realOverlay, stage } from './payload.mts';
-import { GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mts';
+import { type Row, GATE, assertFails, assertPasses, failRules, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 import { OVERLAY, RETIRED_RULES, overlayWith, shown } from './settings-rules.mts';
 
@@ -105,7 +105,7 @@ const banned = k => tree => {
     const r = runSeamA(stage(t, { [OVERLAY]: tree[OVERLAY] }));
     return moduleResult(r.code, r.stdout);
   };
-  const everyRow = r => assert.doesNotMatch(r.out, /^SETTINGS /m, r.out);
+  const everyRow: (r: any, t?: any) => void = r => assert.doesNotMatch(r.out, /^SETTINGS /m, r.out);
   const rows = [
     { id: 'mcp-servers', plant: banned('mcpServers'), fails: ['settings-banned'], says: /\(mcpServers\)/, why: 'an MCP server runs a command' },
     { id: 'status-line', plant: banned('statusLine'), fails: ['settings-banned'], says: /\(statusLine\)/, why: 'a status line runs a command' },
@@ -284,8 +284,8 @@ const decided = fn => {
 };
 {
   const base = () => ({ in: JSON.stringify(['--home', 'C:\\h']) });
-  const run = t => decided(() => core.parseArgs(JSON.parse(t.in), 'win32'));
-  const rows = [
+  const run: (tree: any, t?: any) => any = t => decided(() => core.parseArgs(JSON.parse(t.in), 'win32'));
+  const rows: Row[] = [
     { id: 'powershell-apply-switch', plant: t => ({ in: JSON.stringify([...JSON.parse(t.in), '-Apply']) }), fails: ['args-unread'], why: "the PowerShell installer's switch is a word the script does not read" },
     { id: 'apply-with-a-value', plant: t => ({ in: JSON.stringify([...JSON.parse(t.in), '--apply=true']) }), fails: ['args-unread'], why: 'nothing but the bare word turns on --apply' },
   ];
@@ -358,7 +358,7 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
     const r = runSeamA(stage(t, { [OVERLAY]: text }));
     return moduleResult(r.code, r.stdout);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'changed-command', plant: o => (o.hooks.Stop[0].hooks[0].command = 'bash'), fails: ['settings-value'], why: 'the command is the allow-list\'s, exactly' },
     { id: 'extra-event', plant: o => (o.hooks.Notification = o.hooks.Stop), fails: ['settings-value'], why: 'the block lists five events and no more' },
     { id: 'missing-token', plant: o => (o.hooks.PreCompact[0].hooks[0].args[1] = '400000'), fails: ['settings-value'], why: 'the window is a token the install fills, never a literal' },

@@ -42,7 +42,7 @@ for (const [label, over, rule] of [
   ['that runs past 30 days', { expires: '2027-01-10' }, 'too-long'],
   ['with no reason', { reason: ' ' }, 'shape'],
   ['that is no GHSA id', { ghsa: 'CVE-2026-1' }, 'shape'],
-]) {
+] as [string, Record<string, string>, string][]) {
   test(`bad case: the audit gate fails on an exception ${label}`, () => {
     assert.ok(auditProblems(REPORT, { exceptions: [entry(over)] }, TODAY).some(p => p.rule === rule), rule);
   });

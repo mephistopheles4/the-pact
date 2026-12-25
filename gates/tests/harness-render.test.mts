@@ -64,12 +64,12 @@ const COMMANDS = new Map([
   ['scry', command('scry', 'Say what waits.\n')],
 ]);
 
-const render = (harnesses, over = {}) => renderHarnesses({ rules: RULES, agents: AGENTS, commands: COMMANDS, harnesses, tables: { 'antigravity-md': TABLE }, ...over });
+const render = (harnesses, over = {}) => renderHarnesses({ rules: RULES, agents: AGENTS, commands: COMMANDS, harnesses, tables: { 'antigravity-md': TABLE } as any, ...over });
 const file = (r, rel) => {
   assert.ok(r.files.has(rel), `${rel} is rendered; got ${[...r.files.keys()].join(', ')}`);
   return r.files.get(rel);
 };
-const refuses = (fn, rule) => assert.throws(fn, e => e.rule === rule, rule);
+const refuses = (fn, rule) => assert.throws(fn, (e: any) => e.rule === rule, rule);
 
 test('C7, C29: each harness gets only the capability blocks it has, and a models line naming its own models', () => {
   const r = render([CLAUDE, CODEX, h('bare', { capabilities: [] })]);

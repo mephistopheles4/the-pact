@@ -18,6 +18,10 @@ import * as clef from '../../pact/tools/clef.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
+/** What pickPlatform and planSetup take; the tests leave out the fields a case has no use for. */
+type Platform = Parameters<typeof clef.pickPlatform>[0];
+type Setup = Parameters<typeof clef.planSetup>[0];
+
 const sha = b => createHash('sha256').update(b).digest('hex');
 
 // ------------------------------------------------------------ fixtures
@@ -97,7 +101,7 @@ function pax(pairs) {
 }
 
 /** A fake transport: `route(url, headers)` gives { status, headers, body }; every request is recorded. */
-function transportOf(route) {
+function transportOf(route): any {
   const calls = [];
   const fn = async (url, headers) => {
     calls.push({ url: String(url), headers });
@@ -112,7 +116,7 @@ const redirect = (to, status = 302) => ({ status, headers: { location: to } });
 
 const SRC = { s: { origin: 'https://one.test', redirects: ['cdn.one.test'] } };
 const PAYLOAD = Buffer.from('the pinned bytes, all of them');
-const fetchArgs = (t, over = {}) => ({ url: 'https://one.test/a', source: 's', size: PAYLOAD.length, sha256: sha(PAYLOAD), out: join(tempDir(t, 'clef-out-'), 'f.bin'), sources: SRC, ...over });
+const fetchArgs = (t, over = {}): any => ({ url: 'https://one.test/a', source: 's', size: PAYLOAD.length, sha256: sha(PAYLOAD), out: join(tempDir(t, 'clef-out-'), 'f.bin'), sources: SRC, ...over });
 
 // A tiny pin table: a server archive with a LICENSE at the root and files in a folder, and a small model.
 const EXE = 'bin/llama-server.exe';
@@ -120,18 +124,18 @@ const FILES = { [EXE]: 'MZ server', 'bin/ggml-cpu.dll': 'cpu backend', LICENSE: 
 const ZIP = () => zip([...Object.entries(FILES).map(([name, data]) => ({ name, data })), { name: 'README.txt', data: 'not kept' }, { name: 'bin/', data: '' }]);
 const ROWS = () => Object.entries(FILES).map(([p, d]) => [p, Buffer.byteLength(d), sha(d)]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 const MODEL_BYTES = Buffer.from('a very small model file');
-const miniServer = (zipBuf = ZIP()) => ({
+const miniServer = (zipBuf = ZIP()): any => ({
   repo: 'ggml-org/llama.cpp',
   tag: 'b1',
   archives: { 'win32-x64-cpu': { asset: 'llama-b1-bin-win-cpu-x64.zip', size: zipBuf.length, sha256: sha(zipBuf), kind: 'zip', exe: EXE, files: ROWS() }, 'win32-x64-vulkan': { asset: 'llama-b1-bin-win-vulkan-x64.zip', size: zipBuf.length, sha256: sha(zipBuf), kind: 'zip', exe: EXE, files: ROWS() } },
 });
 /** A one-row Linux table whose row names the glibc floor it needs. */
-const linuxServer = (glibc = '2.35') => ({ ...miniServer(), archives: { 'linux-x64-cpu': { ...miniServer().archives['win32-x64-cpu'], asset: 'llama-b1-bin-ubuntu-x64.tar.gz', kind: 'tgz', glibc } } });
+const linuxServer = (glibc: string | number = '2.35'): any => ({ ...miniServer(), archives: { 'linux-x64-cpu': { ...miniServer().archives['win32-x64-cpu'], asset: 'llama-b1-bin-ubuntu-x64.tar.gz', kind: 'tgz', glibc } } });
 const miniModel = () => ({ repo: 'ggml-org/Clef-Flash-GGUF', commit: 'a'.repeat(40), file: 'Clef-Flash-Q4_K_M.gguf', size: MODEL_BYTES.length, sha256: sha(MODEL_BYTES) });
 // #PACT-128 C14: a second pinned model, `full`, from the full model's own repo.
 const FULL_BYTES = Buffer.from('a somewhat larger full model file');
 const miniFull = () => ({ repo: 'ggml-org/Clef-GGUF', commit: 'b'.repeat(40), file: 'Clef-Q4_K_M.gguf', size: FULL_BYTES.length, sha256: sha(FULL_BYTES) });
-const miniModels = () => ({ flash: miniModel(), full: miniFull() });
+const miniModels = (): any => ({ flash: miniModel(), full: miniFull() });
 const hostsOf = { server: { origin: 'https://github.com', redirects: ['release-assets.githubusercontent.com'] }, model: { origin: 'https://huggingface.co', redirects: ['us.aws.cdn.hf.co'] } };
 /** Serves the mini table's archive and model, each through one redirect to its listed host. */
 const servingTransport = (zipBuf = ZIP()) => transportOf(url => {
@@ -141,7 +145,7 @@ const servingTransport = (zipBuf = ZIP()) => transportOf(url => {
   if (url.host === 'us.aws.cdn.hf.co') return ok(url.pathname === '/full' ? FULL_BYTES : MODEL_BYTES);
   return { status: 404 };
 });
-const setupArgs = (t, over = {}) => ({ dir: join(tempDir(t, 'clef-home-'), 'pact-clef'), platform: 'win32', arch: 'x64', execPath: 'C:\\node\\node.exe', cwd: 'C:\\work', free: 1e12, vulkan: false, exists: () => true, server: miniServer(), models: miniModels(), sources: hostsOf, transport: servingTransport(), ...over });
+const setupArgs = (t, over = {}): any => ({ dir: join(tempDir(t, 'clef-home-'), 'pact-clef'), platform: 'win32', arch: 'x64', execPath: 'C:\\node\\node.exe', cwd: 'C:\\work', free: 1e12, vulkan: false, exists: () => true, server: miniServer(), models: miniModels(), sources: hostsOf, transport: servingTransport(), ...over });
 
 // ------------------------------------------------------------ the pin table's shape (C3, C21)
 
@@ -157,7 +161,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
   assert.equal(clef.MODELS.full.repo, 'ggml-org/Clef-GGUF');
   assert.equal(clef.MODELS.full.file, 'Clef-Q4_K_M.gguf');
   assert.match(clef.MODELS.full.sha256, /^06a81995[0-9a-f]{52}e1fd$/);
-  assert.deepEqual(clef.pinProblems(clef.SERVER, clef.MODELS.full, 'full'), []);
+  assert.deepEqual(clef.pinProblems(clef.SERVER, clef.MODELS.full as any, 'full'), []);
   assert.ok(Object.isFrozen(clef.MODELS) && Object.isFrozen(clef.MODELS.full));
   for (const key of ['win32-x64-cpu', 'win32-x64-vulkan', 'linux-x64-cpu', 'linux-x64-vulkan']) {
     assert.ok(clef.SERVER.archives[key].files.length > 0, `${key} names the files it keeps`);
@@ -274,7 +278,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     refused(() => clef.archiveUrl(s, 'win32-x64-cpu'));
     refused(() => clef.modelUrl({ ...miniModel(), repo: 'ggml-org/../evil/x' }));
   });
-  test('built URLs: a platform with no row is clef-platform', () => assert.throws(() => clef.archiveUrl(server(), 'linux-x64-cpu'), e => e.code === 'clef-platform'));
+  test('built URLs: a platform with no row is clef-platform', () => assert.throws(() => clef.archiveUrl(server(), 'linux-x64-cpu'), (e: any) => e.code === 'clef-platform'));
 }
 
 // ------------------------------------------------------------ the checked fetch (C5, C7)
@@ -358,7 +362,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
   test('resume: a resumed file whose joined bytes do not match the hash is refused and removed', async t => {
     const a = fetchArgs(t);
     writeFileSync(a.out, 'WRONG-START');
-    await assert.rejects(clef.fetchFile({ ...a, transport: transportOf(() => ok(PAYLOAD.subarray(11), 206)), resume: true }), e => e.code === 'clef-hash');
+    await assert.rejects(clef.fetchFile({ ...a, transport: transportOf(() => ok(PAYLOAD.subarray(11), 206)), resume: true }), (e: any) => e.code === 'clef-hash');
     assert.equal(existsSync(a.out), false);
   });
   test('resume: a partial already the pinned size is hash-checked and kept without a request; one that fails restarts from nothing', async t => {
@@ -475,12 +479,12 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     const a = setupArgs(t, { dir: join(dir, 'pact-clef') });
     mkdirSync(join(a.dir, 'partial'), { recursive: true });
     writeFileSync(join(a.dir, 'partial', 'x.zip'), z);
-    assert.throws(() => clef.unpackServer({ dir: a.dir, key: 'win32-x64-cpu', archivePath: join(a.dir, 'partial', 'x.zip'), platform: 'win32', server: a.server }), e => e.code === 'clef-hash');
+    assert.throws(() => clef.unpackServer({ dir: a.dir, key: 'win32-x64-cpu', archivePath: join(a.dir, 'partial', 'x.zip'), platform: 'win32', server: a.server }), (e: any) => e.code === 'clef-hash');
     assert.equal(existsSync(join(a.dir, 'runtime', 'b1')), false);
   });
   test('unpack: a named file that is a link in the archive is refused, and a link nobody named is never written', t => {
     const linked = zip([...Object.entries(FILES).map(([name, data]) => ({ name, data, mode: name === EXE ? 0o120777 : 0o100644 }))]);
-    assert.throws(unpackWith(t, linked), e => e.code === 'clef-archive');
+    assert.throws(unpackWith(t, linked), (e: any) => e.code === 'clef-archive');
     const extra = zip([...Object.entries(FILES).map(([name, data]) => ({ name, data })), { name: 'bin/libx.so', data: '../../etc/passwd', mode: 0o120777 }]);
     const run = unpackWith(t, extra);
     run();
@@ -502,7 +506,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     mkdirSync(join(a.dir, 'partial'), { recursive: true });
     const archivePath = join(a.dir, 'partial', 'x.tar.gz');
     writeFileSync(archivePath, buf);
-    clef.unpackServer({ dir: a.dir, key: 'linux-x64-cpu', archivePath, platform: 'linux', server });
+    clef.unpackServer({ dir: a.dir, key: 'linux-x64-cpu', archivePath, platform: 'linux', server: server as any });
     const runtime = join(a.dir, 'runtime', 'b1');
     assert.deepEqual(readdirSync(runtime).sort(), ['LICENSE', 'ggml-cpu.dll', 'llama-server.exe']);
     if (process.platform !== 'win32') assert.equal(statSync(join(runtime, 'llama-server.exe')).mode & 0o111, 0o111);
@@ -519,7 +523,7 @@ test('the shipped pin table passes the shape check, and fixes both repos', () =>
     writeFileSync(join(runtime, 'ggml-cpu.so.0'), 'tampered, longer');
     assert.deepEqual(clef.verify({ dir: a.dir, server: a.server, models: a.models }).failed, ['size:ggml-cpu.so.0']);
   });
-  test('unpack: a named file missing from the archive is refused', t => assert.throws(unpackWith(t, zip([{ name: EXE, data: 'MZ server' }])), e => e.code === 'clef-archive'));
+  test('unpack: a named file missing from the archive is refused', t => assert.throws(unpackWith(t, zip([{ name: EXE, data: 'MZ server' }])), (e: any) => e.code === 'clef-archive'));
 }
 
 // ------------------------------------------------------------ the Vulkan probe (C8)
@@ -535,12 +539,12 @@ test('the probe picks Vulkan on the loader file and CPU without it, runs nothing
   assert.equal(clef.probeVulkan({ platform: 'linux', exists: p => { lin.push(p); return p === '/usr/lib64/libvulkan.so.1'; } }), true);
   assert.deepEqual(lin, ['/usr/lib/libvulkan.so.1', '/usr/lib64/libvulkan.so.1']);
   assert.equal(clef.probeVulkan({ platform: 'linux', exists: () => false }), false);
-  assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false }), { key: 'win32-x64-vulkan', backend: 'vulkan', why: 'Vulkan loader found' });
-  assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: false, cpu: false }), { key: 'win32-x64-cpu', backend: 'cpu', why: 'no Vulkan loader: CPU' });
-  assert.equal(clef.pickPlatform({ platform: 'linux', arch: 'x64', vulkan: true, cpu: true }).key, 'linux-x64-cpu');
+  assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false } as Platform), { key: 'win32-x64-vulkan', backend: 'vulkan', why: 'Vulkan loader found' });
+  assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: false, cpu: false } as Platform), { key: 'win32-x64-cpu', backend: 'cpu', why: 'no Vulkan loader: CPU' });
+  assert.equal(clef.pickPlatform({ platform: 'linux', arch: 'x64', vulkan: true, cpu: true } as Platform).key, 'linux-x64-cpu');
   // Apple Silicon picks Metal, or CPU with --cpu.
-  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: false }), { key: 'darwin-arm64-metal', backend: 'metal', why: 'Apple Silicon: Metal' });
-  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: true }), { key: 'darwin-arm64-cpu', backend: 'cpu', why: 'CPU forced by --cpu' });
+  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: false } as Platform), { key: 'darwin-arm64-metal', backend: 'metal', why: 'Apple Silicon: Metal' });
+  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'arm64', vulkan: false, cpu: true } as Platform), { key: 'darwin-arm64-cpu', backend: 'cpu', why: 'CPU forced by --cpu' });
   // The probe starts nothing: with every process start made to throw and count, it still answers (PACT-319: by behaviour).
   const cp = createRequire(import.meta.url)('node:child_process');
   const names = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'];
@@ -562,25 +566,25 @@ test('pickPlatform: arm64 on Windows and Linux picks CPU even with a Vulkan load
   const why = 'arm64: CPU (Vulkan on arm64 is not checked yet)';
   for (const platform of ['win32', 'linux']) {
     for (const vulkan of [true, false]) {
-      for (const cpu of [true, false]) assert.deepEqual(clef.pickPlatform({ platform, arch: 'arm64', vulkan, cpu }), { key: `${platform}-arm64-cpu`, backend: 'cpu', why });
+      for (const cpu of [true, false]) assert.deepEqual(clef.pickPlatform({ platform, arch: 'arm64', vulkan, cpu } as Platform), { key: `${platform}-arm64-cpu`, backend: 'cpu', why });
     }
   }
 });
 
 test('pickPlatform: an Intel Mac picks darwin-x64-cpu with and without --cpu', () => {
   const want = { key: 'darwin-x64-cpu', backend: 'cpu', why: 'x64 node: CPU build; on Apple Silicon, use an arm64 node for Metal' };
-  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'x64', vulkan: false, cpu: false }), want);
-  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'x64', vulkan: false, cpu: true }), want);
+  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'x64', vulkan: false, cpu: false } as Platform), want);
+  assert.deepEqual(clef.pickPlatform({ platform: 'darwin', arch: 'x64', vulkan: false, cpu: true } as Platform), want);
 });
 
 test('pickPlatform: an x64 node on an arm64 Windows machine picks CPU even with a Vulkan loader; elsewhere Vulkan holds', () => {
-  assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false, machine: 'arm64' }), { key: 'win32-x64-cpu', backend: 'cpu', why: 'x64 node on an arm64 machine: CPU' });
-  assert.equal(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false, machine: 'x86_64' }).key, 'win32-x64-vulkan');
-  assert.equal(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false }).key, 'win32-x64-vulkan');
+  assert.deepEqual(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false, machine: 'arm64' } as Platform), { key: 'win32-x64-cpu', backend: 'cpu', why: 'x64 node on an arm64 machine: CPU' });
+  assert.equal(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false, machine: 'x86_64' } as Platform).key, 'win32-x64-vulkan');
+  assert.equal(clef.pickPlatform({ platform: 'win32', arch: 'x64', vulkan: true, cpu: false } as Platform).key, 'win32-x64-vulkan');
 });
 
 for (const [platform, arch] of [['linux', 'ia32'], ['win32', 'ia32'], ['linux', 's390x'], ['linux', 'ppc64'], ['darwin', 'ia32'], ['freebsd', 'x64']]) {
-  test(`pickPlatform: ${platform} ${arch} has no build`, () => assert.equal(clef.pickPlatform({ platform, arch, vulkan: false, cpu: false }), null));
+  test(`pickPlatform: ${platform} ${arch} has no build`, () => assert.equal(clef.pickPlatform({ platform, arch, vulkan: false, cpu: false } as Platform), null));
 }
 
 // ------------------------------------------------------------ setup: the plan and the fetch (C4, C5, C7)
@@ -634,7 +638,7 @@ test('setup with the real table prints the real plan and still fetches nothing',
     { id: 'linux-glibc-2-4-below-2-35', plant: () => ({ platform: 'linux', glibc: '2.4', server: linuxServer('2.35') }), fails: ['clef-platform'], why: 'versions compare as integers, so 2.4 is below 2.35' },
     // #PACT-91 C-U3 (decision 93): the Visual C++ runtime is checked before any fetch.
     { id: 'windows-without-msvcp140', plant: () => ({ exists: p => !/MSVCP140\.dll$/i.test(p) }), fails: ['clef-platform'], why: 'MSVCP140.dll is missing from System32' },
-    { id: 'windows-without-vcruntime140', plant: () => ({ exists: p => !/VCRUNTIME140\.dll$/i.test(p) }), fails: ['clef-platform'], why: 'VCRUNTIME140.dll is missing from System32' },
+    { id: 'windows-without-vcruntime140', plant: () => ({ exists: (p: any) => !/VCRUNTIME140\.dll$/i.test(p) }), fails: ['clef-platform'], why: 'VCRUNTIME140.dll is missing from System32' },
     { id: 'windows-x64-without-vcruntime140-1', plant: () => ({ exists: p => !/VCRUNTIME140_1\.dll$/i.test(p) }), fails: ['clef-platform'], why: 'the x64 build also needs VCRUNTIME140_1.dll' },
     { id: 'bad-pin', plant: () => ({ models: { ...miniModels(), flash: { ...miniModel(), commit: 'main' } } }), fails: ['clef-pin'], why: 'a table that fails its shape check fetches nothing' },
     // #PACT-128 C14.
@@ -671,13 +675,13 @@ test('setup with the real table prints the real plan and still fetches nothing',
   });
   test('setup: the glibc refusal names both versions, and the musl one says the builds need glibc', t => {
     const plan = glibc => () => clef.planSetup({ ...setupArgs(t), platform: 'linux', exists: () => true, glibc, server: linuxServer('2.35') });
-    assert.throws(plan('2.34'), e => e.code === 'clef-platform' && /2\.34/.test(e.message) && /2\.35/.test(e.message) && /newer glibc distribution/.test(e.message));
-    assert.throws(plan(null), e => e.code === 'clef-platform' && e.message === 'the pinned Linux builds need glibc; this system has none');  });
+    assert.throws(plan('2.34'), (e: any) => e.code === 'clef-platform' && /2\.34/.test(e.message) && /2\.35/.test(e.message) && /newer glibc distribution/.test(e.message));
+    assert.throws(plan(null), (e: any) => e.code === 'clef-platform' && e.message === 'the pinned Linux builds need glibc; this system has none');  });
   // #PACT-91 C-U3 (decision 93): the message names the redistributable, the seam sees System32 paths, and the arm64 build needs no VCRUNTIME140_1.
   test('setup: a missing Visual C++ runtime names the redistributable and the missing files, looks under the given system folder, and prints no environment path', t => {
     const seen = [];
     const exists = p => { seen.push(p); return !/MSVCP140\.dll$|VCRUNTIME140_1\.dll$/i.test(p); };
-    assert.throws(() => clef.planSetup({ ...setupArgs(t), exists, systemRoot: 'D:\\Win' }), e => e.code === 'clef-platform' && /Microsoft Visual C\+\+ Redistributable/.test(e.message) && /MSVCP140\.dll/.test(e.message) && /VCRUNTIME140_1\.dll/.test(e.message) && /%SystemRoot%\\System32/.test(e.message) && !/D:\\Win/.test(e.message));
+    assert.throws(() => clef.planSetup({ ...setupArgs(t), exists, systemRoot: 'D:\\Win' }), (e: any) => e.code === 'clef-platform' && /Microsoft Visual C\+\+ Redistributable/.test(e.message) && /MSVCP140\.dll/.test(e.message) && /VCRUNTIME140_1\.dll/.test(e.message) && /%SystemRoot%\\System32/.test(e.message) && !/D:\\Win/.test(e.message));
     assert.ok(seen.includes('D:\\Win\\System32\\MSVCP140.dll'), seen.join('\n'));
   });
   test('setup: the Vulkan probe looks under the same system folder', t => {
@@ -688,9 +692,9 @@ test('setup with the real table prints the real plan and still fetches nothing',
   test('setup: the arm64 Windows build needs MSVCP140.dll and VCRUNTIME140.dll but not VCRUNTIME140_1.dll, and runs no Vulkan probe', t => {
     const server = { ...miniServer(), archives: { 'win32-arm64-cpu': miniServer().archives['win32-x64-cpu'] } };
     const seen = [];
-    assert.doesNotThrow(() => clef.planSetup({ ...setupArgs(t), arch: 'arm64', exists: p => { seen.push(p); return !/VCRUNTIME140_1\.dll$/i.test(p); }, vulkan: undefined, server }));
+    assert.doesNotThrow(() => clef.planSetup({ ...setupArgs(t), arch: 'arm64', exists: (p: any) => { seen.push(p); return !/VCRUNTIME140_1\.dll$/i.test(p); }, vulkan: undefined, server }));
     assert.ok(seen.length > 0 && !seen.some(p => /vulkan/i.test(p)), seen.join('\n'));
-    assert.throws(() => clef.planSetup({ ...setupArgs(t), arch: 'arm64', exists: p => !/VCRUNTIME140\.dll$/i.test(p), server }), e => e.code === 'clef-platform');
+    assert.throws(() => clef.planSetup({ ...setupArgs(t), arch: 'arm64', exists: (p: any) => !/VCRUNTIME140\.dll$/i.test(p), server }), (e: any) => e.code === 'clef-platform');
   });
   test('setup: an x64 node on an arm64 Windows machine plans the CPU build, told by the machine read when none is given', t => {
     const plan = clef.planSetup({ ...setupArgs(t), vulkan: true, machine: 'arm64' });
@@ -702,7 +706,7 @@ test('setup with the real table prints the real plan and still fetches nothing',
   test('setup: a node outside the starting folder, and a sibling with a shared prefix, are not inside it', t => {
     const plan = over => clef.planSetup({ ...setupArgs(t), free: 1e12, ...over });
     assert.doesNotThrow(() => plan({ execPath: 'C:\\work2\\node.exe', cwd: 'C:\\work' }));
-    assert.throws(() => plan({ execPath: 'C:\\work\\node.exe', cwd: 'C:\\work' }), e => e.code === 'clef-node');
+    assert.throws(() => plan({ execPath: 'C:\\work\\node.exe', cwd: 'C:\\work' }), (e: any) => e.code === 'clef-node');
   });
 }
 
@@ -737,7 +741,7 @@ test('setup --yes hashes a present file before skipping it, and fetches again on
 
 test('setup --yes: a failed fetch writes no setup.json and keeps nothing in place', async t => {
   const a = setupArgs(t, { yes: true, transport: transportOf(url => (url.host === 'github.com' ? redirect('https://evil.test/x') : { status: 404 })) });
-  await assert.rejects(clef.runSetup(a), e => e.code === 'clef-redirect');
+  await assert.rejects(clef.runSetup(a), (e: any) => e.code === 'clef-redirect');
   assert.equal(existsSync(join(a.dir, 'setup.json')), false);
   assert.equal(existsSync(join(a.dir, 'runtime', 'b1')), false);
 });
@@ -870,7 +874,7 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
   assert.equal(clef.claudeHome({ CLAUDE_CONFIG_DIR: outside }, home), resolve(outside));
   assert.throws(() => clef.claudeHome({ CLAUDE_CONFIG_DIR: 'cfg' }, home), e => e instanceof clef.Refused && e.code === 'clef-home');
   for (const bad of ['..\\x', '\\x', '/x', '\\\\server\\share\\x', '//server/share/x', '\\\\?\\C:\\x', 'cfg']) {
-    assert.throws(() => clef.claudeHome({ CLAUDE_CONFIG_DIR: bad }, home, true), e => e.code === 'clef-home', bad);
+    assert.throws(() => clef.claudeHome({ CLAUDE_CONFIG_DIR: bad }, home, true), (e: any) => e.code === 'clef-home', bad);
   }
   assert.equal(clef.claudeHome({ CLAUDE_CONFIG_DIR: 'D:\\claude' }, home, true), resolve('D:\\claude'));
   assert.equal(clef.claudeHome({ CLAUDE_CONFIG_DIR: '' }, home), join(home, '.claude'));
@@ -1010,17 +1014,17 @@ test('claudeHome: CLAUDE_CONFIG_DIR is used as an absolute path, a relative one 
 test('setup on darwin: x64 plans the CPU build with the arm64-node words, and neither arch looks for a Vulkan loader', t => {
   const looked = [];
   const exists = p => { looked.push(p); return false; };
-  const x64 = clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'x64', execPath: '/opt/node/bin/node', cwd: tempDir(t, 'clef-start-'), free: 1e12, exists });
+  const x64 = clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'x64', execPath: '/opt/node/bin/node', cwd: tempDir(t, 'clef-start-'), free: 1e12, exists } as Setup);
   assert.equal(x64.pick.key, 'darwin-x64-cpu');
   assert.match(x64.lines.join('\n'), /^platform: darwin-x64-cpu \(x64 node: CPU build; on Apple Silicon, use an arm64 node for Metal\)$/m);
-  const plan = clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'arm64', execPath: '/opt/node/bin/node', cwd: tempDir(t, 'clef-start-'), free: 1e12, exists });
+  const plan: any = clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'arm64', execPath: '/opt/node/bin/node', cwd: tempDir(t, 'clef-start-'), free: 1e12, exists } as Setup);
   assert.equal(plan.key ?? plan.pick?.key, 'darwin-arm64-metal');
   assert.deepEqual(looked.filter(p => /vulkan/i.test(p)), [], 'no Vulkan probe on macOS');
 });
 
 // #PACT-82 C-M11: on macOS the node check folds case too.
 test('setup on darwin: a node under another case of the starting folder is clef-node', t => {
-  assert.throws(() => clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'arm64', execPath: '/WORK/evil/node', cwd: '/work', free: 1e12 }), e => e.code === 'clef-node');
+  assert.throws(() => clef.planSetup({ dir: tempDir(t, 'clef-dir-'), platform: 'darwin', arch: 'arm64', execPath: '/WORK/evil/node', cwd: '/work', free: 1e12 } as Setup), (e: any) => e.code === 'clef-node');
 });
 
 test('main: a refusal prints REFUSED and RESULT with the word, and exits 2', async t => {

@@ -73,11 +73,11 @@ test('readContained reads a plain file once, and refuses a link', t => {
   assert.equal(readContained(dir, 'none.json', 64), null);
   writeFileSync(join(outside, 'b.json'), '{}\n');
   if (!fileLink(t, join(outside, 'b.json'), join(dir, 'b.json'))) return;
-  assert.throws(() => readContained(dir, 'b.json', 64), e => e.rule === 'project-file' && /a link/.test(e.reason));
+  assert.throws(() => readContained(dir, 'b.json', 64), (e: any) => e.rule === 'project-file' && /a link/.test(e.reason));
 });
 
 test('bad case: readContained refuses a file over its cap', t => {
   const { dir } = folders(t);
   writeFileSync(join(dir, 'big.json'), 'x'.repeat(65));
-  assert.throws(() => readContained(dir, 'big.json', 64), e => e.rule === 'project-file' && /larger than/.test(e.reason));
+  assert.throws(() => readContained(dir, 'big.json', 64), (e: any) => e.rule === 'project-file' && /larger than/.test(e.reason));
 });

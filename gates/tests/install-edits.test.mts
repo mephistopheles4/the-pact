@@ -262,7 +262,7 @@ for (const [label, at, skip, says = /the review folder is in or under /] of [
   // folder. Node's file calls keep it, so the parent is not found, and the
   // review module refuses under the same rule before it writes anything.
   ['a .claude folder spelled with a trailing dot', (h, t) => join(tempDir(t), '.claude.', 'review'), process.platform !== 'win32' && 'only Windows drops a trailing dot (not run)', /the review folder's parent folder does not exist/],
-]) {
+] as [string, (...args: any[]) => any, (boolean | string)?, RegExp?][]) {
   test(`bad case: -ReviewFolder ${label} refuses, and nothing is written there`, { skip: skip ?? false }, async t => {
     const repo = sharedRepo();
     const h = home(t);
@@ -385,7 +385,7 @@ for (const [label, withConfig, from, to, why] of [
   ['no diff hash', false, R_PUSH, R_PUSH.replace('`DIFF ${sha256(diff)}`, ', ''), 'the renderer did not report exactly one output hash, one diff hash and one configuration line'],
   ['a diff hash that is not its diff\'s', false, R_PUSH, R_PUSH.replace('`DIFF ${sha256(diff)}`', `\`DIFF ${'0'.repeat(64)}\``), "the diff's hash does not match the one the renderer reported"],
   ['no diff file', false, R_DIFF_WRITE, '', 'the renderer did not leave exactly its rules file of at most 1 MiB, its diff, and an agent file only for an agent setting it reported'],
-]) {
+] as [string, boolean, string, string, string][]) {
   test(`bad case: a renderer that reports ${label} refuses`, async t => {
     // With no configuration, the renderer is also planted to skip the pact's default, so the no-configuration lines are what it reports (#183 T4a).
     const repo = makeRepo(t, root => {

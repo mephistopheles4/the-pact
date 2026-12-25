@@ -21,7 +21,7 @@ import { until } from './wait.mts';
 
 const NOW = () => Math.floor(Date.now() / 1000);
 
-function setup(t) {
+function setup(t): { h: string; script: string; dir: string; cwd: string; path?: string; env?: NodeJS.ProcessEnv } {
   // Windows removes no folder a background check still runs in.
   const h = tempDir({ after: remove => t.after(() => until(() => (remove(), true), 'the background check to end')) }, 'pact-usage-home-');
   mkdirSync(join(h, '.pact', 'hooks'), { recursive: true });
@@ -271,8 +271,9 @@ function ageWait(ctx, harness, seconds) {
   writeFileSync(p, JSON.stringify({ ...s, unseen_since: s.unseen_since - seconds }));
 }
 
-const MISSING = ['missing', null];
-const OTHER_WAYS = [['over an hour old', () => fresh(99, { at: NOW() - 3700 })], ['without the window a line is set for', () => fresh(0, { weekly: null, five_hour: { used_pct: 0, resets_at: NOW() + 3600 } })]];
+type Way = [string, (() => object) | null];
+const MISSING: Way = ['missing', null];
+const OTHER_WAYS: Way[] = [['over an hour old', () => fresh(99, { at: NOW() - 3700 })], ['without the window a line is set for', () => fresh(0, { weekly: null, five_hour: { used_pct: 0, resets_at: NOW() + 3600 } })]];
 for (const harness of ['claude', 'codex', 'antigravity']) {
   for (const [name, doc] of harness === 'claude' ? [MISSING, ...OTHER_WAYS] : [MISSING]) {
     test(`PACT-364 C1: on ${harness}, figures ${name} are told once, a minute after the first reply, and a line passed later is still heard`, t => {
@@ -479,7 +480,7 @@ for (const [name, app] of Object.entries(APPS)) {
       [{ five_hour: window(81) }, 400, 300, true],
       [{ weekly: window(99) }, 1700, 1800, false],
       [{ five_hour: { used_pct: 81, resets_at: NOW() - 10 } }, 1700, 1800, false],
-    ]) {
+    ] as [Record<string, any>, number, number, boolean][]) {
       const ctx = setup(t);
       plant(ctx, name, { answer: app.none });
       writeSnap(ctx, name, fresh(10, { at: NOW() - age, ...figures }));
@@ -490,7 +491,7 @@ for (const [name, app] of Object.entries(APPS)) {
       // One earlier check, in a slot of either pace: it holds the next off for the whole time, and no longer.
       const dir = join(ctx.dir, 'refresh');
       for (const pace of [300, 1800]) {
-        for (const [ago, held] of [[every - 60, true], [every + 60, false]]) {
+        for (const [ago, held] of [[every - 60, true], [every + 60, false]] as [number, boolean][]) {
           for (const f of slots(ctx)) rmSync(join(dir, f));
           const earlier = `${name}-${pace}-1`;
           writeFileSync(join(dir, earlier), '');
