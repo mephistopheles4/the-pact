@@ -5,6 +5,7 @@
 // endpoints do. No case reaches the network, a real store, a real signet or a
 // real harness.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import * as linearApp from '../../pact/tools/linear-app.mts';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mts';
 import { Refusal, keyFolder, makeStore, timeLeft } from '../../pact/tools/keystore.mts';
 import { BACKENDS } from '../../pact/tools/signet.mts';
+import { fakeSecretService } from './secret-service.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir } from './tree.mts';
 import { afterImmediates, until } from './wait.mts';
@@ -1361,6 +1363,85 @@ test('PACT-475: with the file store and no Secret Service, a second forget finis
     assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), {}, step);
     assert.equal(fs.existsSync(folder), false, step);
   }
+});
+
+/** claude on the file store, beside a Secret Service that holds antigravity's token, and an older one of claude's, from before it. */
+async function mixedWorld(t) {
+  const w = world(t);
+  await setUp(w, 'antigravity');
+  await setUp(w, 'claude');
+  // Claude Code's entry is gone already, so its forget needs no program.
+  writeFileSync(join(w.home, '.claude.json'), '{}');
+  w.io.platform = 'linux';
+  const service = fakeSecretService();
+  w.io.spawn = service.spawn;
+  w.io.keyring = service.keyring;
+  const before = makeStore(w.io, { namespace: 'linear-app' });
+  before.write(tokenTarget('antigravity'), w.store.get(tokenTarget('antigravity')));
+  before.write(tokenTarget('claude'), Buffer.from(JSON.stringify({ ...JSON.parse(w.store.get(tokenTarget('claude')).toString()), token: 'lin_oauth_older_abcdef' })));
+  const folder = keyFolder(w.home, 'linear-app');
+  mkdirSync(folder, { recursive: true });
+  makeStore(w.io, { namespace: 'linear-app', file: true }).write(tokenTarget('claude'), w.store.get(tokenTarget('claude')));
+  // Each run is a new process, which finds its store by itself.
+  const run = (...args: string[]) => {
+    delete w.io.credStore;
+    clear(w);
+    w.fetches.length = 0;
+    return main(args, w.io);
+  };
+  return { w, service, folder, run };
+}
+
+test('PACT-477: with the file store in use, forget revokes and clears a token in the Secret Service too, and never calls it gone when it is not', async t => {
+  const { w, service, run } = await mixedWorld(t);
+  const tokenOf = p => JSON.parse(w.store.get(tokenTarget(p)).toString()).token;
+  const revoked = () => w.fetches.filter(f => f.url === REVOKE_URL).map(f => new URLSearchParams(f.body).get('token')).sort();
+  // One of its two names can't be read: the token is found, revoked and deleted all the same. A token in each store: both are.
+  service.fail.add('getSecret');
+  assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
+  assert.deepEqual(revoked(), [tokenOf('claude'), 'lin_oauth_older_abcdef'].sort());
+  assert.deepEqual(service.targets(), [tokenTarget('antigravity')]);
+
+  // One of its two names can't be deleted: a failed step, on the retry too, when only that name is left.
+  service.fail.clear();
+  service.fail.add('deleteCredential');
+  for (const time of ['first', 'retry']) {
+    assert.equal(await run('forget', '--provider', 'antigravity'), 1, `${time}: ${all(w)}`);
+    assert.match(all(w), /forget: token in the Secret Service failed/, time);
+    assert.deepEqual(revoked(), [tokenOf('antigravity')], time);
+  }
+
+  // No answer: forget goes through, and says what it could not see and how to stop a token that may be there.
+  service.fail.clear();
+  for (const call of ['lookup', 'getSecret']) service.fail.add(call);
+  assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+  assert.match(all(w), /NOTE: the Secret Service did not answer/);
+  assert.match(all(w), /NEXT: rotate the client secret/);
+});
+
+test('PACT-478: forget and a mint name a temporary key file that could not be deleted, never its content', async t => {
+  const { w, folder, run } = await mixedWorld(t);
+  const [claude] = readdirSync(folder);
+  const left = join(folder, `${claude}.${'b'.repeat(16)}.tmp`);
+  const others = join(folder, `${createHash('sha256').update(tokenTarget('antigravity')).digest('hex')}.${'b'.repeat(16)}.tmp`);
+  for (const file of [left, others]) writeFileSync(file, 'left content');
+  // Its content is never printed, nor another provider's file named. A mint that fails to store is the case setup meets too.
+  const names = () => {
+    assert.ok(all(w).includes(left), all(w));
+    assert.ok(!all(w).includes('left content'));
+    assert.ok(!all(w).includes(others), all(w));
+  };
+  w.store.set = () => assert.fail('the store takes nothing');
+  assert.equal(await run('mint', '--provider', 'claude'), 1, all(w));
+  assert.equal(refusal(w), 'store');
+  names();
+  assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+  w.io.fs = { ...fs, unlinkSync: path => (path === left ? assert.fail('EACCES') : fs.unlinkSync(path)) };
+  assert.equal(await run('forget', '--provider', 'claude'), 1, all(w));
+  names();
+  w.io.fs = fs;
+  assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
+  assert.equal(fs.existsSync(folder), false);
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.

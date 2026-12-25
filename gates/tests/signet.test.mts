@@ -11,8 +11,9 @@ import { join, parse } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, allowEnv, configFile, dataDir, insideHere, keyFile, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, realIo, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mts';
-import { Refusal, keyFolder } from '../../pact/tools/keystore.mts';
+import { Refusal, keyFolder, makeStore } from '../../pact/tools/keystore.mts';
 import { installedBytes } from './gate-files.mts';
+import { fakeSecretService } from './secret-service.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir, writeTree } from './tree.mts';
 import { afterImmediates, alive } from './wait.mts';
@@ -753,6 +754,73 @@ test('PACT-476: with the file store and no Secret Service, a second forget finis
   assert.ok(!existsSync(sessionDir(w.io, 'claude')));
   assert.ok(!existsSync(opConfigDir(w.io, 'test-1p')));
   assert.ok(!existsSync(folder), 'a provider with no failed forget does not keep the key folder');
+});
+
+/** `fileWorld` beside a Secret Service that holds tokens from before it: codex's for Proton Pass, test-1p's for 1Password. */
+async function mixedWorld(t) {
+  const w = await fileWorld(t);
+  const service = fakeSecretService();
+  const passCli = w.io.spawn;
+  w.io.keyring = service.keyring;
+  w.io.spawn = (file, args, opts) => (file === w.passCli ? passCli(file, args, opts) : service.spawn(file, args, opts));
+  const before = makeStore({ ...w.io, home: join(w.io.home, 'before') }, { namespace: 'signet' });
+  before.write(tokenTarget('codex'), Buffer.from('codex token'));
+  before.write(opTokenTarget('test-1p'), Buffer.from('test-1p token'));
+  mkdirSync(sessionDir(w.io, 'codex'), { recursive: true });
+  mkdirSync(opConfigDir(w.io, 'test-1p'), { recursive: true });
+  // Each run is a new process, which finds its store by itself.
+  const run = (...args) => {
+    delete w.io.credStore;
+    w.out.length = 0;
+    w.err.length = 0;
+    return main(args, w.io);
+  };
+  return { w, service, run };
+}
+
+test('PACT-477: with the file store in use, forget clears a token in the Secret Service too, and never calls it gone when it is not', async t => {
+  const { w, service, run } = await mixedWorld(t);
+  assert.equal(await run('forget', '--provider', 'codex'), 0, w.err.join(''));
+  assert.deepEqual(service.targets(), [opTokenTarget('test-1p')], w.out.join(''));
+
+  // One of its two names can't be deleted: a failed step, on the retry too, when only that name is left.
+  service.fail.add('deleteCredential');
+  for (const time of ['first', 'retry']) {
+    assert.equal(await run('forget', '--provider', 'test-1p'), 1, `${time}: ${w.out.join('')}`);
+    assert.match(w.err.join(''), /forget: token in the Secret Service failed/, time);
+  }
+  // The other name can't be read: the token is found and deleted all the same.
+  service.fail.clear();
+  service.fail.add('lookup');
+  assert.equal(await run('forget', '--provider', 'test-1p'), 0, w.err.join(''));
+  assert.deepEqual(service.targets(), []);
+
+  // A machine with no Secret Service, the file store's usual one: forget goes through, and says what it could not see.
+  assert.equal(await run('forget', '--provider', 'claude'), 0, w.err.join(''));
+  assert.equal(w.out.join('').split('NOTE: the Secret Service did not answer').length, 2, w.out.join(''));
+});
+
+test('PACT-478: forget and setup name a temporary key file they could not delete, never its content', async t => {
+  const { w, run } = await mixedWorld(t);
+  const folder = keyFolder(w.io.home, 'signet');
+  const temps = () => readdirSync(folder).filter(n => n.endsWith('.tmp')).map(n => join(folder, n));
+  const stuck = { ...fs, unlinkSync: path => (String(path).endsWith('.tmp') ? assert.fail('EACCES') : fs.unlinkSync(path)) };
+  writeFileSync(join(folder, `${'a'.repeat(64)}.${'b'.repeat(16)}.tmp`), 'left content');
+  w.io.fs = stuck;
+  assert.equal(await run('forget', '--provider', 'codex'), 1, w.out.join(''));
+  const [left] = temps();
+  assert.ok(w.err.join('').includes(left), w.err.join(''));
+  assert.ok(![...w.out, ...w.err].join('').includes('left content'));
+  w.io.fs = fs;
+  assert.equal(await run('forget', '--provider', 'codex'), 0, w.err.join(''));
+  assert.deepEqual(temps(), []);
+
+  // The write of the token itself fails, and its temporary file can't be deleted.
+  w.io.fs = { ...stuck, renameSync: (a, b) => (String(a).startsWith(folder) ? assert.fail('EIO') : fs.renameSync(a, b)) };
+  assert.equal(await run('setup', '--provider', 'codex', '--store', 'file', '--program', w.passCli), 1);
+  const [own] = temps();
+  assert.ok(own && w.err.join('').includes(own), w.err.join(''));
+  assert.ok(![...w.out, ...w.err].join('').includes(JSON.parse(readFileSync(own, 'utf8')).data));
 });
 
 // C6: the reason, the secrets and the command, each checked before any spawn.
