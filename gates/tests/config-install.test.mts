@@ -225,7 +225,7 @@ test('with no configuration file the dry run names the pact\'s default and its d
   // PACT-376: the default's route gives Antigravity its own effort, so it sets the sensitive key.
   assert.ok(lines.includes("  WARN: the pact's default configuration sets the sensitive list and route."), dry.out);
   assert.ok(lines.includes("  WARN: the pact's default configuration sets workflow playbook software-delivery."), dry.out);
-  assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration \(Level 3 · Full\) renders; it edits tiers, sensitive, workflow, .* No install is recorded to compare with\.\r?$/m, dry.out);
+  assert.match(dry.stdout, /^WARN: SECURITY DEFAULTS: you have no configuration of your own, so the pact's default configuration \(Level 3 · Full\) renders; it edits tiers, sensitive, workflow, which changes .* No install is recorded to compare with\.\r?$/m, dry.out);
   assert.match(dry.stdout, new RegExp(`^ {2}.* --apply --commit [0-9a-f]{40} --rendered-hash ${hash}\\r?$`, 'm'), dry.out);
   // C6 at home: the default's skill sources, if any, are listed, never fetched.
   const paths = (JSON.parse(readFileSync(join(repo, 'builder', 'default-config', 'config.json'), 'utf8')).skills || []).flatMap(e => e.paths);

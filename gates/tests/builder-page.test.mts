@@ -2725,11 +2725,13 @@ test('with no --out the page lands at .pact/scriptorium.html in the home folder,
 
 // The protected set, item 2: a shipped preset never drops the security pair on the sensitive route, or its one offer when the route wasn't taken.
 // A preset's workflow names its own tiers, so it carries them: taken after another preset, it never keeps that one's tiers.
-test('every shipped preset carries its tiers and a workflow that offers the security pair on the sensitive route and once more when it was not taken', () => {
+// PACT-463, PACT-472: its Cost limits are the rules file's, so no preset drifts from them unseen.
+test('every shipped preset carries its tiers, the pact\'s Cost limits, and a workflow that offers the security pair on the sensitive route and once more when it was not taken', () => {
   const presets = shippedPresets(REPO, pactData(REPO));
   assert.ok(presets.length >= 6, 'the six presets ship');
   for (const p of presets) {
     assert.ok(p.parts.tiers && p.parts.workflowGraph, p.id);
+    assert.deepEqual(p.parts.costLimits, DEFAULT_PARTS.costLimits, p.id);
     const whens = p.parts.workflowGraph.offers.filter(o => o.on && ['adversarial-lens', 'data-lens'].every(a => o.agents.includes(a))).map(o => o.when);
     assert.ok(whens.includes('sensitive') && whens.includes('sensitive-declined'), p.id);
   }
