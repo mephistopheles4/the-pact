@@ -321,22 +321,22 @@ test('PACT-474: with agent-identity off, each file that still holds permissions 
   passed(clean);
   assert.deepEqual(named(clean), [0, 0, 0], clean.out);
 
-  // The files as a repair after the switch-off leaves them.
-  const left: Record<string, string> = {
-    [core.CODEX_IDENTITY_RULES_REL]: 'left\n',
-    [core.ANTIGRAVITY_CONFIG_REL]: JSON.stringify({ userSettings: { globalPermissionGrants: { allow: ['command(mine)', ...grants] } } }),
-    [core.AG_CLI_SETTINGS]: JSON.stringify({ permissions: { allow: ['command(mine)', ...grants] } }),
-  };
-  writeTree(h, left);
-  passed(await applyBoundInProcess(sharedRepo(), h, ENV));
-  const held = Object.keys(left).map(rel => readFileSync(at(h, rel), 'utf8'));
-  const allowed = [JSON.parse(held[1]).userSettings.globalPermissionGrants.allow, JSON.parse(held[2]).permissions.allow];
-  for (const allow of allowed) for (const g of ['command(mine)', ...grants]) assert.ok(allow.includes(g), g);
+  // The files as a repair after the switch-off leaves them, with what the install put there still in them.
+  const left = [core.CODEX_IDENTITY_RULES_REL, core.ANTIGRAVITY_CONFIG_REL, core.AG_CLI_SETTINGS];
+  writeTree(h, { [left[0]]: 'left\n' });
+  for (const [rel, ...keys] of [[left[1], 'userSettings', 'globalPermissionGrants'], [left[2], 'permissions']]) {
+    const doc = existsSync(at(h, rel)) ? JSON.parse(readFileSync(at(h, rel), 'utf8')) : {};
+    let to = doc;
+    for (const k of keys) to = to[k] ??= {};
+    to.allow = [...(to.allow ?? []), 'command(mine)', ...grants];
+    writeFileSync(at(h, rel), JSON.stringify(doc));
+  }
+  const held = left.map(rel => readFileSync(at(h, rel), 'utf8'));
   for (const run of [installInProcess, applyBoundInProcess]) {
     const r = await run(sharedRepo(), h, ENV);
     passed(r);
     assert.deepEqual(named(r), [1, 1, 1], r.out);
-    assert.deepEqual(Object.keys(left).map(rel => readFileSync(at(h, rel), 'utf8')), held);
+    assert.deepEqual(left.map(rel => readFileSync(at(h, rel), 'utf8')), held);
   }
 
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify(ON));
