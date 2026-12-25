@@ -79,7 +79,7 @@ test('agent app checker: a pinned app\'s PR, with every commit by the app, is in
 
 // PACT-225 C4: the owner's own change to the app's permissions doesn't drop the app.
 test('agent app checker: a pinned app whose permissions the owner changed still counts', () => {
-  const permissions = { ...PERMISSIONS, actions: 'read', administration: 'write' };
+  const permissions: Record<string, string> = { ...PERMISSIONS, actions: 'read', administration: 'write' };
   delete permissions.checks;
   const r = run(prRecords(bot()), { [`apps/${APP_SLUG}`]: JSON.stringify(app({ permissions })) });
   assertPasses(r);
@@ -304,7 +304,7 @@ test('agent app checker: a pinned run drops the token variables, and an unpinned
   assert.deepEqual(ghEnv(env, true), { KEEP: 'x' });
   assert.deepEqual(ghEnv(env), { GH_TOKEN: 't', gh_host: 'h', GITHUB_TOKEN: 't', GH_ENTERPRISE_TOKEN: 't', GITHUB_ENTERPRISE_TOKEN: 't', KEEP: 'x' });
   const seen = [];
-  const spawn = (cmd, args, o) => (seen.push(o.env), { status: 0, stdout: '{}' });
+  const spawn = (cmd: any, args?: any, o?: any): any => (seen.push(o.env), { status: 0, stdout: '{}' });
   makeRun({ env, tmp: tempDir(t), spawn, strip: true })('user');
   makeRun({ env, tmp: tempDir(t), spawn })('user');
   assert.deepEqual(seen[0], { KEEP: 'x' });
@@ -319,7 +319,7 @@ test('agent app checker: the command line\'s run strips the token variables only
   const pinned = new Map([[join(dir, 'github.json'), JSON.stringify(pinOf())], [join(dir, 'gh-app-auth', 'claude.yml'), '']]);
   const unpinned = new Map([[join(dir, 'github.json'), JSON.stringify(pinOf())]]);
   const envs = [];
-  const spawn = (cmd, args, o) => (envs.push(o.env), { status: 0, stdout: '{}' });
+  const spawn = (cmd: any, args?: any, o?: any): any => (envs.push(o.env), { status: 0, stdout: '{}' });
   const env = { GH_TOKEN: 'CANARY-token', GITHUB_TOKEN: 'CANARY-token', KEEP: 'x' };
   const tmp = tmpdir();
   checkAtHome({ argv: ['pr', '7'], env, home, fs: fsOf(pinned), tmp, spawn });
