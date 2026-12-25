@@ -26,7 +26,9 @@
 //
 // A status file holds nothing once its process is provably gone (PACT-267): it is
 // named for its pid, its pidDomain is the cleaner's own, so that pid means the
-// same here, and signal 0 finds no such process. Any doubt keeps the worktree.
+// same here (but on macOS, where it names no machine, so another Mac sharing
+// the home folder matches too), and signal 0 finds no such process. Any doubt
+// keeps the worktree.
 //
 // A finished background session (PACT-80) is one whose status file says kind
 // "bg", status "idle", an 8-hex jobId that opens its sessionId, a positive pid
@@ -581,11 +583,12 @@ export const isFinished = r => r.kind === 'bg' && r.status === 'idle' && typeof 
 /**
  * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`:
  * on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
- * another place; elsewhere the host name. null when a part is empty or can't be read.
+ * another place; on macOS the platform alone, which names no machine; elsewhere the host name.
+ * null when a part is empty or can't be read.
  */
 export function pidDomain(platform: string = process.platform, { read: readText = p => readFileSync(p, 'utf8'), link = p => readlinkSync(p), host = hostname }: { read?: (p: string) => string, link?: (p: string) => string, host?: () => string } = {}): string | null {
   try {
-    const parts = platform === 'linux' ? [readText('/etc/machine-id').trim(), link('/proc/self/ns/pid')] : [host().toLowerCase()];
+    const parts = platform === 'linux' ? [readText('/etc/machine-id').trim(), link('/proc/self/ns/pid')] : platform === 'darwin' ? [] : [host().toLowerCase()];
     return parts.every(Boolean) ? [platform, ...parts].join(':') : null;
   } catch {
     return null;
@@ -594,7 +597,7 @@ export function pidDomain(platform: string = process.platform, { read: readText 
 
 /**
  * Whether a session record's process is provably gone: its pid names its file, its pidDomain is this
- * process's own, and no such process runs. Any doubt says no.
+ * process's own, and no such process runs. Any doubt says no, but on macOS the pid can be another Mac's.
  */
 const isGone = (r: { pid: any, pidDomain: any, file: string }, domain: string | null, alive: (pid: number) => boolean) => domain !== null && r.pidDomain === domain && Number.isSafeInteger(r.pid) && r.pid > 0 && r.file === `${r.pid}.json` && !alive(r.pid);
 
