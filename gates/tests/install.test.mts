@@ -34,7 +34,7 @@ function edit(root, rel, from, to) {
 test("a file of the gate's tests or of CI's checks is not staged, checked or recorded as part of the gate", t => {
   // The harness leaves them out of every throwaway repo, so plant one in each.
   const repo = makeRepo(t, root => {
-    for (const f of ['tests/planted.test.mjs', 'eslint/check.mjs', 'mdlint/check.mjs', 'typecheck/check.mjs', 'package.json', 'package-lock.json']) {
+    for (const f of ['tests/planted.test.mjs', 'mdlint/check.mjs', 'testlint/check.mjs', 'typecheck/check.mjs', 'package.json', 'package-lock.json']) {
       mkdirSync(dirname(join(root, 'gates', f)), { recursive: true });
       writeFileSync(join(root, 'gates', f), f.endsWith('.json') ? '{}\n' : "throw new Error('the install must not read this');\n");
     }

@@ -48,7 +48,7 @@ export function plantModule(gateDir, name, from, to) {
 }
 
 // In the gate folder but never staged: its tests, and CI's three checks with their packages (PACT-395).
-const NOT_STAGED = ['tests', 'eslint', 'mdlint', 'typecheck', 'node_modules', 'package.json', 'package-lock.json'].map(n => join(GATE, n));
+const NOT_STAGED = ['tests', 'mdlint', 'testlint', 'typecheck', 'node_modules', 'package.json', 'package-lock.json'].map(n => join(GATE, n));
 /** A cpSync filter over the gate folder that takes what the install stages. */
 export const gateCode = src => !NOT_STAGED.includes(src);
 

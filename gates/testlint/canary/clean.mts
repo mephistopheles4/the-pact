@@ -9,3 +9,5 @@ const re = /setTimeout\(/;
 const r = spawnSync('git', ['status'], { timeout: 60_000 });
 const copy = readFileSync(join(root, 'gates', 'install.mjs'), 'utf8');
 writeTree(home, { 'args.mjs': readFileSync(join(REPO, 'pact', 'tools', 'args.mts'), 'utf8') });
+const fake = { setTimeout: () => {} } as unknown as typeof globalThis;
+const typed = spawnSync('git', ['status'], { timeout: 60_000 } as object);

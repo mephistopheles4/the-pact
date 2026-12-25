@@ -8,11 +8,6 @@ bin/pact.mjs
 builder/parts.mjs
 builder/scriptorium.mjs
 docs/toc.mjs
-gates/eslint/canary/bad.mjs
-gates/eslint/canary/clean.mjs
-gates/eslint/canary/source-pins.test.mjs
-gates/eslint/canary/wait.mjs
-gates/eslint/eslint.config.mjs
 gates/install.mjs
 gates/launch-builder.mjs
 gates/render-core.mjs

@@ -1,6 +1,6 @@
 # `gates/` holds the gate and the three checks
 
-PACT-395. Supersedes in part [ADR 0184](0184-the-type-check-holds-todays-complaints-as-a-baseline.md) (its packages live in `typecheck/`, and the type check runs last) and [ADR 0214](0214-packages-are-the-default.md) (each CI-only tool in a folder of its own). Records and logs from before it name the gate's folder `gate/`; it is `gates/` now, with the same files.
+PACT-395. Supersedes in part [ADR 0184](0184-the-type-check-holds-todays-complaints-as-a-baseline.md) (its packages live in `typecheck/`, and the type check runs last) and [ADR 0214](0214-packages-are-the-default.md) (each CI-only tool in a folder of its own). Records and logs from before it name the gate's folder `gate/`; it is `gates/` now, with the same files. The test-hygiene lint has moved to `gates/testlint/` ([ADR 0242](0242-the-test-hygiene-lint-runs-on-oxlint.md)).
 
 ## Decision
 

@@ -73,7 +73,7 @@ const TYPECHECK = 'env -u NODE_OPTIONS node gates/typecheck/check.mts';
 const SIGS = 'env -u NODE_OPTIONS npm audit signatures --prefix pact/deps';
 // PACT-316 and PACT-319: neither lint ever fixes.
 const MDLINT = 'env -u NODE_OPTIONS node gates/mdlint/check.mts';
-const ESLINT = 'env -u NODE_OPTIONS node gates/eslint/check.mts';
+const TESTLINT = 'env -u NODE_OPTIONS node gates/testlint/check.mts';
 // PACT-316: the table-of-contents check runs after the suite and before the fetch.
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
@@ -87,7 +87,7 @@ const KEYRING_ENV = { PACT_KEYRING_TESTS: '1' };
 const LINUX_FULL = `fetch() { sudo timeout -k 5 45 apt-get -qq "$@" || sudo timeout -k 5 45 apt-get -qq "$@"; }\nfetch update\nfetch install -y --no-install-recommends --download-only gnome-keyring libsecret-tools\nsudo apt-get install -y -qq --no-install-recommends --no-download gnome-keyring libsecret-tools\ndbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && ${FULL}'\n`;
 // Each job's id, runner, Node version, full-tier line, dry-run step, the steps after the full tier (a run line, or { run, env }) and the full tier's env.
 const GATE_JOBS: [string, string, string, string, string, any[], any][] = [
-  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, CHECKS_FETCH, TYPECHECK, MDLINT, ESLINT, SIGS], KEYRING_ENV],
+  ['gate', 'ubuntu-24.04', '24', LINUX_FULL, DRY_STEP, [TOC, CHECKS_FETCH, TYPECHECK, MDLINT, TESTLINT, SIGS], KEYRING_ENV],
   // The macOS arm64 job plants the real Claude folder as Windows does, a tightening of the dry run, with its skips checked against its own committed list.
   ['gate-macos', 'macos-15', '24', `${FULL} --skips gates/tests/macos-skips.txt`, REAL_DRY_STEP, [SMOKE, SIGS], KEYRING_ENV],
   ['gate-windows', 'windows-2025', '24', `${WINDOWS_TEMP}${FULL} --skips gates/tests/windows-skips.txt\n`, `${WINDOWS_TEMP}${REAL_DRY_STEP}`, [SIGS], KEYRING_ENV],
