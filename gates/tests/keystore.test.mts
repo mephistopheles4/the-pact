@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../../pact/tools/keystore.mts';
+import { SECRET, fakeKeyring, fakeSecretTool } from './secret-service.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -20,71 +21,6 @@ const isStore = e => e instanceof Refusal && e.id === 'store' && e.message === '
 const isMigrate = e => e instanceof Refusal && e.id === 'store-migrate' && e.message === 'store-migrate';
 const T = 'the-pact/signet/claude/token';
 const SVC = 'the-pact/signet';
-const SECRET = 'a-secret-the-package-carried';
-
-/**
- * A fake @napi-rs/keyring: one Map, keyed by service and account, or by target
- * for a withTarget entry (Windows). Every call is counted; `fail` makes a named
- * call throw an error that carries a secret, which must never surface.
- */
-function fakeKeyring() {
-  const items = new Map();
-  const calls = [];
-  const fail = new Set();
-  const act = (name, fn) => {
-    calls.push(name);
-    if (fail.has(name)) throw new Error(`keyring said ${SECRET}`);
-    return fn();
-  };
-  class Entry {
-    declare key: string;
-    constructor(service, account, options) {
-      calls.push(['new', service, account, options]);
-      this.key = `${service}|${account}`;
-    }
-    static withTarget(target, service, account) {
-      calls.push(['withTarget', target, service, account]);
-      const e = Object.create(Entry.prototype);
-      e.key = `target|${target}`;
-      return e;
-    }
-    getSecret() {
-      return act('getSecret', () => (items.has(this.key) ? [...items.get(this.key)] : null));
-    }
-    setSecret(u8) {
-      assert.ok(u8 instanceof Uint8Array);
-      act('setSecret', () => items.set(this.key, Buffer.from(u8)));
-    }
-    getPassword() {
-      return act('getPassword', () => (items.has(this.key) ? items.get(this.key).toString('utf8') : null));
-    }
-    setPassword(text) {
-      act('setPassword', () => items.set(this.key, Buffer.from(text, 'utf8')));
-    }
-    deleteCredential() {
-      return act('deleteCredential', () => items.delete(this.key));
-    }
-  }
-  return { keyring: { Entry, findCredentials: () => assert.fail('no call lists') }, items, calls, fail };
-}
-
-/** A fake secret-tool on a Map keyed by pact-store and pact-target, as the Linux old names are. */
-function fakeSecretTool() {
-  const items = new Map();
-  const spawns = [];
-  const fail = new Set();
-  const spawn = (file, args, opts) => {
-    spawns.push([file, args, opts]);
-    assert.equal(file, '/usr/bin/secret-tool');
-    if (fail.has(args[0])) return { status: 2, stdout: '', stderr: 'secret-tool failed' };
-    const key = `${args[args.indexOf('pact-store') + 1]}|${args[args.indexOf('pact-target') + 1]}`;
-    if (args[0] === 'lookup') return items.has(key) ? { status: 0, stdout: `${items.get(key)}\n`, stderr: '' } : { status: 1, stdout: '', stderr: '' };
-    if (args[0] === 'store') return items.set(key, opts.input), { status: 0, stdout: '', stderr: '' };
-    if (args[0] === 'clear') return items.delete(key), { status: 0, stdout: '', stderr: '' };
-    return assert.fail(`secret-tool ${args[0]}`);
-  };
-  return { items, spawns, spawn, fail };
-}
 
 /** A fake /usr/bin/security on a Map keyed by service, as the macOS names are; a write comes on `security -i`'s stdin. */
 function fakeSecurity() {

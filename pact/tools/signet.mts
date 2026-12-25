@@ -1049,15 +1049,13 @@ function forgetInService(io, p) {
   const service = makeStore(io, { namespace: NS, service: true });
   const found: Backend[] = [];
   const failed: string[] = [];
+  let answers = true;
   for (const row of Object.values(BACKENDS)) {
     try {
       if (!service.read(row.targets.token(p))) continue;
-    } catch (e) {
-      // A copy that failed between its two names: the token is there.
-      if (!(e instanceof Refusal && e.id === 'store-migrate')) {
-        say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file was not looked for');
-        break;
-      }
+    } catch {
+      answers = false;
+      continue;
     }
     found.push(row);
     try {
@@ -1066,6 +1064,7 @@ function forgetInService(io, p) {
       failed.push('token in the Secret Service');
     }
   }
+  if (!answers) say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
   return { found, failed };
 }
 

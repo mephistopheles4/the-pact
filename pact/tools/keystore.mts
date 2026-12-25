@@ -12,8 +12,8 @@
 // that is a speed bump, not a control.
 //
 // Windows and the Secret Service go through @napi-rs/keyring (PACT-322),
-// loaded through deps-load.mjs only when a call reaches one, so --store file
-// never loads it. The macOS Keychain stays on /usr/bin/security (see keychain).
+// loaded through deps-load.mjs only when a call reaches one, so with --store
+// file only forget loads it. The macOS Keychain stays on /usr/bin/security (see keychain).
 // On a Secret Service, items keep the names the pact gave them before (the old
 // names) and gain the package's own (the new names): service
 // `the-pact/<namespace>`, account the target, the raw bytes. While both are
@@ -265,6 +265,29 @@ function dualNames(old, neu) {
 const secretService = (io, namespace) => ({ kind: 'secret-service', ...dualNames(secretServiceNames(io, namespace), packageNames(io, namespace)) });
 
 /**
+ * The Secret Service as forget sees it beside a key folder. A value under either name is there, so read changes nothing
+ * and refuses `store` only when it found none and a name didn't answer. delete tries both names, whatever the first did.
+ */
+function serviceToClear(io, namespace) {
+  const names = [secretServiceNames(io, namespace), packageNames(io, namespace)];
+  /** Calls each name in turn until one gives a value; a refusal waits until all were tried. */
+  const each = (fn: (name: any) => any) => {
+    let refused = null;
+    for (const name of names) {
+      try {
+        const v = fn(name);
+        if (v) return v;
+      } catch (e) {
+        refused ??= e;
+      }
+    }
+    if (refused) throw refused;
+    return null;
+  };
+  return { kind: 'secret-service', read: t => each(n => n.read(t)), write: () => refuse('store'), delete: t => void each(n => n.delete(t)) };
+}
+
+/**
  * A namespace's backend, picked by platform: an object { kind, read, write,
  * delete }. read gives a Buffer, or null when nothing is stored; delete
  * succeeds when nothing is stored; any other failure refuses `store`, and no
@@ -283,7 +306,7 @@ function makeBackend(io, namespace) {
 /**
  * The store a tool keeps its secrets in: its namespace's
  * backend, or with `file` the key folder whatever is there, or with `service`
- * the Secret Service beside a key folder (Linux only), behind a check
+ * the Secret Service beside a key folder (Linux only, to read and delete), behind a check
  * that refuses `store` for any target outside
  * `the-pact/<namespace>/` before a backend runs.
  */
@@ -295,7 +318,7 @@ export function makeStore(io: any, { namespace, file = false, service = false }:
     if (typeof t !== 'string' || !t.startsWith(root) || !TARGET_RE.test(t) || t.split('/').some(s => s === '.' || s === '..')) refuse('store');
   };
   if (service && io.platform !== 'linux') refuse('platform');
-  const backend = file ? fileStore(io, namespace) : service ? secretService(io, namespace) : makeBackend(io, namespace);
+  const backend = file ? fileStore(io, namespace) : service ? serviceToClear(io, namespace) : makeBackend(io, namespace);
   return {
     kind: backend.kind,
     read: t => (inside(t), timed(() => backend.read(t))),

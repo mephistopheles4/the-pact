@@ -783,17 +783,21 @@ test('PACT-477: with the file store in use, forget clears a token in the Secret 
   assert.equal(await run('forget', '--provider', 'codex'), 0, w.err.join(''));
   assert.deepEqual(service.targets(), [opTokenTarget('test-1p')], w.out.join(''));
 
-  service.fail.add('clear');
-  assert.equal(await run('forget', '--provider', 'test-1p'), 1, w.out.join(''));
-  assert.match(w.err.join(''), /forget: token in the Secret Service failed/);
+  // One of its two names can't be deleted: a failed step, on the retry too, when only that name is left.
+  service.fail.add('deleteCredential');
+  for (const time of ['first', 'retry']) {
+    assert.equal(await run('forget', '--provider', 'test-1p'), 1, `${time}: ${w.out.join('')}`);
+    assert.match(w.err.join(''), /forget: token in the Secret Service failed/, time);
+  }
+  // The other name can't be read: the token is found and deleted all the same.
   service.fail.clear();
+  service.fail.add('lookup');
   assert.equal(await run('forget', '--provider', 'test-1p'), 0, w.err.join(''));
   assert.deepEqual(service.targets(), []);
 
   // A machine with no Secret Service, the file store's usual one: forget goes through, and says what it could not see.
-  service.fail.add('lookup');
   assert.equal(await run('forget', '--provider', 'claude'), 0, w.err.join(''));
-  assert.match(w.out.join(''), /NOTE: the Secret Service did not answer/);
+  assert.equal(w.out.join('').split('NOTE: the Secret Service did not answer').length, 2, w.out.join(''));
 });
 
 test('PACT-478: forget and setup name a temporary key file they could not delete, never its content', async t => {
@@ -806,7 +810,7 @@ test('PACT-478: forget and setup name a temporary key file they could not delete
   assert.equal(await run('forget', '--provider', 'codex'), 1, w.out.join(''));
   const [left] = temps();
   assert.ok(w.err.join('').includes(left), w.err.join(''));
-  assert.ok(!w.err.join('').includes('left content'));
+  assert.ok(![...w.out, ...w.err].join('').includes('left content'));
   w.io.fs = fs;
   assert.equal(await run('forget', '--provider', 'codex'), 0, w.err.join(''));
   assert.deepEqual(temps(), []);
@@ -816,7 +820,7 @@ test('PACT-478: forget and setup name a temporary key file they could not delete
   assert.equal(await run('setup', '--provider', 'codex', '--store', 'file', '--program', w.passCli), 1);
   const [own] = temps();
   assert.ok(own && w.err.join('').includes(own), w.err.join(''));
-  assert.ok(!w.err.join('').includes(JSON.parse(readFileSync(own, 'utf8')).data));
+  assert.ok(![...w.out, ...w.err].join('').includes(JSON.parse(readFileSync(own, 'utf8')).data));
 });
 
 // C6: the reason, the secrets and the command, each checked before any spawn.

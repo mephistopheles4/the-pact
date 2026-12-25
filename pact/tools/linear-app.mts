@@ -1465,13 +1465,11 @@ async function forget(io, p) {
   if (service) {
     try {
       older = readRecord({ ...io, credStore: service }, p);
-    } catch (e) {
-      // A copy that failed between its two names: the token is there, and was not read.
-      if (e instanceof Refusal && e.id === 'store-migrate') unread = true;
-      else {
-        answers = false;
-        say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file was not looked for');
-      }
+    } catch {
+      answers = false;
+      // An entry with no token in the key folder: its token is likely the one that can't be reached.
+      if (!rec && name) unread = true;
+      say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
     }
   }
   let gone = rec ? await revoke(io, rec.token) : 'none';
@@ -1480,7 +1478,7 @@ async function forget(io, p) {
     if (gone !== 'failed') gone = olderGone;
   }
   say(io, `linear-app: revoke: ${gone}`);
-  // A token that could not be read is deleted all the same, and may still work.
+  // A token that could not be read may still work, deleted or not.
   if (gone === 'failed' || unread) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
     io.credStore.delete(tokenTarget(p));
