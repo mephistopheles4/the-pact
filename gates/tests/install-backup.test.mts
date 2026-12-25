@@ -183,7 +183,7 @@ test('#272 C9: the dry run and the apply say what the backup takes, and a refusa
   assert.ok(at('BACKUP STARTED') >= 0 && at('BACKUP STARTED') < at(`backed up 1 file(s) to .pact/backups/${name}`) && at(`backed up 1 file(s) to .pact/backups/${name}`) < at('Applying.'), r.out);
   // With nothing to merge, settings.json is not copied, and the line says so by leaving the note off.
   assert.match((await installInProcess(repo, h)).stdout, /^Backup: 1 file\(s\) to copy into \.pact\/backups\/ before the first write$/m);
-  const broken = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  say('Applying.');\n  for", "  say('Applying.');\n  throw new Error('planted');\n  for"));
+  const broken = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  writing = true;\n  say('Applying.');\n  for", "  writing = true;\n  say('Applying.');\n  throw new Error('planted');\n  for"));
   const h2 = ownHome(t);
   const after = await applyBoundInProcess(broken, h2);
   refused(after, new RegExp(`^REFUSED: the install failed while it ran\\. The home folder may hold part of this install\\. The files it replaced are in \\.pact/backups/${backups(h2)[0]}; see Undo an apply in docs/install\\.md\\.$`, 'm'));
@@ -199,7 +199,7 @@ test('#272 C7: a refused apply prunes nothing, and the next verified apply prune
     mkdirSync(join(backupsDir(h), name), { recursive: true });
     writeFileSync(join(backupsDir(h), name, 'manifest.json'), `${JSON.stringify({ format: 'pact-backup-2', commit: 'b'.repeat(40), created: '', entries: [{ path: '.pact/install.json', was: 'file', sha256: 'f'.repeat(64), bytes: 1 }] })}\n`);
   }
-  const broken = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  say('Applying.');\n  for", "  say('Applying.');\n  throw new Error('planted');\n  for"));
+  const broken = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  writing = true;\n  say('Applying.');\n  for", "  writing = true;\n  say('Applying.');\n  throw new Error('planted');\n  for"));
   refused(await applyBoundInProcess(broken, h));
   assert.equal(backups(h).length, 13, 'the refused apply took its backup and pruned nothing');
   const r = await applyBoundInProcess(sharedRepo(), h);

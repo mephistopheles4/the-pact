@@ -40,7 +40,7 @@ test('C1: a runner that ends with no RESULT line gets the bootstrap\'s refusal, 
   const r = await installInProcess(early, a);
   assert.equal(r.code, 1, r.out);
   assert.deepEqual(steady(r, a), steady(install(early, b), b));
-  const late = makeRepo(t, stopAt("\n  say('CHECKS DONE');\n", "\n  say('CHECKS DONE');\n  return;\n"));
+  const late = makeRepo(t, stopAt("\n  say('CHECKS DONE');\n  return true;\n", "\n  say('CHECKS DONE');\n  return;\n"));
   const [c, d] = [home(t), home(t)];
   const w = await applyBoundInProcess(late, c);
   assert.match(w.stdout, /REFUSED: the install runner failed after it began writing/, w.out);
