@@ -96,7 +96,7 @@ test('bad case: an edit block naming the retired lens draws a fixed RETIRED-NAME
   const r = render(t, edit('workflow', 'wf.md'), { 'wf.md': block });
   assert.equal(r.code, 0, r.all);
   assert.deepEqual(retiredLines(r), [`RETIRED-NAME block workflow ${LENS}`], r.all);
-  assert.ok(!r.stdout.includes(SENTINEL), 'a block word reached the output lines');
+  assert.ok(!r.all.includes(SENTINEL), 'a block word reached the output');
   assert.equal(lastLine(r.stdout), 'RESULT: pass', r.all);
 });
 

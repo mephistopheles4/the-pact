@@ -163,7 +163,7 @@ test('bad case: a project checkpoint-stops that is no boolean refuses with the f
   for (const bad of ['1', '0', '"offbeat"', '"true"', 'null', '[]']) {
     const r = render(t, userHome(t), project(t, stopsProject(bad)));
     refusedWith(r, 'project-value', /checkpoint-stops must be true or false/);
-    assert.doesNotMatch(r.stdout, /RETIRED-SETTING|offbeat/);
+    assert.doesNotMatch(r.out, /RETIRED-SETTING|offbeat/);
   }
 });
 
