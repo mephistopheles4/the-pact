@@ -16,11 +16,6 @@
       "mark": "tiers",
       "op": "replace",
       "file": "tiers.md"
-    },
-    {
-      "mark": "cost-limits",
-      "op": "replace",
-      "file": "cost-limits.md"
     }
   ],
   "workflows": [

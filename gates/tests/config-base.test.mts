@@ -56,11 +56,10 @@ test('with base and no edits, each section is the default\'s, read from the defa
   assert.match(r.all, /^CONFIG user [0-9a-f]{64}$/m);
   assert.match(r.all, /^BASE default [0-9a-f]{64}$/m);
   assert.match(r.all, /^EDIT tiers replace [0-9a-f]{64} tiers\.md default$/m);
-  assert.match(r.all, /^EDIT cost-limits replace [0-9a-f]{64} cost-limits\.md default$/m);
   assert.match(r.all, /^SENSITIVE set default$/m);
   assert.match(r.all, /^WORKFLOW software-delivery workflow-software-delivery\.md [0-9a-f]{64} [0-9a-f]{64} default$/m);
-  assert.ok(r.text.includes(defBlock('cost-limits.md').toString('utf8').split('\n')[2]), 'the default\'s cost-limits row is in the render');
-  assert.match(r.text, /Parts edited: tiers \(default\), cost-limits \(default\)\./);
+  assert.ok(r.text.includes(defBlock('tiers.md').toString('utf8').split('\n')[2]), 'the default\'s first tiers row is in the render');
+  assert.match(r.text, /Parts edited: tiers \(default\)\./);
   assert.match(r.text, /with the pact's default as its base/);
   // The default's own copy never holds the sensitive-work list; the render adds it (PACT-374).
   const block = defBlock('workflow-software-delivery.md').toString('utf8');
@@ -73,10 +72,10 @@ test('with base and no edits, each section is the default\'s, read from the defa
   const alone = render(t, tempDir(t, 'pact-base-none-'), DEF);
   const body = s => s.replace(/\*\*Configuration in effect\.\*\*[^\n]*\n[^\n]*\n/, '');
   assert.equal(body(r.text), body(alone.text));
-  const changed = defaultCopy(t, d => writeFileSync(join(d, 'blocks', 'cost-limits.md'), defBlock('cost-limits.md').toString('utf8').replace('| Hardening |', '| Hardening (changed) |')));
+  const changed = defaultCopy(t, d => writeFileSync(join(d, 'blocks', 'tiers.md'), defBlock('tiers.md').toString('utf8').replace('Needs a short spec', 'Needs a short spec (changed)')));
   const after = render(t, home, changed);
   assert.equal(after.failed, false, after.all);
-  assert.match(after.text, /\| Hardening \(changed\) \|/);
+  assert.match(after.text, /\| Needs a short spec \(changed\) \|/);
   assert.notEqual(digestOf(after), digestOf(r));
   // A default that sets a sensitive key passes it on.
   const withKey = defaultCopy(t, d => {
@@ -94,7 +93,13 @@ test('with base, the person\'s own edit, sensitive key and workflow win over the
   const mine = Buffer.from('# Mine\n\nMy own playbook.\n');
   const sensitive = { items: ['auth'], tier: 'Thorough', plan: 'planning model, high', build: 'planning model, high' };
   const home = homeWith(t, { ...BASE, edits: [{ mark: 'tiers', op: 'remove' }], sensitive, workflows: [{ id: 'software-delivery', file: 'mine.md' }] }, { 'mine.md': mine });
-  const r = render(t, home, DEF);
+  // A default that edits a second part, so one part is the person's and one stays the default's.
+  const two = defaultCopy(t, d => {
+    const c = JSON.parse(readFileSync(join(d, 'config.json'), 'utf8'));
+    writeFileSync(join(d, 'config.json'), JSON.stringify({ ...c, edits: [...c.edits, { mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }] }));
+    writeFileSync(join(d, 'blocks', 'cost-limits.md'), '| Cost | Counted as | Limit | At the limit |\n| --- | --- | --- | --- |\n| Hardening | Guards | 0 | A note |\n');
+  });
+  const r = render(t, home, two);
   assert.equal(r.failed, false, r.all);
   assert.match(r.all, /^EDIT tiers remove$/m);
   assert.match(r.all, /^EDIT cost-limits replace [0-9a-f]{64} cost-limits\.md default$/m);
@@ -120,17 +125,17 @@ test('without base, the render is the same whether or not the default is there t
 
 // C6, the renderer's half: a person's replace block that is byte for byte the default's is named, with or without base.
 test('a replace block equal to the default\'s is named SAME-AS-DEFAULT, with or without base; a different one is not', t => {
-  const edits = [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }];
+  const edits = [{ mark: 'tiers', op: 'replace', file: 'tiers.md' }];
   for (const doc of [{ schema: 1, edits }, { ...BASE, edits }]) {
-    const same = render(t, homeWith(t, doc, { 'cost-limits.md': defBlock('cost-limits.md') }), DEF);
+    const same = render(t, homeWith(t, doc, { 'tiers.md': defBlock('tiers.md') }), DEF);
     assert.equal(same.failed, false, same.all);
-    assert.match(same.all, /^SAME-AS-DEFAULT cost-limits$/m);
-    const other = render(t, homeWith(t, doc, { 'cost-limits.md': Buffer.from('| Cost | Counted as | Limit | At the limit |\n| --- | --- | --- | --- |\n') }), DEF);
+    assert.match(same.all, /^SAME-AS-DEFAULT tiers$/m);
+    const other = render(t, homeWith(t, doc, { 'tiers.md': Buffer.from('| Tier | Fits | Plan | Build |\n| --- | --- | --- | --- |\n') }), DEF);
     assert.equal(other.failed, false, other.all);
     assert.doesNotMatch(other.all, /^SAME-AS-DEFAULT /m);
   }
   // No default folder, no note.
-  const none = render(t, homeWith(t, { schema: 1, edits }, { 'cost-limits.md': defBlock('cost-limits.md') }));
+  const none = render(t, homeWith(t, { schema: 1, edits }, { 'tiers.md': defBlock('tiers.md') }));
   assert.doesNotMatch(none.all, /^SAME-AS-DEFAULT /m);
 });
 

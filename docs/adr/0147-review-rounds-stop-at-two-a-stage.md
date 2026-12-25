@@ -1,6 +1,6 @@
 # Review rounds stop at two a stage
 
-The Cost limits carry a Review rounds row: at most two rounds at one stage, a spec or Test, with follow-ups and closing reads included, and the second declared final. Past the limit, a new low is noted in the review's record or filed, a new medium becomes a trade-off, and a high security finding is an offer to reopen the stage. The pact's text and every preset carry the row.
+The Cost limits carry a Review rounds row: at most two rounds at one stage, a spec or Test, with follow-ups included, and the second declared final. Past the limit, a new low is noted in the review's record or filed, a new medium becomes a trade-off, and a high security finding is an offer to reopen the stage. The pact's text and every preset carry the row.
 
 ## How it is read
 
@@ -32,3 +32,4 @@ The guard and the row overlap at two by design. The guard is a judgment over any
 - **2026-10-27 on.** Decided on #431. The row was the owner's. How to read it, and three findings from the last reads accepted with nothing built, were picks of the session that held the goal, not the owner's words.
 - **2026-12-01.** PACT-148 made reopening an offer.
 - **2026-12-23.** PACT-382 made it a checkpoint, once per stage ([ADR 0225](0225-rules-load-by-situation-and-a-session-follows-its-lead.md)). PACT-405 rewrote the page to say what holds.
+- **2026-12-24.** PACT-463: the row counts follow-ups and no longer names closing reads, which left the review procedure on 2026-11-02 (`63235ce8`).
