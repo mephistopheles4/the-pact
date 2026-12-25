@@ -45,7 +45,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
   for (const name of programs ?? ['claude', 'codex']) writeFileSync(join(bin, platform === 'win32' ? `${name}.exe` : name), '', { mode: 0o755 });
   writeFileSync(join(home, '.pact', 'config.json'), JSON.stringify({ tools: signetOn ? ['signet', 'linear-app'] : ['linear-app'] }));
   const store = new Map();
-  const state = {
+  const state: Record<string, any> = {
     clock: NOW,
     statusOut: 'manager: proton-pass\ntoken: present\nstore: fake\npass-cli: /bin/pass-cli 1.4.2\nsession: open\nlog: x\n',
     statusCode: 0,
@@ -180,7 +180,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
 /** claude mcp add-json / remove at user scope, kept in <home>/.claude.json's top-level mcpServers, as Claude Code keeps them. */
 function fakeClaude(home, args) {
   const file = join(home, '.claude.json');
-  let v = {};
+  let v: Record<string, any> = {};
   try {
     v = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
@@ -468,9 +468,9 @@ test('PACT-425: a refused new token whose revoke failed is recorded by dates onl
     [read, '2027-02-03T12:00:00.000Z', 'grant/scopes'],
     [{ ...read, expires_in: 86400, scope: SCOPES.join(',') }, '2027-01-05T12:00:00.000Z', 'grant/lifetime'],
     // No lifetime, a text one, none left, and ones past any date or past the year 9999.
-    ...[undefined, '2592000', 0, -5, 1e300, 1e12].map(expires_in => [{ ...read, expires_in }, 'unknown', 'grant/scopes']),
+    ...[undefined, '2592000', 0, -5, 1e300, 1e12].map((expires_in): [any, string, string] => [{ ...read, expires_in }, 'unknown', 'grant/scopes']),
     [{ ...read, expires_in: 1e300, scope: SCOPES.join(',') }, 'unknown', 'grant/lifetime'],
-  ]) {
+  ] satisfies [any, string, string][]) {
     const what = JSON.stringify(json);
     const w = world(t);
     await setUp(w);
@@ -533,7 +533,7 @@ test('PACT-425: the one record keeps the longest-lived token, and a revoke that 
 });
 
 test('PACT-425: an old token left to another minter, and a lost lease\'s own token, are recorded with their expiry', { timeout: 120_000 }, async t => {
-  for (const [at, code, until] of [['write', 0, '2027-01-06T12:00:00.000Z'], ['grant', 1, '2027-02-03T12:00:00.000Z']]) {
+  for (const [at, code, until] of [['write', 0, '2027-01-06T12:00:00.000Z'], ['grant', 1, '2027-02-03T12:00:00.000Z']] satisfies [string, number, string][]) {
     const w = world(t);
     await setUp(w);
     t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date() });
@@ -1723,7 +1723,7 @@ test('guide never fills in a field it can\'t tell or a shell could read, and the
     [[], '', '', []],
     [[], '', '', [], true],
     [['key', 'creds/Client Secret'], '', 'creds/Client Secret', [], true],
-  ]) {
+  ] satisfies [string[], string, string, string[], boolean?][]) {
     const w = world(t);
     if (op) w.state.statusOut = OP_STATUS;
     const base = `${op ? 'op' : 'pass'}://Agents/linear-app-claude/`;

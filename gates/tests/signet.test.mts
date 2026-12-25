@@ -25,12 +25,23 @@ const NAME = process.platform === 'win32' ? 'pass-cli.exe' : 'pass-cli';
 // The command a run starts: an executable file on PATH, as `which` finds one (with its .exe on Windows).
 const PROBE = process.platform === 'win32' ? 'probe.exe' : 'probe';
 
+/** What world() hands back: the parts a test swaps or adds to are any. */
+type World = {
+  root: string; home: string; tmp: string; bin: string; cwd: string; passCli: string;
+  io: any; state: Record<string, any>; credStore: any; store: Map<string, string | Buffer>;
+  spawns: any[]; runs: any[]; out: string[]; err: string[]; keysDropped: string[];
+  /** opWorld's op program. */
+  op?: string;
+  /** More arguments for setup, set by a case. */
+  extra?: string[];
+};
+
 /**
  * A world: home, tmp and bin folders under one temp root; pass-cli and a probe
  * command in bin; an in-memory store; spawn and runThrough fakes that record
  * every call. `state` steers the fake pass-cli.
  */
-function world(t, { env = {} } = {}) {
+function world(t, { env = {} } = {}): World {
   const root = tempDir(t, 'pact-signet-test-');
   const home = join(root, 'home');
   const tmp = join(root, 'tmp');
@@ -41,7 +52,7 @@ function world(t, { env = {} } = {}) {
   writeFileSync(passCli, 'pass-cli v1', { mode: 0o755 });
   writeFileSync(join(bin, PROBE), 'probe', { mode: 0o755 });
   const store = new Map();
-  const state = { open: false, loginOk: true, runStatus: 0, listOut: '[]', storeCalls: 0 };
+  const state: Record<string, any> = { open: false, loginOk: true, runStatus: 0, listOut: '[]', storeCalls: 0 };
   const spawns = [];
   const runs = [];
   const out = [];
@@ -276,7 +287,7 @@ test('a token and path saved by the version that compared hashes work with no se
   for (const [make, name, token, target, record, args] of [
     [world, 'pass-cli', TOKEN, 'the-pact/signet/claude/token', 'the-pact/signet/pass-cli', runArgs],
     [opWorld, 'op', OPTOKEN, 'the-pact/signet/claude/1password-token', 'the-pact/signet/op', opRunArgs],
-  ]) {
+  ] satisfies [(...args: any[]) => any, string, string, string, string, (...args: any[]) => any][]) {
     const w = make(t);
     const path = name === 'op' ? w.op : w.passCli;
     mkdirSync(dataDir(w.io), { recursive: true });
@@ -291,7 +302,7 @@ test('a token and path saved by the version that compared hashes work with no se
 
 // PACT-415: PATH is searched at setup only, so a project's own copy never gets the token, the saved program there or gone.
 test('a project\'s own pass-cli or op, first on PATH, is never run, and a saved one that is gone refuses pass-cli/moved', async t => {
-  for (const [make, file, args, row] of [[world, NAME, runArgs, 'proton-pass'], [opWorld, OPNAME, opRunArgs, '1password']]) {
+  for (const [make, file, args, row] of [[world, NAME, runArgs, 'proton-pass'], [opWorld, OPNAME, opRunArgs, '1password']] satisfies [(...args: any[]) => any, string, (...args: any[]) => any, string][]) {
     const w = make(t);
     await setUp(w);
     const saved = join(w.bin, file);
@@ -452,20 +463,20 @@ test('setup reads the token with echo off: raw mode on before the prompt renders
   assert.deepEqual(written, ['\n'], 'nothing typed is echoed');
   assert.deepEqual(shown.filter(w => /pst_|input is masked/.test(w)), [], 'the package draws nothing on the real terminal');
   assert.deepEqual([listeners(s), processListeners()], before, 'no listener is left on the input or the process');
-  const notTty = ttyInput().s;
+  const notTty: any = ttyInput().s;
   notTty.setRawMode = () => { throw new Error('not a terminal'); };
-  await assert.rejects(readHidden(notTty, () => {}), e => e.id === 'tty');
+  await assert.rejects(readHidden(notTty, () => {}), (e: any) => e.id === 'tty');
 });
 
 test('setup refuses the token on Ctrl+D, at the start of a line or after text, on the end of input, on Ctrl+C and on Ctrl+Z, leaving no listener', async () => {
-  const cases = [['Ctrl+D', s => s.write('\u0004')], ['Ctrl+D after text', s => s.write('pst_a\u0004')], ['the end of input', s => s.end()], ['Ctrl+C', s => s.write('\u0003')], ['Ctrl+Z', s => s.write('pst_a\u001a')]];
+  const cases: [string, (...args: any[]) => any][] = [['Ctrl+D', s => s.write('\u0004')], ['Ctrl+D after text', s => s.write('pst_a\u0004')], ['the end of input', s => s.end()], ['Ctrl+C', s => s.write('\u0003')], ['Ctrl+Z', s => s.write('pst_a\u001a')]];
   for (const [name, feed] of cases) {
     const { s, log } = ttyInput();
     const before = [listeners(s), processListeners()];
     const read = readHidden(s, () => {});
     await listening();
     feed(s);
-    await assert.rejects(read, e => e.id === 'tty', name);
+    await assert.rejects(read, (e: any) => e.id === 'tty', name);
     assert.equal(log.at(-1), 'raw false, read false', name);
     assert.deepEqual([listeners(s), processListeners()], before, name);
   }
@@ -488,7 +499,7 @@ test('setup loads the prompt package before it prints a line, and refuses with t
   const tools = join(tempDir(t, 'pact-signet-deps-'), 'tools');
   writeTree(tools, { ...Object.fromEntries(['signet', 'args', 'keystore', 'program'].map(f => [`${f}.mjs`, installedBytes(`pact/tools/${f}.mts`)])), '../deps-load.mjs': installedBytes('pact/deps-load.mts') });
   const copy = await import(pathToFileURL(join(tools, 'signet.mjs')).href);
-  assert.throws(() => copy.loadPrompt(), e => e.id === 'deps');
+  assert.throws(() => copy.loadPrompt(), (e: any) => e.id === 'deps');
   // Control: with the package there, setup's own prompt is still the one on stderr, after the load.
   w.state.noPrompt = false;
   w.err.length = 0;
@@ -500,7 +511,7 @@ test('setup loads the prompt package before it prints a line, and refuses with t
 // NODE_DEBUG in signet's own environment would print the login's token, so every mode but
 // help refuses it before any store call or spawn, in any case.
 test('a set NODE_DEBUG refuses before any store call or spawn', async t => {
-  for (const [key, mode] of [['NODE_DEBUG', ['setup', '--provider', 'claude']], ['node_debug', runArgs()], ['NODE_DEBUG', ['status', '--provider', 'claude']]]) {
+  for (const [key, mode] of [['NODE_DEBUG', ['setup', '--provider', 'claude']], ['node_debug', runArgs()], ['NODE_DEBUG', ['status', '--provider', 'claude']]] satisfies [string, string[]][]) {
     const w = world(t, { env: { [key]: 'child_process' } });
     assert.notEqual(await main(mode, w.io), 0);
     assert.equal(refusal(w), `signet: ${REASONS['node-debug']}`);
@@ -828,7 +839,7 @@ test('the --child shim starts the command with only empty manager folders, NODE_
   // Words a shell would change: with no shell, the command gets each one as it was given.
   const words = ['a&b', '$(x)', '"q" %PATH%', 'c|d;e'];
   // A harmless option the command can see: the carrier gives it back as NODE_OPTIONS, and the shim never ran with it.
-  const env = { ...process.env, PROTON_PASS_PERSONAL_ACCESS_TOKEN: 'dummy-token-value', Proton_Pass_Session_Dir: join(dir, 'session'), PROTON_PASS_AGENT_REASON: 'dummy reason', OP_SERVICE_ACCOUNT_TOKEN: 'dummy-op-token', op_config_dir: join(dir, 'op'), [NODE_OPTIONS_CARRIER]: '--no-warnings' };
+  const env: NodeJS.ProcessEnv = { ...process.env, PROTON_PASS_PERSONAL_ACCESS_TOKEN: 'dummy-token-value', Proton_Pass_Session_Dir: join(dir, 'session'), PROTON_PASS_AGENT_REASON: 'dummy reason', OP_SERVICE_ACCOUNT_TOKEN: 'dummy-op-token', op_config_dir: join(dir, 'op'), [NODE_OPTIONS_CARRIER]: '--no-warnings' };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, [SIGNET, '--child', dir, '--', process.execPath, probe, ...words], { env, encoding: 'utf8', timeout: 90_000, killSignal: 'SIGKILL' });
   assert.equal(r.status, 0, r.stderr);
@@ -904,7 +915,7 @@ for (const [when, sig, status] of [['before', 'SIGTERM', 143], ['after', 'SIGINT
     const env = { ...process.env };
     delete env.NODE_OPTIONS;
     shim = spawn(process.execPath, ['--require', preload, SIGNET, '--child', dir, '--', process.execPath, '-e', 'setInterval(() => {}, 1000)'], { env, stdio: 'ignore' });
-    const [code, signal] = await new Promise(resolve => shim.on('exit', (...how) => resolve(how)));
+    const [code, signal] = await new Promise<any[]>(resolve => shim.on('exit', (...how) => resolve(how)));
     assert.deepEqual([code, signal], [status, null], 'signet waits for its program to end, and gives its status');
     const pid = pidOf(pidFile);
     assert.ok(Number.isInteger(pid) && pid > 0, 'the program was started');
@@ -1079,7 +1090,7 @@ test('with 1Password, list calls op vault list and item list with the token, and
   assert.deepEqual(w.out.join('').trim().split('\n').slice(0, 5), ['manager: 1password', 'token: present', 'store: fake', `op: ${w.op} (2.30.0 at setup)`, 'session: open']);
   noTokenOnALine(w);
   // PACT-322, D18: the Enterprise-persistence NOTE comes only on Windows's Credential Manager.
-  for (const [platform, kind, shown] of [['win32', 'credential-manager', true], ['win32', 'file', false], ['linux', 'secret-service', false], ['darwin', 'keychain', false]]) {
+  for (const [platform, kind, shown] of [['win32', 'credential-manager', true], ['win32', 'file', false], ['linux', 'secret-service', false], ['darwin', 'keychain', false]] satisfies [string, string, boolean][]) {
     const was = [w.io.platform, w.credStore.kind];
     [w.io.platform, w.credStore.kind] = [platform, kind];
     w.out.length = 0;
@@ -1111,7 +1122,7 @@ test('an updated op runs, lists and answers status with no setup', async t => {
 // C7: setup's failures leave no token, no config folder and op.json as it was.
 test('with 1Password, setup refuses a bad token, a wrong program, an old op and a failed whoami, leaving nothing behind', async t => {
   const op = BACKENDS['1password'];
-  const cases = [
+  const cases: [string, (...args: any[]) => any][] = [
     ['token/shape', w => (w.state.token = 'ops_short')],
     ['token/shape', w => (w.state.token = TOKEN)],
     ['pass-cli/name', w => (w.extra = ['--program', w.passCli])],
@@ -1515,7 +1526,7 @@ const printed = w => w.out.join('').split('\n').filter(Boolean);
 
 test('with Proton Pass, list --item prints an item\'s field names as a reference takes them, and no value goes anywhere', async t => {
   const section = (section_name, name) => ({ section_name, section_fields: [{ name, content: { Hidden: `MARK-${name}` } }] });
-  const cases = [
+  const cases: [string, any, string[]][] = [
     ['login', protonLogin(), ['username', 'email', 'password', 'totp', 'note', 'Client ID', 'Client Secret', 'Second factor']],
     ['empty built-ins', protonItem({ Login: { email: '', username: '', password: 'MARK-password', urls: [], totp_uri: '', passkeys: [], autofill_urls: [] } }, { note: '' }), ['password']],
     ['custom', protonItem({ Custom: { sections: [section('Staging', 'token'), section('Production', 'token')] } }, { note: '' }), ['Staging.token', 'Production.token']],
@@ -1570,7 +1581,7 @@ test('with 1Password, list --item prints an item\'s field names as a reference t
 test('list --item prints only the two fixed refusal lines when the manager fails or its answer has another shape', async t => {
   const timedOut = Object.assign(new Error('MARK-error'), { code: 'ETIMEDOUT' });
   const tooBig = Object.assign(new Error('MARK-error'), { code: 'ENOBUFS' });
-  const managers = [
+  const managers: [string, (...args: any[]) => any, (...args: any[]) => any, [string, (...args: any[]) => any][]][] = [
     ['proton-pass', world, protonLogin, [
       ['an extra field', v => { v.item.content.extra_fields[1].name = { is: 'MARK-shape' }; }],
       ['a section field', v => { v.item.content.content = { Custom: { sections: [{ section_name: 'S', section_fields: [{ name: ['MARK-shape'] }] }] } }; }],
@@ -1588,7 +1599,7 @@ test('list --item prints only the two fixed refusal lines when the manager fails
   ];
   for (const [id, make, item, shapes] of managers) {
     const whole = JSON.stringify(item());
-    const rows = [
+    const rows: [string, string, any][] = [
       ['fails after the whole item', 'list', { status: 1, stdout: whole, stderr: 'MARK-stderr' }],
       ['fails after part of it', 'list', { status: 1, stdout: whole.slice(0, 200), stderr: 'MARK-stderr' }],
       ['runs past its time', 'list', { status: null, error: timedOut, stdout: whole, stderr: 'MARK-stderr' }],
@@ -1596,7 +1607,7 @@ test('list --item prints only the two fixed refusal lines when the manager fails
       ['is cut short', 'list/shape', { status: 0, stdout: whole.slice(0, -20), stderr: 'MARK-stderr' }],
       // Node's own parse message quotes this text.
       ['is not JSON', 'list/shape', { status: 0, stdout: 'MARK-password', stderr: 'MARK-stderr' }],
-      ...shapes.map(([part, spoil]) => {
+      ...shapes.map(([part, spoil]): [string, string, any] => {
         const v = item();
         spoil(v);
         return [`another shape: ${part}`, 'list/shape', { status: 0, stdout: JSON.stringify(v) }];
@@ -1616,7 +1627,7 @@ test('list --item prints only the two fixed refusal lines when the manager fails
 });
 
 test('list --item needs --vault and a name a reference can hold, and refuses usage before any spawn', async t => {
-  for (const [make, bad] of [[world, 'a/b'], [opWorld, 'a$b']]) {
+  for (const [make, bad] of [[world, 'a/b'], [opWorld, 'a$b']] satisfies [(...args: any[]) => any, string][]) {
     const w = make(t);
     await setUp(w);
     for (const tail of [['--item', 'Linear client'], ['--vault', 'Agents', '--item', bad], ['--vault', 'Agents', '--item', '-x']]) {
