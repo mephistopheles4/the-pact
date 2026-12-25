@@ -1193,7 +1193,7 @@ for (const [what, cfg, asked] of [
   ['answers 200 whatever the key', { anyBearer: true }, ['none']],
   ['takes any key', { stranger: 'any key' }, ['none', 'wrong']],
   ['refuses every key', { stranger: 'no key' }, ['none', 'wrong', 'right']],
-] as [string, Record<string, any>, string[]][]) {
+] satisfies [string, Record<string, any>, string[]][]) {
   test(`serve: a program that ${what} is never ready`, async t => {
     const propsLog = join(fixtureDir(t), 'props.txt');
     const f = fixture(t, { ...cfg, propsLog });
@@ -1614,7 +1614,7 @@ test('serve on the keeper line: the keeper is forked in serveEnv\'s environment,
 });
 
 // #PACT-82 C-M5: the darwin rows of setup.json reach the server's arguments through serve.
-for (const [row, backend, flags] of [['darwin-arm64-cpu', 'cpu', ['--device', 'none']], ['darwin-arm64-metal', 'metal', ['-ngl', '99']]] as [string, string, string[]][]) {
+for (const [row, backend, flags] of [['darwin-arm64-cpu', 'cpu', ['--device', 'none']], ['darwin-arm64-metal', 'metal', ['-ngl', '99']]] satisfies [string, string, string[]][]) {
   test(`serve: a ${row} setup gives the server ${flags.join(' ')}`, async t => {
     const f = fixture(t);
     const a = clef.SERVER.archives[row];
@@ -1834,7 +1834,7 @@ test('sweep: an orphan is ended only after it refuses no key and a wrong key and
 for (const [label, cfgExtra, rec, asked] of [
   ['whose listener takes any key', { stranger: 'any key' }, {}, ['none', 'wrong']],
   ['dated before boot', {}, { started: new Date(0).toISOString() }, []],
-] as [string, Record<string, any>, Record<string, any>, any[]][]) {
+] satisfies [string, Record<string, any>, Record<string, any>, any[]][]) {
   test(`sweep: a record ${label} ends nothing and is removed`, async t => {
     const f = fixture(t);
     const o = await orphan(f, cfgExtra, rec);

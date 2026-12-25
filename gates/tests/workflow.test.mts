@@ -654,7 +654,7 @@ for (const [label, plant, says] of [
   // ADR 0095: the Windows job's temp folder is on the checkout's drive.
   ["leaves the Windows suite's temp folder on the default drive", s => s.replace(/(name: Gate suite, full tier\n {8}shell: bash\n[\s\S]*?)\n {10}export TEMP=[^\n]*/, '$1'), 'gate-windows does not run the full tier'],
   ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 9 does not run " + MDLINT],
-] as [string, (...args: any[]) => any, string][]) {
+] satisfies [string, (...args: any[]) => any, string][]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
     const planted = plant(src);
@@ -671,7 +671,7 @@ for (const [label, plant, says] of [
   ['moves gate to Node 26', s => s.replace(/(\n {2}gate:\n[\s\S]*?node-version: )'24'/, "$1'26'"), 'gate runs another Node than 24'],
   ['pins the Node 26 job to another setup-node commit', s => s.replace(/(\n {2}gate-node26:\n[\s\S]*?setup-node@)[0-9a-f]{40}/, `$1${'0'.repeat(40)}`), "gate-node26's step 2 is not pinned to gate's commit"],
   ['drops the Node 26 job', s => s.replace(NODE26_JOB, '\n'), JOB_IDS],
-] as [string, (...args: any[]) => any, string][]) {
+] satisfies [string, (...args: any[]) => any, string][]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');
     const planted = plant(src);

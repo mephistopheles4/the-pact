@@ -290,7 +290,7 @@ test('bad case: check-pr-title refuses a lens pair that is missing, unfilled or 
     ['another word before ran', LENS_BODY.replace(qa, '- QA pair: not ran, forgot'), ['QA pair']],
     ['a pair named twice', `${LENS_BODY}${qa}\n`, ['QA pair']],
     ['a filled line beside an unfilled one', `${LENS_BODY}  * QA pair:\n`, ['QA pair']],
-  ] as [string, string, string[]][]) {
+  ] satisfies [string, string, string[]][]) {
     const r = judgeBody(body);
     assert.equal(r.rule, 'pr-title/lenses', label);
     assert.deepEqual(all.filter(p => r.lines[0].includes(p)), named, label);

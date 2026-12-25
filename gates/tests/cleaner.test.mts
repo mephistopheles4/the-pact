@@ -393,7 +393,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       rmSync(join(f.home, '.claude'), { recursive: true, force: true });
       symlinkSync(join(f.home, 'no-such-folder'), join(f.home, '.claude'), process.platform === 'win32' ? 'junction' : 'dir');
     }],
-  ] as [string, (...args: any[]) => any][]) {
+  ] satisfies [string, (...args: any[]) => any][]) {
     plant();
     for (const args of [['show'], ['remove', '--yes', '0000000000']]) {
       const u = f.run(args, { cwd: here });
@@ -498,7 +498,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
         [{ Lnk: { link: SHARE }, lnk: 'dir' }, 'LNK'],
         [{ kx: 'dir', [`${cp(0x212a)}x`]: { link: SHARE } }, 'Kx'],
         [{ Lnk: { link: 'real' }, real: 'dir' }, 'lnk'], // a single case match that is a link, to a plain local folder
-      ] as [Record<string, any>, string][]) {
+      ] satisfies [Record<string, any>, string][]) {
         const root = fresh(st);
         const io = fakeIo(root, Object.fromEntries(Object.entries(spec).map(([k, v]) => [join(root, k), v])));
         expectGiven(join(root, part, 'x'), io);
@@ -550,7 +550,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
       seen.push(p);
       return p;
     };
-    for (const [p, platform] of [['/net/nohost.invalid/x', 'linux'], ['/NeT/nohost.invalid/x', 'darwin'], ['/network/SERVERS/nohost.invalid/x', 'darwin']] as [string, NodeJS.Platform][]) {
+    for (const [p, platform] of [['/net/nohost.invalid/x', 'linux'], ['/NeT/nohost.invalid/x', 'darwin'], ['/network/SERVERS/nohost.invalid/x', 'darwin']] satisfies [string, NodeJS.Platform][]) {
       assert.equal(realOf(p, rp, platform), resolve(p), `${platform} ${p}`);
     }
     assert.deepEqual(seen, []);
@@ -640,7 +640,7 @@ test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is
     assert.equal(result, join(root, 'real', 'x'));
     io.check();
     // The other branches: a parent step, an absolute link, an entry that is no folder, a part no listing shows, a folder that cannot be listed, and a case-folded name.
-    for (const [p, platform, fail] of [[[root, 'lnk', '..', 'real', 'x'].join(sep)], [join(root, 'abs', 'x')], [join(root, 'dev', 'x')], [join(root, 'gone', 'x')], [join(root, 'real', 'x'), process.platform, { [join(root, 'real')]: 'EACCES' }], [join(root, 'REAL', 'x'), 'win32']] as [string, string?, Record<string, any>?][]) {
+    for (const [p, platform, fail] of [[[root, 'lnk', '..', 'real', 'x'].join(sep)], [join(root, 'abs', 'x')], [join(root, 'dev', 'x')], [join(root, 'gone', 'x')], [join(root, 'real', 'x'), process.platform, { [join(root, 'real')]: 'EACCES' }], [join(root, 'REAL', 'x'), 'win32']] satisfies [string, string?, Record<string, any>?][]) {
       spied(p, fakeIo(root, spec, { fail }), platform);
     }
     assert.deepEqual(calls, []);
@@ -1954,7 +1954,7 @@ test('#523 C7: each hard keep gets no override tag, with an untracked file in it
   g.git(quiet, 'update-index', '--assume-unchanged', 'a.txt');
   assert.match(block(g.run(['show']).out, 'quiet'), /^ {2}no override: git is told not to check edits in these files/m);
   // The base-side check, on worktrees with no untracked file so git can refuse for the submodule alone: a gitlink and a modules folder.
-  for (const [name, setup] of [['gitlink-only', gitlink], ['md-only', modules]] as [string, (...args: any[]) => any][]) {
+  for (const [name, setup] of [['gitlink-only', gitlink], ['md-only', modules]] satisfies [string, (...args: any[]) => any][]) {
     const clean = f.add(name);
     setup(clean);
     const rm = spawnSync('git', ['worktree', 'remove', clean], { cwd: f.root, env: f.env, encoding: 'utf8' });
@@ -2446,7 +2446,7 @@ test('PACT-80 C2, C9: remove with the tag stops the session once, waits for the 
 test('PACT-80 C3: a stop that fails or times out leaves the worktree, its branch and its lock', t => {
   const f = makeRepo(t);
   const dir = finished(f, 'fin');
-  for (const [why, answer] of [['exit 1', { status: 1, stdout: '', stderr: '' }], ['timeout', { status: null, error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) }]] as [string, any][]) {
+  for (const [why, answer] of [['exit 1', { status: 1, stdout: '', stderr: '' }], ['timeout', { status: null, error: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) }]] satisfies [string, any][]) {
     const s = stopIo(t, f, { answer });
     const r = f.run(yesOf(f, s, 'fin'), s.over);
     assert.match(r.out, /^worktree fin: left, the session did not stop$/m, `${why}: ${r.out}`);
@@ -2540,7 +2540,7 @@ test('PACT-80 C5: a session that turns live, or changes its pair, after remove r
     ['live', f => writeFileSync(join(sessionsOf(f), '4242.json'), JSON.stringify({ pid: 4242, kind: 'bg', status: 'busy', jobId: JOB, sessionId: `${JOB}-0`, cwd: f.wt('fin') }))],
     // A pair that changes and stays finished: a new jobId, its sessionId matching, still idle.
     ['pair', f => writeFileSync(join(sessionsOf(f), '4242.json'), JSON.stringify({ pid: 4242, kind: 'bg', status: 'idle', jobId: '55555555', sessionId: '55555555-0', cwd: f.wt('fin') }))],
-  ] as [string, (...args: any[]) => any][]) {
+  ] satisfies [string, (...args: any[]) => any][]) {
     const f = makeRepo(t);
     const dir = finished(f, 'fin');
     let fx;
@@ -2556,7 +2556,7 @@ test('PACT-80 C5: a session that turns live, or changes its pair, after remove r
 
 // PACT-80 C6
 test('PACT-80 C6: on the yes path a worktree git would refuse is left and its session not stopped', t => {
-  for (const [why, edit] of [['untracked', dir => writeFileSync(join(dir, 'new.txt'), 'x')], ['changed', dir => writeFileSync(join(dir, 'a.txt'), 'edited\n')]] as [string, (...args: any[]) => any][]) {
+  for (const [why, edit] of [['untracked', dir => writeFileSync(join(dir, 'new.txt'), 'x')], ['changed', dir => writeFileSync(join(dir, 'a.txt'), 'edited\n')]] satisfies [string, (...args: any[]) => any][]) {
     const f = makeRepo(t);
     const dir = finished(f, 'fin');
     edit(dir);
@@ -2627,7 +2627,7 @@ test('PACT-293 C2: with only npm claude.cmd on PATH, remove stops a finished ses
 
 // PACT-116 C4
 test('a deny rule for claude stop, or a settings.json that is not JSON, keeps no finished session\'s worktree: remove stops the session and removes it', t => {
-  for (const [why, settings] of [['a deny rule', { permissions: { deny: ['Bash(claude stop *)'] } }], ['not JSON', '{"permissions": ']] as [string, Record<string, any> | string][]) {
+  for (const [why, settings] of [['a deny rule', { permissions: { deny: ['Bash(claude stop *)'] } }], ['not JSON', '{"permissions": ']] satisfies [string, Record<string, any> | string][]) {
     const f = makeRepo(t);
     const dir = finished(f, 'fin');
     writeSettings(f, settings);

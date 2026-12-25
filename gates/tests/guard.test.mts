@@ -1351,7 +1351,7 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
     [`${body}leak = "${SECRET}" x\n`, 'a parse error beside a secret'],
     [body.replace('GH_TOKEN = ""', '# note\rGH_TOKEN = ""'), 'a lone carriage return'],
     [Buffer.concat([Buffer.from(`${body}x = "`), Buffer.from([0xff]), Buffer.from('"\n')]), 'bytes that are not UTF-8'],
-  ] as [any, string][]) {
+  ] satisfies [any, string][]) {
     writeFileSync(at.codexConfig, bytes);
     lost('config.toml', what);
     assert.equal(at.ask('ls', 'codex').reason, fixed, what);
@@ -1418,7 +1418,7 @@ test('with no pact packages, the guard reads Codex\'s settings with its own pars
     ['a login shell', 'ls', at.toml(at.codexSet, 'allow_login_shell = true\n'), '', 'identity-state'],
     ['a config file that is not TOML', 'ls', `${good}x = = 1\n`, '', 'identity-state'],
     ['a project that sets the environment', 'ls', good, '[profiles.p.shell_environment_policy]\ninherit = "all"\n', 'identity-state'],
-  ] as [string, string, string, string, string | null][]) {
+  ] satisfies [string, string, string, string, string | null][]) {
     writeFileSync(at.codexConfig, config);
     writeFileSync(project, projectText);
     const r = at.ask(command, 'codex', { answer: lone.answerCall });
@@ -1432,7 +1432,7 @@ for (const [what, toml, loader, next] of [
   ['no parser file', undefined, true, DEPS_NEXT],
   ['a parser file that will not load', 'exports.parse = (', true, DEPS_NEXT],
   ['neither loader nor parser file', undefined, false, 'in their own terminal, and restart this session.'],
-] as [string, string | undefined, boolean, string][]) test(`PACT-315 claims 3, 4: with no pact packages and ${what}, a Codex call is denied with its next step, never allowed, and Claude Code and Antigravity answer as before`, async t => {
+] satisfies [string, string | undefined, boolean, string][]) test(`PACT-315 claims 3, 4: with no pact packages and ${what}, a Codex call is denied with its next step, never allowed, and Claude Code and Antigravity answer as before`, async t => {
   const at = identityHome(t);
   const lone = await guardAlone(t, toml, loader);
   const call = (g, provider, command = 'ls') => g.answerCall({ command, provider, env: at.envOf(provider), tableFile: at.tableFile, platform: process.platform, cwd: at.work });
@@ -1918,7 +1918,7 @@ function codexAllows(rulesText, tokens) {
 
 // #PACT-378 C2, C3: each taught command, taken from the text that teaches it, passes the guard alone and meets its
 // harness's allow rule; chained in Antigravity it is refused. A home that needs quotes is PACT-390's case.
-for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]] as [string, boolean][]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
+for (const [name, quoted] of [['plainhome', false], ['John (b) Smith', true]] satisfies [string, boolean][]) test(`PACT-378 C2, C3, PACT-390: each taught command works alone on each harness, and a chained one is refused in Antigravity, in a home called ${name}`, async t => {
   const { TAUGHT } = await import(pathToFileURL(join(REPO, 'pact', 'guard', 'github-commands.mts')).href);
   const guarded = ['claude', ...core.GUARD_FORMATS];
   assert.deepEqual(TAUGHT_ROWS.map(r => `${r.harness} ${r.id}`).sort(), guarded.flatMap(h => TAUGHT.map(c => `${h} ${c.id}`)).sort(), 'one row per harness with a guard and taught command');
