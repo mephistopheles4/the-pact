@@ -91,7 +91,7 @@ test('a configuration the page saves with a value and an added move installs thr
   assert.match(rules, /When it is above 90%/);
   assert.deepEqual(moveLeads(rules), [...defaults, 'Leave it better'], 'the added move comes last, after every default one');
   assert.ok(rules.includes('- **Leave it better.**\n  I leave the code a little better than I found it.\n'), rules);
-  assert.match(rules, /Values set: usage-pause 90\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
+  assert.match(rules, /Values set: usage-pause 90\. Parts edited: moves \(replace\), tiers \(default\)\./);
 });
 
 // #482 C9: a saved window and a saved Off install as C2 and C3 say.
@@ -140,7 +140,7 @@ test('a configuration the page saves with your own move text, a removed move and
   const { rules, h } = await installSaved(t, s);
   assert.deepEqual(moveLeads(rules), defaults.slice(1), 'the first move is gone and the rest keep their order');
   assert.ok(rules.includes(`- **${defaults[1]}.**\n  Before the spec, I say which open question I want answered first.\n`), rules);
-  assert.match(rules, /Values set: usage-pause 60\. Parts edited: moves \(replace\), tiers \(default\), cost-limits \(default\)\./);
+  assert.match(rules, /Values set: usage-pause 60\. Parts edited: moves \(replace\), tiers \(default\)\./);
   assert.match(rules, /^Agents set: integrity-lens \(sonnet, low effort\)\.$/m);
   assert.match(readFileSync(join(h, '.claude', 'agents', 'integrity-lens.md'), 'utf8'), /^model: sonnet\neffort: low$/m);
 });
