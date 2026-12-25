@@ -13,7 +13,7 @@ import { applyBound, applyBoundInProcess, home, installInProcess, makeRepo, shar
 for (const [name, ownerLive] of [
   ['a live file with no hooks', { permissions: { allow: ['Read'] }, theme: 'dark' }],
   ['a live file with owner hooks, one on an event of its own and an empty list', { hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] }, { hooks: [{ type: 'command', command: 'node', args: ['/elsewhere/compact-handoff.mjs', '400000'], timeout: 15 }] }], Notification: [] } }],
-]) {
+] as [string, Record<string, any>][]) {
   test(`#482 C3: Off installs what the pact installed without the feature, and on then off restores it (${name})`, async t => {
     const repo = sharedRepo();
     const base = makeRepo(t, root => {

@@ -71,7 +71,7 @@ test('an own entry’s agentModels and agentModelNames go over the known ones na
   assert.deepEqual(byId(resolve([{ id: 'antigravity', agentModels: { scout: 's', 'data-lens': 'd' } }], { known: withModels }), 'antigravity').agentModels, { '*': 'a', scout: 's', 'data-lens': 'd' });
   const known = anti({}).agentModelNames;
   assert.deepEqual(anti({ agentModelNames: { 'my-model': 'My Model', 'gemini-helium-low': 'Helium' } }).agentModelNames, { ...known, 'my-model': 'My Model', 'gemini-helium-low': 'Helium' });
-  for (const bad of [{ scout: 'two words' }, { 'no such name!': 'a' }, ['a']]) assert.throws(() => anti({ agentModels: bad }), e => e.rule === 'harness-shape');
+  for (const bad of [{ scout: 'two words' }, { 'no such name!': 'a' }, ['a']]) assert.throws(() => anti({ agentModels: bad }), (e: any) => e.rule === 'harness-shape');
 });
 
 // PACT-111 C1.
@@ -130,7 +130,7 @@ test('an own entry with a known id overrides it field by field and names each fi
 });
 
 test('bad case: each wrong own entry refuses under its rule', () => {
-  const cases = [
+  const cases: [string, any[]][] = [
     ['harness-id', [{ ...OWN, id: 'Mine' }]],
     ['harness-id', [{ ...OWN, id: `a${'b'.repeat(32)}` }]],
     ['harness-id', [{ ...OWN, id: 'pact' }]],

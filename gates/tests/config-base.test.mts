@@ -38,7 +38,7 @@ function homeWith(t, doc, blocks = {}) {
 }
 
 /** A copy of the pact's default folder, with `mutate` applied to it. */
-function defaultCopy(t, mutate = () => {}) {
+function defaultCopy(t, mutate: (...args: any[]) => any = () => {}) {
   const d = tempDir(t, 'pact-base-def-');
   cpSync(DEF, d, { recursive: true });
   mutate(d);

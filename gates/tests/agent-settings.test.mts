@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { AGENT_EFFORTS, AGENT_NAMES } from '../shared.mts';
 import { copyGate, plantModule } from './gate-files.mts';
-import { GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
+import { type Row, GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
@@ -31,7 +31,7 @@ const PACT_AGENTS = readdirSync(AGENTS_DIR).filter(f => f.endsWith('.md')).map(f
  * holding `agent` (or none when null), with a user file holding `config`.
  * `renderer` defaults to the repo's.
  */
-function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = RENDER, noConfig = false, source = SOURCE } = {}) {
+function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = RENDER, noConfig = false, source = SOURCE }: { agent?: string | ((path: string) => void); name?: string; renderer?: string; noConfig?: boolean; source?: string | Buffer } = {}) {
   const stage = tempDir(t, 'pact-agents-stage-');
   mkdirSync(join(stage, 'pact', 'agents'), { recursive: true });
   writeFileSync(join(stage, 'pact', 'rules.md'), source);
@@ -122,14 +122,14 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
   const run = ({ config }, t) => {
     const r = render(t, config);
     const planted = Object.values(JSON.parse(config).agents ?? {}).flatMap(e => (e && typeof e === 'object' ? Object.values(e) : [])).filter(v => typeof v === 'string' && v.length >= 6);
-    return { ...moduleResult(r.code, r.stdout, r.stderr), outFiles: r.outFiles, planted };
+    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), outFiles: r.outFiles, planted };
   };
   // #262 C14: a refusal names the agent and the rule, never the refused value (data-lens F3).
-  const everyRow = r => {
+  const everyRow: (r: any, t?: any) => void = r => {
     assert.deepEqual(r.outFiles, [], 'a refused render left output files');
     for (const v of r.planted) if (v !== 'sonnet') assert.ok(!r.out.includes(v), `a refused value was printed: ${JSON.stringify(v)}`);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'unknown-agent', plant: () => ({ config: agentsKey({ 'my-reviewer': { model: 'sonnet' } }) }), fails: ['config-agents'], says: /cannot set/, why: 'an agent the pact does not ship' },
     { id: 'agent-name-in-capitals', plant: () => ({ config: agentsKey({ 'Integrity-Lens': { model: 'sonnet' } }) }), fails: ['config-agents'], says: /cannot set/, why: 'names are matched exactly' },
     { id: 'constructor-as-agent', plant: () => ({ config: agentsKey({ constructor: { model: 'sonnet' } }) }), fails: ['config-agents'], says: /cannot set/, why: 'a prototype name is no agent' },
@@ -176,10 +176,10 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
   const run = (tree, t) => {
     const agent = Object.hasOwn(tree, 'agent.md') ? tree['agent.md'] : Object.hasOwn(tree, 'folder') ? p => mkdirSync(p) : null;
     const r = render(t, cfg({ 'integrity-lens': { model: 'sonnet' } }), { agent });
-    return { ...moduleResult(r.code, r.stdout, r.stderr), outFiles: r.outFiles };
+    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), outFiles: r.outFiles };
   };
-  const everyRow = r => assert.deepEqual(r.outFiles, [], 'a refused render left output files');
-  const rows = [
+  const everyRow: (r: any, t?: any) => void = r => assert.deepEqual(r.outFiles, [], 'a refused render left output files');
+  const rows: Row[] = [
     { id: 'missing', plant: () => ({ none: '' }), fails: ['agent-file'], says: /the file is missing/, why: 'no file to set' },
     { id: 'folder', plant: () => ({ folder: '' }), fails: ['agent-file'], says: /not a regular file/, why: 'a folder in place of the file' },
     { id: 'over-1-mib', plant: () => ({ 'agent.md': `${AGENT}${'x'.repeat(1024 * 1024)}\n` }), fails: ['agent-file'], says: /larger than its cap/, why: 'the read cap' },
@@ -223,7 +223,7 @@ test('bad case: an agent file that is a link is refused', { skip: WIN && 'not ru
 // ------------------------------------------------------------ the renderer: security-set lenses
 
 /** The AGENT line's three words for `name` set to sonnet, or the refusal. */
-function classify(t, name, opts = {}) {
+function classify(t, name, opts: Record<string, any> = {}) {
   const file = opts.agent ?? readFileSync(join(AGENTS_DIR, `${name}.md`), 'utf8');
   const r = render(t, cfg({ [name]: { model: 'sonnet', effort: 'low' } }), { ...opts, name, agent: file });
   assert.equal(r.code, 0, r.out);

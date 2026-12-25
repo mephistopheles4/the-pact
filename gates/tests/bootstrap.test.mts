@@ -55,7 +55,7 @@ function remote(t, folder = 'gates') {
 }
 
 /** One bootstrap run in-process: its code, its lines, recorded runs, prompts, and home. */
-async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers } = {}) {
+async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers }: { argv?: string[]; home?: string; env?: any; tty?: boolean; answer?: any; answers?: any } = {}) {
   const { main } = await boot();
   const stubOut = join(tempDir(t, 'pact-stub-'), 'ran.jsonl');
   const lines = [];

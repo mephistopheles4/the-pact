@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { copyGate, plantModule } from './gate-files.mts';
-import { RENDER, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
+import { type Row, RENDER, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -270,10 +270,10 @@ const qRow = (over, base = Q_ROWS[0]) => qFile([{ ...base, ...over }]);
   const base = () => ({ project: qFile(Q_ROWS) });
   const run = (tree, t) => {
     const r = render(t, userHome(t), project(t, tree.project));
-    return { ...moduleResult(r.code, r.stdout, r.stderr), files: readdirSync(r.dir) };
+    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), files: readdirSync(r.dir) };
   };
-  const everyRow = r => assert.deepEqual(r.files, [], 'a refused render writes no file');
-  const rows = [
+  const everyRow: (r: any, t?: any) => void = r => assert.deepEqual(r.files, [], 'a refused render writes no file');
+  const rows: Row[] = [
     { id: 'measure-line-break', plant: () => ({ project: qRow({ measure: 'fast\n# Heading' }) }), fails: ['project-qualities'], why: 'a second line' },
     { id: 'measure-not-text', plant: () => ({ project: qRow({ measure: 5 }) }), fails: ['project-qualities'], why: 'a measure is text' },
     { id: 'lenses-none', plant: () => ({ project: qRow({ lenses: [] }) }), fails: ['project-qualities'], why: 'at least one' },
@@ -305,7 +305,7 @@ const EQ_ROWS = [
   { quality: 'Security', measure: 'ASVS 5.0 level 1', lenses: ['adversarial-lens'], enough: ' ASVS L1 ', enoughCosts: [' hardening ', 'HARDENING'] },
   { quality: 'Compatibility', measure: '', lenses: ['conventions-lens'] },
 ];
-const cFile = (costLimits, qualities = EQ_ROWS, extra = {}) => `${JSON.stringify({ schema: 1, ...extra, qualities, costLimits })}\n`;
+const cFile = (costLimits, qualities: any[] = EQ_ROWS, extra = {}) => `${JSON.stringify({ schema: 1, ...extra, qualities, costLimits })}\n`;
 const cRow = (over, base = C_ROWS[0]) => cFile([{ ...base, ...over }]);
 
 /** The home part's fixed text, as the rules file states it between the Cost limits heading and its table. */
@@ -419,13 +419,13 @@ test('the fixed text a project\'s Cost limits render under is the home part\'s, 
   const base = () => ({ project: cFile(C_ROWS) });
   const run = (tree, t) => {
     const r = render(t, userHome(t), project(t, tree.project));
-    return { ...moduleResult(r.code, r.stdout, r.stderr), files: readdirSync(r.dir) };
+    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), files: readdirSync(r.dir) };
   };
-  const everyRow = r => {
+  const everyRow: (r: any, t?: any) => void = r => {
     assert.deepEqual(r.files, [], 'a refused render writes no file');
     assert.doesNotMatch(r.out, /MARKER/, 'a refusal echoes no cost text');
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'without-qualities', plant: () => ({ project: `${JSON.stringify({ schema: 1, costLimits: C_ROWS })}\n` }), fails: ['project-cost-limits-alone'], why: 'every name resolves in one file' },
     { id: 'enough-cost-unknown', plant: () => ({ project: cFile(C_ROWS, [{ ...EQ_ROWS[0], enoughCosts: ['Linting'] }]) }), fails: ['project-enough-cost'], why: 'an Enough name finds a project cost row' },
     { id: 'enough-cost-no-list', plant: () => ({ project: `${JSON.stringify({ schema: 1, qualities: EQ_ROWS.slice(0, 1) })}\n` }), fails: ['project-enough-cost'], why: 'a project with no costLimits can name no cost' },

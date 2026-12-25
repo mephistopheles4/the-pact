@@ -38,7 +38,7 @@ export function docOf(argv) {
     else if (name === 'label') labels.push(rest[(i += 1)]);
     else opt.set(name, rest[(i += 1)]);
   }
-  const doc = { repo: opt.get('repo'), kind: KIND[surface], signer: SIGNER, body_file: basename(opt.get('body')) };
+  const doc: Record<string, any> = { repo: opt.get('repo'), kind: KIND[surface], signer: SIGNER, body_file: basename(opt.get('body')) };
   if (opt.has('as')) doc.as = opt.get('as');
   for (const name of ['issue', 'pr', 'comment']) if (opt.has(name)) doc[name] = WHOLE.test(opt.get(name)) ? Number(opt.get(name)) : opt.get(name);
   if (opt.has('head')) doc.head = opt.get('head');

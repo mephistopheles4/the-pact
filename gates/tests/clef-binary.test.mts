@@ -210,7 +210,7 @@ for (const [label, set, row, says] of [
   ['holds an ARM64X image', m => m.set('llama.dll', pe({ machine: 0xaa64, chpe: true })), { os: 'win32', arch: 'arm64', vulkan: false }, /llama\.dll: an ARM64X image/],
   ['holds a delay-load import outside the list', m => m.set('llama.dll', pe({ delay: ['dbghelp.dll'] })), WIN, /llama\.dll: imports dbghelp\.dll, outside the allowed names/],
   ['holds a 32-bit PE', m => m.set('llama.dll', pe({ magic: 0x10b })), WIN, /llama\.dll: not a PE32\+ image/],
-]) {
+] as [string, (...args: any[]) => any, any, RegExp][]) {
   test(`bad case: the ELF and PE report flags a kept set that ${label}`, () => {
     const m = row.os === 'linux' ? goodLinux() : goodWin();
     set(m);

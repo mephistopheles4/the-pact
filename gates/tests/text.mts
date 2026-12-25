@@ -84,6 +84,9 @@ export function lastLine(stdout) {
 
 // ------------------------------------------------------------ bad cases as rows (#140, plain loops since #272)
 
+/** One bad case: what it plants on the base input, the rule ids it must fail with, and why it is there. */
+export type Row = { id: string; plant: (base?: any, t?: any) => any; fails: string[]; says?: RegExp; why: string };
+
 /** A gate module's result from its exit code and output: the FAIL rule ids, the last line, and all of it for `says`. */
 export function moduleResult(code, stdout, stderr = '') {
   return { code, fails: failRules(stdout), last: lastLine(stdout), out: stdout + stderr };

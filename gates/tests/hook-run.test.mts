@@ -71,7 +71,7 @@ test('PACT-361 C4: each hook runs only when its arguments are there, and PreComp
 });
 
 test('PACT-361 C5: one hook throwing, or its file gone, leaves the other\'s output whole and the exit code 0', t => {
-  for (const [broken, args, text] of [['compact-handoff.mjs', USAGE, /^Your weekly usage/], ['usage-pause.mjs', HANDOFF, /^Your context is nearing/]]) {
+  for (const [broken, args, text] of [['compact-handoff.mjs', USAGE, /^Your weekly usage/], ['usage-pause.mjs', HANDOFF, /^Your context is nearing/]] as [string, string[], RegExp][]) {
     const alone = context(start(setup(t), 'run.mjs', args)).additionalContext;
     assert.match(alone, text);
     const ctx = setup(t);
@@ -97,7 +97,7 @@ test('PACT-361 C5: what a hook told is written down only after the output', t =>
 
 test('PACT-361 C4: importing a hook prints nothing and leaves stdin unread', t => {
   const ctx = setup(t);
-  for (const [name, args] of [['compact-handoff.mjs', ['400000']], ['usage-pause.mjs', ['hook', ...USAGE]]]) {
+  for (const [name, args] of [['compact-handoff.mjs', ['400000']], ['usage-pause.mjs', ['hook', ...USAGE]]] as [string, string[]][]) {
     const probe = join(ctx.h, 'probe.mjs');
     writeFileSync(probe, `import { readFileSync } from 'node:fs';\nawait import(${JSON.stringify(pathToFileURL(join(ctx.hooks, name)).href)});\nprocess.stdout.write(readFileSync(0, 'utf8'));\n`);
     assert.deepEqual(node([probe, ...args], payload(ctx, 'PostToolUse')), { code: 0, out: payload(ctx, 'PostToolUse'), err: '' }, name);

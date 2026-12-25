@@ -141,7 +141,7 @@ const COMMIT = 'a'.repeat(40);
 /** A home holding the person's own rules file and settings, and the entries an apply over it backs up. */
 function backupHome(t, { fresh = false } = {}) {
   const h = fresh ? join(tempDir(t, 'pact-bk-'), 'home') : tempDir(t, 'pact-bk-');
-  const entries = [
+  const entries: { path: string; harness: string; was: string; sha256?: string }[] = [
     { path: '.pact/install.json', harness: 'pact', was: 'absent' },
     { path: '.claude/agents/scout.md', harness: 'claude', was: 'absent' },
   ];
@@ -158,7 +158,7 @@ const backup = (h, entries, { ops = io.FS_OPS, now = NOW } = {}) => io.takeBacku
 const stateOf = h => (io.present(h) ? io.treeState(h) : 'absent');
 
 /** The real operations, with `name` failing whenever `when` holds for the path it acts on (a write or fsync: the path its handle opened). */
-function failing(name, when = () => true, base = io.FS_OPS): any {
+function failing(name, when: (...args: any[]) => any = () => true, base: any = io.FS_OPS): any {
   const opened = new Map();
   const ops = { ...base, open: (p, flags, mode) => {
     const fd = base.open(p, flags, mode);
@@ -232,7 +232,7 @@ test('#272 C4: a link on the backup path, or at a source, refuses before anythin
 
 const OWN = '20261018T143005123Z-aaaaaaa';
 /** A backup folder named `name` under `h`, holding a manifest with `format`, and the record listed as a file or, with `noRecord`, absent. */
-function fakeBackup(h, name, { format = 'pact-backup-2', noRecord = false, manifest } = {}) {
+function fakeBackup(h, name, { format = 'pact-backup-2', noRecord = false, manifest }: { format?: string; noRecord?: boolean; manifest?: any } = {}) {
   const dir = join(h, '.pact', 'backups', name);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'CLAUDE.md'), 'old\n');
@@ -304,7 +304,7 @@ test('#272 C16: the clean-up and the prune remove a link inside a folder they re
   const before = stateOf(h);
   let planted = null;
   const plant = { ...failing('rename'), mkdir: (p, mode) => {
-    io.FS_OPS.mkdir(p, mode);
+    (io.FS_OPS.mkdir as (...args: any[]) => void)(p, mode);
     if (planted === null && p.includes('.staging-')) planted = tryLink(elsewhere, join(p, 'planted'), WIN ? 'junction' : 'dir');
   } };
   assert.throws(() => backup(h, entries, { ops: plant }), refusal('backup-failed', /^Nothing was changed\.$/));

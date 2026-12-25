@@ -70,7 +70,7 @@ for (const [label, over, says] of [
   ['a shipped script on the list of tests', { unchecked: 'a.mts\n' }, 'may name only .mts files'],
   ['a page project that never started', { page: { status: null, signal: null, error: new Error('spawn ENOENT'), stdout: '', stderr: '' } }, 'spawn ENOENT'],
   ['a page project that crashed', { page: { ...said(P), status: 134, stderr: 'fatal' }, baseline: JSON.stringify(PAGE_BASELINE) }, 'exit 134'],
-]) {
+] as [string, Record<string, any>, string][]) {
   test(`typecheck: fails on ${label}`, () => {
     const r = outcome(over);
     assert.equal(r.ok, false);
@@ -153,7 +153,7 @@ for (const [label, plant] of [
   ['from another host', e => (e.resolved = e.resolved.replace('registry.npmjs.org', 'registry.example.org'))],
   ['under another name', e => (e.resolved = e.resolved.replaceAll('typescript', 'typescrlpt'))],
   ['with no hash', e => delete e.integrity],
-]) {
+] as [string, (...args: any[]) => any][]) {
   test(`checks: the lock file check catches a package taken ${label}`, () => {
     const lock = lockFile();
     plant(lock.packages['node_modules/typescript']);
