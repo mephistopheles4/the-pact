@@ -314,6 +314,8 @@ export const tokenTarget = p => `the-pact/signet/${p}/token`;
 export const opTokenTarget = p => `the-pact/signet/${p}/1password-token`;
 /** The hash record signet kept for op while it compared programs: nothing reads it, and the last 1Password forget drops it. */
 const OP_OLD_RECORD = 'the-pact/signet/op';
+/** What a failed forget leaves in the file store, with no secret in it: it keeps the key folder there for the retry. */
+const unfinishedTarget = p => `the-pact/signet/${p}/forget`;
 export const opPinFile = io => join(dataDir(io), 'op.json');
 /** pass-cli's key file under its `fs` key provider, beside the session it encrypts. */
 export const keyFile = (io: any, p: string) => join(sessionDir(io, p), '.session', 'local.key');
@@ -1037,20 +1039,24 @@ function hasState(io, p, row) {
 /**
  * forget, whatever the setting: the steps of each manager that holds state for the provider, or a
  * leftover a part-failed forget may have left (Proton's keyring key, op's saved path), then the key folder tidied; names
- * each failed step. The key folder stays after a failed step, and while any provider has a token or folder left: a retry
- * finds the file store by it. The closing line names each manager that held a token or folder, or the setting's.
+ * each failed step. A retry finds the file store by the key folder, so a failed forget leaves an entry there, and the
+ * folder stays until the retry removes it, whatever other providers are forgotten in between. The closing line names each
+ * manager that held a token or folder, or the setting's.
  */
 function forget(io, p, b) {
   const held = Object.values(BACKENDS).filter(row => hasState(io, p, row));
   const rows = Object.values(BACKENDS).filter(row => held.includes(row) || row.leftover(io, p));
   const failed = rows.flatMap(row => row.forget(io, p));
-  try {
-    if (!failed.length && io.credStore.kind === 'file') {
-      const unfinished = candidates(io).some(q => Object.values(BACKENDS).some(row => hasState(io, q, row)));
-      tidyKeyFolder(io, NS, unfinished);
+  if (io.credStore.kind === 'file') {
+    try {
+      if (failed.length) io.credStore.write(unfinishedTarget(p), Buffer.from('unfinished'));
+      else {
+        io.credStore.delete(unfinishedTarget(p));
+        tidyKeyFolder(io, NS);
+      }
+    } catch {
+      failed.push('key folder');
     }
-  } catch {
-    failed.push('token');
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
   if (failed.length) refuse('forget');

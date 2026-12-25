@@ -464,8 +464,8 @@ function fileStore(io, namespace) {
   };
 }
 
-/** After forget: remove the file store's leftover temp files, then the folder if it is empty and not to `keep`. 'removed', 'left', or 'none' when there is no folder. */
-export function tidyKeyFolder(io, namespace, keep = false) {
+/** After forget: remove the file store's leftover temp files, then the folder if it is empty. 'removed', 'left', or 'none' when there is no folder. */
+export function tidyKeyFolder(io, namespace) {
   const dir = keyFolder(io.home, namespace);
   let names;
   try {
@@ -481,7 +481,6 @@ export function tidyKeyFolder(io, namespace, keep = false) {
       // left; the folder then stays, and forget says so
     }
   }
-  if (keep) return 'left';
   try {
     io.fs.rmdirSync(dir);
     return 'removed';

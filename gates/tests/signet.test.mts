@@ -720,9 +720,13 @@ test('PACT-239: forget removes pass-cli\'s key file and says so, with pass-cli g
   assert.ok(!k.out.join('').includes('key file'));
 });
 
-test('PACT-476: with the file store and no Secret Service, a second forget finishes one that failed, with another provider forgotten in between', async t => {
+test('PACT-476: with the file store and no Secret Service, a second forget finishes one that failed, with others forgotten in between', async t => {
   const w = await fileWorld(t);
   assert.equal(await main(['setup', '--provider', 'codex', '--store', 'file', '--program', w.passCli], w.io), 0, refusal(w));
+  const folder = keyFolder(w.io.home, 'signet');
+  // A custom provider on 1Password, and one set up in a Secret Service before the file store, which nobody forgets.
+  mkdirSync(opConfigDir(w.io, 'test-1p'), { recursive: true });
+  mkdirSync(sessionDir(w.io, 'antigravity'), { recursive: true });
   // Nothing here answers as a Secret Service.
   w.io.keyring = {};
   const passCli = w.io.spawn;
@@ -736,15 +740,19 @@ test('PACT-476: with the file store and no Secret Service, a second forget finis
   w.io.fs = { ...fs, rmSync: () => { throw new Error('EACCES'); } };
   assert.equal(await forget('claude'), 1);
   assert.match(w.err.join(''), /forget: session folder, .*failed/);
+  assert.equal(await forget('test-1p'), 1);
+  assert.match(w.err.join(''), /forget: op-config folder failed/);
   w.io.fs = fs;
   // What a write killed before its rename leaves can hold a token: it goes, though the folder stays.
-  const temp = join(keyFolder(w.io.home, 'signet'), `${'a'.repeat(64)}.${'b'.repeat(16)}.tmp`);
+  const temp = join(folder, `${'a'.repeat(64)}.${'b'.repeat(16)}.tmp`);
   writeFileSync(temp, '');
   assert.equal(await forget('codex'), 0, w.err.join(''));
   assert.ok(!existsSync(temp));
   assert.equal(await forget('claude'), 0, w.err.join(''));
+  assert.equal(await forget('test-1p'), 0, w.err.join(''));
   assert.ok(!existsSync(sessionDir(w.io, 'claude')));
-  assert.ok(!existsSync(keyFolder(w.io.home, 'signet')));
+  assert.ok(!existsSync(opConfigDir(w.io, 'test-1p')));
+  assert.ok(!existsSync(folder), 'a provider with no failed forget does not keep the key folder');
 });
 
 // C6: the reason, the secrets and the command, each checked before any spawn.
