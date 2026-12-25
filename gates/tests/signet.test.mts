@@ -11,7 +11,7 @@ import { join, parse } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { BACKENDS, FORBIDDEN_ARGS, HELP, NEXT, NODE_OPTIONS_CARRIER, REASONS, allowEnv, configFile, dataDir, insideHere, keyFile, logFile, main, opConfigDir, opPinFile, opTokenTarget, passCliKeyName, pinFile, readHidden, realIo, refusalLines, sessionDir, tokenTarget } from '../../pact/tools/signet.mts';
-import { Refusal } from '../../pact/tools/keystore.mts';
+import { Refusal, keyFolder } from '../../pact/tools/keystore.mts';
 import { installedBytes } from './gate-files.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir, writeTree } from './tree.mts';
@@ -718,6 +718,33 @@ test('PACT-239: forget removes pass-cli\'s key file and says so, with pass-cli g
   await setUp(k);
   assert.equal(await main(['forget', '--provider', 'claude'], k.io), 0, refusal(k));
   assert.ok(!k.out.join('').includes('key file'));
+});
+
+test('PACT-476: with the file store and no Secret Service, a second forget finishes one that failed, with another provider forgotten in between', async t => {
+  const w = await fileWorld(t);
+  assert.equal(await main(['setup', '--provider', 'codex', '--store', 'file', '--program', w.passCli], w.io), 0, refusal(w));
+  // Nothing here answers as a Secret Service.
+  w.io.keyring = {};
+  const passCli = w.io.spawn;
+  w.io.spawn = (file, args, opts) => (file === w.passCli ? passCli(file, args, opts) : { status: 2, stdout: '', stderr: '' });
+  // Each run is a new process, which finds its store by itself.
+  const forget = p => {
+    delete w.io.credStore;
+    w.err.length = 0;
+    return main(['forget', '--provider', p], w.io);
+  };
+  w.io.fs = { ...fs, rmSync: () => { throw new Error('EACCES'); } };
+  assert.equal(await forget('claude'), 1);
+  assert.match(w.err.join(''), /forget: session folder, .*failed/);
+  w.io.fs = fs;
+  // What a write killed before its rename leaves can hold a token: it goes, though the folder stays.
+  const temp = join(keyFolder(w.io.home, 'signet'), `${'a'.repeat(64)}.${'b'.repeat(16)}.tmp`);
+  writeFileSync(temp, '');
+  assert.equal(await forget('codex'), 0, w.err.join(''));
+  assert.ok(!existsSync(temp));
+  assert.equal(await forget('claude'), 0, w.err.join(''));
+  assert.ok(!existsSync(sessionDir(w.io, 'claude')));
+  assert.ok(!existsSync(keyFolder(w.io.home, 'signet')));
 });
 
 // C6: the reason, the secrets and the command, each checked before any spawn.
