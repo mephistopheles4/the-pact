@@ -270,7 +270,7 @@ test('PACT-470: a file only the identity step writes, reached through a link, is
 test('PACT-473: with agent-identity off, each file that keeps its permissions is named with what to do, and the install still passes', async t => {
   const h = fullHome(t);
   const rel = core.CODEX_IDENTITY_RULES_REL;
-  const warned = (r: { stdout: string }) => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} is not removed`) && l.includes('delete it by hand'));
+  const warned = (r: { stdout: string }) => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} stays`) && l.includes('delete it by hand'));
   passed(await applyBoundInProcess(sharedRepo(), h, ENV));
   writeFileSync(at(h, rel), 'left\n');
   writeFileSync(at(h, '.pact/config.json'), JSON.stringify(OFF));
@@ -308,4 +308,49 @@ test('PACT-473: with agent-identity off, each file that keeps its permissions is
   await silent(ON);
   rmSync(at(h, rel));
   await silent(OFF);
+});
+
+// PACT-474 C1, C2, C3
+test('PACT-474: with agent-identity off, each file that still holds permissions like the pact\'s is named on every install, and none is changed', async t => {
+  const h = fullHome(t);
+  const grants = core.antigravityIdentityGrants('/x/.pact/gh-app-antigravity.gitconfig');
+  const named = (r: { stdout: string }) => [core.CODEX_IDENTITY_RULES_REL, core.ANTIGRAVITY_CONFIG_REL, core.AG_CLI_SETTINGS].map(rel => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} st`) && l.includes('by hand, unless you wrote')).length);
+  const off = { ...OFF, settings: { ...OFF.settings, 'usage-pause': false }, harnesses: { install: PROVIDERS } };
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify(off));
+  const clean = await applyBoundInProcess(sharedRepo(), h, ENV);
+  passed(clean);
+  assert.deepEqual(named(clean), [0, 0, 0], clean.out);
+
+  // The files as a repair after the switch-off leaves them, with what the install put there still in them.
+  const left = [core.CODEX_IDENTITY_RULES_REL, core.ANTIGRAVITY_CONFIG_REL, core.AG_CLI_SETTINGS];
+  writeTree(h, { [left[0]]: 'left\n' });
+  for (const [rel, ...keys] of [[left[1], 'userSettings', 'globalPermissionGrants'], [left[2], 'permissions']]) {
+    const doc = existsSync(at(h, rel)) ? JSON.parse(readFileSync(at(h, rel), 'utf8')) : {};
+    let to = doc;
+    for (const k of keys) to = to[k] ??= {};
+    to.allow = [...(to.allow ?? []), 'command(mine)', ...grants];
+    writeFileSync(at(h, rel), JSON.stringify(doc));
+  }
+  const held = left.map(rel => readFileSync(at(h, rel), 'utf8'));
+  for (const run of [installInProcess, applyBoundInProcess]) {
+    const r = await run(sharedRepo(), h, ENV);
+    passed(r);
+    assert.deepEqual(named(r), [1, 1, 1], r.out);
+    assert.deepEqual(left.map(rel => readFileSync(at(h, rel), 'utf8')), held);
+  }
+
+  // Antigravity's two files can't be read, with Antigravity kept and then taken out.
+  for (const rel of left.slice(1)) writeFileSync(at(h, rel), '{ not json');
+  for (const install of [PROVIDERS, ['claude', 'codex']]) {
+    writeFileSync(at(h, '.pact/config.json'), JSON.stringify({ ...off, harnesses: { install } }));
+    const r = await installInProcess(sharedRepo(), h, ENV);
+    passed(r);
+    for (const rel of left.slice(1)) assert.equal(r.stdout.split(/\r?\n/).filter(l => l.includes(`WARN: ~/${rel} is not`) && l.includes('Delete by hand')).length, 1, r.out);
+  }
+
+  for (const [i, rel] of left.entries()) writeFileSync(at(h, rel), held[i]);
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify(ON));
+  const on = await installInProcess(sharedRepo(), h, ENV);
+  passed(on);
+  assert.deepEqual(named(on), [0, 0, 0], on.out);
 });
