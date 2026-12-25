@@ -972,7 +972,7 @@ test('reset puts the usage value, every part and every agent back to where the p
   assert.equal(atDefaults(s), true);
   assert.equal(L.atStart(s), false, 'the plain pact is not where the page starts');
   assert.equal(L.buildFiles(L.startState()).length, 1, 'the page as it opens saves config.json alone');
-  assert.deepEqual(L.buildFiles(s).map(f => f.path), ['config.json', 'blocks/tiers.md', 'blocks/cost-limits.md', 'blocks/workflow-software-delivery.md'], 'the plain pact text saves, as that text, each part the default edits');
+  assert.deepEqual(L.buildFiles(s).map(f => f.path), ['config.json', 'blocks/tiers.md', 'blocks/workflow-software-delivery.md'], 'the plain pact text saves, as that text, each part the default edits');
   s.usage = 90;
   s.parts.moves[1].text = 'Mine.';
   // Every agent off its default, and a model added, so a reset that misses one fails.

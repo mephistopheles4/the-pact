@@ -115,14 +115,14 @@ test('the page saves for the default preset the default as its base alone, and c
   assert.deepEqual(JSON.parse(defaultFiles(withSkills)[0].text).skills, SKILLS);
 });
 
-// PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits tiers, workflow, sensitive and cost-limits and lists no skills.
+// PACT-96 C1, C2, C3: the preset is accepted whole; it carries no skill sources, and the default edits tiers, workflow and sensitive and lists no skills.
 // PACT-376 C1: its sensitive key differs from the rules text's own route only in the efforts it names per harness.
-test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow, sensitive and cost-limits, and lists no skills', () => {
+test('the preset passes the builder check, holds no skills key, and the default edits tiers, workflow and sensitive, and lists no skills', () => {
   const preset = JSON.parse(readFileSync(join(REPO, DEFAULT_PRESET_REL), 'utf8'));
   assert.equal(Object.hasOwn(preset, 'skills'), false, 'the preset names skill sources');
   assert.deepEqual(checkBuilder(REPO, join(REPO, DEFAULT_PRESET_REL)).refusals, []);
   const config = JSON.parse(readFileSync(join(REPO, DEFAULT_DIR_REL, 'config.json'), 'utf8'));
-  assert.deepEqual(config.edits.map(e => e.mark), ['tiers', 'cost-limits']);
+  assert.deepEqual(config.edits.map(e => e.mark), ['tiers'], 'any other part, the Cost limits included, is the rules file\'s own');
   assert.deepEqual(config.sensitive, { ...SENSITIVE_OWN, build: `${SENSITIVE_OWN.build} (claude: medium, codex: medium, antigravity: high)` });
   assert.deepEqual(config.workflows, [{ id: 'software-delivery', file: 'workflow-software-delivery.md' }]);
   assert.equal(Object.hasOwn(config, 'skills'), false);
@@ -184,7 +184,7 @@ test('with a person\'s configuration, the render is the same whether or not the 
       cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'config.json'), join(dir, 'config.json'));
       if (d.def === 'workflow') {
         mkdirSync(join(dir, 'blocks'), { recursive: true });
-        for (const f of ['tiers.md', 'cost-limits.md']) cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'blocks', f), join(dir, 'blocks', f));
+        cpSync(join(REPO, DEFAULT_CONFIG_DIR, 'blocks', 'tiers.md'), join(dir, 'blocks', 'tiers.md'));
       }
       return { def: dir };
     }

@@ -345,7 +345,7 @@
   "costLimits": [
     {
       "cost": "Tests added",
-      "counted": "Tests that back no acceptance claim, and tests that duplicate one that already backs a claim",
+      "counted": "Tests that earn no claim: none backs one, it repeats one that already does, or it pins how the work is done rather than what it does",
       "limit": "0",
       "atLimit": "Each one becomes a trade-off for me: the test, what it adds beyond the claim's own test, and its upkeep"
     },
