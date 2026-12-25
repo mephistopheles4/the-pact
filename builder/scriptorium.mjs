@@ -35,16 +35,16 @@
  *   workflows?: { id: string, file: string }[], skills?: unknown[] }} SavedConfig
  */
 /**
- * One file a save writes, its path relative to the .pact folder; an own agent file's, marked agent, to ~/.claude.
- * @typedef {{ path: string, text: string, agent?: boolean }} SaveFile
+ * @typedef {import('./save-core.mts').SaveFile} SaveFile
+ * @typedef {import('./save-core.mts').Setup} Setup
  */
 /**
  * What the page hands the workflow editor, each optional.
  * @typedef {{ onBadgesChanged?: () => void, mountShowGuide?: (slot: HTMLElement) => void, onSkillsSync?: () => void, openEfforts?: () => void }} EditorOptions
  */
 /**
- * The browser's folder picker, which TypeScript's DOM types don't hold yet.
- * @typedef {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} PickerWindow
+ * The link to the chat a page Brigade serves carries: `send` answers true once the text was taken.
+ * @typedef {Window & { pageLink?: { on?: boolean, send: (text: string) => Promise<boolean> } }} LinkedWindow
  */
 
 'use strict';
@@ -56,6 +56,7 @@ import {
   enoughCell, installedPlaybook, isObj, lightStages, linkText, modelsProblems, moveSkill, offerText, partsProblems, pickText, plainLight, reconcileTiers, rosterPairs,
   sensitiveChanged, sensitiveSetting, skillPlace, skillText, skillsProblems, stageCell, stagesInOrder, tierCell, tiersWords, unknownInCells, upgradeParts, wireSkill,
 } from './parts.mjs';
+import * as saving from './save-core.mts';
 import { AGENT_EFFORTS, AGENT_MODEL_RE, RETIRED_AGENTS } from '../gates/shared.mts';
 import * as described from '../gates/harnesses.mts';
 import * as rendered from '../gates/harness-render.mts';
@@ -65,26 +66,8 @@ const harnessLib = { ...described, ...rendered, Refusal };
 // The block rules, mirrored from gates/render-core.mjs for usability only: the
 // size cap and the characters. What a block says is the owner's to judge. The
 // renderer at install is the authority.
-const IGNORABLE_RE = /^\p{Default_Ignorable_Code_Point}$/u;
 const BLOCK_MAX = 16 * 1024;
 
-
-/** A character the gate's text scanner refuses: control, line-separator or invisible. */
-function refusedChar(cp) {
-  if ((cp < 0x20 && cp !== 9) || (cp >= 0x7f && cp <= 0x9f)) return true;
-  if (cp === 0x2028 || cp === 0x2029 || cp === 0xfffe || cp === 0xffff) return true;
-  if (cp < 0xad) return false;
-  return (
-    (cp >= 0xe0000 && cp <= 0xe007f) ||
-    (cp >= 0x202a && cp <= 0x202e) ||
-    (cp >= 0x2066 && cp <= 0x2069) ||
-    (cp >= 0x200b && cp <= 0x200f) ||
-    cp === 0x061c ||
-    cp === 0x2060 ||
-    cp === 0xfeff ||
-    IGNORABLE_RE.test(String.fromCodePoint(cp))
-  );
-}
 
 function utf8Length(text) {
   let n = 0;
@@ -107,7 +90,7 @@ function blockProblems(raw) {
   body.split('\n').forEach((line, i) => {
     const at = `line ${i + 1}: `;
     for (const ch of line) {
-      if (refusedChar(ch.codePointAt(0))) {
+      if (saving.refusedChar(ch.codePointAt(0))) {
         out.push(`${at}a control or invisible character`);
         break;
       }
@@ -179,12 +162,11 @@ function fileModel(text, def) {
 }
 
 // #262: the agents a person writes or edits here. A save writes each as a standard agent file in agents/; the pact never manages it.
-const AGENT_FILE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const AGENT_TEMPLATE = name => `---\nname: ${name}\ndescription: What it does, and when to use it, in one line.\ntools: Read, Glob, Grep\nmodel: planning\neffort: medium\n---\n\nWhat this agent does, step by step.\n`;
 
 /** Start a new agent from the template: null, or why the name is refused. */
 function addAgent(state, name) {
-  if (!AGENT_FILE_NAME_RE.test(name)) return 'a name of lowercase letters, digits and hyphens, starting with a letter or digit';
+  if (!saving.AGENT_FILE_NAME_RE.test(name)) return 'a name of lowercase letters, digits and hyphens, starting with a letter or digit';
   if (PACT.agents.some(a => a.name === name) || Object.hasOwn(state.own, name)) return `an agent named ${name} is already here: edit its prompt instead`;
   state.own[name] = AGENT_TEMPLATE(name);
   state.agents[name] = { model: 'planning', effort: 'medium' };
@@ -232,38 +214,9 @@ function ownFile(state, name) {
 }
 
 /** What the page finds wrong in the own agent files: [{ where, level, text }]. */
-function ownProblems(state) {
-  const out = [];
-  for (const name of Object.keys(state.own)) {
-    const text = ownFile(state, name);
-    const err = t => out.push({ where: name, level: 'error', text: t });
-    if (!AGENT_FILE_NAME_RE.test(name)) err('the name must be lowercase letters, digits and hyphens');
-    const close = text.indexOf('\n---\n', 4);
-    if (!text.startsWith('---\n') || close < 0) {
-      err('the file must start with frontmatter between two --- lines');
-      continue;
-    }
-    if (!text.slice(4, close).split('\n').includes(`name: ${name}`)) err(`the frontmatter must say name: ${name}`);
-    if (utf8Length(text) > 1024 * 1024) err('the file is larger than 1 MiB');
-    for (const ch of text) if (ch !== '\n' && ch !== '\t' && refusedChar(ch.codePointAt(0))) {
-      err('a control or invisible character');
-      break;
-    }
-  }
-  return out;
-}
+const ownProblems = state => Object.keys(state.own).flatMap(name => saving.agentFileProblems(name, ownFile(state, name)).map(text => ({ where: name, level: 'error', text })));
 
-/** What is said of a cell that gives a harness nobody described its own effort. */
-const unknownHarness = id => `a cell gives ${id} its own effort, and no app has that id. NEXT: fix the name, take it out under Agents, or add that app there, then save again.`;
-
-/** Why the configuration a folder save writes can't stand, or null: a cell naming a harness that is neither known nor among that configuration's own. */
-function unknownInFolder(state, files) {
-  const own = JSON.parse(files[0].text).harnesses?.own ?? [];
-  const [first] = unknownInCells(state.parts, [...PACT.harness.known, ...own].map(h => h.id));
-  return first ? `Nothing was written: ${first[0]}: ${unknownHarness(first[1])}` : null;
-}
-
-/** Everything the page finds: [{ where, level: 'error' | 'warn', text }]. Errors stop a save. */
+/** Everything the page finds: [{ where, level: 'error' | 'warn', text }]. Errors stop a send. */
 function problems(state) {
   const out = [];
   const s = PACT.setting;
@@ -285,9 +238,9 @@ function problems(state) {
   // The parts: the builder's own checks, then each changed part's text against the block rules.
   for (const f of partsProblems(state.parts)) out.push({ where: f.part, level: f.level, text: f.text });
   if (!out.some(f => f.level === 'error')) {
-    // Without this machine's configuration the page can't know the person's own harnesses; a save into the folder checks them there.
+    // Without this machine's configuration the page can't know the person's own harnesses; the save script checks them there.
     const unread = !PACT.machine;
-    for (const [part, id] of unknownInCells(state.parts, describedHarnesses(state).map(h => h.id))) out.push({ where: part, level: unread ? 'warn' : 'error', text: unknownHarness(id) });
+    for (const [part, id] of unknownInCells(state.parts, describedHarnesses(state).map(h => h.id))) out.push({ where: part, level: unread ? 'warn' : 'error', text: `${saving.unknownApp(id)}. NEXT: fix the name, take it out under Agents, or add that app there, then send again.` });
   }
   if (!out.some(f => PACT.parts.marks.includes(f.where) && f.level === 'error')) {
     const compiled = compileParts(state.parts);
@@ -297,7 +250,7 @@ function problems(state) {
 }
 
 /**
- * The files a save writes: [{ path, text }], the configuration first, paths relative to the .pact folder; an own agent file's, marked `agent`, relative to ~/.claude.
+ * The files a save writes: [{ path, text }], the configuration first, paths relative to the .pact folder; an own agent file's, agents/<name>.md, relative to ~/.claude.
  * @returns {SaveFile[]}
  */
 function buildFiles(state) {
@@ -330,7 +283,7 @@ function buildFiles(state) {
   if (state.decisionModel) config['decision-model'] = state.decisionModel;
   // Harnesses: nothing is written until the person changes one; then the changes are written over what the page knew of the pact folder.
   const changes = changesOf(state);
-  if (harnessesChanged(changes)) {
+  if (saving.harnessesChanged(changes)) {
     const harnesses = harnessesWith(PACT.machine?.harnesses, changes);
     if (harnesses) config.harnesses = harnesses;
   }
@@ -353,7 +306,7 @@ function buildFiles(state) {
   if (workflows.length) config.workflows = workflows;
   // The skill sources, as they stand (#183 T4a), which nothing fetches; a home install lists them.
   if (state.skills.length) config.skills = JSON.parse(JSON.stringify(state.skills));
-  const agentFiles = Object.keys(state.own).sort().map(name => ({ path: `agents/${name}.md`, text: ownFile(state, name), agent: true }));
+  const agentFiles = Object.keys(state.own).sort().map(name => ({ path: `agents/${name}.md`, text: ownFile(state, name) }));
   return [{ path: 'config.json', text: `${JSON.stringify(config, null, 2)}\n` }, ...blocks, ...agentFiles];
 }
 
@@ -381,23 +334,9 @@ function sectionsToSave(state) {
   return { parts, sensitive, workflows };
 }
 
-/** The sections a save writes, by name, as the page lists them beside Save (PACT-169). */
+/** The sections a save writes, by name, as the page lists them after a send (PACT-169). */
 function sectionNames(own) {
   return [...Object.keys(own.parts), ...(own.sensitive ? ['sensitive'] : []), ...own.workflows.map(w => `playbook ${w.id}`)];
-}
-
-/** The sections `existing`, the text of the folder's config.json or null, sets that a save of `own` leaves to the default (PACT-169). */
-function tiedSections(existing, own) {
-  let doc;
-  try {
-    doc = JSON.parse(existing);
-  } catch {
-    return [];
-  }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return [];
-  const had = [...(Array.isArray(doc.edits) ? doc.edits.map(e => e && e.mark) : []), ...(Object.hasOwn(doc, 'sensitive') ? ['sensitive'] : []), ...(Array.isArray(doc.workflows) ? doc.workflows.map(w => w && `playbook ${w.id}`) : [])];
-  const now = sectionNames(own);
-  return [...new Set(had.filter(n => typeof n === 'string' && !now.includes(n)))];
 }
 
 /** Whether a compiled playbook is the pact's own: the shipped file holds the sensitive-work list, a compiled one never does (PACT-374). */
@@ -429,181 +368,43 @@ function playbooksExtra(parts, defBooks = PACT.parts.defaults.playbooks) {
   return books.some((pb, i) => JSON.stringify(strip(pb)) !== JSON.stringify(strip(defBooks[i])));
 }
 
-/**
- * The builder file to save over `existing`, the text of the builder.json in
- * the folder or null (#262, D9): the file kept as it is, with the four parts'
- * keys set from the page, so a rebuilt page reloads the person's parts.
- * Returns { text }, { skip } when there is nothing to keep, or { refuse }.
- */
-function builderWith(existing, state) {
-  let doc = null;
-  let unreadable = false;
-  try {
-    doc = JSON.parse(existing ?? 'null');
-  } catch {
-    unreadable = true;
-  }
-  // The file's own keys only: a workflow in it has skills of its own.
-  const [hasModels, hasFiles, hasSkills] = ['models', 'agentFiles', 'skills'].map(k => isObj(doc) && Object.hasOwn(doc, k));
-  const modelsAtPact = JSON.stringify(state.models) === JSON.stringify(MODEL_NAMES);
-  const files = Object.fromEntries(Object.keys(state.own).sort().map(name => [name, ownFile(state, name)]));
-  // PACT-169: the file takes the default configuration as its base and holds only the parts that differ from its parts.
+/** The page's half of builder.json (PACT-169): the parts that differ from the default configuration's, the Models list and the skill sources. */
+function builderHalf(state) {
   // The workflow and the playbooks go together, since a file that gives one takes the other from the same place.
   syncPlaybooks(state.parts);
   const dp = PACT.defaultConfig.parts;
   const differs = k => JSON.stringify(state.parts[k]) !== JSON.stringify(dp[k]);
   const workflowDiffers = differs('workflowGraph') || playbooksExtra(state.parts, dp.playbooks);
-  const partKeys = Object.fromEntries(BUILDER_PART_KEYS.filter(k => (k === 'workflowGraph' || k === 'playbooks' ? workflowDiffers : differs(k))).map(k => [k, state.parts[k]]));
-  const keys = { base: 'default', ...partKeys, ...(modelsAtPact && !hasModels ? {} : { models: state.models }), ...(!Object.keys(files).length && !hasFiles ? {} : { agentFiles: files }), ...(!state.skills.length && !hasSkills ? {} : { skills: state.skills }) };
-  if (existing === null) return { text: `${JSON.stringify({ schema: 1, ...keys }, null, 2)}\n` };
-  if (unreadable) {
-    return { refuse: 'The folder already holds a builder.json that is not valid JSON, so nothing was written. Fix or move that file, then save again.' };
-  }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { refuse: 'The folder already holds a builder.json that is not a JSON object, so nothing was written.' };
-  const lower = topKeys(existing).map(k => k.toLowerCase());
-  if (new Set(lower).size !== lower.length) return { refuse: 'The folder already holds a builder.json that gives a key twice, so nothing was written. Fix that file, then save again.' };
-  // #564: a file the page saves never holds settings, so a retired setting an older file carried goes.
-  // A part key the page owns goes too, unless it still differs from the default (PACT-169).
-  const rest = Object.fromEntries(Object.entries(doc).filter(([k]) => k !== 'settings' && k !== 'base' && !BUILDER_PART_KEYS.includes(k)));
-  return { text: `${JSON.stringify({ ...rest, ...keys }, null, 2)}\n` };
+  const parts = Object.fromEntries(saving.BUILDER_PART_KEYS.filter(k => (k === 'workflowGraph' || k === 'playbooks' ? workflowDiffers : differs(k))).map(k => [k, state.parts[k]]));
+  return { parts, models: state.models, skills: state.skills };
 }
 
-// The part keys a builder file may hold, in the order the page writes them.
-const BUILDER_PART_KEYS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflowGraph', 'playbooks', 'lenses', 'qualities', 'costLimits']);
-
-/** The top-level keys of `text`, a JSON object JSON.parse accepted, in order, repeats kept. */
-function topKeys(text) {
-  const keys = [];
-  let depth = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"') {
-      let j = i + 1;
-      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
-      const raw = text.slice(i, j + 1);
-      i = j;
-      let k = j + 1;
-      while (/\s/.test(text[k] || '')) k++;
-      if (depth === 1 && text[k] === ':') keys.push(JSON.parse(raw));
-    } else if (c === '{' || c === '[') depth++;
-    else if (c === '}' || c === ']') depth--;
-  }
-  return keys;
-}
+/** What the save's merge needs of the pact and of this page. */
+const pactKnown = () => ({ known: PACT.harness.known, retiredSettings: PACT.retiredSettings, startingInstall: startingRows().filter(r => r.in).map(r => r.id) });
 
 /**
- * The files a save writes over `existing`, the text of the config.json already
- * in the folder, or null when there is none (#203), keeping its commands,
- * tools and harnesses, and each setting not in `settingsTouched`, the names of
- * those the person changed on the page. Until the person sets
- * the commands on the page (S10), a commands list already there is kept as it
- * stands; without this, a save would drop it and the next install would
- * delete the commands. A tools list is kept the same way (#280). A list set
- * on the page is written as set. The harnesses there are kept
- * too, with `changes`, what the page changed of them, applied over them.
- * A file that isn't JSON is never replaced. Returns { files } or { refuse }.
+ * The setup the page sends or copies (PACT-154), as one JSON text: the files
+ * and changes builder/save.mts writes into the pact folder. `page` is the id
+ * of this opening of the page. The hash is there because an agent writes the
+ * text out again; a browser with no crypto.subtle leaves it out.
  */
-function keepFolderKeys(files, existing, changes, touched = {}, settingsTouched = []) {
-  if (existing === null) return { files };
-  let doc;
-  try {
-    doc = JSON.parse(existing);
-  } catch {
-    return { refuse: 'The folder already holds a config.json that is not valid JSON, so nothing was written. Fix or move that file, then save again.' };
-  }
-  const lists = ['tools'];
-  const built = JSON.parse(files[0].text);
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { files };
-  const changed = Boolean(changes) && harnessesChanged(changes);
-  const kept = lists.filter(k => Object.hasOwn(doc, k) && !Object.hasOwn(built, k));
-  // Commands and commandsOff move together: left as is, both stay the folder's; set here, neither comes from the folder.
-  if (!Object.hasOwn(built, 'commands') && !Object.hasOwn(built, 'commandsOff')) {
-    if (Object.hasOwn(doc, 'commands')) kept.push('commands');
-    if (Object.hasOwn(doc, 'commandsOff')) kept.push('commandsOff');
-  }
-  // The decision model goes with the tools list: left as is, both stay the folder's.
-  if (Object.hasOwn(doc, 'decision-model') && !Object.hasOwn(built, 'tools')) kept.push('decision-model');
-  if (!changed && Object.hasOwn(doc, 'harnesses')) kept.push('harnesses');
-  // Agent settings: a field the person didn't change on the page (`touched`) stays the folder's; one they changed is the
-  // page's, which writes nothing for the pact's own value. An agent saved with its own file takes none.
-  const object = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
-  const filed = new Set(files.filter(f => f.agent).map(f => f.path));
-  const settings = object(doc.agents) ? Object.entries(doc.agents).filter(([name, set]) => object(set) && !filed.has(`agents/${name}.md`)) : [];
-  // A setting the pact retired goes; the install only prints a line for one.
-  const folderSettings = object(doc.settings) ? Object.entries(doc.settings).filter(([name]) => !PACT.retiredSettings.includes(name) && !settingsTouched.includes(name)) : [];
-  if (!kept.length && !changed && !settings.length && !folderSettings.length) return { files };
-  // The installer refuses a key given twice, case folded; JSON.parse would keep the last one.
-  const keys = topKeys(existing).map(k => k.toLowerCase());
-  if (new Set(keys).size !== keys.length) return { refuse: 'The folder already holds a config.json that gives a key twice, which the installer refuses, so nothing was written. Fix that file, then save again.' };
-  const config = JSON.parse(files[0].text);
-  for (const k of kept) config[k] = doc[k];
-  // The coverage hint is gone (PACT-392): the install skips its two names in an older file, and a save leaves them out.
-  if (kept.includes('tools') && Array.isArray(config.tools)) config.tools = config.tools.filter(n => n !== 'coverage');
-  if (config['decision-model'] === 'jev') delete config['decision-model'];
-  if (folderSettings.length) config.settings = { ...config.settings, ...Object.fromEntries(folderSettings) };
-  if (settings.length) {
-    const written = config.agents || {};
-    const merged = settings.map(([name, set]) => {
-      const page = Object.hasOwn(written, name) ? written[name] : {};
-      const out = { ...set, ...page };
-      for (const f of ['model', 'effort']) {
-        if (!(Object.hasOwn(touched, name) && touched[name].includes(f))) {
-          if (Object.hasOwn(set, f)) out[f] = set[f];
-        } else if (!Object.hasOwn(page, f)) delete out[f];
-      }
-      return [name, out];
-    });
-    const agents = Object.entries({ ...written, ...Object.fromEntries(merged) }).filter(([, set]) => Object.keys(set).length);
-    if (agents.length) config.agents = Object.fromEntries(agents);
-    else delete config.agents;
-  }
-  if (changed) {
-    const harnesses = harnessesWith(doc.harnesses, changes);
-    if (harnesses) config.harnesses = harnesses;
-    else delete config.harnesses;
-  }
-  return { files: [{ path: 'config.json', text: `${JSON.stringify(config, null, 2)}\n` }, ...files.slice(1)] };
+async function setupText(state, page) {
+  /** @type {Setup} */
+  const setup = {
+    scriptorium: 1,
+    about: `A pact setup from the Scriptorium page. Save this whole text to a temporary file, with NODE_OPTIONS cleared run: node "${PACT.machine?.saver ?? KIT_SAVER}" <that file>, and follow its last NEXT: line`,
+    page,
+    files: buildFiles(state),
+    changes: { harnesses: changesOf(state), startingInstall: pactKnown().startingInstall, agents: touchedAgents(state), settings: touchedSettings(state) },
+    builder: builderHalf(state),
+  };
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return JSON.stringify(setup);
+  const hash = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(setup))));
+  return JSON.stringify({ ...setup, sha256: [...hash].map(b => b.toString(16).padStart(2, '0')).join('') });
 }
-
-/**
- * What a save goes over: the folder's config.json, `text`, or null for none;
- * and when that is still what this page `last` wrote there, what the page's
- * first save found instead. So a change undone since leaves nothing behind.
- */
-const savedOver = (text, last) => (last && text === last.config ? last.over : text);
-
-/** The record in `saves` of this page's last save into the folder `dir`, or undefined. */
-async function lastSaveIn(dir, saves) {
-  for (const s of saves) if (s.dir === dir || (await s.dir.isSameEntry(dir))) return s;
-  return undefined;
-}
-
-/** What the page says when the folder's files, null for none, are not what its `last` save there wrote. */
-function changedSince(last, config, builder) {
-  if (!last) return '';
-  const out = [];
-  if (config === null) out.push("config.json was gone from the folder, so this page wrote a new one, without what it leaves to your file, such as your own apps, commands and tools.");
-  else if (config !== last.config) out.push("config.json changed after this page last saved it. This page's changes were written over it, and one you have undone since may still be in it. Check it against config.json.bak, the file as it was.");
-  if (builder !== null && builder !== last.builder) out.push('builder.json changed after this page last saved it. Its tiers, workflows and other parts are now as this page has them. The file as it was is in builder.json.bak.');
-  return out.map(t => ` ${t}`).join('');
-}
-
-/**
- * Read the config.json already in the picked folder `dir`, a directory
- * handle, and pass it through keepFolderKeys, over what savedOver picks: the
- * answer's `over`. No file there is not a problem; a file that can't be read
- * refuses, so nothing is written.
- */
-async function keepFolderKeysIn(dir, files, changes, touched, settingsTouched, last = undefined) {
-  let existing = null;
-  try {
-    existing = await (await (await dir.getFileHandle('config.json')).getFile()).text();
-  } catch (e) {
-    if (!e || e.name !== 'NotFoundError') return { refuse: 'The folder\'s config.json could not be read, so nothing was written.', files: undefined, over: null };
-  }
-  const over = savedOver(existing, last);
-  return { ...keepFolderKeys(files, over, changes, touched, settingsTouched), over };
-}
+// Where an install keeps the save script; a page written into the pact folder names its own kit's.
+const KIT_SAVER = '$HOME/.pact/builder/builder/save.mjs';
 
 // ------------------------------------------------------------ harnesses
 
@@ -612,69 +413,14 @@ const PAGE_HOME = '/pact-page-home';
 const ROLES = Object.freeze(['planning', 'executor', 'light']);
 const NOTICE_SHOWN = '**Configuration in effect.** [The install names your configuration here.]';
 
-/** Whether the person changed any harness on the page. */
-function harnessesChanged(c) {
-  return c.remove.length > 0 || [c.take, c.models, c.add, c.agentModels].some(o => Object.keys(o || {}).length > 0);
-}
-
 /** The page's harness changes as a save applies them. */
 const changesOf = state => state.harnesses;
 
 /** The rows before anything is changed here: the machine's, else every known harness. */
 const startingRows = () => (PACT.machine ? PACT.machine.rows : PACT.harness.known.map(k => ({ id: k.id, in: k.defaultInstall !== false, detected: null })));
 
-/** A configuration's harnesses key, `base` or undefined, with the page's `changes` applied: the key to write, or undefined for none. */
-function harnessesWith(base, changes) {
-  const copy = v => JSON.parse(JSON.stringify(v));
-  if (!harnessesChanged(changes)) return base && copy(base);
-  const own = copy((base && base.own) || []).filter(e => !changes.remove.includes(e.id));
-  const put = entry => {
-    const at = own.findIndex(e => e.id === entry.id);
-    if (at < 0) own.push(entry);
-    else own[at] = entry;
-  };
-  for (const entry of Object.values(changes.add)) put(copy(entry));
-  for (const [id, changed] of Object.entries(changes.models)) {
-    const entry = own.find(e => e.id === id) || { id };
-    const known = PACT.harness.known.find(k => k.id === id);
-    // An entry's models replace the whole set, so the roles not changed come from the entry, else the pact's.
-    const models = { ...(entry.models || (known && known.models)), ...changed };
-    // An empty light model is no light model: the executor's is used.
-    if (!models.light) delete models.light;
-    entry.models = models;
-    put(entry);
-  }
-  // One field of one entry, key by key; a field left empty goes.
-  const edit = (id, field, change) => {
-    const entry = own.find(e => e.id === id) || { id };
-    const map = { ...entry[field] };
-    change(map);
-    if (Object.keys(map).length) entry[field] = map;
-    else delete entry[field];
-    put(entry);
-  };
-  for (const [id, changed] of Object.entries(changes.agentModels || {})) {
-    edit(id, 'agentModels', map => {
-      for (const [name, model] of Object.entries(changed)) {
-        if (model === null) delete map[name];
-      }
-    });
-  }
-  let install = (base && base.install) || null;
-  if (Object.keys(changes.take).length) {
-    // With no list there, the list starts as what takes an install with none.
-    const list = new Set(install || startingRows().filter(r => r.in).map(r => r.id));
-    for (const [id, on] of Object.entries(changes.take)) {
-      if (on) list.add(id);
-      else list.delete(id);
-    }
-    install = [...list];
-  }
-  // A known harness's id alone overrides nothing.
-  const entries = own.filter(e => Object.keys(e).length > 1 || !PACT.harness.known.some(k => k.id === e.id));
-  const out = { ...(install ? { install: [...install] } : {}), ...(entries.length ? { own: entries } : {}) };
-  return Object.keys(out).length ? out : undefined;
-}
+/** A configuration's harnesses key, `base` or undefined, with the page's `changes` applied. */
+const harnessesWith = (base, changes) => saving.harnessesWith(base, changes, pactKnown());
 
 /** The harness descriptions as the installer resolves them from `own`; throws the installer's Refusal. */
 const resolved = own => harnessLib.resolveHarnesses({ known: PACT.harness.known, own: own || [], home: PAGE_HOME, platform: 'linux', inWorkTree: null });
@@ -1003,7 +749,7 @@ function savedConfig(state) {
   const files = buildFiles(state);
   const m = PACT.machine;
   const there = m && Object.fromEntries(Object.entries({ settings: m.settings, agents: m.agents, commands: m.commands, commandsOff: m.commandsOff, tools: m.tools, harnesses: Object.keys(m.harnesses).length ? m.harnesses : null }).filter(([, v]) => v));
-  const kept = there ? keepFolderKeys(files, JSON.stringify(there), changesOf(state), touchedAgents(state), touchedSettings(state)) : { files };
+  const kept = there ? saving.keepFolderKeys(files, JSON.stringify(there), pactKnown(), changesOf(state), touchedAgents(state), touchedSettings(state)) : { files };
   return { config: JSON.parse(kept.files[0].text), files };
 }
 
@@ -1095,8 +841,6 @@ function receives(state, id) {
   }
 }
 
-// Shown wherever the config.json download button is, with or without a folder picker.
-const DOWNLOAD_NOTE = 'Unless you set the commands under Settings, a downloaded config.json holds no commands or commandsOff list: if yours has either, copy it across, or the next install uses its defaults and drops opt-in commands. Unless you set the tools under Settings, a downloaded config.json holds no tools list: if yours has one, copy its tools entry across, or the next install deletes those tools. A downloaded config.json never reads yours for apps either: its harnesses key, there only when you change an app under Agents, holds your changes over what this page knew, so merge it with yours, or the next install picks its harnesses without your entries.';
 // Configurable pact commands (PACT-141), with defaults first and opt-in last.
 // /pact:scriptorium is not among them: every install puts it in place with the builder kit.
 const OPT_COMMANDS = Object.freeze([
@@ -1132,8 +876,6 @@ const DECISION_MODELS = Object.freeze([
   { name: 'clef-flash', label: 'Clef Flash (default): local, about 6.7 GB' },
   { name: 'clef-full', label: 'Clef Full: local, about 19.5 GB' },
 ]);
-// #262 addendum 3: a save writes agent files and never deletes one, and every file in agents/ installs.
-const AGENTS_NOTE = 'An agent file a save writes is yours: an install never writes over it, and a save deletes nothing.';
 
 // The preset the page starts from when the builder file brings no parts of its own; Reset comes back to it.
 const LANDING_PRESET = 'level-3-full';
@@ -1173,7 +915,7 @@ const PRESET_AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
  */
 /** Whether a decoded key or string holds a character the page refuses, or a lone surrogate; a line feed passes. */
 function holdsEscapedChar(v) {
-  const bad = s => [...s].some(ch => { const cp = ch.codePointAt(0); return cp !== 10 && (refusedChar(cp) || (cp >= 0xd800 && cp <= 0xdfff)); });
+  const bad = s => [...s].some(ch => { const cp = ch.codePointAt(0); return cp !== 10 && (saving.refusedChar(cp) || (cp >= 0xd800 && cp <= 0xdfff)); });
   if (typeof v === 'string') return bad(v);
   if (Array.isArray(v)) return v.some(holdsEscapedChar);
   if (!v || typeof v !== 'object') return false;
@@ -1775,6 +1517,10 @@ function workflowEditor(host, state, changed, opts = {}) {
   const whenText = o => whenTextOf(state.parts, o);
   const cap = wfCap;
   /** A card's words: three lines at most on the card; the whole text is the card's help (cardHelp) and is in the inspector. */
+  // Each switch says what it turns on and where, so no two on the canvas share a name (PACT-154).
+  const placeOf = n => stageById(n.stage)?.name ?? 'no stage';
+  const conditionSwitch = o => `${o.agents.join(' and ') || 'no lens'}, ${whenText(o)}, at ${placeOf(o)}, on or off`;
+  const skillSwitch = k => `${k.skill}${k.command ? ` ${k.command}` : ''} at ${placeOf(k)} on or off`;
   const wordsOf = o => el('span', { class: 'wf-words', text: whenText(o) });
   const dotEl = st => {
     const cls = st === 'installed' ? 'wf-dot wf-dot--installed' : st === 'missing' ? 'wf-dot wf-dot--missing' : 'wf-dot wf-dot--unscanned';
@@ -1992,7 +1738,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       if (n.kind === 'stage') {
         box = el('div', { class: 'wf-node wf-stage', ...(n.id === firstStage ? tourAt('stage') : {}) }, el('div', { class: 'wf-stage-head' }, el('div', { class: 'wf-stage-name', text: n.s.name }), el('span', { class: 'vl-label', text: 'Stage' })), el('p', { text: n.s.text }), port('in'), port('out'), port('top'), port('down'), dismiss(n, n.s.name));
       } else if (n.kind === 'cond') {
-        const sw = el('button', { type: 'button', class: 'wf-sw', role: 'switch', 'aria-checked': String(n.o.on), 'aria-label': 'condition on or off' });
+        const sw = el('button', { type: 'button', class: 'wf-sw', role: 'switch', 'aria-checked': String(n.o.on), 'aria-label': conditionSwitch(n.o) });
         sw.addEventListener('pointerdown', e => e.stopPropagation());
         sw.addEventListener('click', e => {
           e.stopPropagation?.();
@@ -2003,7 +1749,7 @@ function workflowEditor(host, state, changed, opts = {}) {
         const pair = rosterPairs(state.parts).find(p => p.agents.length === n.o.agents.length && p.agents.every(a => n.o.agents.includes(a)));
         box = el('div', { class: 'wf-node wf-cond' }, el('div', { class: 'wf-row1' }, el('span', { class: 'wf-q' }, el('b', { text: 'offered' }), wordsOf(n.o)), sw), el('div', { class: 'wf-pair', text: pair ? pair.label : n.o.agents.length > 1 ? `offered together (${n.o.agents.length})` : '' }), port('top'), port('out'), dismiss(n, 'this condition'));
       } else if (n.kind === 'skill') {
-        const sw = el('button', { type: 'button', class: 'wf-sw', role: 'switch', 'aria-checked': String(n.k.on), 'aria-label': 'skill on or off' });
+        const sw = el('button', { type: 'button', class: 'wf-sw', role: 'switch', 'aria-checked': String(n.k.on), 'aria-label': skillSwitch(n.k) });
         sw.addEventListener('pointerdown', e => e.stopPropagation?.());
         sw.addEventListener('click', e => {
           e.stopPropagation?.();
@@ -2870,7 +2616,7 @@ function workflowEditor(host, state, changed, opts = {}) {
       const o = n.o;
       const st = stageById(o.stage);
       return [
-        el('div', { class: 'wf-inspect-head' }, el('h2', { text: 'Condition' }), toggle(o.on, v => (o.on = v), 'condition on or off')),
+        el('div', { class: 'wf-inspect-head' }, el('h2', { text: 'Condition' }), toggle(o.on, v => (o.on = v), `Inspect: ${conditionSwitch(o)}`)),
         el('p', { class: 'vl-annot', text: `At ${st ? st.name : 'no stage yet: wire a stage\'s bottom port here'}. Offers ${o.agents.length ? o.agents.join(' and ') : 'nothing yet'}${o.agents.length > 1 ? ', together' : ''}.` }),
         withTip(field('When they are offered', pickList(Object.entries(WF_WHEN_LABELS), o.when, v => setWhen(o, v), 'when')), 'The work these lenses are offered for. On the sensitive route: only once you take the route.'),
         ...(o.when === 'tiers' ? [tierChips(o)] : []),
@@ -2894,7 +2640,7 @@ function workflowEditor(host, state, changed, opts = {}) {
           : 'Present in the scanned setup.';
       const rk = st ? skillRunKind(state, st.id, k, workTier(), ui.work.route, pb.id) : null;
       return [
-        el('div', { class: 'wf-inspect-head' }, el('h2', { text: 'Skill' }), toggle(k.on, v => (k.on = v), 'skill on or off')),
+        el('div', { class: 'wf-inspect-head' }, el('h2', { text: 'Skill' }), toggle(k.on, v => (k.on = v), `Inspect: ${skillSwitch(k)}`)),
         el('p', { class: 'vl-annot', text: `At ${st ? st.name : "no stage yet: wire a stage's bottom port here"}.` }),
         ...skillPicker(k),
         ...commandField(k),
@@ -3294,7 +3040,7 @@ function boot() {
         el('ol', { class: 'wf-orient-steps' },
           step('01', 'Pick a workflow', 'Switch playbooks below or ask chat'),
           step('02', 'Check Skills & trace', 'Review Skills or toggle Step-by-step'),
-          step('03', 'Export & dry-run', 'Save files, then dry-run install'),
+          step('03', 'Send & dry-run', 'Your agent saves it, then dry-runs the install'),
         ),
         dismissOrientBtn,
       ),
@@ -3412,10 +3158,9 @@ function boot() {
   function renderActions() {
     // The scheme toggle is static markup in the header; it moves into the row with the others.
     const scheme = $('scheme-toggle');
-    const exporter = chip('Export', true, () => {
-      renderOutput();
-      showDialog('export');
-    });
+    // data-send: Brigade lets only a person press it, never an agent.
+    const sender = chip('Send to your agent', true, () => sendSetup(sender));
+    sender.setAttribute('data-send', '');
     const tourStart = el('button', { type: 'button', class: 'vl-tool-chip vl-tool-chip--ghost', 'data-vl-tour-start': '' }, 'Take the tour');
     lastSkillsLbl = skillsBtnLabel();
     skillsChipBtn = chip(lastSkillsLbl, false, () => openSkills(), 'vl-tool-chip--ghost');
@@ -3442,7 +3187,7 @@ function boot() {
         advToggle.className = `vl-tool-chip${advancedOpen ? '' : ' vl-tool-chip--ghost'}`;
       },
     }, 'Advanced');
-    $('actions').replaceChildren(everyday, advToggle, advGroup, tourStart, el('span', { id: 'reset', class: 'chips' }), el('span', { class: 'actions-sep', 'aria-hidden': 'true' }), scheme, exporter);
+    $('actions').replaceChildren(everyday, advToggle, advGroup, tourStart, el('span', { id: 'reset', class: 'chips' }), el('span', { class: 'actions-sep', 'aria-hidden': 'true' }), scheme, sender);
     renderReset();
   }
 
@@ -3825,7 +3570,7 @@ function boot() {
         cell('Usage pause', state.usage === PACT.setting.off ? 'Off' : Number.isInteger(state.usage) ? `${state.usage}%` : '—'),
         cell('Parts differing from the default', `${edits} of ${PACT.editable.length}`),
         ...(pbEdits ? [cell('Playbooks edited', `${pbEdits} ${pbEdits === 1 ? 'playbook' : 'playbooks'} edited`)] : []),
-        cell('Files to save', String(buildFiles(state).length)),
+        cell('Files to send', String(buildFiles(state).length)),
         cell('State', stamp),
       ),
     );
@@ -4205,7 +3950,7 @@ function boot() {
     };
     const kept = Object.keys(PRESET_PARTS).filter(k => !Object.hasOwn(chosen.parts, k)).map(k => PRESET_PARTS[k]);
     $('presets').replaceChildren(el('div', { class: 'vl-tool-sheet' },
-      head(`Take from ${chosen.title}. Each ticked section replaces yours; open one to see what it holds, and read its agent files before you save.${takeNote(chosen)}${chosen.droppedRetired ? ' Note: this file named an agent the pact retired, and the page took the name out. Check its lens offers, lens rows, qualities and agent files.' : ''}${chosen.droppedRetiredSetting ? ` Note: this file set ${chosen.droppedRetiredSetting}, which the pact retired; the page dropped it.` : ''}`),
+      head(`Take from ${chosen.title}. Each ticked section replaces yours; open one to see what it holds, and read its agent files before you send.${takeNote(chosen)}${chosen.droppedRetired ? ' Note: this file named an agent the pact retired, and the page took the name out. Check its lens offers, lens rows, qualities and agent files.' : ''}${chosen.droppedRetiredSetting ? ` Note: this file set ${chosen.droppedRetiredSetting}, which the pact retired; the page dropped it.` : ''}`),
       el('section', { class: 'vl-tool-bar vl-tool-bar--stack' },
         el('div', { class: 'accs' },
           ...Object.keys(chosen.parts).map(k => {
@@ -4559,82 +4304,49 @@ function boot() {
     );
   }
 
-  /**
-   * This page's last save into each folder: the two files as written, and what config.json went over. Kept out of `state`, so Reset leaves it.
-   * @type {{ dir: FileSystemDirectoryHandle, config: string, over: string | null, builder: string | null }[]}
-   */
-  const saves = [];
+  // This opening of the page: the save script tells a second send from a first one by it.
+  const page = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+  let shownText = ''; // the setup, when neither the chat nor the clipboard took it
 
-  async function saveToFolder(files) {
-    let dir;
-    try {
-      dir = await /** @type {PickerWindow} */ (window).showDirectoryPicker({ id: 'pact-config', mode: 'readwrite' });
-    } catch (e) {
-      if (e && e.name === 'AbortError') return setStatus('Save cancelled. Nothing was written.', '');
-      return setStatus('The folder could not be opened. Use the download buttons instead.', 'error');
-    }
-    // The folder's tier keys follow the tiers as last saved there.
-    let last = await lastSaveIn(dir, saves);
-    const kept = await keepFolderKeysIn(dir, files, changesOf(state), touchedAgents(state), touchedSettings(state), last);
-    if (kept.refuse) return setStatus(kept.refuse, 'error');
-    files = kept.files;
-    const unknown = unknownInFolder(state, files);
-    if (unknown) return setStatus(unknown, 'error');
-    // The four parts' keys go into the folder's builder.json, so a rebuilt page reloads them (#262, D9).
-    let existing = null;
-    try {
-      existing = await (await (await dir.getFileHandle('builder.json')).getFile()).text();
-    } catch (e) {
-      if (!e || e.name !== 'NotFoundError') return setStatus('The folder\'s builder.json could not be read, so nothing was written.', 'error');
-    }
-    const b = builderWith(existing, state);
-    if (b.refuse) return setStatus(b.refuse, 'error');
-    if (b.text) files = [...files, { path: 'builder.json', text: b.text }];
-    // PACT-169: the folder's config.json and builder.json are kept beside them as .bak before a save writes over them.
-    let existingConfig = null;
-    try {
-      existingConfig = await (await (await dir.getFileHandle('config.json')).getFile()).text();
-    } catch (e) {
-      if (!e || e.name !== 'NotFoundError') return setStatus('The folder\'s config.json could not be read, so nothing was written.', 'error');
-    }
-    const tied = existingConfig === null ? [] : tiedSections(existingConfig, sectionsToSave(state));
-    files = [...(existingConfig === null ? [] : [{ path: 'config.json.bak', text: existingConfig }]), ...(existing === null || !b.text ? [] : [{ path: 'builder.json.bak', text: existing }]), ...files];
-    const since = changedSince(last, existingConfig, existing);
-    // An agent file goes in ~/.claude/agents, outside the picked folder, so a save leaves it to its download button.
-    const own = files.filter(f => !f.agent);
-    const agentCount = files.length - own.length;
-    try {
-      for (const f of own) {
-        const segs = f.path.split('/');
-        let d = dir;
-        for (const s of segs.slice(0, -1)) d = await d.getDirectoryHandle(s, { create: true });
-        const handle = await d.getFileHandle(segs[segs.length - 1], { create: true });
-        const w = await handle.createWritable();
-        await w.write(f.text);
-        await w.close();
-        // Noted file by file, so a save that fails part way leaves the next one right.
-        if (f.path === 'config.json') {
-          if (!last) saves.push((last = { dir, config: '', over: null, builder: existing }));
-          Object.assign(last, { config: f.text, over: kept.over });
-        } else if (f.path === 'builder.json' && last) last.builder = f.text;
+  /** Send the setup to the chat; with no link, or when it isn't taken, copy it; when copying fails, show it. */
+  async function sendSetup(button) {
+    shownText = '';
+    setStatus('', '');
+    if (!problems(state).some(f => f.level === 'error')) {
+      button.disabled = true;
+      try {
+        const text = await setupText(state, page);
+        if (await linkTook(text)) setStatus('Sent to your agent.', 'ok');
+        else if (await copied(text)) setStatus('Copied. Paste it in the chat.', 'ok');
+        else {
+          shownText = text;
+          setStatus('This browser would not copy it. Copy the text below, all of it, and paste it in the chat.', 'error');
+        }
+      } finally {
+        button.disabled = false;
       }
-    } catch {
-      return setStatus(`Saving failed part way. Check the folder before you install.${since}`, 'error');
     }
-    const where = dir.name === '.pact' ? '' : ` The installer reads the folder named .pact in your home folder; this one is "${dir.name}", so move the files there.`;
-    const agents = agentCount ? ` Download ${agentCount === 1 ? 'the agent file' : `the ${agentCount} agent files`} into ~/.claude/agents.` : '';
-    const tiedNote = tied.length ? ` Now follows the pact's default: ${tied.join(', ')}.` : '';
-    setStatus(`Saved ${own.length} file${own.length === 1 ? '' : 's'}.${since}${tiedNote}${where}${agents} Next, run the install's dry run.`, 'ok');
+    showDialog('export');
+    if (shownText) /** @type {HTMLTextAreaElement} */ ($('setup-text')).select();
   }
 
-  function download(f) {
-    const url = URL.createObjectURL(new Blob([f.text], { type: 'application/octet-stream' }));
-    const a = el('a', { download: f.path.split('/').pop() });
-    a.href = url;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  async function linkTook(text) {
+    const link = /** @type {LinkedWindow} */ (window).pageLink;
+    if (!link?.on) return false;
+    try {
+      return (await link.send(text)) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function copied(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   function renderOutput() {
@@ -4646,36 +4358,24 @@ function boot() {
     renderReset();
     const found = problems(state);
     const errors = found.filter(f => f.level === 'error');
-    const files = buildFiles(state);
-    const canPick = typeof /** @type {PickerWindow} */ (window).showDirectoryPicker === 'function' && window.isSecureContext;
-    const save = chip('Save to a folder', !errors.length && canPick, () => saveToFolder(files));
-    if (errors.length || !canPick) save.disabled = true;
-
     const notes = [
+      ...(errors.length ? [el('li', { class: 'vl-callout vl-callout--caution', text: 'Nothing was sent. Fix what is marked Fix, then send again.' })] : []),
       ...found.map(f => el('li', { class: 'vl-callout vl-callout--caution', text: `${f.level === 'error' ? 'Fix' : 'Check'} · ${f.where} · ${f.text}` })),
     ];
-    // A builder file's skill sources reach config.json with no view of their own, so Export names each before Save.
-    if (state.skills.length) notes.push(el('li', { class: 'vl-callout vl-callout--caution', text: `Check · skills · this configuration names skill sources, which nothing fetches: ${state.skills.map(s => `${s.repo} at ${String(s.commit).slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ')}. Save them only if you chose them.` }));
-    // PACT-169: what a save would write, named against the default configuration it takes as its base.
+    // A builder file's skill sources reach config.json with no view of their own, so the dialog names each.
+    if (state.skills.length) notes.push(el('li', { class: 'vl-callout vl-callout--caution', text: `Check · skills · this configuration names skill sources, which nothing fetches: ${state.skills.map(s => `${s.repo} at ${String(s.commit).slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ')}. Install them only if you chose them.` }));
+    // PACT-169: what the setup holds, named against the default configuration it takes as its base.
     const differ = sectionNames(sectionsToSave(state));
     if (status.text) notes.push(el('li', { class: `vl-callout${status.level === 'error' ? ' vl-callout--caution' : status.level === 'ok' ? ' vl-callout--normal' : ''}`, text: status.text }));
     if (!notes.length) notes.push(el('li', { class: 'vl-callout vl-callout--normal', text: 'Nothing to fix here. The installer still checks everything.' }));
-    notes.push(el('li', { class: 'vl-callout vl-callout--normal', text: differ.length ? `Differs from the pact's default: ${differ.join(', ')}. A save writes these; every other part follows the default.` : "Matches the pact's default: a save writes no part, and every part follows the default." }));
+    notes.push(el('li', { class: 'vl-callout vl-callout--normal', text: differ.length ? `Differs from the pact's default: ${differ.join(', ')}. Your setup holds these; every other part follows the default.` : "Matches the pact's default: your setup holds no part, and every part follows the default." }));
 
-    const fileViews = files.map(f => {
-      const into = f.agent ? '~/.claude/agents/' : `~/.pact/${f.path.split('/').slice(0, -1).join('/')}${f.path.includes('/') ? '/' : ''}`;
-      const btn = chip(`Download ${f.path.split('/').pop()}`, false, () => download(f), 'vl-tool-chip--ghost');
-      if (errors.length) btn.disabled = true;
-      return el('div', {}, el('div', { class: 'file-head' }, el('span', { class: 'section-title', text: f.path }), el('span', { class: 'vl-annot', text: `goes in ${into}` }), btn), el('pre', { class: 'vl-tool-code', text: f.text }));
-    });
-
+    const box = el('textarea', { id: 'setup-text', class: 'vl-textarea', readonly: '', rows: '8', 'aria-label': 'Your setup' });
+    box.value = shownText;
     $('output').replaceChildren(
-      el('div', { class: 'slot-bar' }, el('h2', { class: 'section-title', text: 'Save' }), save),
-      el('p', { class: 'vl-annot', text: canPick
-        ? `Save writes these files into the folder you pick: choose your pact folder (~/.pact). It replaces config.json and any block file of the same name, leaving each agent file to its download button, and keeping any commands and commandsOff lists config.json already holds unless you set the commands under Settings, and a tools list the same way. It keeps config.json\'s harnesses too, applying what you changed under Agents, and each setting you did not change. ${DOWNLOAD_NOTE} ${AGENTS_NOTE} Then run the install script\'s dry run and read its Configuration block.`
-        : `This browser has no folder picker, so save each file with its download button and put it where it says. ${DOWNLOAD_NOTE} ${AGENTS_NOTE} Then run the install script\'s dry run and read its Configuration block.` }),
       el('ul', { class: 'callouts' }, ...notes),
-      el('div', { class: 'files' }, ...fileViews),
+      ...(shownText ? [box] : []),
+      el('p', { class: 'vl-annot', text: 'Your agent saves the setup into ~/.pact and shows you the install\'s dry run. Nothing takes effect until you say to install.' }),
     );
   }
 
@@ -4687,12 +4387,12 @@ function boot() {
   renderOutput();
   {
     const notes = [];
-    if (PACT.droppedRetired) notes.push('The saved file named an agent the pact retired, and the page took the name out of its lens offers, lens rows, qualities and agent files. Check them before you save.');
+    if (PACT.droppedRetired) notes.push('The saved file named an agent the pact retired, and the page took the name out of its lens offers, lens rows, qualities and agent files. Check them before you send.');
     // #564: a saved file that still sets a retired key loses it, and a save never writes it.
     if (PACT.droppedRetiredSetting) notes.push(`The saved file sets ${PACT.droppedRetiredSetting}, which the pact retired; the page dropped it, and a save does not write it.`);
     if (notes.length) setStatus(notes.join(' '), '');
   }
-  // The canvas is the page; Settings and Export open from the head.
+  // The canvas is the page; Settings and what a send says open from the head.
   $('export-close').replaceChildren(closeX('export'));
   editor = workflowEditor($('wf'), state, () => renderOutput(), {
     openEfforts: () => {

@@ -175,6 +175,7 @@ Before you change or replace a decision, read [When a decision changes](../agent
 - [0237](0237-one-agents-panel-sets-every-model-and-effort.md) — **One Agents panel sets every model and effort.** Scriptorium has one control for each, a tier has a light effort, and a save keeps what the page doesn't edit. Read before adding a model or effort control, or a key the page saves.
 - [0238](0238-each-shared-list-has-one-home.md) — **Each shared list has one home.** A list, value or pattern that two of the gate's scripts use is declared once and imported; the two readings of which file installs where stay apart. Read before adding a list the installer and seam A both use, or a test that compares two copies.
 - [0239](0239-the-installers-decisions-are-cut-by-job.md) — **The installer's decisions are cut by job.** One module for each job in `gates/install-*.mts`, over `gates/install-core.mts`, which holds what they share; the modules import one another in one direction only. The runner's `main()` is a list of stages. Read before adding a decision or a stage to the install, or a module beside its core.
+- [0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md) — **The Scriptorium page sends its setup to the agent.** One button sends the setup to the chat or copies it; `builder/save.mts` checks its hash and writes it into `~/.pact`, and an agent file only on a yes. Read before giving the page another way out, or changing what a save writes.
 
 ## Deleted
 

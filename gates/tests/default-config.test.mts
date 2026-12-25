@@ -13,6 +13,7 @@ import vm from 'node:vm';
 import { buildPage, checkBuilder } from '../../builder/build.mts';
 import { DEFAULT_DIR_REL, DEFAULT_PRESET_REL, defaultFiles, defaultUpToDate } from '../../builder/default-config.mts';
 import { skillsProblems } from '../../builder/parts.mjs';
+import { builderWith } from '../../builder/save-core.mts';
 import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mts';
 import { runCore } from './gate-run.mts';
 import { SENSITIVE_OWN } from '../shared.mts';
@@ -254,8 +255,8 @@ test('the page loads a builder file\'s skills, and saves them unchanged in build
   const file = join(dir, 'builder.json');
   writeFileSync(file, JSON.stringify({ schema: 1, skills: SKILLS }));
   assert.deepEqual(checkBuilder(REPO, file).refusals, []);
-  const out = onPage(buildPage(REPO, PAGE, file), `(() => { const s = initialState(); return { kept: JSON.parse(builderWith(null, s).text).skills, config: JSON.parse(buildFiles(s).find(f => f.path === 'config.json').text).skills, problems: problems(s) }; })()`);
-  assert.deepEqual(out.kept, SKILLS);
+  const out = onPage(buildPage(REPO, PAGE, file), `(() => { const s = initialState(); return { half: builderHalf(s), files: buildFiles(s), config: JSON.parse(buildFiles(s).find(f => f.path === 'config.json').text).skills, problems: problems(s) }; })()`);
+  assert.deepEqual(JSON.parse(builderWith(null, out.half, out.files).text).skills, SKILLS);
   assert.deepEqual(out.config, SKILLS);
   assert.deepEqual(out.problems, []);
 });

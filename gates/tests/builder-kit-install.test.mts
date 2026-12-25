@@ -7,12 +7,14 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { saverPath } from '../../builder/build.mts';
+import { SHELLS } from './page-save.mts';
 import { applyBound, home, install, listTree, makeRepo, passed, refused } from './install-harness.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const SCRIPTORIUM = ['---', 'description: Build your pact configuration.', 'disable-model-invocation: true', '---', '', 'Build the page.', ''].join('\n');
-const KIT_FROM_REPO = ['builder/build.mts', 'builder/parts.mjs', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'builder/presets', 'examples/pact-config/builder.json', 'docs/brand/scriptorium/scriptorium-mark.svg'];
+const KIT_FROM_REPO = ['builder/build.mts', 'builder/parts.mjs', 'builder/save.mts', 'builder/save-core.mts', 'builder/scriptorium.html', 'builder/scriptorium.mjs', 'builder/presets', 'examples/pact-config/builder.json', 'docs/brand/scriptorium/scriptorium-mark.svg'];
 
 /** A repo holding the builder and the scriptorium command, with `more` run after. */
 function repoWithKit(t, more?) {
@@ -54,6 +56,15 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const page = readFileSync(out, 'utf8');
   assert.match(page, /<title>Scriptorium<\/title>/);
+  // PACT-154 P9: the setup's own command, as the page built at the kit's fixed place writes it, saves from the kit.
+  assert.equal(saverPath(kit, h), '$HOME/.pact/builder/builder/save.mjs');
+  for (const [shell, args] of SHELLS) {
+    const setup = join(work, 'setup.json');
+    writeFileSync(setup, JSON.stringify({ scriptorium: 1, page: shell, files: [{ path: 'config.json', text: '{"schema":1}\n' }], changes: { harnesses: { remove: [], take: {}, models: {}, add: {}, agentModels: {} }, startingInstall: [], agents: {}, settings: [] }, builder: { parts: {}, models: [], skills: [] } }));
+    const saved = spawnSync(shell, [...args, `node "${saverPath(kit, h)}" "${setup}"`], { encoding: 'utf8', env: { ...env, HOME: h, USERPROFILE: h }, cwd: work });
+    assert.equal(saved.status, 0, `${shell}: ${saved.stdout}${saved.stderr}`);
+    assert.equal(JSON.parse(readFileSync(join(h, '.pact', 'last-setup.json'), 'utf8')).page, shell);
+  }
   // #464 T8 C5: the page shows the kit's own text.
   const { pactText } = JSON.parse(/\/\* pact-data:begin \*\/ ([\s\S]*?) \/\* pact-data:end \*\//.exec(page)[1]);
   const fromRepo = rel => readFileSync(join(repo, ...rel.split('/')), 'utf8');

@@ -59,7 +59,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CLEANER_ASK, CLEANER_DENY, CONFIG_REL, DEFAULT_CONFIG_DIR, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mts';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mts';
@@ -392,6 +392,21 @@ function harnessData(root, src) {
 }
 
 /**
+ * The save script beside this builder, as a setup's command names it: from
+ * $HOME, which PowerShell and a POSIX shell both expand in quotes, or as a full
+ * path when `root` is outside `home`. Null when a shell would read the path
+ * as more than a path, so the page names the installed kit's script.
+ */
+export function saverPath(root: string, home: string): string | null {
+  const script = join(root, 'builder', `save${ending(root)}`);
+  const real = (p: string) => (existsSync(p) ? realpathSync.native(p) : p);
+  const rel = relative(real(home), real(script));
+  const inHome = !isAbsolute(rel) && !rel.startsWith('..');
+  const path = (inHome ? rel : resolve(script)).replaceAll(sep, '/');
+  return /["$`\\!]/.test(path) ? null : inHome ? `$HOME/${path}` : path;
+}
+
+/**
  * What this machine's pact folder says, read only for the page
  * at its fixed path: the config's harnesses, agents, settings, commands and tools, and the rows
  * the install dry run would list. Returns { data, findings }; what the
@@ -471,6 +486,7 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
     : null;
   return {
     data: {
+      saver: saverPath(root, home),
       harnesses: { ...(described.install ? { install: described.install } : {}), ...(own.length ? { own } : {}) },
       agents,
       // Single values only: the page takes each it knows, and only in the shape the installer takes.

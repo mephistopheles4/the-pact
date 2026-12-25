@@ -17,7 +17,7 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 - [Skills and their status](#skills-and-their-status)
 - [Playbooks of your own](#playbooks-of-your-own)
 - [Sensitive work as settings](#sensitive-work-as-settings)
-- [Saving](#saving)
+- [Sending your setup](#sending-your-setup)
 - [What the page keeps and sends](#what-the-page-keeps-and-sends)
 
 <!-- /toc -->
@@ -25,9 +25,9 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 ## Around the page
 
 - **Everyday:** Skills, Commands and Presets sit at the top. A preset fills the
-  page with a saved setup, and nothing is written until you save.
+  page with a saved setup, and nothing is written until you send it.
 - **Advanced:** Settings, Agents and The pact are folded behind the Advanced button.
-- Beside them are a tour, Reset, the light and dark switch, and Export.
+- Beside them are a tour, Reset, the light and dark switch, and Send to your agent.
 - **The short guide** under the header goes away with Dismiss and comes back with
   Show guide, or when you reload the page.
 
@@ -63,7 +63,7 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 - **What a saved configuration holds beyond this** still loads, shows and is saved
   as it was: a tier with no plan, a tier on a model of its own, one agent's model in
   one app, or an effort for an app the page doesn't know. Each shows with a button or a
-  menu that ends it. An effort for an unknown app has to go before you save to a folder:
+  menu that ends it. An effort for an unknown app has to go before a setup is saved:
   take it out, or add the app. Models listed under `models` in `builder.json` are
   offered in the menus; edit that list in the file.
 - **Agents:** each agent's model, effort, prompt and tools. Below them are the lens
@@ -134,23 +134,32 @@ every playbook with a `Sensitive route` column. A saved playbook never holds the
 so a label you change later still reaches it. The key's fields and limits are in
 [Updating later](install.md#updating-later).
 
-## Saving
+## Sending your setup
 
-1. **Export** shows the configuration and agent files a save would write, with
-   anything to fix first. A save to a folder also updates `builder.json`.
-2. **Save to a folder** writes them into the folder you pick: choose `~/.pact`. In
-   a browser with no folder picker, download each file and put it where the page
-   says. Agent files are always downloads, for `~/.claude/agents`.
-3. **Run the install's dry run** and read it
-   ([install](install.md#4-run-the-dry-run-and-read-it)). Nothing takes effect until
-   the install applies.
+1. **Send to your agent** hands your setup to the chat. When your agent opened the
+   page through Grimoire, it arrives there. Otherwise the page copies it, and you
+   paste it into the chat; if the browser won't copy, the page shows the text for you to
+   copy. If something needs a fix first, the page lists it and sends nothing.
+2. **Your agent saves it.** It says what the setup changes, then runs the kit's script,
+   `~/.pact/builder/builder/save.mjs`, which writes `config.json`, `blocks/` and
+   `builder.json` into `~/.pact` and prints each changed line.
+3. **An agent file waits for your yes.** It goes in `~/.claude/agents`, where every
+   session reads it at once, with no install. Your agent shows you each one first. The file
+   it replaces is kept as `<name>.md.bak`.
+4. **Your agent runs the install's dry run** and shows it to you
+   ([install](install.md#4-run-the-dry-run-and-read-it)). Nothing else takes effect until
+   you say to install.
+
+The setup carries a hash, so the script refuses one that changed on the way. It
+also refuses a file outside those places, and says what to do next each time.
 
 A save writes `"base": "default"` and only the parts that differ from the pact's
-default, so every other part follows the default as it changes. Into a folder, it
+default, so every other part follows the default as it changes. It
 keeps the settings, commands, tools, decision model, harnesses and agent settings you
 didn't change, and copies the old `config.json` and `builder.json` to `.bak` files. It
 writes nothing when it can't read the `config.json` there. If either file changed since this
-page last saved it, the page says what it wrote over.
+page's last save, it says what it wrote over. It remembers that save in
+`~/.pact/last-setup.json`, so a change you send, undo and send again leaves nothing behind.
 
 **A save does not keep these:**
 
@@ -159,15 +168,22 @@ page last saved it, the page says what it wrote over.
 - **`edits` and `workflows` you wrote by hand** since the page was built. Build the
   page again first.
 
-A downloaded `config.json` holds the settings and agent settings the page shows, and
-never reads your file. Before you put it in place, copy across your `commands`,
-`commandsOff`, `tools`, `decision-model` and `harnesses`, or the next install goes
-without them. If the page isn't the one `/pact:scriptorium` built, it doesn't know your
-`settings` and `agents` either: copy those too.
+**To save one yourself,** put the copied text in a file and run this, with `NODE_OPTIONS` cleared:
+
+```sh
+node "$HOME/.pact/builder/builder/save.mjs" <setup file>
+```
+
+`--agent <name>` writes that agent's file alone, and `--home <path>` stands in for your
+home folder, for a practice run.
 
 ## What the page keeps and sends
 
-It sends nothing: its content policy refuses every connection. It keeps none of
-your choices either, so reload before you save and they are gone. The browser
+Its content policy refuses every connection, and it sends nothing until you press
+Send to your agent. Sending or pasting puts the setup in the chat, so your model's provider
+gets it: your settings, the parts you changed, your agents' prompts and the names of the
+skills you put on a stage. A copied setup may also sync with your clipboard to your other devices.
+
+The page keeps none of your choices, so reload before you send and they are gone. The browser
 remembers only the light or dark choice and the panel sizes. The file itself holds
 your skill, command and agent lists in plain text, so keep it out of any repo.
