@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { BANNED_SETTINGS } from '../shared.mts';
 import { gateCode } from './gate-files.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import * as io from '../install-io.mts';
 import { depsRequire } from '../../pact/deps-load.mts';
 import { tempDir } from './tree.mts';

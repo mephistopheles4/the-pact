@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-hQhDNa8NT3rcZLANsQXDyaEMQn8HvNGxjaReVRkFSNQ='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-mulEzuVjeVwvl7EaPSawqv/iaxODQ/IYlqmm71zloNM='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4716,69 +4716,16 @@ function builtParts(h, tables = TOOL_TABLES) {
   const agents = Boolean(h.agents) && (h.agents.format !== "antigravity-md" || Object.keys(tables["antigravity-md"] ?? {}).length > 0);
   return { rules: true, agents, commands: Boolean(h.commands), skills: Boolean(h.skills), settings: h.id === "claude" && h.hooks?.format === "claude", guard: GUARD_FORMATS.includes(h.hooks?.format), search: agents && h.agents.format === "antigravity-md" };
 }
-var USAGE_SCRIPT_REL = `${HOOKS_DEST}usage-pause.mjs`;
-var LAUNCH_FAILED = "The pact's guard failed (launch); run the pact's dry run.";
-var LAUNCH_ANSWERS = /* @__PURE__ */ Object.freeze({
-  // Claude Code reads PreToolUse hookSpecificOutput on stdout with exit 0.
-  claude: [`echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The pact's guard could not start; run the pact's dry run."}}`, "exit /b 0"],
-  // Codex blocks on exit 2 with a reason, so 2 passes through.
-  codex: ["if %ERRORLEVEL% EQU 2 exit /b 2", `echo ${LAUNCH_FAILED}>&2`, "exit /b 2"],
-  // Antigravity's documentation says a non-zero exit lets the call through, so the denial is its JSON answer.
-  antigravity: [`echo {"decision":"deny","reason":"${LAUNCH_FAILED}"}`, "exit /b 0"]
-});
-var LAUNCH_ANSWERS_NODE = /* @__PURE__ */ Object.freeze({
-  ...LAUNCH_ANSWERS,
-  claude: [`echo {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The pact's guard could not start; run the pact's dry run. After a Node upgrade or move, run the install's apply from your own terminal."}}`, "exit /b 0"]
-});
-var BLOCK_ON_FAILURE = ["onFailure", "block"];
-var shape = (o) => /* @__PURE__ */ Object.freeze({ ...o, path: /* @__PURE__ */ Object.freeze(o.path), more: /* @__PURE__ */ Object.freeze(o.more) });
-var HOOK_SHAPES = /* @__PURE__ */ Object.freeze({
-  "guard.codex": shape({ format: "codex", path: ["hooks", "PreToolUse"], matcher: "^Bash$", more: [["statusMessage", "pact-guard"], BLOCK_ON_FAILURE], name: "pact-guard", script: "codex.mjs" }),
-  "guard.antigravity": shape({ format: "antigravity", path: ["pact-guard", "PreToolUse"], matcher: "run_command|manage_task|send_command_input", more: [], name: "pact-guard", script: "antigravity.mjs" }),
-  // Legacy drop-only usage.* entries MUST stay ahead of session.* so guardMerge drops them before checking `others`.
-  "usage.codex.UserPromptSubmit": shape({ format: "codex", path: ["hooks", "UserPromptSubmit"], matcher: null, more: [["statusMessage", "pact-usage"]], name: "pact-usage", script: "run.mjs" }),
-  "usage.codex.PostToolUse": shape({ format: "codex", path: ["hooks", "PostToolUse"], matcher: null, more: [["statusMessage", "pact-usage"]], name: "pact-usage", script: "run.mjs" }),
-  "usage.antigravity.PreInvocation": shape({ format: "antigravity", path: ["pact-usage", "PreInvocation"], matcher: null, more: [], name: "pact-usage", script: "run.mjs", flat: true }),
-  "session.codex.UserPromptSubmit": shape({ format: "codex", path: ["hooks", "UserPromptSubmit"], matcher: null, more: [["statusMessage", "pact-hooks"]], name: "pact-hooks", script: "run.mjs" }),
-  "session.codex.PostToolUse": shape({ format: "codex", path: ["hooks", "PostToolUse"], matcher: null, more: [["statusMessage", "pact-hooks"]], name: "pact-hooks", script: "run.mjs" }),
-  "session.codex.Stop": shape({ format: "codex", path: ["hooks", "Stop"], matcher: null, more: [["statusMessage", "pact-handoff"]], name: "pact-handoff", script: "run.mjs" }),
-  "session.codex.SessionStart": shape({ format: "codex", path: ["hooks", "SessionStart"], matcher: "compact", more: [["statusMessage", "pact-handoff"]], name: "pact-handoff", script: "run.mjs" }),
-  "session.antigravity.PreInvocation": shape({ format: "antigravity", path: ["pact-hooks", "PreInvocation"], matcher: null, more: [], name: "pact-hooks", script: "run.mjs", flat: true }),
-  "session.antigravity.Stop": shape({ format: "antigravity", path: ["pact-hooks", "Stop"], matcher: null, more: [], name: "pact-hooks", script: "run.mjs", flat: true }),
-  "usage.antigravity.statusLine": shape({ format: "antigravity", path: ["statusLine"], matcher: null, more: [], name: "pact-statusline", script: "usage-pause.mjs", kind: "statusLine" })
-});
 var GH_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GH_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]);
 var IDENTITY_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "GIT_ASKPASS", ...GH_ENV_KEYS, "GH_APP_AUTH_CONFIG"]);
 var IDENTITY_ENV_RETIRED = /* @__PURE__ */ Object.freeze(["PACT_GH_PROVIDER", "PATH"]);
 var IDENTITY_ENV_KNOWN = /* @__PURE__ */ Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
-var GRANT_NO_PAREN = "[^;&|`$()<>\\r\\n]";
-var GRANT_DQUOTE_CHARS = '"“-‟';
-var GRANT_SQUOTE_CHARS = "'‘-‛";
-var GRANT_SAFE_UNQUOTED = `[^;&|\`$()<>\\r\\n${GRANT_DQUOTE_CHARS}${GRANT_SQUOTE_CHARS}\\\\]`;
-var GRANT_SAFE_DQUOTED = `[^;&|\`$<>\\r\\n${GRANT_DQUOTE_CHARS}\\\\]`;
-var GRANT_SAFE_SQUOTED = `[^;&|\`$<>\\r\\n${GRANT_SQUOTE_CHARS}\\\\]`;
-var GRANT_ARG_BODY = `(?:${GRANT_SAFE_UNQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_UNQUOTED})|"(?:${GRANT_SAFE_DQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_DQUOTED}))*"|'(?:${GRANT_SAFE_SQUOTED}|\\\\(?:\\\\|${GRANT_SAFE_SQUOTED}))*')+`;
-var GRANT_TAIL_BODY = `(?:${GRANT_NO_PAREN}+|${GRANT_ARG_BODY})`;
-var GRANT_TAIL = `${GRANT_TAIL_BODY}$)`;
-var GRANT_GIT_TAIL = `(?:${GIT_NETWORK.join("|")})(?: ${GRANT_TAIL_BODY})?$)`;
-var IDENTITY_OLD_KEY_FOLDER = ".local/share/the-pact-gh-app";
-var IDENTITY_OLD_KEY_STEPS = /* @__PURE__ */ Object.freeze([
-  "NOTE: the old gh-app keys stay in your key stores; remove them only after an agent push and a PR have worked as the app in every harness, and on your own sign-off (docs/agent-identity.md):",
-  "  Windows: Credential Manager, Windows Credentials, Generic Credentials: each item named the-pact/gh-app/<provider>/...",
-  "  macOS: security delete-generic-password -a the-pact -s the-pact/gh-app/<provider>/key, and the same for each the-pact/gh-app/... item Keychain Access lists",
-  "  Linux with a Secret Service: secret-tool clear pact-store the-pact",
-  `  the key folder, where it exists: delete ~/${IDENTITY_OLD_KEY_FOLDER}/`,
-  "  then delete each app's old private key on its GitHub page."
-]);
 var windowsName = (rel) => rel.replace(/\\/g, "/").split("/").map((s) => s.replace(/:.*$/, "").replace(/[. ]+$/, "")).filter(Boolean).join("/").toLowerCase();
 var SECRET_STORES = /^(\.ssh|\.aws|\.gnupg|\.config\/gh)(\/|$)|^(\.claude\.json|\.codex\/auth\.json|\.gemini\/(oauth_creds|google_accounts)\.json|\.git-credentials|\.gitconfig|\.netrc)$|(^|\/)\.credentials[^/]*$/;
 var isSecretStore = (rel) => SECRET_STORES.test(windowsName(rel));
-var CODEX_CONFIG_REL = ".codex/config.toml";
-var SHELL_POLICY_APPLY_LINE = `removed the pact's shell-policy line from ${CODEX_CONFIG_REL}`;
 var CODEX_HANDOFFS_TABLE = "sandbox_workspace_write";
 var CODEX_HANDOFFS_KEY = `${CODEX_HANDOFFS_TABLE}.writable_roots`;
 var CODEX_HANDOFFS_TABLE_KEY = `${CODEX_HANDOFFS_TABLE}.created`;
-var MANIFEST_CAP = 1024 * 1024;
 
 // gates/harnesses.mts
 var KNOWN_REL = "harnesses/known.json";

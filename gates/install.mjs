@@ -84,8 +84,8 @@ const sessionEnv = () => ({
   PACT_INSTALL_CWD: process.cwd(),
 });
 // PACT-287: after an apply with the agent-identity switch on, the runner's last
-// line but one names its providers (core.identityStepMark's words, read with
-// core.IDENTITY_STEP_RE's pattern), and the bootstrap runs the identity step,
+// line but one names its providers (install-identity-core.mts's identityStepMark,
+// read with its IDENTITY_STEP_RE's pattern), and the bootstrap runs the identity step,
 // gates/install-identity.mts from the stage, committed code only, once for each,
 // in order. The step gets the owner's own environment, which gh needs to find
 // their login, less gh's token, host and config keys (and NODE_OPTIONS), with
@@ -96,7 +96,7 @@ const REFRESH_RE = /^IDENTITY: ((?:claude|codex|antigravity)(?:,(?:claude|codex|
 const REFRESH_DROP = /^(GH_TOKEN|GITHUB_TOKEN|GH_HOST|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|GH_DEBUG|DEBUG|GH_CONFIG_DIR|PACT_GH_.*|NODE_OPTIONS|HOME|USERPROFILE)$/i;
 /** @param {string} home */
 const refreshEnv = home => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REFRESH_DROP.test(k))), HOME: home, USERPROFILE: home });
-// The home the runner wrote to: --home as core.parseArgs reads it, each valued option taking the next word.
+// The home the runner wrote to: --home as install-request.mts's parseArgs reads it, each valued option taking the next word.
 const VALUED = ['--commit', '--rendered-hash', '--home', '--review-folder', '--project-folder', '--release'];
 /** @param {string[]} argv */
 function homeOf(argv) {

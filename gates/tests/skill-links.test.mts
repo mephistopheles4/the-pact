@@ -242,9 +242,9 @@ const copying = root => {
 const asWindows = root => {
   const p = join(root, 'gates', 'install-run.mts');
   const s = readFileSync(p, 'utf8');
-  const call = 'core.skillsWanted(taken, on, process.platform)';
+  const call = 'filesPart.skillsWanted(taken, on, process.platform)';
   assert.equal(s.split(call).length, 2);
-  writeFileSync(p, s.replace(call, "core.skillsWanted(taken, on, 'win32')"));
+  writeFileSync(p, s.replace(call, "filesPart.skillsWanted(taken, on, 'win32')"));
 };
 const AG_SKILLS = '.gemini/config/skills';
 const bothHome = t => {

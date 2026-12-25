@@ -121,7 +121,7 @@ test('bootstrap: takes the highest stable tag by number and refuses a 0-tag repo
 
 // PACT-238 R1: the launcher on npm runs releases made after it, so this repo's install takes what 1.1.0 sends.
 test('bootstrap: the installer here takes the arguments the published launcher sends', async () => {
-  const { parseArgs } = await import(pathToFileURL(join(REPO, 'gates', 'install-core.mts')).href);
+  const { parseArgs } = await import(pathToFileURL(join(REPO, 'gates', 'install-request.mts')).href);
   const home = WIN ? 'C:\\home' : '/home/x';
   const dry = parseArgs(['--release', 'v1.1.0', '--fetch', '--home', home], process.platform);
   assert.deepEqual([dry.release, dry.fetch, dry.apply, dry.home], ['v1.1.0', true, false, home]);

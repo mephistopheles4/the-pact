@@ -10,6 +10,10 @@
 // same code and nothing old went without a pair. It exits 1 on an error, when a
 // pair differs, with its lines, and when a script was deleted, or became a link,
 // with nothing to compare it with. An added script has no old version: it is named.
+//
+// When the branch cuts gates/install-core.mts into modules (PACT-451), it also
+// compares the old file with all of them together, and prints `moved: pass` or
+// `moved: fail`, which the exit code leaves out: a cut file always differs.
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -68,6 +72,86 @@ export function pairsOf(nameStatus: string): { pairs: [string, string][]; added:
   return { pairs, added: [...added], unpaired };
 }
 
+// ------------------------------------------------------------ the installer's split (PACT-451)
+
+const SPLIT = 'gates/install-core.mts';
+// The scripts that read the split file as `core`, and now read each new module under a name that ends in Part.
+const READERS = ['gates/install-run.mts', 'gates/install-io.mts', 'gates/install-identity.mts'];
+const isPart = (path: string) => /^gates\/install-[a-z-]+\.mts$/.test(path) && !READERS.includes(path);
+
+/** A script's code as its top-level pieces, each from one declaration's first line to the next's, and its imports apart. */
+async function pieces(script: Script): Promise<{ imports: string[]; code: string[] }> {
+  const all = (await codeOf(script)).split(/^(?=(?:export |import |const |let |var |class |function |async function ))/m).filter(p => p.trim());
+  return { imports: all.filter(p => p.startsWith('import ')).map(p => p.trimEnd()), code: all.filter(p => !p.startsWith('import ')).map(p => p.trimEnd()) };
+}
+const bare = (piece: string) => piece.replace(/^export /, '');
+const nameOf = (piece: string) => /^(?:async )?(?:const|let|var|class|function)\*? ([\w$]+)/.exec(bare(piece))?.[1] ?? piece.slice(0, 40);
+
+/** What each import line takes, as `name from path`; a renamed or a whole-module import keeps its line, which matches no other. */
+const taken = (imports: string[]) => imports.flatMap(line => {
+  const m = /^import \{ ([^}]*) \} from "([^"]+)";$/.exec(line);
+  return m && !/ as /.test(m[1]) ? m[1].split(', ').map(name => ({ name, from: m[2] })) : [{ name: line, from: '' }];
+});
+
+/**
+ * How a file cut into modules differs from its old self: empty in `lines` when every top-level declaration stands exactly
+ * once across `after` with the same code, and each name a module imports is one the old file imported from the same
+ * place, or one of its declarations, taken from the module that holds it. `exported` lists the ones that only gained `export`.
+ */
+export async function movedDifferences(before: Script, after: Script[]): Promise<{ lines: string[]; exported: string[]; count: number }> {
+  const was = await pieces(before);
+  // esbuild renames a local that shares a name with the file's top level, so each module is read with every top-level name
+  // the old file had: the ones it lacks are declared at its end, and those lines dropped again.
+  const names = [...was.code.map(nameOf), ...taken(was.imports).map(t => t.name)];
+  const now = await Promise.all(after.map(async ({ path, text }) => {
+    const { imports, code } = await pieces({ path, text });
+    const has = new Set([...code.map(nameOf), ...taken(imports).map(t => t.name), ...imports.flatMap(l => [...l.matchAll(/ as ([\w$]+)/g)].map(m => m[1]))]);
+    const extra = names.filter(n => !has.has(n)).map(n => `var ${n};`);
+    const whole = await pieces({ path, text: `${text}\n${extra.join('\n')}\n` });
+    return { path, imports, code: whole.code.filter(c => !extra.includes(c)) };
+  }));
+  const lines: string[] = [];
+  const exported: string[] = [];
+  const left = now.flatMap(m => m.code.map(code => ({ code, path: m.path })));
+  const home = new Map<string, string>();
+  for (const code of was.code) {
+    const same = left.filter(p => bare(p.code) === bare(code));
+    if (same.length !== 1) lines.push(`${same.length ? `${same.length} times` : 'not found'}: ${nameOf(code)}`);
+    for (const p of same) left.splice(left.indexOf(p), 1);
+    if (!same.length) continue;
+    home.set(nameOf(code), same[0].path);
+    if (code.startsWith('export ') && !same[0].code.startsWith('export ')) lines.push(`no longer exported: ${nameOf(code)}`);
+    if (!code.startsWith('export ') && same[0].code.startsWith('export ')) exported.push(nameOf(code));
+  }
+  for (const p of left) lines.push(`new in ${p.path}: ${nameOf(p.code)}`);
+  const old = taken(was.imports);
+  for (const m of now) {
+    for (const { name, from } of taken(m.imports)) {
+      const at = home.get(name);
+      const right = at !== undefined ? from === `./${at.split('/').at(-1)?.replace(/\.mts$/, '.mjs')}` : old.some(o => o.name === name && o.from === from);
+      if (!right) lines.push(`imported in ${m.path}, but not as before: ${name}${from ? ` from ${from}` : ''}`);
+    }
+  }
+  return { lines, exported, count: was.code.length };
+}
+
+/** A script with each new module read as `core`: its `…Part` import goes, and every use of that name says `core`. */
+export function asCore({ path, text }: Script): Script {
+  const names: string[] = [];
+  const rest = text.replace(/^import \* as ([a-z]+Part) from '\.\/install-[a-z-]+\.mts';\n/gm, (_, name) => (names.push(name), ''));
+  return { path, text: names.length ? rest.replace(new RegExp(`\\b(?:${names.join('|')})\\.`, 'g'), 'core.') : rest };
+}
+
+/** The installer's split, compared: its own lines, then `moved: pass` or `moved: fail`, or nothing when this branch splits nothing. */
+async function moved(mergeBase: string, head: string, changed: string[], added: string[]): Promise<string[]> {
+  const parts = added.filter(isPart);
+  if (!changed.includes(SPLIT) || !parts.length) return [];
+  const at = (commit: string, path: string): Script => ({ path, text: git('show', `${commit}:${path}`) });
+  const { lines, exported, count } = await movedDifferences(at(mergeBase, SPLIT), [SPLIT, ...parts].map(p => at(head, p)));
+  for (const path of READERS) lines.push(...(await differences(at(mergeBase, path), asCore(at(head, path)))).map(l => `${path}: ${l}`));
+  return [`${SPLIT}: ${count} declarations, now in ${parts.length + 1} files; gained export: ${exported.join(', ') || 'none'}`, ...lines.map(l => `  ${l}`), `moved: ${lines.length ? 'fail' : 'pass'}`];
+}
+
 const git = (...args: string[]): string => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26, windowsHide: true });
 
 async function main([base = 'origin/main', ...rest]: string[]): Promise<boolean> {
@@ -84,6 +168,7 @@ async function main([base = 'origin/main', ...rest]: string[]): Promise<boolean>
   }
   for (const p of added) console.log(`added, not compared: ${p}`);
   for (const p of unpaired) console.log(`not compared (git status and path): ${p}`);
+  for (const l of await moved(mergeBase, head, pairs.map(([, to]) => to), added)) console.log(l);
   const ok = !differ && !unpaired.length;
   if (!ok) console.log('NEXT: undo each difference, and give a renamed script its old name with the ending .mts; or list it with its reason in the pull request.');
   console.log(`RESULT: ${pairs.length - differ} the same, ${differ} differ, ${unpaired.length} not compared`);

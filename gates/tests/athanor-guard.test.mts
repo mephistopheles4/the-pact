@@ -7,7 +7,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, symlinkSync, writeFil
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { REPO } from './text.mts';
 import { read, tempDir, writeTree } from './tree.mts';
 
