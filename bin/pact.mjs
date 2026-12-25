@@ -343,7 +343,7 @@ export async function main({
       const b = spawnSync(process.execPath, [builder, ...(opts.fetch ? ['--fetch'] : []), ...(opts.home === null ? [] : ['--home', home])], { cwd: home, env: run, stdio, windowsHide: true, shell: false });
       if (b.stdout) say(String(b.stdout).trimEnd());
       if (b.status !== 0) return 1;
-      say('Nothing is installed yet. Open the page named above in a browser, save from it into your .pact folder, then run this command again, with the same --home and --main if you gave them, and choose 1 or pass --default: it shows the dry run of what you saved.');
+      say('Nothing is installed yet. Open the page named above in a browser and press Send to your agent. Once your agent has saved the setup into your .pact folder, run this command again, with the same --home and --main if you gave them, and choose 1 or pass --default: it shows the dry run of what was saved.');
       return 0;
     }
     // The default is only the dry run's input: the install keeps an existing ~/.pact/config.json and uses it.

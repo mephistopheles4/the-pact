@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import vm from 'node:vm';
 import { PAGE_REL } from '../../builder/build.mts';
+import { agentOf, savedOver } from '../../builder/save-core.mts';
+import { savedBuilder, savedConfig } from './page-save.mts';
 import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
@@ -15,7 +17,7 @@ const plain = (v: any) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
 /** The page's own functions, run with no document. A state stays the page's own object; anything else is copied out. */
 function logic(page = PAGE): any {
-  const names = ['PACT', 'startState', 'buildFiles', 'keepFolderKeys', 'builderWith', 'changesOf', 'touchedAgents', 'touchedSettings', 'problems', 'receives', 'harnessList', 'addHarness', 'removeHarness', 'setEfforts', 'editTiers', 'addTier', 'removeTier', 'moveTier', 'useColumnModel', 'routeFollows', 'followTier', 'copyEfforts', 'withUndo', 'undoOffer', 'takeBack', 'modelMenu', 'clearAgentModel', 'savedAgentModels', 'effortFixed', 'takePreset', 'presetPicks', 'atStart', 'savedOver', 'setHarnessIn', 'setHarnessModel'];
+  const names = ['PACT', 'startState', 'buildFiles', 'pactKnown', 'builderHalf', 'changesOf', 'touchedAgents', 'touchedSettings', 'problems', 'receives', 'harnessList', 'addHarness', 'removeHarness', 'setEfforts', 'editTiers', 'addTier', 'removeTier', 'moveTier', 'useColumnModel', 'routeFollows', 'followTier', 'copyEfforts', 'withUndo', 'undoOffer', 'takeBack', 'modelMenu', 'clearAgentModel', 'savedAgentModels', 'effortFixed', 'takePreset', 'presetPicks', 'atStart', 'setHarnessIn', 'setHarnessModel'];
   const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
   const got = vm.runInContext(`${script}\n;({ ${names.join(', ')} });`, vm.createContext({ TextEncoder }));
   return Object.fromEntries(Object.entries(got).map(([k, v]: [string, any]) => [k, typeof v !== 'function' ? plain(v) : k === 'startState' ? v : (...a: any[]) => plain(v(...a))]));
@@ -33,14 +35,14 @@ function read(cell: string): Record<string, string> {
   return { model: m[1], ...Object.fromEntries(APPS.map(a => [a, own[a] ?? m[2]])), ...own };
 }
 
-/** Write a page's save into a pact folder, as Save to a folder does; `last` is what the same page remembers of its last save there. */
+/** What a send of `state`, saved, leaves in a pact folder; `last` is the note of the same page's last save there. */
 function save(lib: any, state: any, folder: Record<string, string>, last: any = {}): Record<string, string> {
-  const over = lib.savedOver(folder['config.json'] ?? null, last);
-  const kept = lib.keepFolderKeys(lib.buildFiles(state), over, lib.changesOf(state), lib.touchedAgents(state), lib.touchedSettings(state));
+  const over = savedOver(folder['config.json'] ?? null, last);
+  const kept = savedConfig(lib, lib.buildFiles(state), over, lib.changesOf(state), lib.touchedAgents(state), lib.touchedSettings(state));
   assert.equal(kept.refuse, undefined);
   Object.assign(last, { config: kept.files[0].text, over });
-  const builder = lib.builderWith(folder['builder.json'] ?? null, state);
-  return { ...folder, ...Object.fromEntries(kept.files.filter((f: any) => !f.agent).map((f: any) => [f.path, f.text])), ...(builder.text ? { 'builder.json': builder.text } : {}) };
+  const builder = savedBuilder(lib, folder['builder.json'] ?? null, state);
+  return { ...folder, ...Object.fromEntries(kept.files.filter((f: any) => agentOf(f.path) === null).map((f: any) => [f.path, f.text])), ...(builder.text ? { 'builder.json': builder.text } : {}) };
 }
 
 /** Build the page on a machine whose pact folder holds `folder`, and return its functions. */

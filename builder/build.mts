@@ -59,7 +59,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CLEANER_ASK, CLEANER_DENY, CONFIG_REL, DEFAULT_CONFIG_DIR, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mts';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mts';
@@ -392,13 +392,33 @@ function harnessData(root, src) {
 }
 
 /**
+ * The save script beside this builder, as a setup's command names it: from
+ * $HOME, which PowerShell and a POSIX shell both expand in quotes, or as a full
+ * path when `root` is outside `home`. Null when a shell would read the path
+ * as more than a path, so the page names the installed kit's script. A null
+ * `home` always gives the full path.
+ */
+export function saverPath(root: string, home: string | null): string | null {
+  const script = join(root, 'builder', `save${ending(root)}`);
+  const real = (p: string) => (existsSync(p) ? realpathSync.native(p) : p);
+  const rel = home === null ? '..' : relative(real(home), real(script));
+  const inHome = !isAbsolute(rel) && !rel.startsWith('..');
+  const path = (inHome ? rel : resolve(script)).replaceAll(sep, '/');
+  return shellSafe(path) ? (inHome ? `$HOME/${path}` : path) : null;
+}
+/** Whether `path`, in double quotes, is only a path to PowerShell and a POSIX shell. */
+const shellSafe = (path: string) => !/["\u201c-\u201e$`\\!]/.test(path);
+
+/**
  * What this machine's pact folder says, read only for the page
  * at its fixed path: the config's harnesses, agents, settings, commands and tools, and the rows
  * the install dry run would list. Returns { data, findings }; what the
  * installer would refuse is a finding naming no text from the file, and the
- * page is written without it.
+ * page is written without it. `standIn` is the home --home names, which the
+ * setup's command must name too, since the agent's shell has another.
  */
-export function machineData(home = homedir(), root = join(dirname(fileURLToPath(import.meta.url)), '..')) {
+export function machineData(home = homedir(), root = join(dirname(fileURLToPath(import.meta.url)), '..'), standIn: string | null = null) {
+  const named = standIn?.replaceAll(sep, '/');
   const findings = [];
   const at = rel => join(home, ...rel.split('/'));
   const readOr = rel => {
@@ -471,6 +491,8 @@ export function machineData(home = homedir(), root = join(dirname(fileURLToPath(
     : null;
   return {
     data: {
+      saver: saverPath(root, standIn === null ? home : null),
+      ...(named === undefined ? {} : { saverHome: shellSafe(named) ? named : '<the home folder the launcher was given>' }),
       harnesses: { ...(described.install ? { install: described.install } : {}), ...(own.length ? { own } : {}) },
       agents,
       // Single values only: the page takes each it knows, and only in the shape the installer takes.
@@ -1128,7 +1150,7 @@ export function outProblem(root, out, builder, fixed = false) {
 }
 
 /** The fixed path of the page a run with no --out writes: ~/.pact/scriptorium.html (PACT-96, ADR 0171). No environment variable moves it. */
-export const defaultOut = () => join(homedir(), '.pact', 'scriptorium.html');
+export const defaultOut = (home = homedir()) => join(home, '.pact', 'scriptorium.html');
 
 /**
  * Writes `text` at `out`, replacing a page already there: to a temporary file in
@@ -1188,7 +1210,7 @@ function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const page = join(root, PAGE_REL);
   const usage = () => {
-    process.stdout.write(`usage: node builder/${basename(fileURLToPath(import.meta.url))} [--check] | --builder <file> [--check | --out <page> | --texts] | --overview <page>\nNEXT: run it again with the options the usage line shows.\n`);
+    process.stdout.write(`usage: node builder/${basename(fileURLToPath(import.meta.url))} [--check] | --builder <file> [--check | --out <page> | --texts | --home <path>] | --overview <page>\nNEXT: run it again with the options the usage line shows.\n`);
     process.exitCode = 2;
   };
   if (nodeTooOld(process.versions.node)) {
@@ -1199,15 +1221,17 @@ function main(argv) {
   // The strict JSON reader and the renderer's diff load these (PACT-294): a kit without them stops here, with the step that installs them.
   for (const name of ['jsonc-parser', 'diff']) depsRequire(name);
   inBundlerEnv(root, () => depsRequire('esbuild-wasm'));
-  const opts = { check: false, builder: null, out: null, texts: false, overview: null };
+  const opts = { check: false, builder: null, out: null, texts: false, overview: null, home: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--check') opts.check = true;
     else if (argv[i] === '--texts') opts.texts = true;
     else if (argv[i] === '--builder' && argv[i + 1]) opts.builder = argv[(i += 1)];
     else if (argv[i] === '--out' && argv[i + 1]) opts.out = argv[(i += 1)];
+    else if (argv[i] === '--home' && argv[i + 1]) opts.home = resolve(argv[(i += 1)]);
     else if (argv[i] === '--overview' && argv[i + 1]) opts.overview = argv[(i += 1)];
     else return usage();
   }
+  if (opts.home !== null && (!opts.builder || opts.check || opts.out || opts.texts)) return usage();
   if (opts.overview !== null) return opts.check || opts.builder || opts.out || opts.texts ? usage() : writeOverview(root, opts.overview);
 
   if (!opts.builder) {
@@ -1241,7 +1265,7 @@ function main(argv) {
   if ([opts.check, opts.out, opts.texts].filter(Boolean).length > 1) return usage();
   // With no --out, the page goes to its fixed path, replacing the last one (PACT-96, ADR 0171).
   const fixed = !opts.check && !opts.out && !opts.texts;
-  if (fixed) opts.out = defaultOut();
+  if (fixed) opts.out = defaultOut(opts.home ?? undefined);
   const r = checkBuilder(root, opts.builder);
   // A person's own presets are read once per run, and never by --texts (#283).
   const own = r.builder && !opts.texts ? personalPresets(root, r.pact) : { presets: [], findings: [] };
@@ -1273,7 +1297,7 @@ function main(argv) {
     return;
   }
   // Only the page at its fixed path is the person's own, so only writing it reads their pact folder.
-  const machine = fixed ? machineData(homedir(), root) : null;
+  const machine = fixed ? machineData(opts.home ?? homedir(), root, opts.home) : null;
   for (const m of machine?.findings ?? []) process.stdout.write(`FINDING ${m}\n`);
   const html = buildPage(root, readFileSync(page, 'utf8'), opts.builder, own.presets, machine?.data ?? null);
   try {

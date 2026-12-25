@@ -10,6 +10,7 @@ import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { PAGE_REL } from '../../builder/build.mts';
+import { writePageFiles } from './page-save.mts';
 import { REPO } from './text.mts';
 import { applyBoundInProcess, home, install, installInProcess, listTree, refused, sharedRepo } from './install-harness.mts';
 import { tempDir } from './tree.mts';
@@ -26,10 +27,10 @@ const sha256 = b => createHash('sha256').update(b).digest('hex');
  */
 function pageLogic() {
   const script = [...PAGE.matchAll(SCRIPT_RE)][2][2];
-  const ctx = vm.createContext({});
+  const ctx = vm.createContext({ TextEncoder });
   const got = vm.runInContext(`${script}\n;({ PACT, initialState, startState, problems, buildFiles, blockProblems, resetAll, restoreAll, addAgent, takePreset, presetPicks, presetFromText });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
-  const out = { PACT: clone(got.PACT) };
+  const out: Record<string, any> = { PACT: clone(got.PACT) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
   return out;
 }
@@ -38,17 +39,10 @@ const L = pageLogic();
 
 // ------------------------------------------------------------ what the page saves installs like a hand-written file
 
-/**
- * Write the page's files for `state` under the home folder `h`: a save writes
- * into ~/.pact, and each agent file is downloaded into ~/.claude/agents.
- */
+/** Write the page's files for `state` under the home folder `h`. */
 function saveInto(h, state) {
   const files = JSON.parse(JSON.stringify(L.buildFiles(state)));
-  for (const f of files) {
-    const p = join(h, f.agent ? '.claude' : '.pact', ...f.path.split('/'));
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, f.text);
-  }
+  writePageFiles(h, files);
   return files;
 }
 
