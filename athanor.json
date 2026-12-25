@@ -1,6 +1,7 @@
 {
   "dockerfile": "gates/tests/fixtures/linux/Dockerfile",
   "context": "gates/tests/fixtures/linux",
+  "inputs": ["pact/deps/package.json", "pact/deps/package-lock.json"],
   "commands": {
     "test": [
       "bash",

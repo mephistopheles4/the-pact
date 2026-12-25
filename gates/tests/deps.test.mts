@@ -156,8 +156,10 @@ test("bad case: treeMatchesLock, the runner's check, refuses a missing tree and 
   assert.equal(treeMatchesLock(dir), false, 'a package the lockfile does not hold');
 });
 
-test("the Linux test image's copy of pact/deps matches it, so a lockfile change rebuilds the image", () => {
-  for (const f of ['package.json', 'package-lock.json']) assert.equal(readFileSync(join(REPO, 'gates', 'tests', 'fixtures', 'linux', 'deps', f), 'utf8'), readFileSync(join(REPO, 'pact', 'deps', f), 'utf8'), f);
+// athanor tags the image by its context and its inputs, so a file named here rebuilds it when it changes.
+test("the Linux test image is built from pact/deps's own files, so a lockfile change rebuilds it", () => {
+  const { inputs } = JSON.parse(readFileSync(join(REPO, 'athanor.json'), 'utf8'));
+  assert.deepEqual([...inputs].sort(), ['package-lock.json', 'package.json'].map(f => `${DEPS_DIR_REL}/${f}`));
 });
 
 test("the bootstrap hands the runner npm's keys, the same list as NPM_ENV_KEYS", () => {
