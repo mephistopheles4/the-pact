@@ -12,7 +12,7 @@ import { DEFAULT_PARTS } from '../../builder/parts.mjs';
 import { DEFAULT_COMMANDS, PACT_COMMANDS } from '../shared.mts';
 import { renderStage, runCore, runSeamA } from './gate-run.mts';
 import { stage } from './payload.mts';
-import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
+import { type Row, REPO, assertFails, assertPasses, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const CMD = 'pact/commands/finis.md';
@@ -31,7 +31,7 @@ const line = text => t => ({ ...t, [CMD]: `${t[CMD]}${text}\n` });
     const r = runSeamA(stage(t, tree), undefined, { commands: 'finis' });
     return moduleResult(r.code, r.stdout, r.stderr);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'unlisted-name', plant: t => ({ ...t, 'pact/commands/ship-it.md': GOOD }), fails: ['command-file-name'], why: 'a fifth command needs a gate change' },
     { id: 'name-in-capitals', plant: () => ({ 'pact/commands/Finis.md': GOOD }), fails: ['command-file-name', 'commands-not-in-pact'], why: 'names are matched exactly, so finis is not in the stage' },
     { id: 'subfolder', plant: t => ({ ...t, 'pact/commands/more/finis.md': GOOD }), fails: ['command-path'], why: 'a command is exactly pact/commands/<name>.md' },
@@ -73,7 +73,7 @@ function seamWith(t, tree, argv) {
 {
   const base = () => ({ [CMD]: GOOD, argv: JSON.stringify(['--commands', 'finis', '--tools', 'none']) });
   const run = ({ argv, ...tree }, t) => seamWith(t, tree, ['--compact', 'off', '--usage', 'off', '--harness', 'claude:rules+agents+commands', ...JSON.parse(argv)]);
-  const rows = [
+  const rows: Row[] = [
     { id: 'missing', plant: t => ({ ...t, argv: JSON.stringify(['--tools', 'none']) }), fails: ['commands-arg'], why: 'the list never defaults' },
     { id: 'given-twice', plant: t => ({ ...t, argv: JSON.stringify(['--commands', 'finis', '--commands', 'finis', '--tools', 'none']) }), fails: ['commands-arg'], why: 'given twice, even the same' },
     { id: 'no-value', plant: t => ({ ...t, argv: JSON.stringify(['--tools', 'none', '--commands']) }), fails: ['commands-arg'], why: 'a flag with nothing after it' },
@@ -115,11 +115,11 @@ function renderWith(t, config) {
 }
 {
   const base = () => ({ config: '{"schema": 1, "commands": ["finis"]}' });
-  const run = ({ config }, t) => {
+  const run = ({ config }: Record<string, any>, t) => {
     const r = renderWith(t, config);
     return moduleResult(r.code, r.stdout, r.stderr);
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'not-a-list', plant: () => ({ config: '{"schema": 1, "commands": "finis"}' }), fails: ['config-commands'], why: 'a list, not one name' },
     { id: 'an-object', plant: () => ({ config: '{"schema": 1, "commands": {"finis": true}}' }), fails: ['config-commands'], why: 'a list, not a map' },
     { id: 'unknown-name', plant: () => ({ config: '{"schema": 1, "commands": ["ship-it"]}' }), fails: ['config-commands'], why: 'a name that is not a pact command' },
@@ -137,12 +137,12 @@ function renderWith(t, config) {
 // #PACT-141 C3: commandsOff validation (including scriptorium, make-it-so, overlap, non-echo) and project refusal.
 {
   const base = () => ({ config: '{"schema": 1, "commandsOff": ["banish"]}' });
-  const run = ({ config }, t) => {
+  const run = ({ config }: Record<string, any>, t) => {
     const r = renderWith(t, config);
     return moduleResult(r.code, r.stdout, r.stderr);
   };
   const SECRET = 'SECRET_CMD_TOKEN_DO_NOT_ECHO';
-  const rows = [
+  const rows: Row[] = [
     { id: 'not-a-list', plant: () => ({ config: '{"schema": 1, "commandsOff": "banish"}' }), fails: ['config-commands-off'], why: 'a list, not one name' },
     { id: 'an-object', plant: () => ({ config: '{"schema": 1, "commandsOff": {"banish": true}}' }), fails: ['config-commands-off'], why: 'a list, not a map' },
     { id: 'unknown-name', plant: () => ({ config: `{"schema": 1, "commandsOff": ["${SECRET}"]}` }), fails: ['config-commands-off'], why: 'unknown name refused without echo' },
