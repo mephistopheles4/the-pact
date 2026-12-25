@@ -28,3 +28,7 @@ The owner asked for a way to make sure that the files the pact changes move to T
 - **Installing the `.mts` files as they are.** Every installed path, and every rule, hook and agent file that names one, would change, and the guard, which runs before each shell call, would have its types blanked out on every start.
 - **A check of new files only.** It has to work out what is new against a base, and doesn't show what is left.
 - **Fixing the tests' types as they move.** That is about 2,270 complaints, in the same pull requests as the renames.
+
+## How this was decided
+
+- **2026-12-24.** PACT-451: the script that compared a renamed script with its old version is gone, because it could not follow code from one function into several. Review holds a later rename to this rule.

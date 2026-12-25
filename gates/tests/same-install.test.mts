@@ -50,8 +50,19 @@ function putBack(root: string) {
     writeFileSync(at(root, rel), readFileSync(join(BEFORE, name)));
   }
 }
-const newRepo = () => sharedRepo();
-const oldRepo = () => sharedRepoFor('before', putBack);
+/** Each line the runner says also goes to this file, as it is said: the harness hands the text over only at the end, without CHECKS DONE. */
+function tellLines(root: string) {
+  const p = join(root, 'gates', 'install-run.mts');
+  const s = readFileSync(p, 'utf8');
+  const say = '  ctx.write(`${s}\\n`);\n';
+  assert.equal(s.split(say).length, 2, 'the runner says its lines in one place');
+  writeFileSync(p, s.replace(say, () => `${say}  (globalThis as any).pactSaid?.(s);\n`));
+}
+const newRepo = () => sharedRepoFor('now', tellLines);
+const oldRepo = () => sharedRepoFor('before', root => {
+  putBack(root);
+  tellLines(root);
+});
 
 // ------------------------------------------------------------ what may differ, by name
 
@@ -198,6 +209,7 @@ async function side(repo: string, seed: () => void, steps: Step[], root = HOME):
   const commit = commitOf(repo);
   const out: Side = { text: [], codes: [], writes: [], disk: [] };
   watch = { root, commit, log: out.writes };
+  (globalThis as any).pactSaid = (l: unknown) => out.writes.push(`said ${words(String(l), commit)}`);
   try {
     for (const step of steps) {
       for (const r of await step(repo)) {
@@ -207,6 +219,7 @@ async function side(repo: string, seed: () => void, steps: Step[], root = HOME):
     }
   } finally {
     watch = null;
+    (globalThis as any).pactSaid = undefined;
     open.clear();
   }
   out.disk = snapshot(root, commit);
@@ -223,7 +236,8 @@ function same(before: Side, now: Side) {
   assert.deepEqual(now.codes, before.codes);
   sameLines('the files', before.disk, now.disk);
   sameLines('the printed lines', before.text, now.text);
-  assert.ok(before.writes.length > 0, 'the writes were logged');
+  assert.ok(before.writes.some(w => !w.startsWith('said ')), 'the writes were logged');
+  assert.ok(before.writes.includes('said CHECKS DONE'), 'the lines were logged with them');
   sameLines('the writes', before.writes, now.writes);
 }
 async function compare(seed: () => void, steps: Step[], repo = newRepo(), check = () => {}, root = HOME) {
@@ -300,6 +314,15 @@ test('same install: Turned off', async () => {
   await compare(seedEverything, [applied(), noConfig, applied()], newRepo(), ALL);
 });
 
+/** Leaves Codex and Antigravity out of the configuration, so the next install takes them out. */
+const claudeAlone: Step = async () => {
+  put(HOME, core.CONFIG_REL, { ...EVERYTHING, harnesses: { install: ['claude'] } });
+  return [];
+};
+test('same install: Apps taken out', async () => {
+  await compare(seedEverything, [applied(), claudeAlone, applied()], newRepo(), recorded('claude'));
+});
+
 test('same install: Project', async () => {
   await compare(seedProject, [projectApplied], newRepo(), () => assert.ok(existsSync(join(PROJECT, '.claude', 'rules', 'pact-project.md'))), PROJECT);
 });
@@ -351,7 +374,7 @@ async function sameRefusal(faults: Fault[], repo = newRepo()) {
   sameLines('the printed lines', was.text, now.text);
   sameLines('the files', was.disk, now.disk);
   // `open 0` is an open to read, by its number.
-  assert.deepEqual([was, now].map(s => s.writes.filter(w => !w.startsWith('open 0 '))), [[], []]);
+  assert.deepEqual([was, now].map(s => s.writes.filter(w => !/^(?:open 0|said) /.test(w))), [[], []]);
 }
 
 for (const f of FAULTS) test(`two faults: ${f.stage}'s fault alone is refused with its own words`, () => sameRefusal([f]));
@@ -367,6 +390,7 @@ const planted = (key: string, from: string, to: string) => sharedRepoFor(key, ro
   const s = readFileSync(p, 'utf8');
   assert.equal(s.split(from).length, 2, `${key}: the text to change is there once`);
   writeFileSync(p, s.replace(from, () => to));
+  tellLines(root);
 });
 
 test('same install: one changed byte in settings.json fails', async () => {
@@ -380,6 +404,17 @@ test('same install: two swapped writes fail', async () => {
   const write = '    io.writeReplacing(live(home, rel), bytes);\n';
   const repo = planted('swap', `${write}${from}`, `${from.replace('    say(', `${write}    say(`)}`);
   await assert.rejects(compare(seedDefault, [applied()], repo), /the writes differ at line \d+ /);
+});
+
+test('same install: CHECKS DONE after the first write of a project install fails', async () => {
+  const from = "  say('CHECKS DONE');\n  writing = 'project';\n  say('Applying.');\n  for (const l of gateLines) say(l);\n  const report = projectWrite(['write', pc.root, home, projectFile, pr.projectHash]);\n";
+  const done = "  say('CHECKS DONE');\n";
+  await assert.rejects(compare(seedProject, [projectApplied], planted('marker', from, from.replace(done, '') + done), () => {}, PROJECT), /the writes differ at line \d+ /);
+});
+
+test('same install: a record that forgets the apps still on disk fails', async () => {
+  const repo = planted('kept', 'harnesses: [...now, ...kept]', 'harnesses: [...now]');
+  await assert.rejects(compare(seedEverything, [applied(), claudeAlone, applied()], repo), /the writes differ at line \d+ /);
 });
 
 test('same install: the seed left out fails', async () => {

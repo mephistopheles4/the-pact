@@ -152,7 +152,7 @@ const [guard, tableFile] = process.argv.slice(1);
 const { answerCall } = await import(pathToFileURL(guard).href);
 process.stdout.write(JSON.stringify(answerCall({ command: '${guardPart.TRIAL_COMMAND}', provider: 'claude', env: {}, tableFile })));`;
 
-// What each stage hands to the ones after it.
+// What each stage of main() hands to the ones after it. The value `stage` is something else: the folder of plain copies.
 type Request = ReturnType<typeof openRun>;
 type Source = ReturnType<typeof readSource>;
 type Checked = Awaited<ReturnType<typeof runChecks>>;
@@ -197,7 +197,7 @@ function openRun() {
   return { run, work, commit, committed, stage, opts, home, project, releaseFrom };
 }
 
-/** The stage against the commit's tree, the plain copy, the record, the gate's fingerprints, Node and the packages. */
+/** The commit's staged files against its tree, the plain copy, the record, the gate's fingerprints, Node and the packages. */
 function readSource({ work, commit, committed, stage, opts, home, project }: Request) {
   // The stage against the commit's tree, from committed code (G7, G9).
   const tree = requestPart.parseTree(readFileSync(join(work, 'tree')));
@@ -257,7 +257,7 @@ function readSource({ work, commit, committed, stage, opts, home, project }: Req
   };
 }
 
-/** The configuration's links, the render, each harness's render, seam A, the copy set and the overlay. */
+/** The configuration, the render, which harnesses, commands, tools and hooks are on, each harness's render, seam A, the copy set and the overlay. */
 async function runChecks({ work, commit, stage, opts, home, project, staged, reachable, record }: Request & Source) {
   // A project install checks the project folder before anything reads from
   // it (J1): the project module's real path is parsed, never shown, and the
@@ -385,7 +385,7 @@ async function runChecks({ work, commit, stage, opts, home, project, staged, rea
   const guardOn = wired.length > 0 || claudeGuardOn;
   if (guardOn) guardPart.checkGuardHome({ platform: process.platform, windowsHome: io.present(join(home, 'AppData')) });
   const { lines: seamLines } = runCheck(seamA, [stage, '--commands', on.length ? on.join(',') : 'none', '--tools', toolsOn.length ? toolsOn.join(',') : 'none', '--compact', window > 0 ? 'on' : 'off', '--usage', usage ? 'on' : 'off', '--harness', filesPart.harnessArg(taken, { guard: wired.length > 0, claudeGuard: claudeGuardOn })], 'seam-a', 'the check');
-  const checked = filesPart.matchCopySet(seamLines, filesPart.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn, usage), staged, commit);
+  const copySet = filesPart.matchCopySet(seamLines, filesPart.expectedCopySet(staged.keys(), on, toolsOn, window > 0, taken, wired.length > 0, claudeGuardOn, usage), staged, commit);
   const overlayBytes = readFileSync(live(stage, core.OVERLAY_REL));
   const checkedOverlay = filesPart.checkOverlay(seamLines, io.sha256(overlayBytes), staged.get(core.OVERLAY_REL), overlayBytes.toString('utf8'));
   // After the hash check, and only then: the Node, the script, the window and the lines replace the overlay's tokens.
@@ -405,15 +405,13 @@ async function runChecks({ work, commit, stage, opts, home, project, staged, rea
   return {
     pc, render, parsed, diffFile, renderedWorkflows, choice, taken, node, renders, boundHash, reviewFile, reviewHash,
     claude, on, toolsOn, window, usage, identitySwitch, idPlan, writeSettings, rules, setupOwner, ghProviders, ghEnv,
-    wired, claudeGuardOn, guardOn, checked, hookScripts, usageScript, lines, overlay, securityLine, behind,
+    wired, claudeGuardOn, guardOn, copySet, hookScripts, usageScript, lines, overlay, securityLine, behind,
   };
 }
 
-/** A project install, which ends here. */
+/** A project install: it never reaches the home copy, delete, settings merge or record. */
 async function installProject({ run, work, commit, opts, home, releaseFrom, pc, render }: Request & Checked) {
-  // A project install ends here, never reaching the home copy, delete,
-  // settings merge or record. The renderer runs again in project mode, the
-  // stage hashed around it, to give the project rules file (J3, J4).
+  // The renderer runs again in project mode, the stage hashed around it, to give the project rules file (J3, J4).
   const projectOut = mkdtempSync(join(work, 'project-'));
   const { lines: prLines } = runCheck(render, ['project', projectOut, home, pc.root], 'render', 'the project render');
   const pr = rendersPart.parseProjectRenderLines(prLines, io.sha256);
@@ -461,13 +459,12 @@ async function installProject({ run, work, commit, opts, home, releaseFrom, pc, 
   }
   say(`Installed commit ${commit} with configuration ${pr.digest} into the project folder; all files verified.`);
   say('RESULT: pass');
-  return;
 }
 
 /** The files, the skill links and the live settings the merge starts from. */
 function planFiles({
   work, stage, home, record, stageDeps, renderedWorkflows, choice, taken, claude, on, toolsOn, identitySwitch, rules,
-  ghProviders, ghEnv, wired, claudeGuardOn, guardOn, checked,
+  ghProviders, ghEnv, wired, claudeGuardOn, guardOn, copySet,
 }: Request & Source & Checked) {
   // The plan (L1 to L3). Each live state it reads is kept, so the backup compares its copies with what the plan saw (#272, S7).
   const recorded = record ? record.harnesses : [];
@@ -477,7 +474,7 @@ function planFiles({
   const claudeRecorded = (record ? record.entries : []).filter(e => guardPart.hookKeyOf(e) === null && !codexPart.isCodexEnvEntry(e) && !codexPart.isCodexHandoffsEntry(e) && !core.isAntigravityReadEntry(e));
   const mergedFiles = [...choice.rows.flatMap(r => (r.harness?.hooks ? [r.harness.hooks.file] : [])), ...recorded.flatMap(h => (h.settings ? [h.settings] : [])), ...guardRecorded.map(e => e.path), core.CODEX_CONFIG_REL];
   const linkIn = rel => io.throughHomeLink(home, rel);
-  const destinations = filesPart.resolveDestinations(checked, taken);
+  const destinations = filesPart.resolveDestinations(copySet, taken);
   if (taken.length) {
     for (const [destRel, wf] of renderedWorkflows) {
       const existing = destinations.find(([, d]) => d.dest === destRel);
@@ -558,7 +555,6 @@ function planFiles({
 function planIdentity({
   home, record, parsed, taken, node, claude, toolsOn, identitySwitch, idPlan, setupOwner, ghProviders, linkIn,
 }: Request & Source & Checked & FilePlan) {
-  // #438: the cleaner's deny rules come and go with it; settings left untouched keep the record's list.
   // #603, PACT-287: the identity switch. On, each provider's agent gitconfig may keep only the owner lines the
   // install allows below its marker, or it refuses before any write; the apply's identity step then installs and checks
   // gh-app-auth and writes the gitconfig and the pin. Off, the install removes what it wrote. Either way, what an
@@ -571,6 +567,7 @@ function planIdentity({
     if (linkIn(gitconfigRel(p)) || !io.isFile(live(home, gitconfigRel(p)))) throw refusal('identity-gitconfig', `the agent gitconfig ~/${gitconfigRel(p)} is not a plain file (a link, or a folder).`);
     return io.readOptional(live(home, gitconfigRel(p)))?.toString('utf8') ?? null;
   };
+  // planAntigravity and planCodex add to these, and planCodex makes them one block.
   const idLines = [];
   for (const p of ghProviders) {
     const text = gitconfigText(p);
@@ -737,22 +734,23 @@ function planAntigravity({
   ];
   if (keyFolder) idLines.push(`  ~/${identityPart.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? identityPart.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? identityPart.IDENTITY_OFF_STEPS : [])];
-  let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
   return {
     applyGrantSteps, agConfig, agConfigBytes, agRecordedRead, agReadEntryFor, agReadEntries, agSandboxNext,
     agConfigWill, agConfigWriteText, agCli, agCliBytes, agCliSteps, agCliWill, agAclPending, agSandboxLines,
-    identitySteps, identity,
+    identitySteps,
   };
 }
 
 /** The merge into Claude Code's settings.json. */
 function planSettings({
   home, record, claude, toolsOn, window, usage, ghProviders, claudeGuardOn, hookScripts, usageScript, lines, overlay,
-  settingsRel, liveBytes, liveSettings, identityOn, refusal, identity,
-}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan) {
+  settingsRel, liveBytes, liveSettings, identityOn, refusal,
+}: Request & Source & Checked & FilePlan & IdentityPlan) {
   let merged = null;
   let plain = { record: [], drop: [] };
+  let identity = { set: new Map(), drop: [], record: record ? record.identityEnv : {}, conflicts: [] };
   // Every switch's deny rules, each recorded under its own key.
+  // #438: the cleaner's come and go with its switch; settings left untouched keep the record's list.
   const recordedDeny = Object.fromEntries(Object.values(core.DENY_KEYS).map(k => [k, record ? record[k] : []]));
   let deny = { add: [], drop: [], record: recordedDeny };
   // #523: the cleaner's ask rules, with the cleaner's switch.
@@ -823,7 +821,7 @@ function planSettings({
   };
 }
 
-/** Codex's config.toml and the gh environment, and the entries the record keeps. */
+/** Codex's config.toml and the gh environment, then the settings.json entries the record keeps and their drift. */
 function planCodex({
   home, record, taken, claude, window, identitySwitch, ghProviders, ghEnv, usageScript, overlay, claudeRecorded,
   linkIn, p, settingsRel, liveSettings, merged, plain, refusal, idLines, identitySteps, identity, deny, askPlan,
@@ -957,7 +955,17 @@ function planHooks({
   return { sessionWired, hooks, hooksWill, nodeUnquotable, nodesGone, drift, targetsText, nothing };
 }
 
-/** The dry run's text, the gate block last. */
+/** The six parts of the plan above, in the order their refusals come. Each value holds everything so far. */
+function planHome(sofar: Request & Source & Checked) {
+  const withFiles = { ...sofar, ...planFiles(sofar) };
+  const withIdentity = { ...withFiles, ...planIdentity(withFiles) };
+  const withAntigravity = { ...withIdentity, ...planAntigravity(withIdentity) };
+  const withSettings = { ...withAntigravity, ...planSettings(withAntigravity) };
+  const withCodex = { ...withSettings, ...planCodex(withSettings) };
+  return { ...withCodex, ...planHooks(withCodex) };
+}
+
+/** The plan as text, for a dry run and an apply, the gate block last. */
 function report({
   run, work, commit, home, project, staged, recordBytes, record, parsed, choice, taken, renders, boundHash, on,
   toolsOn, identitySwitch, rules, guardOn, recorded, linkable, links, repoFiles, liveAt, p, owner, unrecorded,
@@ -1101,7 +1109,7 @@ async function bind({
   return true;
 }
 
-/** The writes, the record after each. */
+/** The writes, with the record written after each change it lists. */
 function applyHome({
   commit, stage, opts, home, recordFile, record, gateNow, stageDeps, npmCli, npmEnv, depsTree, depsLock, depsHome,
   liveDeps, depsWill, parsed, renderedWorkflows, taken, writeSettings, ghEnv, recorded, targets, claudeRecorded,
@@ -1375,25 +1383,17 @@ function finish({
   say('RESULT: pass');
 }
 
-/** The six parts of the plan, in the order their refusals come. */
-function planHome(checked: Request & Source & Checked) {
-  const files = { ...checked, ...planFiles(checked) };
-  const identity = { ...files, ...planIdentity(files) };
-  const antigravity = { ...identity, ...planAntigravity(identity) };
-  const settings = { ...antigravity, ...planSettings(antigravity) };
-  const codex = { ...settings, ...planCodex(settings) };
-  return { ...codex, ...planHooks(codex) };
-}
-
 async function main() {
+  // Each value holds everything the stages so far returned.
   const request = openRun();
-  const source = { ...request, ...readSource(request) };
-  const checked = { ...source, ...await runChecks(source) };
-  if (request.project) return installProject(checked);
-  const plan = planHome(checked);
-  const reported = { ...plan, ...report(plan) };
-  if (!await bind(reported)) return;
-  finish({ ...reported, ...applyHome(reported) });
+  const withSource = { ...request, ...readSource(request) };
+  const withChecks = { ...withSource, ...await runChecks(withSource) };
+  if (request.project) return installProject(withChecks);
+  const withPlan = planHome(withChecks);
+  const withReport = { ...withPlan, ...report(withPlan) };
+  // A dry run ends in bind. For an apply, the backup is made when it returns.
+  if (!await bind(withReport)) return;
+  finish({ ...withReport, ...applyHome(withReport) });
 }
 
 /**

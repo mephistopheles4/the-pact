@@ -28,13 +28,13 @@ PACT-451. `gates/install-core.mts` held every decision the install makes, about 
   | Stage | What it does |
   | --- | --- |
   | `openRun` | the arguments, the home folder, and where the release comes from |
-  | `readSource` | the stage against the commit, the plain copy, the record, the gate's fingerprints, Node, the packages |
-  | `runChecks` | the configuration, the render, the apps, seam A, the overlay, the warnings |
+  | `readSource` | the commit's staged files against its tree, the plain copy, the record, the gate's fingerprints, Node, the packages |
+  | `runChecks` | the configuration, the render, what is switched on for which harness, seam A, the overlay, the warnings |
   | `installProject` | a project install, which ends here |
   | `planHome` | what a home install will change, in six parts: files, identity, Antigravity, settings, Codex, hooks |
-  | `report` | the dry run's text, the gate block last |
+  | `report` | the plan as text, for a dry run and an apply, the gate block last |
   | `bind` | the review output and the end of a dry run; for an apply, its checks and the backup |
-  | `applyHome` | the writes, with the record written after each |
+  | `applyHome` | the writes, with the record written after each change it lists |
   | `finish` | the read-back, the prune and the result |
 
   A stage takes what the ones before it returned and names each value it uses. The order is part of what the install promises: when two things are wrong, the earlier stage's refusal is the one you see, and in a home install no stage before `applyHome` changes an installed file.
