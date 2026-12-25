@@ -10,10 +10,15 @@ const r = spawnSync('git', ['status'], { timeout: 5000 });
 test('x', { timeout: 2_000 }, () => {});
 async function until(check) { for (;;) if (await check()) return; }
 assert.match(readFileSync(join(REPO, 'pact', 'tools', 'cleaner.mts'), 'utf8'), /walk/);
-setTimeout(() => {}, 1); // eslint-disable-line -- not obeyed, and refused
+setInterval(() => {}, 1); // eslint-disable-line -- not obeyed, and refused
 // oxlint-disable-next-line -- obeyed: Oxlint drops the timer below, so the comment itself is the finding
 setInterval(() => {}, 10);
 /* oxlint-disable eslint-js/no-restricted-globals */ setImmediate(() => {});
-/* oxlint-enable */
+/* oxlint-enable eslint-js/no-restricted-globals */
 /* eslint no-restricted-globals: off */
 /* global setTimeout */
+setImmediate(() => {});
+await import('node:timers');
+assert.match(readFileSync(join(REPO, 'gates', 'install.mjs'), 'utf8'), /walk/);
+/*
+ global setTimeout */

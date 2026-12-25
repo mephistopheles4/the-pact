@@ -36,29 +36,42 @@ const stopwatchProps = [
 // A cast is a node of its own to a selector, so `(globalThis as any).setTimeout` is no member of globalThis. The two
 // helpers below take a node as it stands or under one or two casts; two is `as unknown as T`.
 const CAST = ':matches(TSAsExpression, TSSatisfiesExpression, TSNonNullExpression)';
-/** An attribute test on the node a path of fields leads to, with a cast allowed at each field. */
-const at = (path: string, test: string, depths = ['', '.expression', '.expression.expression']) => {
+const HIDDEN = ['.expression', '.expression.expression'];
+/**
+ * An attribute test on the node a path of fields leads to. A space separates fields, and each may hold a cast:
+ * at('callee object', "name='Date'") takes `(Date as any).now()`. A dot stays inside one field, as in 'arguments.0'.
+ * `depths` is what may stand between a field and its node; HIDDEN alone asks for a cast.
+ */
+const at = (path: string, test: string, depths = ['', ...HIDDEN]) => {
   const paths = path.split(' ').reduce((all, field) => all.flatMap(p => depths.map(d => `${p}${field}${d}.`)), ['']);
   return `:matches(${paths.map(p => `[${p}${test}]`).join(', ')})`;
 };
-/** `child` directly under `parent`, or with casts between them. */
+/** `child` directly under `parent`, or with casts between them; `field` is the parent's field that holds it, such as '.object'. */
 const down = (parent: string, child: string, field = '') =>
   `:matches(${parent} > ${child}${field}, ${parent} > ${CAST}${field} > ${child}, ${parent} > ${CAST}${field} > ${CAST} > ${child})`;
 
-/** The properties above where a cast hides the object from no-restricted-properties. */
+/** The properties above where a cast, on the object or on the property's name, hides them from no-restricted-properties. */
 const castSyntax = [...timerProps, ...stopwatchProps].flatMap(({ object, property, message }) => {
-  const cast = (field: string) => at(field, `name='${object}'`, ['.expression', '.expression.expression']);
+  const from = (field: string, depths?: string[]) => at(field, `name='${object}'`, depths);
+  const named = (field: string, depths?: string[]) => `:matches(${at(field, `name='${property}'`, depths)}, ${at(field, `value='${property}'`, depths)}, ${at(field, `quasis.0.value.cooked='${property}'`, depths)})`;
+  const source = (depths?: string[]) => `:matches(VariableDeclarator${from('init', depths)}, :matches(AssignmentExpression, AssignmentPattern)${from('right', depths)})`;
   return [
-    { selector: `MemberExpression:matches([property.name='${property}'], [property.value='${property}'])${cast('object')}`, message },
-    { selector: `:matches(VariableDeclarator${cast('init')}, :matches(AssignmentExpression, AssignmentPattern)${cast('right')}) > ObjectPattern > Property[key.name='${property}']`, message },
+    { selector: `MemberExpression:matches(${from('object', HIDDEN)}${named('property')}, ${from('object', [''])}${named('property', HIDDEN)})`, message },
+    { selector: `:matches(${source(HIDDEN)} > ObjectPattern > Property${named('key')}, ${source([''])} > ObjectPattern > Property${named('key', HIDDEN)})`, message },
   ];
 });
+// Node drops a type-only declaration and runs the real timer, but to no-restricted-globals the name is then the file's own.
+const TIMER_ID = `name=/^(${TIMER_NAMES.join('|')})$/`;
+const typeOnlySyntax = [
+  { selector: `:matches(VariableDeclaration[declare=true] > VariableDeclarator, TSDeclareFunction, ClassDeclaration[declare=true], TSInterfaceDeclaration, TSTypeAliasDeclaration, TSModuleDeclaration, TSEnumDeclaration)[id.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+  { selector: `:matches(ImportDeclaration[importKind='type'] > *, ImportSpecifier[importKind='type'])[local.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
+];
 const timerSyntax = [
   { selector: `CallExpression${at('callee', "name='require'")}${at('arguments.0', `value=${TIMERS_MODULE}`)}`, message: say('timer', 'the timers module') },
   { selector: `ImportExpression${at('source', `value=${TIMERS_MODULE}`)}`, message: say('timer', 'the timers module') },
 ];
 const stopwatchSyntax = [
-  { selector: `MemberExpression[property.name='now']${at('object', "name='Date'")}:not(CallExpression > MemberExpression.callee, CallExpression > ${CAST}.callee > MemberExpression)`, message: say('stopwatch', 'Date.now handed on uncalled') },
+  { selector: `MemberExpression[property.name='now']${at('object', "name='Date'")}:not(CallExpression > MemberExpression.callee, CallExpression > ${CAST}.callee > MemberExpression, CallExpression > ${CAST}.callee > ${CAST} > MemberExpression)`, message: say('stopwatch', 'Date.now handed on uncalled') },
 ];
 const clockRead = (side: string) => `${at(`${side} callee`, "property.name='now'")}${at(`${side} callee object`, "name='Date'")}`;
 const limitSyntax = [
@@ -76,7 +89,7 @@ const copySyntax = [
 // A read of the repository's own JavaScript, rooted at REPO, GATE or this file's URL, never a test's copy of it,
 // matched where it is read: a string method called on it, or the text handed to a regular expression or an assert.
 // A read copied into a fixture is not a finding. A read kept in a name and matched later is a blind spot of selectors.
-const SHIPPED_READ = `CallExpression${at('callee', "name='readFileSync'")}:has(Literal[value=/\\.m?[jt]s$/]):has(:matches(Identifier[name=/^(REPO|GATE)$/], MetaProperty)):not(:has(Literal[value='tests']))`;
+const SHIPPED_READ = `CallExpression${at('callee', "name='readFileSync'")}:has(Literal[value=/\\.m?[jt]s$/]):has(:matches(Identifier[name=/^(REPO|GATE)$/], MetaProperty)):not(:has(Literal[value='tests']:not(TSLiteralType > Literal)))`;
 const TEXT_METHOD = `CallExpression${at('callee', 'property.name=/^(match|matchAll|includes|indexOf|search|startsWith|endsWith|split)$/')}`;
 const TEXT_TAKER = `CallExpression${at('callee', 'property.name=/^(test|exec|match|doesNotMatch)$/')}`;
 const sourceSyntax = [
@@ -84,19 +97,16 @@ const sourceSyntax = [
   { selector: down(TEXT_TAKER, SHIPPED_READ), message: say('source', 'shipped code read as text and matched') },
 ];
 
-// A rule given its severity alone keeps the options an earlier config object gave it, so a rule with nothing to
-// restrict here is turned off.
 // The shared wait (timers off) may name a timer, read the clock and write the wait; it keeps the timeout and source rules.
 const rules = ({ timers = true, source = true } = {}) => ({
   'eslint-js/no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
   'eslint-js/no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
   'eslint-js/no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
-  'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : [])],
+  'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...typeOnlySyntax, ...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : [])],
 });
 
-// Every rule holds in every file check.mts names. An exemption is one path, and the canary's copy of it.
-// Oxlint matches a file beside this one by its path from here, and any other by its full path.
-const only = (name: string) => [`**/gates/tests/${name}`, `canary/${name}`];
+// Every rule holds in every file check.mts names. Each exemption is one file in gates/tests, and the canary's copy of it,
+// which sits under a gates/tests of its own so that these same patterns are the ones it tries.
 export default {
   plugins: [],
   categories: { correctness: 'off' },
@@ -107,7 +117,7 @@ export default {
   options: { respectEslintDisableDirectives: false },
   rules: rules(),
   overrides: [
-    { files: only('wait.mts'), rules: rules({ timers: false }) },
-    { files: only('source-pins.test.mts'), rules: rules({ source: false }) },
+    { files: ['**/gates/tests/wait.mts'], rules: rules({ timers: false }) },
+    { files: ['**/gates/tests/source-pins.test.mts'], rules: rules({ source: false }) },
   ],
 };

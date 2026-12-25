@@ -1,11 +1,11 @@
 # `gates/` holds the gate and the three checks
 
-PACT-395. Supersedes in part [ADR 0184](0184-the-type-check-holds-todays-complaints-as-a-baseline.md) (its packages live in `typecheck/`, and the type check runs last) and [ADR 0214](0214-packages-are-the-default.md) (each CI-only tool in a folder of its own). Records and logs from before it name the gate's folder `gate/`; it is `gates/` now, with the same files. The test-hygiene lint has moved to `gates/testlint/` ([ADR 0242](0242-the-test-hygiene-lint-runs-on-oxlint.md)).
+PACT-395. Supersedes in part [ADR 0184](0184-the-type-check-holds-todays-complaints-as-a-baseline.md) (its packages live in `typecheck/`, and the type check runs last) and [ADR 0214](0214-packages-are-the-default.md) (each CI-only tool in a folder of its own). Records and logs from before it name the gate's folder `gate/`; it is `gates/` now, with the same files.
 
 ## Decision
 
 - **`gates/` replaces `gate/`,** with everything it held.
-- **The three checks sit beside the gate's own files:** the type check in `gates/typecheck/`, the Markdown lint in `gates/mdlint/` and the test-hygiene lint in `gates/eslint/`, each with its own script and the files only it uses. The two linters each have a canary.
+- **The three checks sit beside the gate's own files:** the type check in `gates/typecheck/`, the Markdown lint in `gates/mdlint/` and the test-hygiene lint in `gates/testlint/`, each with its own script and the files only it uses. The two linters each have a canary.
 - **One `package.json` and one `package-lock.json`,** in `gates/`, where Node finds the packages from each check. The gate's own code loads its packages through `pact/deps-load.mts`, which looks only from `pact/deps`. A bare import there would find these on a machine that has fetched them, and fail in CI, whose suite runs before the fetch. The page's builder refuses any package in the page's script. The move changed no package's version or hash.
 - **One fetch in CI's `gate` job,** `npm ci --ignore-scripts --no-bin-links`, after the dry run and the suite. The three checks then run in the order they had.
 - **The install leaves out the checks and their package list,** as it does `gates/tests/`. Both of its filters name each one, and a test holds them to every file git tracks in `gates/`, so a new folder there fails until someone decides.
@@ -31,3 +31,7 @@ PACT-395. Supersedes in part [ADR 0184](0184-the-type-check-holds-todays-complai
 - **The root `package.json`.** `npx` reads it and ignores its lock file, and a gate test keeps it free of dependencies. Packages at the root could also hide one missing from `pact/deps`.
 - **One folder with three package lists.** It would keep the control, and the three installs with it.
 - **A `gate/install.mjs` left behind** that hands on to the new one. Nothing published needs it.
+
+## How this was decided
+
+- **2026-12-24.** PACT-471: the test-hygiene lint's folder is `testlint/`, named for its job as the other two are. It was `eslint/`, and ESLint is gone ([ADR 0242](0242-the-test-hygiene-lint-runs-on-oxlint.md)).

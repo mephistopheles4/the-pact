@@ -19,7 +19,7 @@ The owner asked for a way to make sure that the files the pact changes move to T
 
 - **Two endings until the move is done.** The runner, the lint and the type check take both.
 - **The list can grow in a pull request.** Only review catches an added line, so the list is read closely.
-- **`stripTypeScriptTypes` is experimental in Node.** The install and the test lint use it. The lint prints Node's warning; the install doesn't show it.
+- **`stripTypeScriptTypes` is experimental in Node.** The install uses it, and doesn't show Node's warning.
 - **The install finds loads by their text.** It can miss a load whose path is worked out as it runs, or one through a function under another name. A gate test loads every installed tool, hook and guard script, so CI catches one that fails as the script loads. It doesn't catch one that runs later, or one in the builder kit.
 
 ## Not taken
@@ -32,3 +32,4 @@ The owner asked for a way to make sure that the files the pact changes move to T
 ## How this was decided
 
 - **2026-12-24.** PACT-451: the script that compared a renamed script with its old version is gone, because it could not follow code from one function into several. Review holds a later rename to this rule.
+- **2026-12-24.** PACT-471: the test lint no longer uses `stripTypeScriptTypes`. It runs on Oxlint, which reads TypeScript itself.
