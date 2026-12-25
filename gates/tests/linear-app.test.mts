@@ -13,6 +13,7 @@ import * as linearApp from '../../pact/tools/linear-app.mts';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mts';
 import { Refusal, keyFolder, makeStore, timeLeft } from '../../pact/tools/keystore.mts';
 import { BACKENDS } from '../../pact/tools/signet.mts';
+import { fakeSecretService } from './secret-service.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir } from './tree.mts';
 import { afterImmediates, until } from './wait.mts';
@@ -1361,6 +1362,70 @@ test('PACT-475: with the file store and no Secret Service, a second forget finis
     assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), {}, step);
     assert.equal(fs.existsSync(folder), false, step);
   }
+});
+
+/** claude on the file store, beside a Secret Service that holds antigravity's token from before it. */
+async function mixedWorld(t) {
+  const w = world(t);
+  await setUp(w, 'antigravity');
+  await setUp(w, 'claude');
+  // Claude Code's entry is gone already, so its forget needs no program.
+  writeFileSync(join(w.home, '.claude.json'), '{}');
+  w.io.platform = 'linux';
+  const service = fakeSecretService();
+  w.io.spawn = service.spawn;
+  w.io.keyring = service.keyring;
+  makeStore(w.io, { namespace: 'linear-app' }).write(tokenTarget('antigravity'), w.store.get(tokenTarget('antigravity')));
+  const folder = keyFolder(w.home, 'linear-app');
+  mkdirSync(folder, { recursive: true });
+  makeStore(w.io, { namespace: 'linear-app', file: true }).write(tokenTarget('claude'), w.store.get(tokenTarget('claude')));
+  // Each run is a new process, which finds its store by itself.
+  const run = (...args: string[]) => {
+    delete w.io.credStore;
+    clear(w);
+    w.fetches.length = 0;
+    return main(args, w.io);
+  };
+  return { w, service, folder, run };
+}
+
+test('PACT-477: with the file store in use, forget revokes and clears a token in the Secret Service too, and never calls it gone when it is not', async t => {
+  const { w, service, run } = await mixedWorld(t);
+  const { token } = JSON.parse(w.store.get(tokenTarget('antigravity')).toString());
+  service.fail.add('clear');
+  assert.equal(await run('forget', '--provider', 'antigravity'), 1, all(w));
+  assert.match(all(w), /forget: token in the Secret Service failed/);
+  service.fail.clear();
+  assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+  assert.deepEqual(service.targets(), []);
+  assert.ok(w.fetches.some(f => f.url === REVOKE_URL && f.body.includes(encodeURIComponent(token))), 'the token found there is revoked');
+
+  service.fail.add('lookup');
+  assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
+  assert.match(all(w), /NOTE: the Secret Service did not answer/);
+});
+
+test('PACT-478: forget and a mint name a temporary key file that could not be deleted, never its content', async t => {
+  const { w, folder, run } = await mixedWorld(t);
+  const [claude] = readdirSync(folder);
+  const left = join(folder, `${claude}.${'b'.repeat(16)}.tmp`);
+  writeFileSync(left, 'left content');
+  // Its content is never read. A mint that fails to store is the case setup meets too.
+  const names = () => {
+    assert.ok(all(w).includes(left), all(w));
+    assert.ok(!all(w).includes('left content'));
+  };
+  w.store.set = () => assert.fail('the store takes nothing');
+  assert.equal(await run('mint', '--provider', 'claude'), 1, all(w));
+  assert.equal(refusal(w), 'store');
+  names();
+  assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+  w.io.fs = { ...fs, unlinkSync: path => (path === left ? assert.fail('EACCES') : fs.unlinkSync(path)) };
+  assert.equal(await run('forget', '--provider', 'claude'), 1, all(w));
+  names();
+  w.io.fs = fs;
+  assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
+  assert.equal(fs.existsSync(folder), false);
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.

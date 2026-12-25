@@ -32,7 +32,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, makeStore, startDeadline, tidyKeyFolder } from './keystore.mts';
+import { Refusal, cleanEnv, envGet, keyFolder, keyFolderInUse, leftTemps, makeStore, startDeadline, tidyKeyFolder } from './keystore.mts';
 import { depsRequire } from '../deps-load.mts';
 import { readArgs } from './args.mts';
 import { findProgram as lookUp, startProgram } from './program.mts';
@@ -755,6 +755,7 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
       say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
       if (no[5]) noteUnrevoked(io, p, no[5], true);
     }
+    if (no[1] === 'store' && io.credStore.kind === 'file') for (const path of leftTemps(io, NS, tokenTarget(p))) sayTemp(io, path);
     refuse(no[1]);
   }
   if (r?.status === 125) {
@@ -1431,10 +1432,14 @@ async function guide(io, only, { vault, item }) {
   }
 }
 
+/** Name a temporary key file that stays: by its path, never its content. */
+const sayTemp = (io, path) => say(io, `linear-app: a temporary key file is left, and it can hold a token: delete ${path}`, 'err');
+
 /**
  * forget (store only): revoke the stored token, delete it and the provider's entry. After a failed step the provider
  * stays in linear-app.json, marked, for a retry: it holds the harness entry's name. While any provider is there the key
- * folder stays too, since a retry finds the file store by it.
+ * folder stays too, since a retry finds the file store by it. With the file store in use, the Secret Service is cleared
+ * too, where a setup before `--store file` put the token; one that doesn't answer is said, and is no failed step.
  */
 async function forget(io, p) {
   noTls(io);
@@ -1447,19 +1452,47 @@ async function forget(io, p) {
     // forget goes on with the token
   }
   let rec = null;
+  let unread = false;
   try {
     rec = readRecord(io, p);
   } catch {
     failed.push('token read');
+    unread = name !== null;
   }
-  const gone = rec ? await revoke(io, rec.token) : 'none';
+  const service = io.credStore.kind === 'file' ? makeStore(io, { namespace: NS, service: true }) : null;
+  let older = null;
+  let answers = service !== null;
+  if (service) {
+    try {
+      older = readRecord({ ...io, credStore: service }, p);
+    } catch (e) {
+      // A copy that failed between its two names: the token is there, and was not read.
+      if (e instanceof Refusal && e.id === 'store-migrate') unread = true;
+      else {
+        answers = false;
+        say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file was not looked for');
+      }
+    }
+  }
+  let gone = rec ? await revoke(io, rec.token) : 'none';
+  if (older && older.token !== rec?.token) {
+    const olderGone = await revoke(io, older.token);
+    if (gone !== 'failed') gone = olderGone;
+  }
   say(io, `linear-app: revoke: ${gone}`);
   // A token that could not be read is deleted all the same, and may still work.
-  if (gone === 'failed' || (failed.length && name)) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
+  if (gone === 'failed' || unread) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
     io.credStore.delete(tokenTarget(p));
   } catch {
     failed.push('token');
+  }
+  if (service && answers) {
+    try {
+      service.delete(tokenTarget(p));
+    } catch {
+      failed.push('token in the Secret Service');
+    }
   }
   // Only the pact's own entry is removed.
   if (name) {
@@ -1487,7 +1520,12 @@ async function forget(io, p) {
     failed.push('linear-app.json');
   }
   try {
-    if (!failed.length && !setUp && io.credStore.kind === 'file') tidyKeyFolder(io, NS);
+    if (!failed.length && !setUp && io.credStore.kind === 'file') {
+      for (const path of tidyKeyFolder(io, NS)) {
+        sayTemp(io, path);
+        failed.push('temporary key file');
+      }
+    }
   } catch {
     failed.push('token');
   }

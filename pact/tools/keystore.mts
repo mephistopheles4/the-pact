@@ -261,6 +261,9 @@ function dualNames(old, neu) {
   };
 }
 
+/** The Secret Service, under both of its names. */
+const secretService = (io, namespace) => ({ kind: 'secret-service', ...dualNames(secretServiceNames(io, namespace), packageNames(io, namespace)) });
+
 /**
  * A namespace's backend, picked by platform: an object { kind, read, write,
  * delete }. read gives a Buffer, or null when nothing is stored; delete
@@ -272,25 +275,27 @@ function makeBackend(io, namespace) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
   if (io.platform === 'win32') return { kind: 'credential-manager', ...packageNames(io, namespace) };
   if (io.platform === 'darwin') return { kind: 'keychain', ...keychain(io) };
-  if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : { kind: 'secret-service', ...dualNames(secretServiceNames(io, namespace), packageNames(io, namespace)) };
+  if (io.platform === 'linux') return keyFolderInUse(io, namespace) ? fileStore(io, namespace) : secretService(io, namespace);
   const no = () => refuse('platform');
   return { kind: null, read: no, write: no, delete: no };
 }
 
 /**
  * The store a tool keeps its secrets in: its namespace's
- * backend, or with `file` the key folder whatever is there, behind a check
+ * backend, or with `file` the key folder whatever is there, or with `service`
+ * the Secret Service beside a key folder (Linux only), behind a check
  * that refuses `store` for any target outside
  * `the-pact/<namespace>/` before a backend runs.
  */
-export function makeStore(io: any, { namespace, file = false }: { namespace?: string, file?: boolean } = {}) {
+export function makeStore(io: any, { namespace, file = false, service = false }: { namespace?: string, file?: boolean, service?: boolean } = {}) {
   if (!NAMESPACES.includes(namespace)) refuse('store');
   const root = `the-pact/${namespace}/`;
   const inside = t => {
     // A dot segment never names a target: refused, so no backend that ever read paths could step out of the namespace.
     if (typeof t !== 'string' || !t.startsWith(root) || !TARGET_RE.test(t) || t.split('/').some(s => s === '.' || s === '..')) refuse('store');
   };
-  const backend = file ? fileStore(io, namespace) : makeBackend(io, namespace);
+  if (service && io.platform !== 'linux') refuse('platform');
+  const backend = file ? fileStore(io, namespace) : service ? secretService(io, namespace) : makeBackend(io, namespace);
   return {
     kind: backend.kind,
     read: t => (inside(t), timed(() => backend.read(t))),
@@ -464,27 +469,39 @@ function fileStore(io, namespace) {
   };
 }
 
-/** After forget: remove the file store's leftover temp files, then the folder if it is empty. 'removed', 'left', or 'none' when there is no folder. */
-export function tidyKeyFolder(io, namespace) {
+/** The paths of the temp files a write of `target` left in the key folder. Each can hold a token, so a tool names it, and never reads it. */
+export function leftTemps(io, namespace, target): string[] {
+  const dir = keyFolder(io.home, namespace);
+  const own = createHash('sha256').update(target, 'utf8').digest('hex');
+  try {
+    return io.fs.readdirSync(dir).filter(n => TEMP_RE.test(n) && n.startsWith(own)).map(n => join(dir, n));
+  } catch {
+    return [];
+  }
+}
+
+/** After forget: remove the file store's leftover temp files, then the folder if it is empty. The paths of the temp files it could not delete. */
+export function tidyKeyFolder(io, namespace): string[] {
   const dir = keyFolder(io.home, namespace);
   let names;
   try {
     names = io.fs.readdirSync(dir);
   } catch (e) {
-    if (e?.code === 'ENOENT') return 'none';
+    if (e?.code === 'ENOENT') return [];
     return refuse('store');
   }
+  const stuck: string[] = [];
   for (const n of names.filter(x => TEMP_RE.test(x))) {
     try {
       io.fs.unlinkSync(join(dir, n));
-    } catch {
-      // left; the folder then stays, and forget says so
+    } catch (e) {
+      if (e?.code !== 'ENOENT') stuck.push(join(dir, n));
     }
   }
   try {
     io.fs.rmdirSync(dir);
-    return 'removed';
   } catch {
-    return 'left';
+    // not empty: another provider's entry, or a temp file named above
   }
+  return stuck;
 }
