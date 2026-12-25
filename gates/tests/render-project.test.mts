@@ -58,7 +58,7 @@ function render(t, home, proj, script = RENDER) {
   try {
     bytes = readFileSync(join(dir, OUTPUT));
   } catch {}
-  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, dir, bytes };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: r.stdout + r.stderr, dir, bytes };
 }
 
 function refusedWith(r, rule, reason?) {
@@ -163,7 +163,7 @@ test('bad case: a project checkpoint-stops that is no boolean refuses with the f
   for (const bad of ['1', '0', '"offbeat"', '"true"', 'null', '[]']) {
     const r = render(t, userHome(t), project(t, stopsProject(bad)));
     refusedWith(r, 'project-value', /checkpoint-stops must be true or false/);
-    assert.doesNotMatch(r.stdout, /RETIRED-SETTING|offbeat/);
+    assert.doesNotMatch(r.out, /RETIRED-SETTING|offbeat/);
   }
 });
 
@@ -270,7 +270,7 @@ const qRow = (over, base = Q_ROWS[0]) => qFile([{ ...base, ...over }]);
   const base = () => ({ project: qFile(Q_ROWS) });
   const run = (tree, t) => {
     const r = render(t, userHome(t), project(t, tree.project));
-    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), files: readdirSync(r.dir) };
+    return { ...moduleResult(r.code, r.stdout, r.stderr), files: readdirSync(r.dir) };
   };
   const everyRow: (r: any, t?: any) => void = r => assert.deepEqual(r.files, [], 'a refused render writes no file');
   const rows: Row[] = [
@@ -360,7 +360,7 @@ test('a project cost row no quality names is reported by position after COST-LIM
   const r = render(t, userHome(t), project(t, cFile(rows, q([' ALPHA ', 'charlie']))));
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^COST-LIMITS 4\r?\nCOST-LIMITS-UNNAMED 2 4\r?$/m, 'the line follows COST-LIMITS');
-  assert.doesNotMatch(r.stdout, /MARKER/, 'no report line holds a cost text');
+  assert.doesNotMatch(r.out, /MARKER/, 'the output holds no cost text');
   const none = render(t, userHome(t), project(t, cFile(rows, q([]))));
   assert.match(none.stdout, /^COST-LIMITS-UNNAMED 1 2 3 4\r?$/m, 'no quality names a cost: every row');
   const all = render(t, userHome(t), project(t, cFile(rows, q(['Alpha', 'MARKERBRAVO', 'Charlie', 'MARKERDELTA']))));
@@ -417,9 +417,9 @@ test('the fixed text a project\'s Cost limits render under is the home part\'s, 
 // #288 C3, C4, C5, C6, C9: each shape or reference refusal, with its rule id, and nothing written.
 {
   const base = () => ({ project: cFile(C_ROWS) });
-  const run = (tree, t) => {
-    const r = render(t, userHome(t), project(t, tree.project));
-    return { ...moduleResult(r.code, r.stdout, (r as { stderr?: string }).stderr), files: readdirSync(r.dir) };
+  const run = (tree, t, script = RENDER) => {
+    const r = render(t, userHome(t), project(t, tree.project), script);
+    return { ...moduleResult(r.code, r.stdout, r.stderr), files: readdirSync(r.dir) };
   };
   const everyRow: (r: any, t?: any) => void = r => {
     assert.deepEqual(r.files, [], 'a refused render writes no file');
@@ -457,6 +457,15 @@ test('the fixed text a project\'s Cost limits render under is the home part\'s, 
     });
   }
   test('render project cost limits: base passes after the rows', async t => assertPasses(await run(base(), t)));
+  // PACT-469: the check above reads stderr too, not only the report on stdout.
+  test('bad case: a renderer that prints a cost text on stderr fails the refused-text check', t => {
+    const gate = copyGate(tempDir(t, 'pact-render-gate-'));
+    const from = 'const report = check(process.argv.slice(2));';
+    plantModule(gate, 'render', from, `process.stderr.write('MARKERC\\n');\n${from}`);
+    const r = run({ project: cFile([C_ROWS[0], { ...C_ROWS[1], cost: 'MARKERC·' }]) }, t, join(gate, 'render.mts'));
+    assertFails(r, ['project-cost-limits'], /row 2:.*middle dot/);
+    assert.throws(() => everyRow(r), /a refusal echoes no cost text/);
+  });
 }
 
 test('bad case: no project file refuses, saying there is no project configuration', t => {

@@ -840,7 +840,7 @@ test('the --child shim starts the command with only empty manager folders, NODE_
   assert.equal(seen.nodeOptions, '--no-warnings');
   assert.equal(seen.carrier, false);
   assert.equal(seen.cwd.toLowerCase(), dir.toLowerCase());
-  assert.ok(!r.stdout.includes('dummy'));
+  assert.ok(!`${r.stdout}${r.stderr}`.includes('dummy'));
 });
 
 /** The process id a file holds, if the file is there. */

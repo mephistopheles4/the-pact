@@ -526,7 +526,7 @@ test('bad case: a hash typed after -Apply without its parameter name, and no --h
   refused({ code: r.status, stdout: r.stdout, out }, /^REFUSED: the command line holds 1 word the script does not read\./m);
   assert.ok(!existsSync(join(repo, hash)), `a folder named after the hash was created:\n${out}`);
   assert.doesNotMatch(r.stdout, /Install from commit/, out);
-  assert.ok(!r.stdout.includes(hash), out);
+  assert.ok(!out.includes(hash), out);
   assert.ok(!existsSync(join(fakeHome, '.claude')), out);
   assert.ok(!existsSync(join(fakeHome, '.pact')), out);
 });
