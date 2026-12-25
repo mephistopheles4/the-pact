@@ -182,7 +182,7 @@ test('the usage hook goes into the Codex and Antigravity hooks files with its li
   writeFileSync(join(h, '.pact', 'usage', 'antigravity.json'), JSON.stringify({ schema: 1, harness: 'antigravity', at: now, five_hour: null, weekly: { used_pct: 95, resets_at: now + 86400 }, unknown: [] }));
   for (const [i, shell] of shells.entries()) {
     const [file, args, opts = {}] = shell(command);
-    const ran = spawnSync(file, args, { ...opts, input: JSON.stringify({ hookEventName: 'PreInvocation', conversationId: `c${i}`, invocationNum: 1 }), encoding: 'utf8' });
+    const ran = spawnSync(file as string, args as string[], { ...(opts as object), input: JSON.stringify({ hookEventName: 'PreInvocation', conversationId: `c${i}`, invocationNum: 1 }), encoding: 'utf8' });
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(JSON.parse(ran.stdout).injectSteps[0].systemMessage.systemMessage, /^Your weekly usage is at 95% used/);
   }

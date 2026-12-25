@@ -386,7 +386,7 @@ const APP_PINS = {
 };
 const ALL_GUARD_FILES = [...(WIN ? ['antigravity.cmd', 'claude.cmd', 'codex.cmd'] : []), 'antigravity.mjs', 'claude.mjs', 'codex.mjs', 'env-glob.mjs', 'github-commands.mjs', 'guard.mjs', 'rules.json', 'toml.cjs'].sort();
 
-const asClaude = (hook, input, opts = {}) => spawnSync(hook.command, hook.args, {
+const asClaude = (hook, input, opts: Record<string, any> = {}) => spawnSync(hook.command, hook.args, {
   input: typeof input === 'string' ? input : JSON.stringify(input),
   encoding: 'utf8',
   cwd: opts.cwd,

@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import { renderStage, runCore } from './gate-run.mts';
 import { stage } from './payload.mts';
 import { SETTINGS as RENDER_SETTINGS } from '../render-core.mjs';
-import { RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mts';
+import { type Row, RENDER, REPO, SEAM_A, applyDiff, assertFails, assertPasses, lastLine, moduleResult, withoutOpenMarks } from './text.mts';
 import { read, tempDir, writeTree } from './tree.mts';
 
 const WIN = process.platform === 'win32';
@@ -157,7 +157,7 @@ test('a session value renders the session line after the weekly one, and the not
     const r = runCore('render', [SOURCE, tempDir(t, 'pact-render-out-'), h]);
     return moduleResult(r.code, r.stdout);
   };
-  const rows = [
+  const rows: Row[] = [
     // #142: the same range and checks as the weekly value, refused naming only constants.
     { id: 'over-the-range', plant: () => ({ '.pact/config.json': '{"schema": 1, "settings": {"usage-pause-session": 101}}\n' }), fails: ['config-value'], says: /usage-pause-session must be a whole number from 0 to 100/, why: 'a value out of range' },
     { id: 'a-fraction', plant: () => ({ '.pact/config.json': '{"schema": 1, "settings": {"usage-pause-session": 80.5}}\n' }), fails: ['config-value'], says: /usage-pause-session must be a whole number/, why: 'a non-integer' },
@@ -418,7 +418,7 @@ const UP_END = '<!-- pact:end usage-pause -->\n';
 /** The source with usage-pause's own two mark lines taken out, so a test can place them elsewhere. */
 const noUsageMarks = s => s.replace(UP_BEGIN, '').replace(UP_END, '');
 
-const PLACEMENT = [
+const PLACEMENT: [string, (...args: any[]) => any, RegExp][] = [
   ['an open mark that opens twice', s => s.replace(UP_END, `${UP_END}${UP_BEGIN}${UP_END}`), /usage-pause opens twice/],
   ['an open mark that never closes', s => s.replace(UP_END, ''), /usage-pause never closes/],
   ['an end with no begin', s => s.replace(UP_BEGIN, ''), /an end of usage-pause with no open begin of the same name/],
@@ -434,7 +434,7 @@ for (const [label, change, reason] of PLACEMENT) {
   for (const [withConfig, home] of [
     ['with a configuration', t => homeWith(t, GOOD)],
     ['with no configuration', t => tempDir(t)],
-  ]) {
+  ] as [string, (...args: any[]) => any][]) {
     test(`bad case: ${label} refuses, ${withConfig}`, t => {
       const before = read(SOURCE);
       const src = change(before);
@@ -472,7 +472,7 @@ test('a configured render leaves its inputs unchanged, and writes only into its 
   const h = homeWith(t, GOOD);
   const snap = dir =>
     readdirSync(dir, { recursive: true, withFileTypes: true })
-      .map(e => {
+      .map((e: any) => {
         const p = join(e.parentPath ?? e.path, e.name);
         return `${p.slice(dir.length)} ${e.isFile() ? sha256(readFileSync(p)) : 'dir'}`;
       })
@@ -494,7 +494,7 @@ const FAULTS = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-fa
 function renderFault(t, home, fault) {
   const dir = tempDir(t, 'pact-render-out-');
   const log = join(tempDir(t), 'faults.log');
-  const env = { ...process.env, PACT_FAULT: fault, PACT_FAULT_LOG: log };
+  const env: NodeJS.ProcessEnv = { ...process.env, PACT_FAULT: fault, PACT_FAULT_LOG: log };
   delete env.NODE_OPTIONS;
   const r = spawnSync(process.execPath, ['--import', FAULTS, RENDER, SOURCE, dir, home], { encoding: 'utf8', env });
   let seen = [];

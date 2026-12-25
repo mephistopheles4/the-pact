@@ -146,7 +146,7 @@ test('bad case: a tampered or deleted live review file is drift, and --apply ref
   for (const [how, plant, held] of [
     ['changed', () => writeFileSync(live, tampered), () => readFileSync(live, 'utf8') === tampered],
     ['deleted', () => rmSync(live), () => !existsSync(live)],
-  ]) {
+  ] as [string, (...args: any[]) => any, (...args: any[]) => any][]) {
     plant();
     const dry = await installInProcess(repo, h);
     assert.equal(dry.code, 0, dry.out);

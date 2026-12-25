@@ -248,7 +248,7 @@ test('C6: check passes a clean first run and fails each fault by its field, prin
   const good = { doc: json([run(`${c}-with`), run(`${c}-without`), run('canary-with'), run('canary-without', {}, { passed: false, graders: graded(false) })]) };
   const passed = checkRun(good.doc, o);
   assert.equal(passed.ok, true, passed.lines.join('\n'));
-  const faults = [
+  const faults: [any, string][] = [
     [json([run(`${c}-with`, { maxTurns: 10 })]), 'maxTurns'],
     [json([run(`${c}-with`, { promptMarkdown: `${RULES_HEAD}r\n${body}` })]), 'promptMarkdown'],
     [json([(({ maxTurns, ...rest }) => rest)(run(`${c}-with`))]), 'maxTurns'],
@@ -271,7 +271,7 @@ test('C6: check passes a clean first run and fails each fault by its field, prin
   }
   // The command line exits 0 on a clean run and 1 on a fault, with its result line last, and prints no reply or path.
   const dir = tempDir(t, 'pact-evals-run-');
-  for (const [name, doc, status, result] of [['good.json', good.doc, 0, 'RESULT: pass'], ['bad.json', json([run('canary-with', {}, { passed: false, graders: graded(false) })]), 1, 'RESULT: fail']]) {
+  for (const [name, doc, status, result] of [['good.json', good.doc, 0, 'RESULT: pass'], ['bad.json', json([run('canary-with', {}, { passed: false, graders: graded(false) })]), 1, 'RESULT: fail']] as [string, any, number, string][]) {
     const file = join(dir, name);
     writeFileSync(file, JSON.stringify(doc));
     const r = gen(['check', file, o]);

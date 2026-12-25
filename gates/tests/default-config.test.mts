@@ -17,7 +17,7 @@ import { DEFAULT_CONFIG_DIR, DEFAULT_CONFIG_NAME } from '../install-core.mts';
 import { runCore } from './gate-run.mts';
 import { SENSITIVE_OWN } from '../shared.mts';
 import { gateCode } from './gate-files.mts';
-import { REPO, assertFails, assertPasses, moduleResult } from './text.mts';
+import { type Row, REPO, assertFails, assertPasses, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, 'builder', 'scriptorium.html'), 'utf8');
@@ -171,7 +171,7 @@ test('with a person\'s configuration, the render is the same whether or not the 
     return moduleResult(r.code, r.stdout);
   };
   const emptyDir = t => tempDir(t, 'pact-default-empty-');
-  const rows = [
+  const rows: Row[] = [
     { id: 'missing', plant: () => ({ def: null }), fails: ['default-config'], says: /the pact's default configuration is missing/, why: 'no config.json in the default folder' },
     { id: 'block-missing', plant: () => ({ def: 'block' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/tiers\.md/, why: 'the default names a block its folder does not hold, read under the default folder' },
     { id: 'workflow-missing', plant: () => ({ def: 'workflow' }), fails: ['block-file'], says: /builder\/default-config\/blocks\/workflow-software-delivery\.md/, why: 'the default names a workflow block its folder does not hold, read under the default folder' },

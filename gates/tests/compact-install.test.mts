@@ -127,7 +127,7 @@ test('PACT-361: an install over the two old entries leaves one, in place, beside
   passed(await applyBoundInProcess(repo, h));
   for (const e of EVENTS) assert.deepEqual(live(h).hooks[e], [pactGroup(h, 400000, e, ['75', 'off']), mine], e);
   // Each combination of the two switches: its entries, its scripts.
-  for (const [window, lines] of [[400000, null], [0, ['75', 'off']], [0, null], [400000, ['75', 'off']]]) {
+  for (const [window, lines] of [[400000, null], [0, ['75', 'off']], [0, null], [400000, ['75', 'off']]] as [number, string[]][]) {
     config(h, { settings: { 'auto-compact-window': window, ...(lines ? {} : { 'usage-pause': false }) } });
     passed(await applyBoundInProcess(repo, h));
     for (const e of EVENTS) {

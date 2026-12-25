@@ -380,7 +380,7 @@ test('installed files whose line endings alone changed are no drift and are writ
   passed(await applyBoundInProcess(repo, h));
   const rels = JSON.parse(readFileSync(join(h, '.pact', 'install.json'), 'utf8')).files.map(f => f.path).filter(p => p.endsWith('.md'));
   assert.ok(rels.includes('.claude/CLAUDE.md') && rels.some(p => p.startsWith('.claude/agents/')), rels.join(', '));
-  const wrote = new Map(rels.map(p => [p, readFileSync(join(h, p), 'latin1')]));
+  const wrote = new Map<string, string>(rels.map(p => [p, readFileSync(join(h, p), 'latin1')]));
   for (const [p, text] of wrote) writeFileSync(join(h, p), text.replaceAll('\n', '\r\n'), 'latin1');
 
   const claudeMd = join(h, '.claude', 'CLAUDE.md');

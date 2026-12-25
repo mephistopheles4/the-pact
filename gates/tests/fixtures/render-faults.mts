@@ -41,7 +41,8 @@ const isBlocks = p => typeof p === 'string' && /[\\/]\.pact[\\/]blocks$/.test(p)
 const isPact = p => typeof p === 'string' && /[\\/]\.pact$/.test(p);
 const note = line => log && fs.appendFileSync(log, `${line}\n`);
 
-const { readdirSync } = fs;
+// Each stand-in takes what it is given, so the real calls are read as taking anything.
+const { readdirSync } = fs as any;
 let readdirs = 0;
 fs.readdirSync = function (p, ...rest) {
   readdirs += 1;
@@ -50,8 +51,8 @@ fs.readdirSync = function (p, ...rest) {
   return readdirSync(p, ...rest);
 };
 
-const { openSync, lstatSync, linkSync, readSync, readFileSync, renameSync, writeFileSync, symlinkSync, unlinkSync } = fs;
-const realNative = fs.realpathSync.native;
+const { openSync, lstatSync, linkSync, readSync, readFileSync, renameSync, writeFileSync, symlinkSync, unlinkSync } = fs as any;
+const realNative: any = fs.realpathSync.native;
 const configFds = new Set();
 let reviewReals = 0;
 
@@ -60,7 +61,7 @@ fs.openSync = function (p, ...rest) {
   // exclusive create, past the empty-folder check (#94).
   if (fault === 'review-plant' && typeof p === 'string' && /[\\/]rendered-rules\.txt$/.test(p)) writeFileSync(p, 'planted\n');
   if (fault === 'review-fail-diff' && typeof p === 'string' && /[\\/]config\.diff$/.test(p) && !/pact-review-in-/.test(p)) {
-    const e = new Error('EACCES: planted');
+    const e: NodeJS.ErrnoException = new Error('EACCES: planted');
     e.code = 'EACCES';
     throw e;
   }
@@ -88,7 +89,7 @@ fs.openSync = function (p, ...rest) {
   return openSync(p, ...rest);
 };
 
-fs.readSync = function (fd, buf, off, len, pos) {
+(fs as any).readSync = function (fd, buf, off, len, pos) {
   const got = readSync(fd, buf, off, len, pos);
   if (configFds.has(fd)) note(`read ${len} ${got}`);
   return got;
@@ -99,9 +100,9 @@ fs.readFileSync = function (p, ...rest) {
   return readFileSync(p, ...rest);
 };
 
-fs.lstatSync = function (p, ...rest) {
+(fs as any).lstatSync = function (p, ...rest) {
   if ((fault === 'lstat-eacces' && isPact(p)) || (fault === 'lstat-config-eacces' && isConfig(p)) || (fault === 'lstat-blocks-eacces' && isBlocks(p))) {
-    const e = new Error('EACCES: planted');
+    const e: NodeJS.ErrnoException = new Error('EACCES: planted');
     e.code = 'EACCES';
     throw e;
   }
@@ -110,7 +111,7 @@ fs.lstatSync = function (p, ...rest) {
 
 fs.realpathSync.native = function (p, ...rest) {
   if (fault === 'realpath-home-eacces' && !isConfig(p)) {
-    const e = new Error('EACCES: planted');
+    const e: NodeJS.ErrnoException = new Error('EACCES: planted');
     e.code = 'EACCES';
     throw e;
   }

@@ -51,7 +51,7 @@ for (const [label, plant, says] of [
   ['holds an @loader_path rpath that climbs out', m => m.set('libggml.0.dylib', macho([['rpath', '@loader_path/../x']])), /an rpath that leaves the kept folder: @loader_path\/\.\.\/x/],
   ['keeps a fat file', m => m.set('libggml.0.dylib', Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2])), /libggml\.0\.dylib: not a thin 64-bit Mach-O/],
   ['keeps an x86_64 file', m => m.set('libggml.0.dylib', macho([], { cpu: 0x01000007 })), /libggml\.0\.dylib: not arm64/],
-]) {
+] as [string, (...args: any[]) => any, RegExp][]) {
   test(`bad case: the Mach-O check flags a kept set that ${label}`, () => {
     const m = good();
     plant(m);
@@ -72,7 +72,7 @@ test('Mach-O check: an x86_64 set passes as x86_64', () => {
 for (const [label, set, arch, says] of [
   ['an arm64 file checked as x86_64', good(), 'x86_64', /llama-server: not x86_64/],
   ['a fat file checked as x86_64', new Map([['libggml.0.dylib', Buffer.from([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2])]]), 'x86_64', /libggml\.0\.dylib: not a thin 64-bit Mach-O/],
-]) {
+] as [string, any, string, RegExp][]) {
   test(`bad case: the Mach-O check flags ${label}`, () => {
     const { flags } = machoFlags(set, { arch });
     assert.ok(flags.some(f => says.test(f)), flags.join('\n'));

@@ -46,7 +46,7 @@ function exampleBlocks() {
 
 const cfg = (edits, settings?) => ({ schema: 1, ...(settings ? { settings } : {}), edits });
 
-function render(t, home, src = SOURCE, { fault, faultFile } = {}) {
+function render(t, home, src = SOURCE, { fault, faultFile }: { fault?: any; faultFile?: any } = {}) {
   const dir = tempDir(t, 'pact-render-out-');
   const log = join(tempDir(t), 'faults.log');
   const env = { ...process.env };
@@ -91,7 +91,7 @@ function sourceFile(t, content) {
 const blockLines = buf => buf.toString('utf8').slice(0, -1).split('\n');
 
 /** The configured render: each edit applied with its block re-indented, the usage value, the notice, open marks gone. */
-function expected(src, { digest, value, edits }) {
+function expected(src, { digest, value, edits }: { digest: any; value?: any; edits: any }) {
   let s = src;
   if (value !== undefined) s = s.replace('When it is above 75%,', `When it is above ${value}%,`);
   for (const e of edits) {
@@ -123,7 +123,7 @@ function digestOf(configBytes, edits) {
 test('the shipped example edits install-ready: each block re-indented into its part, the notice names every edited part, the digest covers the blocks', t => {
   const config = readFileSync(EXAMPLE_EDITS);
   const blocks = exampleBlocks();
-  const doc = JSON.parse(config);
+  const doc = JSON.parse(config as any);
   const edits = doc.edits.map(e => ({ ...e, path: e.file, bytes: e.file ? blocks[e.file] : null }));
   assert.ok(edits.length >= 2 && edits.every(e => e.bytes), 'every example edit names a shipped block');
   // #262: a move of your own, added after the pact's (the expected render below is built from the file, so pin it here).
@@ -309,7 +309,7 @@ function refusedOnly(r) {
 {
   const base = editHome;
   const run = renderTree;
-  const everyRow = refusedOnly;
+  const everyRow: (r: any, t?: any) => void = refusedOnly;
   const rows = [
     { id: 'unknown-mark', plant: withEdits([{ mark: 'move-9', op: 'remove' }]), fails: ['edit-mark'], says: /edit 1: an unknown mark/, why: 'an unknown mark' },
     { id: 'mark-in-another-case', plant: withEdits([{ mark: 'Moves', op: 'remove' }]), fails: ['edit-mark'], says: /edit 1: an unknown mark/, why: 'a mark in another case' },
@@ -368,7 +368,7 @@ test('a refusal reports every bad edit, each by its position', t => {
 {
   const base = editHome;
   const run = renderTree;
-  const everyRow = refusedOnly;
+  const everyRow: (r: any, t?: any) => void = refusedOnly;
   const rows = [
     { id: 'empty', plant: withPath(''), fails: ['block-path'], says: /the block path is empty or not text/, why: 'an empty path' },
     { id: 'not-text', plant: withPath(5), fails: ['block-path'], says: /the block path is empty or not text/, why: 'a path that is not text' },
@@ -590,7 +590,7 @@ test('each block file is opened once and read once, and a large one is read no f
 
 // ------------------------------------------------------------ placement: an open mark sharing a line with a gated mark
 
-const SHARE = [
+const SHARE: [string, (...args: any[]) => any][] = [
   ['an open end and a gated begin on one line', s => s.replace('<!-- pact:end config-notice -->\n', '').replace('<!-- pact:begin stop-and-escalate -->\n', '<!-- pact:end config-notice --> <!-- pact:begin stop-and-escalate -->\n')],
   ['a gated end and an open begin on one line', s => s.replace('<!-- pact:end stop-and-escalate -->\n<!-- pact:begin usage-pause -->\n', '<!-- pact:end stop-and-escalate --><!-- pact:begin usage-pause -->\n')],
 ];
@@ -600,7 +600,7 @@ for (const [label, change] of SHARE) {
   for (const [withConfig, home] of [
     ['with a configuration', t => homeWith(t, cfg([{ mark: 'moves', op: 'remove' }]))],
     ['with no configuration', t => tempDir(t)],
-  ]) {
+  ] as [string, (...args: any[]) => any][]) {
     test(`bad case: ${label} refuses, ${withConfig}`, t => {
       const before = read(SOURCE);
       const src = change(before);

@@ -270,12 +270,17 @@ export function nodeEnv(extra = {}, path = [NODE_DIR, ...basePath()]) {
 }
 
 
+/** What install() and installInProcess() take: `apply` is true for the repo's HEAD, or a commit. */
+type InstallOptions = { apply?: boolean | string; path?: string | string[]; env?: NodeJS.ProcessEnv; extra?: string[]; script?: string; cwd?: string };
+/** The same for an apply bound to a dry run's hash; `fresh` always does the dry run first. */
+type BoundOptions = InstallOptions & { fresh?: boolean };
+
 /**
  * Runs the Node install (gates/install.mjs) on `repo` with `home` as its home
  * folder. `apply` passes --apply with the commit `apply` names (true: the
  * repo's HEAD).
  */
-export function install(repo, home, { apply = false, path, env = {}, extra = [], script = join(repo, 'gates', 'install.mjs'), cwd = repo } = {}) {
+export function install(repo, home, { apply = false, path, env = {}, extra = [], script = join(repo, 'gates', 'install.mjs'), cwd = repo }: InstallOptions = {}) {
   path ??= [NODE_DIR, ...basePath()];
   const args = [script, '--home', home];
   if (apply) args.push('--apply', '--commit', apply === true ? git(repo, 'rev-parse', 'HEAD').trim() : apply);
@@ -432,7 +437,7 @@ function relayed(lines, code) {
  * install() in this process (PACT-306): the same options and result, as a
  * promise. Falls back to install() where the real bootstrap is needed.
  */
-export async function installInProcess(repo, home, { apply = false, path, env = {}, extra = [], script, cwd = repo } = {}) {
+export async function installInProcess(repo, home, { apply = false, path, env = {}, extra = [], script, cwd = repo }: InstallOptions = {}) {
   // Options whose effect lives in the bootstrap's own process (its git lookup and GIT_* checks, its temp
   // folder and home) take the real bootstrap.
   const own = path !== undefined || cwd !== repo || Object.keys(env).some(k => /^(GIT_|TMPDIR$|TEMP$|TMP$|HOME$|USERPROFILE$)/i.test(k));
@@ -468,7 +473,7 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
 }
 
 /** applyBound() through installInProcess. */
-export async function applyBoundInProcess(repo, home, { fresh = false, ...opts } = {}) {
+export async function applyBoundInProcess(repo, home, { fresh = false, ...opts }: BoundOptions = {}) {
   const key = hashKey(repo, home, headState(repo)?.commit);
   const apply = hash => installInProcess(repo, home, { apply: true, ...opts, extra: [...(opts.extra ?? []), '--rendered-hash', hash] });
   const kept = fresh ? undefined : seenHashes.get(key);
@@ -521,7 +526,7 @@ function hashKey(repo, home, commit = repo) {
  * install refuses it as stale. `fresh` always does the dry run first, for a
  * test of that binding.
  */
-export function applyBound(repo, home, { fresh = false, ...opts } = {}) {
+export function applyBound(repo, home, { fresh = false, ...opts }: BoundOptions = {}) {
   const key = hashKey(repo, home, headState(repo)?.commit);
   const apply = hash => install(repo, home, { apply: true, ...opts, extra: [...(opts.extra ?? []), '--rendered-hash', hash] });
   const kept = fresh ? undefined : seenHashes.get(key);
