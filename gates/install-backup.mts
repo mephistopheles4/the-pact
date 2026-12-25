@@ -1,6 +1,7 @@
 // The backup an apply takes first, and the prune of old ones.
 // Decisions only, with no I/O, as gates/install-core.mts says. Nothing here runs on import.
-import { PACT_ID, RECORD_REL, formatPlain, refuse } from './install-core.mts';
+import { RECORD_REL, formatPlain, refuse } from './install-core.mts';
+import type { Listed } from './install-list.mts';
 
 export const BACKUPS_REL = '.pact/backups';
 export const BACKUP_FORMAT = 'pact-backup-2';
@@ -13,30 +14,22 @@ export const backupKept = name => `The files it replaced are in ${BACKUPS_REL}/$
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
+/** The listed files a backup holds an entry for: each the apply changes, but a folder and one it has to leave out. */
+const kept = (list: Listed[]) => list.filter(e => e.writes && !e.leftOut && e.was !== 'folder');
+
 /**
- * The backup's entries, sorted by path (S7), each naming its harness: each
- * path the apply overwrites or deletes, with the hash the plan read
- * (`live(rel)`, memoised for the run); each path it adds, as absent; each
- * settings file the apply writes (`settings`: its path, harness and the hash of
- * the bytes the merge read, or null when it creates the file); the record
- * (`record`: its hash, or null when there is none).
+ * The backup's entries, sorted by path (S7), from the list of the files the
+ * apply changes (gates/install-list.mts): each file it overwrites or deletes,
+ * with the hash the plan read, each path it adds, as absent, and each skill
+ * link it takes out, with its target.
  */
-export function backupEntries({ copy, add, live, settings = [], record, harnessOf = () => PACT_ID, links = { add: [], remove: [] } }: { copy: Iterable<string>, add: Iterable<string>, live: (rel: string) => any, settings?: any[], record: any, harnessOf?: (rel: string) => string, links?: { add: any[], remove: any[] } }) {
-  const out = [];
-  for (const rel of copy) {
-    const s = live(rel);
-    if (!s || !s.file || !s.sha256) refuse('backup-source', `${formatPlain(rel)} is not a plain file, so the backup cannot copy it.`);
-    out.push({ path: rel, harness: harnessOf(rel), was: 'file', sha256: s.sha256 });
-  }
-  for (const rel of add) out.push({ path: rel, harness: harnessOf(rel), was: 'absent' });
-  // A copied skill folder that becomes a link was there: its files are listed above, so the folder is not listed as absent.
-  const wasCopy = out.map(e => e.path);
-  for (const l of links.add) if (!wasCopy.some(rel => rel.startsWith(`${l.path}/`))) out.push({ path: l.path, harness: l.harness, was: 'absent' });
-  for (const l of links.remove) out.push({ path: l.path, harness: l.harness, was: 'link', target: l.target });
-  const one = (path, harness, sha) => (sha === null ? { path, harness, was: 'absent' } : { path, harness, was: 'file', sha256: sha });
-  for (const f of settings) out.push(one(f.path, f.harness, f.sha256));
-  out.push(one(RECORD_REL, PACT_ID, record));
-  return out.sort(byPath);
+export function backupEntries(list: Listed[]) {
+  return kept(list).map(({ path, harness, was, sha256, target }) => {
+    if (was === 'link') return { path, harness, was, target };
+    if (was === 'absent') return { path, harness, was };
+    if (!sha256) refuse('backup-source', `${formatPlain(path)} is not a plain file, so the backup cannot copy it.`);
+    return { path, harness, was, sha256 };
+  }).sort(byPath);
 }
 
 /** The manifest, written last into a backup: two-space JSON, keys in a fixed order, entries sorted by path. */
@@ -45,8 +38,11 @@ export function manifestText({ commit, created, entries }) {
   return `${JSON.stringify({ format: BACKUP_FORMAT, commit, created, entries: listed }, null, 2)}\n`;
 }
 
-/** The dry run's backup line (S9): how many files the apply will copy, and whether settings.json is one. */
-export const backupLine = (count, settings) => `Backup: ${count} file(s) to copy into ${BACKUPS_REL}/ before the first write${settings ? ' (settings.json included)' : ''}`;
+/** The dry run's backup line (S9): how many files the apply will copy, and whether Claude Code's settings file, at `settingsRel`, is one. */
+export function backupLine(list: Listed[], settingsRel: string | null) {
+  const copied = kept(list).filter(e => e.was === 'file');
+  return `Backup: ${copied.length} file(s) to copy into ${BACKUPS_REL}/ before the first write${copied.some(e => e.path === settingsRel) ? ' (settings.json included)' : ''}`;
+}
 
 /** The dry run's warning for staging folders an earlier apply left (S9): each name cleaned. */
 export const stagingLine = names => `WARN: ${BACKUPS_REL} holds ${names.length} leftover staging folder(s) (${names.map(formatPlain).join(', ')}); each may hold a copy of your settings. Check and delete them; --apply refuses while they are there.`;

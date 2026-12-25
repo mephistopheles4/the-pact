@@ -23,6 +23,7 @@ import * as guardPart from './install-guard.mts';
 import * as hooksPart from './install-hooks.mts';
 import * as identityPart from './install-identity-core.mts';
 import * as jsonPart from './install-json.mts';
+import * as listPart from './install-list.mts';
 import * as rendersPart from './install-renders.mts';
 import * as requestPart from './install-request.mts';
 import * as settingsPart from './install-settings.mts';
@@ -162,6 +163,7 @@ type AntigravityPlan = ReturnType<typeof planAntigravity>;
 type SettingsPlan = ReturnType<typeof planSettings>;
 type CodexPlan = ReturnType<typeof planCodex>;
 type HookPlan = ReturnType<typeof planHooks>;
+type Listing = ReturnType<typeof planList>;
 type Reported = ReturnType<typeof report>;
 type Applied = ReturnType<typeof applyHome>;
 
@@ -695,7 +697,7 @@ function planAntigravity({
     }
   }
   const agCliBytes = agCliPlain && agCliExists ? io.readOptional(agCli) : null;
-  const agCliSteps: Array<[string[], (g: unknown) => boolean]> = [
+  const agGrantSteps: Array<[string[], (g: unknown) => boolean]> = [
     ...(agIdentityOff ? [[[], antigravityPart.isIdentityGrant] as [string[], (g: unknown) => boolean]] : []),
     [agPosterWanted, antigravityPart.isPosterGrant] as [string[], (g: unknown) => boolean],
     ...(agSandboxPlan ? [[agTaken ? agSandboxPlan.wanted : [], agSandboxPlan.isOurs] as [string[], (g: unknown) => boolean]] : []),
@@ -703,7 +705,7 @@ function planAntigravity({
   const agCliDirExists = io.liveState(live(home, hooksPart.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists;
   const agCliWantCreate = agTaken && agCliDirExists && (agPosterWanted.length > 0 || agReadWanted.length > 0);
   const agCliBaseText = agCliBytes !== null ? agCliBytes.toString('utf8') : (agCliWantCreate ? '{}\n' : null);
-  const agCliRes = agCliPlain && agCliBaseText !== null ? applyGrantSteps(agCliBaseText, antigravityPart.antigravitySettingsAllowNext, agCliSteps) : null;
+  const agCliRes = agCliPlain && agCliBaseText !== null ? applyGrantSteps(agCliBaseText, antigravityPart.antigravitySettingsAllowNext, agGrantSteps) : null;
   const agCliOffChanged = agIdentityOff && agCliBytes !== null && Boolean(antigravityPart.antigravitySettingsAllowNext(agCliBytes.toString('utf8'), [], antigravityPart.isIdentityGrant)?.changed);
   if (agCliOffChanged) idLines.push(`  ~/${hooksPart.AG_CLI_SETTINGS}: the pact's grants would be removed`);
   const agCliWill = Boolean(agCliRes?.changed);
@@ -732,12 +734,19 @@ function planAntigravity({
     ...agConfigWarnLines.map(w => `  ${w}`),
     ...agCliWarnLines.map(w => `  ${w}`),
   ];
+  // The final check's look at each file, where the install writes it or keeps a grant in it.
+  const agKeeps = agGrantSteps.some(([wanted]) => wanted.length > 0);
+  const agLook = (path: string, keys: string[]) => listPart.grantsLook(path, text => antigravityPart.antigravityGrantsHold(text, keys, agGrantSteps));
+  const agLooks = {
+    config: agConfigWill || (agKeeps && agConfigBytes !== null && agPosterRes !== null) ? [agLook(core.ANTIGRAVITY_CONFIG_REL, ['userSettings', 'globalPermissionGrants', 'allow'])] : [],
+    cli: agCliWill || (agKeeps && agCliBytes !== null && agCliRes !== null) ? [agLook(hooksPart.AG_CLI_SETTINGS, ['permissions', 'allow'])] : [],
+  };
   if (keyFolder) idLines.push(`  ~/${identityPart.IDENTITY_OLD_KEY_FOLDER}/: gh-app's old key folder; the install leaves it for you`);
   const identitySteps = [...(oldFiles.length || keyFolder || recordedOld || oldHelper ? identityPart.IDENTITY_OLD_KEY_STEPS : []), ...(turningOff ? identityPart.IDENTITY_OFF_STEPS : [])];
   return {
     applyGrantSteps, agConfig, agConfigBytes, agRecordedRead, agReadEntryFor, agReadEntries, agSandboxNext,
-    agConfigWill, agConfigWriteText, agCli, agCliBytes, agCliSteps, agCliWill, agAclPending, agSandboxLines,
-    identitySteps,
+    agConfigWill, agConfigWriteText, agCli, agCliBytes, agGrantSteps, agCliWill, agAclPending, agSandboxLines,
+    identitySteps, agLooks,
   };
 }
 
@@ -955,25 +964,67 @@ function planHooks({
   return { sessionWired, hooks, hooksWill, nodeUnquotable, nodesGone, drift, targetsText, nothing };
 }
 
-/** The six parts of the plan above, in the order their refusals come. Each value holds everything so far. */
+/** The one list of the files this install changes or holds (gates/install-list.mts), from the parts of the plan above. */
+function planList({
+  home, recordBytes, claude, claudeGuardOn, depsTree, liveDeps, depsWill, claudeRecorded, linkIn, links,
+  repoFiles, liveAt, p, owner, settingsRel, liveBytes, liveSettings, gitconfigRel, placeholderFor, cleanerRel,
+  cleanerText, cleanerNow, cleanerWill, removals, agConfigBytes, agConfigWill, agCliBytes, agCliWill, agLooks,
+  settingsWill, merged, codexRecorded, codexHandoffsRecorded, policyBytes, policyText, codexPlan, handoffsPlan,
+  policyWill, stepFor, entries, hooks,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan) {
+  const sha = (bytes: Buffer | null) => (bytes === null ? null : io.sha256(bytes));
+  const codexRootGone = handoffsPlan.action !== null && codexHandoffsRecorded !== handoffsPlan.record ? codexHandoffsRecorded : null;
+  const codexKept = {
+    env: codexPlan.record,
+    envGone: Object.fromEntries(codexPlan.drop.filter(k => !Object.hasOwn(codexPlan.record, k)).map(k => [k, codexRecorded[k]])),
+    root: handoffsPlan.record,
+    rootGone: codexRootGone,
+    // A second line like the pact's old one is the owner's.
+    policyGone: policyText !== undefined && codexPart.withoutShellPolicy(Buffer.from(policyText, 'utf8')) === undefined,
+  };
+  const codexListed = policyWill || Object.keys(codexPlan.record).length > 0 || handoffsPlan.record !== null;
+  // Codex's rules file for the cleaner is the pact's whole, so its bytes are checked.
+  const cleaner = cleanerText === null ? [] : [{ path: cleanerRel, harness: 'codex', writes: cleanerWill, sha256: cleanerNow === null ? null : liveAt(cleanerRel).sha256, looks: [{ kind: 'bytes' as const, sha256: io.sha256(Buffer.from(cleanerText, 'utf8')) }] }];
+  const shared = [
+    ...hooks.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, writes: f.changed, sha256: sha(f.bytes), looks: [listPart.hooksLook(f)] })),
+    ...(settingsRel === null ? [] : [{ path: settingsRel, harness: 'claude', writes: settingsWill, sha256: sha(liveBytes), looks: listPart.settingsLooks({ claude: Boolean(claude), guardOn: claudeGuardOn, entries, recorded: claudeRecorded.filter(e => e.path === settingsRel), merged: liveSettings === null ? null : merged }) }]),
+    ...(codexListed ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', writes: policyWill, sha256: sha(policyBytes), looks: [listPart.codexLook(codexKept)] }] : []),
+    ...(agLooks.config.length ? [{ path: core.ANTIGRAVITY_CONFIG_REL, harness: 'antigravity', writes: agConfigWill, sha256: sha(agConfigBytes), looks: agLooks.config }] : []),
+    ...(agLooks.cli.length ? [{ path: hooksPart.AG_CLI_SETTINGS, harness: 'antigravity', writes: agCliWill, sha256: sha(agCliBytes), looks: agLooks.cli }] : []),
+    ...cleaner,
+    ...[...placeholderFor.keys()].map(id => ({ path: gitconfigRel(id), harness: core.PACT_ID, writes: true, sha256: liveAt(gitconfigRel(id)).sha256, looks: [listPart.placeholderLook(gitconfigRel(id))] })),
+  ];
+  // The identity step writes Antigravity's CLI settings only where the CLI's folder is.
+  const step = stepFor.flatMap(id => listPart.identityStepFiles(id))
+    .filter(f => f.path !== hooksPart.AG_CLI_SETTINGS || io.present(dirname(live(home, f.path))))
+    .map(f => ({ ...f, plain: !linkIn(f.path) && (!io.present(live(home, f.path)) || io.isFile(live(home, f.path))) }));
+  const list = listPart.changeList({
+    files: repoFiles, written: new Set([...p.overwrite, ...p.add]), deleted: p.delete, removals, live: liveAt, harnessOf: owner,
+    packages: liveDeps === null ? null : { path: `${core.DEPS_DEST}node_modules`, tree: depsTree, writes: depsWill },
+    links, shared, step, record: sha(recordBytes),
+  });
+  return { list };
+}
+
+/** The six parts of the plan above, in the order their refusals come, then the list of files they change. Each value holds everything so far. */
 function planHome(sofar: Request & Source & Checked) {
   const withFiles = { ...sofar, ...planFiles(sofar) };
   const withIdentity = { ...withFiles, ...planIdentity(withFiles) };
   const withAntigravity = { ...withIdentity, ...planAntigravity(withIdentity) };
   const withSettings = { ...withAntigravity, ...planSettings(withAntigravity) };
   const withCodex = { ...withSettings, ...planCodex(withSettings) };
-  return { ...withCodex, ...planHooks(withCodex) };
+  const withHooks = { ...withCodex, ...planHooks(withCodex) };
+  return { ...withHooks, ...planList(withHooks) };
 }
 
 /** The plan as text, for a dry run and an apply, the gate block last. */
 function report({
-  run, work, commit, home, project, staged, recordBytes, record, parsed, choice, taken, renders, boundHash, on,
+  run, work, commit, home, project, staged, record, parsed, choice, taken, renders, boundHash, on,
   toolsOn, identitySwitch, rules, guardOn, recorded, linkable, links, repoFiles, liveAt, p, owner, unrecorded,
-  liveBytes, cleanerNow, cleanerWill, removals, cleanerLines, agConfigBytes, agConfigWill, agCliBytes, agCliWill,
-  agSandboxLines, settings, changes, notes, compactBlock, usageLinesOut, hookLinesOut, claudeGuardOp, settingsWill,
-  policyText, policyWill, codexBlock, identityBlock, settingsDrift, sessionWired, hooks, hooksWill, nodeUnquotable,
-  nodesGone, nothing,
-}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan) {
+  settingsRel, cleanerLines, agSandboxLines, settings, changes, notes, compactBlock, usageLinesOut, hookLinesOut,
+  claudeGuardOp, settingsWill, policyText, codexBlock, identityBlock, settingsDrift, sessionWired, hooks,
+  nodeUnquotable, nodesGone, nothing, list,
+}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan & Listing) {
   // One block per harness, the pact's own files first.
   for (const l of harnessLines(choice)) say(l);
   for (const w of renders.warnings) say(`WARN: ${core.formatPlain(w)}`);
@@ -1020,10 +1071,9 @@ function report({
   for (const l of cleanerLines) say(l);
   if (guardOn) say(guardPart.guardRulesLine(rules, { identity: identitySwitch }));
   for (const w of p.warnings) say(`WARN: ${core.formatPlain(w)}`);
-  // What --apply will copy first (#272, S9): the same inputs the backup takes.
-  const settingsCopied = settingsWill && liveBytes !== null;
-  const agCliHookWill = hooksWill.some(f => f.path === hooksPart.AG_CLI_SETTINGS);
-  say(backupPart.backupLine(p.overwrite.length + p.delete.length + removals.length + (cleanerWill && cleanerNow !== null ? 1 : 0) + (agConfigWill && agConfigBytes !== null ? 1 : 0) + (agCliWill && agCliBytes !== null && !agCliHookWill ? 1 : 0) + (settingsCopied ? 1 : 0) + hooksWill.filter(f => f.bytes !== null).length + (policyWill ? 1 : 0) + (recordBytes !== null ? 1 : 0), settingsCopied));
+  // What --apply will copy first (#272, S9): the list the backup takes.
+  for (const l of listPart.leftOutLines(list)) say(l);
+  say(backupPart.backupLine(list, settingsRel));
   const folder = io.scanBackups(home);
   if (folder.link) say(`WARN: ${backupPart.BACKUPS_REL} is not a plain folder: a link, a file or another reparse point; --apply refuses until it is moved out of the way.`);
   if (folder.staging.length) say(backupPart.stagingLine(folder.staging));
@@ -1041,16 +1091,14 @@ function report({
   leftoverNote(tmpdir(), basename(work));
   // The gate block comes last, after the checks' own output, so nothing they print can stand in for it.
   for (const l of gateLines) say(l);
-  return { changed, agCliHookWill, folder };
+  return { changed, folder };
 }
 
 /** The review output, the end of a dry run, and for an apply its checks and the backup. Returns whether to apply. */
 async function bind({
-  run, commit, stage, opts, home, releaseFrom, recordBytes, parsed, diffFile, renders, boundHash, reviewFile,
-  reviewHash, ghProviders, securityLine, behind, links, liveAt, p, owner, unrecorded, settingsRel, liveBytes,
-  liveSettings, cleanerRel, cleanerNow, cleanerWill, removals, agConfigBytes, agConfigWill, agCliBytes, agCliWill,
-  settingsWill, policyBytes, policyWill, hooksWill, drift, nothing, agCliHookWill, folder,
-}: Request & Source & Checked & FilePlan & IdentityPlan & AntigravityPlan & SettingsPlan & CodexPlan & HookPlan & Reported) {
+  run, commit, stage, opts, home, releaseFrom, parsed, diffFile, renders, boundHash, reviewFile, reviewHash,
+  ghProviders, securityLine, behind, unrecorded, settingsRel, liveSettings, drift, nothing, list, folder,
+}: Request & Source & Checked & FilePlan & HookPlan & Listing & Reported) {
   requestPart.checkBinding(opts, boundHash, commit);
   const configApplies = parsed.config.kind !== 'none';
 
@@ -1089,14 +1137,7 @@ async function bind({
   await writeReview();
   // @@TEST-BACKUP-HOOK@@
   // The backup, after every check and before CHECKS DONE, so a backup that fails still changed nothing (#272, S7).
-  const settingsBackup = [
-    ...(settingsWill ? [{ path: settingsRel, harness: 'claude', sha256: liveBytes === null ? null : io.sha256(liveBytes) }] : []),
-    ...hooksWill.map(f => ({ path: f.path, harness: (f.want[0] ?? f.recorded[0]).harness, sha256: f.bytes === null ? null : io.sha256(f.bytes) })),
-    ...(policyWill ? [{ path: core.CODEX_CONFIG_REL, harness: 'codex', sha256: policyBytes === null ? null : io.sha256(policyBytes) }] : []),
-    ...(agConfigWill ? [{ path: core.ANTIGRAVITY_CONFIG_REL, harness: 'antigravity', sha256: agConfigBytes === null ? null : io.sha256(agConfigBytes) }] : []),
-    ...(agCliWill && !agCliHookWill ? [{ path: hooksPart.AG_CLI_SETTINGS, harness: 'antigravity', sha256: agCliBytes === null ? null : io.sha256(agCliBytes) }] : []),
-  ];
-  const toKeep = backupPart.backupEntries({ copy: [...p.overwrite, ...p.delete, ...removals, ...(cleanerWill && cleanerNow !== null ? [cleanerRel] : [])], add: [...p.add, ...(cleanerWill && cleanerNow === null ? [cleanerRel] : [])], live: rel => liveAt(rel), settings: settingsBackup, record: recordBytes === null ? null : io.sha256(recordBytes), harnessOf: owner, links });
+  const toKeep = backupPart.backupEntries(list);
   const started = () => {
     backupStarted = true;
     say('BACKUP STARTED');
@@ -1115,7 +1156,7 @@ function applyHome({
   liveDeps, depsWill, parsed, renderedWorkflows, taken, writeSettings, ghEnv, recorded, targets, claudeRecorded,
   mergedFiles, linkIn, links, neutral, repoFiles, sourceOf, liveAt, p, owner, settingsFile, merged, gitconfigRel,
   placeholderFor, cleanerRel, cleanerText, cleanerWill, removals, applyGrantSteps, agConfig, agRecordedRead,
-  agReadEntryFor, agReadEntries, agSandboxNext, agConfigWill, agConfigWriteText, agCli, agCliSteps, agCliWill,
+  agReadEntryFor, agReadEntries, agSandboxNext, agConfigWill, agConfigWriteText, agCli, agGrantSteps, agCliWill,
   agAclPending, usagePlan, usageLinesOut, claudeGuardOp, settingsWill, policyFile, codexRecorded, codexHandoffsOn,
   codexHandoffsRecorded, codexHandoffsCreatedTable, handoffsDir, policyText, codexPlan, handoffsPlan, policyNext,
   policyWill, codexEntriesFor, ghLeaving, entries, hooks, hooksWill, targetsText, changed,
@@ -1145,13 +1186,16 @@ function applyHome({
     agRead: agSandboxNext === null || agSandboxNext.changed ? agRecordedRead.map(agReadEntryFor) : agReadEntries,
     deps: record?.deps ?? null,
   };
+  let recordSha = '';
   const writeRecord = () => {
     const now = taken.map(filesPart.targetsOf);
     // A harness of the last install stays listed while the record still names a file in its folders.
     const kept = recorded.filter(old => !now.some(t => targetsText(t) === targetsText(old)) && ([...disk.files].some(([rel, f]) => f.harness === old.id && filesPart.inTargets(rel, old.id, [old]) && !filesPart.inTargets(rel, old.id, now)) || [...disk.links.values()].some(l => l.harness === old.id && !now.some(t => t.id === old.id))));
     const sorted = new Map([...disk.files].sort(([a], [b]) => (a < b ? -1 : 1)));
     // The window stays recorded when the settings file is left untouched.
-    io.writeReplacing(recordFile, core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...disk.links.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...disk.entries, ...disk.codex, ...disk.agRead, ...[...disk.hooks.values()].flat()], gateNow, deps: disk.deps }));
+    const text = core.recordText({ commit, release: opts.release, digest: parsed.digest, harnesses: [...now, ...kept], userHash: parsed.config.kind === 'user' ? parsed.config.sha256 : null, blockHashes: parsed.config.kind === 'user' ? parsed.blockHashes : new Map(), baseHash: parsed.base, defaultBlockHashes: parsed.base ? parsed.defaultBlockHashes : new Map(), files: sorted, links: [...disk.links.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), entries: [...disk.entries, ...disk.codex, ...disk.agRead, ...[...disk.hooks.values()].flat()], gateNow, deps: disk.deps });
+    io.writeReplacing(recordFile, text);
+    recordSha = io.sha256(Buffer.from(text));
   };
   const writeHooks = f => {
     io.writeReplacing(f.file, jsonPart.settingsText(f.merged));
@@ -1277,7 +1321,7 @@ function applyHome({
   // PACT-370: update Antigravity CLI/ACP permissions.allow after hooksWill so any statusLine write is preserved.
   if (agCliWill) {
     const curCli = existsSync(agCli) ? readFileSync(agCli, 'utf8') : '{}\n';
-    const freshCli = applyGrantSteps(curCli, antigravityPart.antigravitySettingsAllowNext, agCliSteps);
+    const freshCli = applyGrantSteps(curCli, antigravityPart.antigravitySettingsAllowNext, agGrantSteps);
     if (freshCli?.changed) {
       io.writeReplacing(agCli, Buffer.from(freshCli.text, 'utf8'));
       say(`updated ~/${hooksPart.AG_CLI_SETTINGS} (Antigravity allow rules)`);
@@ -1296,73 +1340,43 @@ function applyHome({
   let grantAcl = (target, grant) => io.grantWindowsAcl(target, grant, ctx.env);
   // @@TEST-ACL-HOOK@@
   antigravityPart.applyAntigravityWindowsAcls(agAclPending, { present: io.present, grant: grantAcl, home, say });
-  return { disk, stands, linked };
+  return { disk, stands, linked, recordSha };
 }
 
 /** Reads back what was written, prunes old backups and ends the run. */
 function finish({
-  commit, home, record, depsTree, depsHome, liveDeps, parsed, claude, on, claudeGuardOn, links, repoFiles, p,
-  settingsFile, liveSettings, stepFor, ghChanged, restartNames, entries, hooks, disk, stands, linked,
-}: Request & Source & Checked & FilePlan & CodexPlan & HookPlan & Applied) {
-  // Verify: live against the checked bytes, and the guard in the settings Claude Code reads (X7).
+  commit, home, record, depsHome, parsed, on, stepFor, ghChanged, restartNames, list, disk, stands, linked, recordSha,
+}: Request & Source & Checked & CodexPlan & Listing & Applied) {
+  // Verify: each file on the list, by its own look (X7).
   let bad = 0;
-  for (const [rel, sha] of repoFiles) {
-    if (io.liveState(live(home, rel)).sha256 === sha) say(`OK       ${rel}`);
-    else {
-      say(`MISMATCH ${rel}`);
-      bad++;
-    }
-  }
-  // A deleted copy's path leads through the link that took its folder's place, checked below, or was copied again where no link could be made.
-  for (const rel of p.delete.filter(rel => !disk.files.has(rel) && !linked.some(l => rel.startsWith(`${l.path}/`)))) {
-    if (io.liveState(live(home, rel)).exists) {
-      say(`MISMATCH ${rel} (should be deleted)`);
-      bad++;
-    }
-  }
-  if (liveDeps !== null) {
-    if (deps.treeHash(join(depsHome, 'node_modules')).hash === depsTree) say('OK       .pact/deps/node_modules (packages)');
-    else {
-      say('MISMATCH .pact/deps/node_modules (the packages differ from the ones the checks ran on)');
-      bad++;
-    }
-  }
-  for (const l of linked) {
-    if (stands(l)) say(`OK       ${l.path} (link)`);
-    else {
-      say(`MISMATCH ${l.path} (the skill link is not there)`);
-      bad++;
-    }
-  }
-  for (const l of links.remove) {
-    if (io.present(live(home, l.path))) {
-      say(`MISMATCH ${l.path} (should be unlinked)`);
-      bad++;
-    }
-  }
-  for (const f of hooks.filter(f => f.want.length)) {
-    const after = io.readOptional(f.file);
-    const now = after === null ? null : jsonPart.readSettings(after.toString('utf8'));
-    if (now !== null && !guardPart.guardDrift({ recorded: f.entries }, now).length) say(`OK       ${f.path} (pact-guard hook)`);
-    else {
-      say(`MISMATCH ${f.path} (the pact-guard hook is not there)`);
-      bad++;
-    }
-  }
-  if (claude) {
-    const after = io.readOptional(settingsFile);
-    const afterMap = after === null ? null : jsonPart.readSettings(after.toString('utf8'));
-    if (settingsPart.guardHolds(afterMap)) say('OK       settings.json (auto mode, no retired ask rules)');
-    else {
-      say('MISMATCH settings.json (auto mode is off or a retired ask rule remains)');
-      bad++;
-    }
-    if (liveSettings !== null && claudeGuardOn) {
-      const preEntries = entries.filter(e => e.key === 'hooks.PreToolUse');
-      if (afterMap !== null && preEntries.length && !settingsPart.entryDrift(preEntries, afterMap).length) say('OK       settings.json (PreToolUse guard hook)');
+  const ok = what => say(`OK       ${what}`);
+  const mismatch = what => {
+    say(`MISMATCH ${what}`);
+    bad++;
+  };
+  const underLink = rel => linked.some(l => rel.startsWith(`${l.path}/`));
+  for (const { path, looks } of list) {
+    for (const look of looks) {
+      if (look.kind === 'bytes') (io.liveState(live(home, path)).sha256 === look.sha256 ? ok : mismatch)(path);
+      // A deleted copy's path leads through the link that took its folder's place, checked by its own entry, or was copied again where no link could be made.
+      else if (look.kind === 'deleted') {
+        if (!disk.files.has(path) && !underLink(path) && io.liveState(live(home, path)).exists) mismatch(`${path} (should be deleted)`);
+      } else if (look.kind === 'packages') {
+        if (deps.treeHash(join(depsHome, 'node_modules')).hash === look.tree) ok(`${path} (packages)`);
+        else mismatch(`${path} (the packages differ from the ones the checks ran on)`);
+      } else if (look.kind === 'link') {
+        if (stands({ path, target: look.target })) ok(`${path} (link)`);
+        else if (linked.some(l => l.path === path)) mismatch(`${path} (the skill link is not there)`);
+        // No link could be made, so the folder was copied: each copy by its bytes.
+        else for (const [rel, f] of disk.files) if (rel.startsWith(`${path}/`)) (io.liveState(live(home, rel)).sha256 === f.sha256 ? ok : mismatch)(rel);
+      } else if (look.kind === 'unlinked') {
+        if (io.present(live(home, path))) mismatch(`${path} (should be unlinked)`);
+      } else if (look.kind === 'record') (io.liveState(live(home, path)).sha256 === recordSha ? ok : mismatch)(path);
       else {
-        say('MISMATCH settings.json (PreToolUse guard hook is not there)');
-        bad++;
+        const state = io.liveState(live(home, path));
+        const holds = (!state.exists || state.file) && look.holds(io.readOptional(live(home, path))?.toString('utf8') ?? null);
+        if (holds) ok(look.ok);
+        else mismatch(look.bad);
       }
     }
   }
@@ -1374,7 +1388,7 @@ function finish({
   // Old backups go only after a verified apply; an error here leaves them, and the run still passes (#272, S8).
   for (const l of backupPart.pruneLines(io.pruneBackups(io.FS_OPS, { home, own: backup }))) say(l);
   if (ghChanged && restartNames.length) say(`restart open ${restartNames.join(' and ')} sessions; they keep the environment they started with`);
-  say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified.`);
+  say(`Installed commit ${commit} with ${parsed.config.kind === 'default' ? `the pact's default configuration ${parsed.digest}` : parsed.digest ? `configuration ${parsed.digest}` : 'no configuration'}; all files verified${stepFor.length ? ', and the agent-identity step checks its own next' : ''}.`);
   const welcome = rendersPart.firstInstallLine(record, on);
   if (welcome) say(welcome);
   // PACT-287: the bootstrap runs the identity step once for each provider, with the owner's own environment this

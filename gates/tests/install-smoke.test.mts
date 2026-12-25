@@ -85,6 +85,7 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
     'gates/install-identity.mts',
     'gates/install-io.mts',
     'gates/install-json.mts',
+    'gates/install-list.mts',
     'gates/install-renders.mts',
     'gates/install-request.mts',
     'gates/install-run.mts',
