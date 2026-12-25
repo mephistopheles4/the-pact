@@ -1531,13 +1531,19 @@ test('PACT-482: a mint whose store write half failed says the previous token was
   assert.match(all(w), /the previous token was not revoked/);
   assert.deepEqual([savedRecord(w).until, savedRecord(w).fresh], ['2027-02-03T12:00:00.000Z', true]);
   // The previous token can't be read: nothing is asked of Linear, so nothing is lost.
-  w.io.credStore.read = () => {
-    throw new Refusal('store-migrate');
-  };
-  clear(w);
-  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
-  assert.equal(refusal(w), 'store-migrate');
-  assert.equal(w.fetches.length, 0);
+  for (const id of ['store-migrate', 'store']) {
+    w.io.credStore.read = () => {
+      throw new Refusal(id);
+    };
+    clear(w);
+    assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+    assert.equal(refusal(w), id);
+    assert.equal(w.fetches.length, 0);
+  }
+  assert.match(all(w), /NEXT: .*the owner runs forget, .*then setup/, 'a token that stays unreadable has a way out');
+  // And it works: forget deletes what it can't read.
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
+  assert.equal(w.store.has(tokenTarget('claude')), false);
 
   // The same through the two names of a Secret Service.
   const m = await mixedWorld(t);
