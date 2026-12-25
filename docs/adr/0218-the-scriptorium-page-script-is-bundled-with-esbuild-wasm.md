@@ -27,4 +27,4 @@ PACT-320, from the PACT-313 experiment. `builder/build.mts` used to build the pa
 ## How this was decided
 
 - **2026-12-24.** PACT-409: the list of files the page script may take names both modules from `pact/guard/`.
-- 2026-12-25. PACT-466: the list names only `github-commands`, since nothing the page or the kit loads imports `env-glob`.
+- **2026-12-25.** PACT-466: the list names only `github-commands`, since nothing the page or the kit loads imports `env-glob`.
