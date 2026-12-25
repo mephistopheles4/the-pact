@@ -152,6 +152,8 @@ const BODY_MAX = 65536;
 // ---------------------------------------------------------------- the input rules
 
 const LOGIN_RE = /^[A-Za-z0-9-]{1,39}$/;
+/** A login a company manages, as GitHub's docs give it: a name, an underscore and the enterprise's 3 to 8 letter-or-digit short code, 39 characters in all. Only the pin's `person` may be one. */
+const MANAGED_LOGIN_RE = /^(?=.{1,39}$)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*_[A-Za-z0-9]{3,8}$/;
 /** The `as` field: a login, or an app's bot login, `<slug>[bot]` (#599, S8). */
 const AS_SOURCE = '^[A-Za-z0-9-]{1,39}(?:\\[bot\\])?$';
 const REPO_RE = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/;
@@ -2192,8 +2194,9 @@ export function parsePin(text) {
     return null;
   }
   const isAccount = a => sameKeys(a, ['login', 'id']) && isLogin(a.login) && isId(a.id);
+  const isPerson = a => isAccount(a) || (sameKeys(a, ['login', 'id']) && typeof a.login === 'string' && MANAGED_LOGIN_RE.test(a.login) && isId(a.id));
   const named = sameKeys(pin, ['owner', 'person', 'apps']);
-  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person)) || !isObject(pin.apps)) return null;
+  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isPerson(pin.person)) || !isObject(pin.apps)) return null;
   for (const [p, a] of Object.entries<any>(pin.apps)) {
     if (!PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) return null;
     if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) return null;

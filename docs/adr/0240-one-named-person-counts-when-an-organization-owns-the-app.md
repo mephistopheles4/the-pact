@@ -21,7 +21,7 @@ The pin, `~/.pact/github.json`, named one account that answered two questions: w
 - **A wrong account at the first apply is caught only by the printed line.** Undoing it is moving one file aside and applying again.
 - **A read-back confirmed only in chat stays pending** under an organization's app, unless the person posts a whole decision in the poster's layout from their own account. A plain "yes" moves nothing.
 - **An older version refuses a pin that names a person,** and never falls back to the owner.
-- **A company-managed login, which holds an underscore, can't be the person,** so the apply refuses it.
+- **The person's login, and only that, may be a company-managed one:** a name, an underscore and the enterprise's short code, in the shape GitHub's docs give. The account id still decides who counts.
 - **No real organization has tried it.** The tests use stand-ins for GitHub.
 
 ## How this was decided

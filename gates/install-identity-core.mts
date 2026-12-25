@@ -200,6 +200,9 @@ export const IDENTITY_OFF_STEPS = Object.freeze([
 
 const PIN_PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
 const PIN_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+/** A login a company manages, as GitHub's docs give it: a name, an underscore and the enterprise's 3 to 8 letter-or-digit short code, 39 characters in all. Only the pin's `person` may be one. */
+const PIN_MANAGED_LOGIN_RE = /^(?=.{1,39}$)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*_[A-Za-z0-9]{3,8}$/;
+const isPersonLogin = login => typeof login === 'string' && (PIN_LOGIN_RE.test(login) || PIN_MANAGED_LOGIN_RE.test(login));
 const PIN_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38})$/;
 
 /**
@@ -217,8 +220,9 @@ export function identityPin(text): { owner: { login: string, id: number }, perso
   const keys = (o, want) => o !== null && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length === want.length && want.every(k => Object.hasOwn(o, k));
   const isId = n => Number.isSafeInteger(n) && n > 0;
   const isAccount = a => keys(a, ['login', 'id']) && typeof a.login === 'string' && PIN_LOGIN_RE.test(a.login) && isId(a.id);
+  const isPerson = a => keys(a, ['login', 'id']) && isPersonLogin(a.login) && isId(a.id);
   const named = keys(pin, ['owner', 'person', 'apps']);
-  if (!(named || keys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person))) return null;
+  if (!(named || keys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isPerson(pin.person))) return null;
   if (pin.apps === null || typeof pin.apps !== 'object' || Array.isArray(pin.apps)) return null;
   for (const [p, v] of Object.entries<any>(pin.apps)) {
     if (!PIN_PROVIDERS.includes(p) || !keys(v, ['app_id', 'slug', 'bot_login', 'bot_id']) || !isId(v.app_id) || !isId(v.bot_id) || typeof v.slug !== 'string' || !PIN_SLUG_RE.test(v.slug) || v.bot_login !== `${v.slug}[bot]`) return null;
@@ -228,16 +232,14 @@ export function identityPin(text): { owner: { login: string, id: number }, perso
 
 /** The person an organization's app is pinned with, from GitHub's `user` record: its login and id alone, or null when it is no person's account the pin can hold. */
 export function identityPerson(user): { login: string, id: number } | null {
-  return user?.type === 'User' && typeof user.login === 'string' && PIN_LOGIN_RE.test(user.login) && Number.isSafeInteger(user.id) && user.id > 0 ? { login: user.login, id: user.id } : null;
+  return user?.type === 'User' && isPersonLogin(user.login) && Number.isSafeInteger(user.id) && user.id > 0 ? { login: user.login, id: user.id } : null;
 }
 /** What the step prints of an organization's app: the first apply takes the signed-in account, so this line is what shows a wrong one. */
 export const identityPersonLine = (owner: { login: string }, person: { login: string }) => `the organization ${owner.login} owns the app; only ${person.login}'s comments count as the owner's words. If that isn't you: sign gh in as yourself, move ~/.pact/github.json aside, and apply again.`;
-/** Why `gh`'s account can't be the person, with its way out. A login a company manages holds an underscore, which no login in the pin can. */
-export const identityPersonProblem = (user): { why: string, next: string } => user?.type === 'User' && typeof user.login === 'string' && user.login.includes('_')
-  ? { why: `gh is signed in as ${JSON.stringify(user.login)}, a login with an underscore, as company-managed accounts have, and the pin can't hold one.`, next: 'NEXT: the owner signs gh in, in their own terminal, with a GitHub account of theirs that no company manages, or turns agent-identity off; then run the dry run again and apply with the command it prints.' }
-  : { why: "GitHub's answer for the account gh is signed in as is not a person's account with a login and an id.", next: 'NEXT: the owner signs gh in as themselves, in their own terminal: gh auth login; then run the dry run again and apply with the command it prints.' };
+/** The way out when `gh` is signed in as an organization, a bot or an account that can't be the person. */
+export const IDENTITY_PERSON_NEXT = 'NEXT: the owner signs gh in as themselves, in their own terminal: gh auth login; then run the dry run again and apply with the command it prints.';
 /** The way out when `gh` can't read the app: GitHub may hide an organization's private app from a member who doesn't manage it. */
-export const IDENTITY_APP_UNSEEN_NEXT = "NEXT: the owner checks, in their own terminal (gh auth status), which account gh is signed in as, and for an organization's private app, asks an owner there to make them a manager of it; then run the dry run again and apply with the command it prints. Only a missing sign-in needs the owner: gh auth login, in their own terminal.";
+export const IDENTITY_APP_UNSEEN_NEXT = "NEXT: the owner checks, in their own terminal (gh auth status), which account gh is signed in as, and for an organization's private app, asks an owner there to make them a manager of it; then run the dry run again and apply with the command it prints. With no sign-in, they run gh auth login there first.";
 
 /**
  * github.json's next text with one provider's app pinned (PACT-287 S3.D6), the other providers kept, or a refusal

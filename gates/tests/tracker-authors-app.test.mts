@@ -223,6 +223,8 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
     { id: 'bad-owner-login', plant: pinOf({ owner: { login: 'bad login', id: OWNER_ID } }), fails: ['stop/pin'], why: 'an owner login that is not a GitHub login' },
     { id: 'owner-extra-field', plant: pinOf({ owner: { login: OWNER, id: OWNER_ID, email: 'x' } }), fails: ['stop/pin'], why: 'an owner entry with a field the pin does not have' },
     { id: 'person-extra-field', plant: pinOf({ person: { login: 'jo', id: 5, type: 'User' } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person with a field the pin does not have' },
+    { id: 'bad-managed-person-login', plant: pinOf({ person: { login: 'jo_co', id: 5 } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person login of no shape GitHub gives' },
+    { id: 'managed-owner-login', plant: pinOf({ owner: { login: 'jo_corp', id: OWNER_ID } }), fails: ['stop/pin'], why: 'an owner login only a person may have' },
     { id: 'apps-an-array', plant: pinOf({ apps: [] }), fails: ['stop/pin'], why: 'apps written as an array' },
   ];
   const base = () => run(prRecords(bot()));
@@ -254,6 +256,12 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
     assertPasses(r);
     assert.deepEqual(r.out.split('\n').filter(l => l.startsWith('SUMMARY:')), [`SUMMARY: pr 7 as jo; true: pull:7@${SHA} comment:101`], r.out);
     assert.ok(insiders(as(JO, prRecords(bot()))));
+  });
+  test('PACT-418 claim 5: a pinned person whose login a company manages counts', () => {
+    const managed = person('jo-b_corp', 1000005);
+    const r = run(prRecords(managed), { user: JSON.stringify(managed) }, pinInput(pinOf({ person: { login: 'jo-b_corp', id: 1000005 } })));
+    assertPasses(r);
+    assert.ok(insiders(r), r.out);
   });
   const others = [
     { id: 'another-member', who: person('sam', 1000006) },

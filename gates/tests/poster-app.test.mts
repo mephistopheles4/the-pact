@@ -558,6 +558,16 @@ test('PACT-418 claim 4: with a person pinned, that person\'s unedited comment is
   }
 });
 
+// PACT-418 C4: a login a company manages
+test('PACT-418 claim 4: a pinned person whose login a company manages counts, by login and id', async t => {
+  const managed = { login: 'jo-b_corp', id: 1000005 };
+  for (const [user, code] of [[managed, 0], [{ ...managed, id: 1000006 }, 2]] as const) {
+    const s = personWorld(t, user, { pin: personPin(managed) });
+    const r = await run(t, s, 'issue', quoting);
+    assert.equal(r.code, code, text(r));
+  }
+});
+
 // PACT-418 C4, C9
 test('PACT-418 claim 4: with a person pinned, another member, the person\'s login under another id, an edited comment and the bot are refused, each with its way out', async t => {
   const item = await quotedItem(t);
@@ -606,8 +616,10 @@ test('PACT-418 claim 3: with no person pinned, an edited comment by the owner\'s
 });
 
 // PACT-418 C8
-test('PACT-418 claim 8: a person of the wrong shape stops the post with pin/check, and nothing is sent', async t => {
-  for (const bad of [null, 'jo', { login: 'jo' }, { ...JO, id: '1000005' }, { ...JO, login: 'bad login' }, { ...JO, type: 'User' }]) {
+test('PACT-418 claim 8: a person of the wrong shape, or an owner under a login only a person may have, stops the post with pin/check, and nothing is sent', async t => {
+  const managedOwner = setup(t, { home: makeHome(t, { pin: personPin().replace(JSON.stringify(OWNER), '"jo_corp"') }) });
+  assert.deepEqual((await run(t, managedOwner, 'issue-comment', note)).lines, stopped('pin/shape'));
+  for (const bad of [null, 'jo', { login: 'jo' }, { ...JO, id: '1000005' }, { ...JO, login: 'bad login' }, { ...JO, login: 'jo_co' }, { ...JO, type: 'User' }]) {
     const s = setup(t, { home: makeHome(t, { pin: personPin(bad) }) });
     const r = await run(t, s, 'issue-comment', note);
     assert.deepEqual(r.lines, stopped('pin/shape'), JSON.stringify(bad));

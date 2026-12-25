@@ -810,6 +810,12 @@ test('PACT-418 claim 1: with an organization\'s app the step pins the organizati
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
   assert.equal(w.out.filter(l => l === PERSON_LINE).length, 1, w.out.join('\n'));
+  // A login a company manages is a person's too, and a second apply reads it back and keeps it.
+  const managed = world(t, { appOwner: ORG, user: { ...JO, login: 'jo-b_corp' } });
+  for (const run of ['first', 'second']) {
+    assert.equal(managed.step(), 0, managed.out.join('\n'));
+    assert.equal(readFileSync(pinOf(managed), 'utf8'), orgPin({ login: 'jo-b_corp', id: 601 }), run);
+  }
 });
 
 // The exact bytes the version before the person key wrote: an existing install's file must not change.
@@ -853,7 +859,7 @@ test('PACT-418 claim 6: another account at a later apply, or no organization, re
 test('PACT-418 claim 7: a signed-in account GitHub won\'t give, or one that is no person, refuses and writes no pin; an app gh can\'t see gets its own way out', t => {
   const { id, ...noId } = JO;
   const noPerson = [/is not a person's account/, /^NEXT: the owner signs gh in as themselves/] as const;
-  for (const [what, user, says, next] of [['the read fails', undefined, /could not read user/, /^NEXT: fix what the line names/], ['an organization', { ...JO, type: 'Organization' }, ...noPerson], ['a bot', { ...JO, type: 'Bot' }, ...noPerson], ['no id', noId, ...noPerson], ['no login', { id, type: 'User' }, ...noPerson], ['a company-managed login', { ...JO, login: 'jo_corp' }, /"jo_corp", a login with an underscore/, /^NEXT: the owner signs gh in, .* no company manages/]] as const) {
+  for (const [what, user, says, next] of [['the read fails', undefined, /could not read user/, /^NEXT: fix what the line names/], ['an organization', { ...JO, type: 'Organization' }, ...noPerson], ['a bot', { ...JO, type: 'Bot' }, ...noPerson], ['no id', noId, ...noPerson], ['no login', { id, type: 'User' }, ...noPerson], ['a login of no shape GitHub gives', { ...JO, login: 'jo_co' }, ...noPerson]] as const) {
     const w = world(t, { appOwner: ORG, user });
     assert.equal(w.step(), 1, what);
     const refused = w.out.findIndex(l => l.startsWith('REFUSED: '));

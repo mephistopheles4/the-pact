@@ -113,14 +113,13 @@ the organization example-org owns the app; only jo's comments count as the owner
   GitHub still shows you as the author. So the poster takes only a comment of
   yours that GitHub doesn't show as edited. To fix one, post a new one.
 - **The organization's owners can write as its app,** since they can make a key
-  for it. So what the app posts never confirms a read-back, and one you confirmed
+  for it. They can also do whatever the app is allowed to do in every repository
+  it is installed on, yours included. So what the app posts never confirms a read-back, and one you confirmed
   only in chat normally stays pending, which holds up no work. A plain "yes" in
   your own comment doesn't move it either: that takes a whole decision in the
   poster's layout, [typed by you](poster.md).
 - **The app's pull requests still count as insiders' code,** so whoever can
   make a key for the app can open one that a session checks out and runs.
-- **A company-managed login isn't supported.** It holds an underscore, which the
-  pin can't, so the apply refuses.
 - **GitHub may hide a private app** from a member who doesn't manage it. The
   apply then refuses: ask an owner of the organization to make you a manager of
   the app.
