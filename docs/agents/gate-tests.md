@@ -134,7 +134,8 @@ runs only, never a host run of `gates/tests/run.mjs`.
   `secret-tool`, gnome-keyring and dbus, no PowerShell, and a user that isn't
   root. athanor
   replaces its `CMD`, so the Linux run's own way in, which clones a git
-  bundle of one commit, is unchanged.
+  bundle of one commit, is unchanged. `athanor.json`'s `inputs` add `pact/deps`'s
+  manifest and lockfile to the build, so a change to either rebuilds the image.
 - **What it tests:** the tracked working tree, staged or not, as one
   synthetic commit, so a run can pass on uncommitted work. Only the Linux
   run's bundle tests a real commit.

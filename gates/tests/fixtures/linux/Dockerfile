@@ -9,8 +9,12 @@
 # planted. The checkout is never mounted: run.sh clones a git bundle of one
 # commit, so the run tests that commit, on a case-sensitive file system.
 #
-# Build (pulls the Node image and git, a network fetch):
-#   docker build -t pact-linux:96 gates/tests/fixtures/linux
+# Build, from the repo root, with <ctx> an empty folder outside the repo (pulls
+# the Node image and git, a network fetch). The image needs pact/deps's manifest
+# and lockfile too, so the two archives put both in <ctx>:
+#   git archive HEAD:gates/tests/fixtures/linux | tar -x -C <ctx>
+#   git archive HEAD pact/deps/package.json pact/deps/package-lock.json | tar -x -C <ctx>
+#   docker build -t pact-linux:96 <ctx>
 # Run, from the repo root, with the commit to test:
 #   git bundle create <tmp>/pact.bundle HEAD
 #   docker run --rm --network none -v <tmp>:/in:ro -v <out>:/out pact-linux:96
@@ -41,10 +45,11 @@ RUN mkdir -p /home/runner/.claude/agents \
  && git config --global user.name runner \
  && git config --global user.email runner@localhost \
  && git config --global init.defaultBranch main
-# The pact's packages (PACT-290): npm ci from a copy of pact/deps's manifest
-# and lockfile warms npm's cache in the image, so a run, offline, installs them
-# with with-deps.sh. The copy is held equal to pact/deps by deps.test.mts.
-COPY --chown=runner deps /tmp/pact-deps
+# The pact's packages (PACT-290): npm ci from pact/deps's manifest and lockfile
+# warms npm's cache in the image, so a run, offline, installs them with
+# with-deps.sh. athanor.json names both files as inputs, so a change to either
+# rebuilds the image.
+COPY --chown=runner pact/deps/package.json pact/deps/package-lock.json /tmp/pact-deps/
 RUN cd /tmp/pact-deps \
  && npm ci --ignore-scripts --no-bin-links --no-audit --no-fund --loglevel=error \
  && rm -rf /tmp/pact-deps
