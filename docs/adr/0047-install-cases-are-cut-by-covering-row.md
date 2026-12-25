@@ -7,7 +7,7 @@ An end-to-end install case is cut only when an in-process row already checks the
 - **A case stays** when:
   - only a whole run can decide it: argument handling as the shell hands it over, staging, the bootstrap, the runner's process, apply-time hashing, links, and git or Node kept out of a folder;
   - it is a happy path;
-  - it is the last case that drives one of the install runner's checks to refuse. A row proves the decision, not that `gates/install-run.mjs` still calls it, so each call site keeps one case that shows the call is there.
+  - it is the last case that drives one of the install runner's checks to refuse. A row proves the decision, not that `gates/install-run.mts` still calls it, so each call site keeps one case that shows the call is there.
 - **A case that checks a refused install wrote nothing** has no rule of its own. It is cut like any other, when a row checks its decision.
 
 ## Why

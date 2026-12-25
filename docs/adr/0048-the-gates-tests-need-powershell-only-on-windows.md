@@ -7,7 +7,7 @@ No script in this repo is a PowerShell script, and no test starts PowerShell on 
   - the guard hook's tests run the hook under each shell a harness may use there, Windows PowerShell and PowerShell 7 among them. One of them fails, by name, where PowerShell 7 (`pwsh.exe`) is missing;
   - one of the cleaner's tests uses PowerShell 7 to plant a junction, in CI's `gate-windows` job only;
   - the usage hook's and the key store's tests use Windows PowerShell, which every Windows has.
-- **A documented command's PowerShell form is at most read as text.** Docs and rules give one beside the POSIX form, since a session on Windows copies it. `taught-commands.test.mjs` holds the poster's and the GitHub commands in both forms. No test holds the runner's two forms in `AGENTS.md`.
+- **A documented command's PowerShell form is at most read as text.** Docs and rules give one beside the POSIX form, since a session on Windows copies it. `taught-commands.test.mts` holds the poster's and the GitHub commands in both forms. No test holds the runner's two forms in `AGENTS.md`.
 - **No standing test keeps PowerShell scripts out.** The owner chose not to add one. Review, or the next Linux run, would catch a script the suite needs.
 
 ## Why

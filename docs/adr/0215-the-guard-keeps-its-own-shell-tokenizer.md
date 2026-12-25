@@ -4,7 +4,7 @@ PACT-292, row 2 of the PACT-288 scan. The scan proposed replacing the guard's ha
 
 ## Decision
 
-The guard keeps `tokenizeMode` and its helpers in `pact/guard/guard.mjs` (lines 130–1264 at 864255b1, about 1,130 lines covering both modes). The wrapper readers (`programAt` and the env, time, timeout and mise scanners) and the assignment evaluators stay ours whichever reader is used, because they hold the guard's own wrapper semantics.
+The guard keeps `tokenizeMode` and its helpers in `pact/guard/guard.mts` (lines 130–1264 of `guard.mjs` at 864255b1, about 1,130 lines covering both modes). The wrapper readers (`programAt` and the env, time, timeout and mise scanners) and the assignment evaluators stay ours whichever reader is used, because they hold the guard's own wrapper semantics.
 
 [ADR 0214](0214-packages-are-the-default.md) puts a maintained package before hand-written code, and has new code that a package covers name the requirement no package meets. The tokenizer predates that rule, but this ADR names its requirement the same way: the bar below, which neither parser meets today.
 
@@ -56,7 +56,7 @@ Any parser that feeds what the guard reads, in whole or in part, comes as its ow
   It also adds at most 10 ms per call at the median over the ordinary corpus, load included.
 - **Limits.** The parser fails closed on its own limits: stack depth, nesting, size and time. A parse past its budget denies. A limit is not a parse error.
 - **Install.** The parser loads from `pact/deps` in CI's three jobs and in an installed pact, under every harness in `harnesses/known.json`.
-- **Supply chain.** Adoption updates the threat model's "Code that runs" entry. The parser goes in `pact/deps` as ADR 0214 sets: an exact version, locked by its `package-lock.json`, installed with `--ignore-scripts` and audited in CI. It also meets the age rule `typecheck/` applies to its tools. Each version bump gets the security pair.
+- **Supply chain.** Adoption updates the threat model's "Code that runs" entry. The parser goes in `pact/deps` as ADR 0214 sets: an exact version, locked by its `package-lock.json`, installed with `--ignore-scripts` and audited in CI. It also meets the age rule `gates/` applies to its checks' packages. Each version bump gets the security pair.
 
 Today's results against Coverage:
 
@@ -69,3 +69,4 @@ Today's results against Coverage:
 ## How this was decided
 
 - **2026-12-23.** PACT-356: a timed-out hook blocks the call in Claude Code and Codex. Only the reason about the timeout changed; the decision stands.
+- **2026-12-24.** PACT-409: the age rule is the one `gates/` applies to its checks' packages.

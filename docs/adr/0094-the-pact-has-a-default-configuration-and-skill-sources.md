@@ -4,7 +4,7 @@ A home install with no `~/.pact/config.json` renders the pact's default configur
 
 ## The default
 
-- **One source, one generated copy.** `builder/presets/level-3-full.json` is the one file to edit. `node builder/default-config.mjs` writes `builder/default-config/` from it, exactly as the page saves that preset taken whole: both compile with `builder/parts.mjs`, and a gate test holds their files equal. `--check` exits 1 on a stale copy. A preset that sets agent files can't be the default.
+- **One source, one generated copy.** `builder/presets/level-3-full.json` is the one file to edit. `node builder/default-config.mts` writes `builder/default-config/` from it, exactly as the page saves that preset taken whole: both compile with `builder/parts.mjs`, and a gate test holds their files equal. `--check` exits 1 on a stale copy. A preset that sets agent files can't be the default.
 - **It counts as a configuration.** The dry run names it with its digest, prints the security-defaults warning for the parts it edits, saying whether they changed since the last install, and `--apply` needs `--rendered-hash`. The install record holds the default's digest and no configuration file.
 - **A person's own configuration is used whole,** and the default isn't mixed into it, unless it holds `"base": "default"`. Then each part, `sensitive` key or workflow the file leaves alone comes from the default, so a later change to the default reaches that person. The Scriptorium page saves that way. A file that holds `{"schema": 1}` alone renders the pact's own text.
 - **A project install never takes the default,** and a project configuration still needs a home one of the person's.

@@ -1,6 +1,6 @@
 # Records are written only when due, and the push hold goes
 
-A log entry is written only for a change to the pact text or the gate, and an ADR only when a decision reverses or constrains something (#464 T6). Logs older than a month fold into `docs/log/older.md`, and the log index is gone. `AGENTS.md`'s keep-in-step list keeps only what a test checks: the cloud copy, the builder page, the default configuration and the README's figures. The push hold under Test evidence is deleted (decision 576). The read of every commit before a push stays, and a session reads a change to `.github/`, the lockdown test, `.claude/settings.json` or `.claude/hooks/` before pushing it (decision 601).
+A log entry is written only for a change to the pact text or the gate, and an ADR only when a decision reverses or constrains something (#464 T6). Logs older than a month fold into `docs/log/older.md`, and the log index is gone. `AGENTS.md`'s keep-in-step list keeps only what a test checks: the default configuration, the README's figures, the tables of contents and the scripts' language. The push hold under Test evidence is deleted (decision 576). The read of every commit before a push stays, and a session reads a change to `.github/`, the lockdown test, `.claude/settings.json` or `.claude/hooks/` before pushing it (decision 601).
 
 ## Why
 
@@ -19,3 +19,7 @@ The owner's words: "i feel like deleting most of it to be honest, way too many r
 - A fold repoints links by hand, and no test checks them since T1 deleted the index checks. The first fold after this one takes in about 100 October logs.
 - This amends ADR 0007 (one log for each piece of work), ADR 0043 (a rule keeps the README figures' words true; now nothing does), ADR 0051 (escapes and roster gaps stay), ADR 0095 (when the push waits), ADR 0104 (a hook change's push waits) and ADR 0108 (this repo's push sentences and the full read that releases a push).
 - The PR template's checkbox still says "the docs/log entry and its ADRs are included", which reads loosely when no log is due.
+
+## How this was decided
+
+- **2026-12-24.** PACT-409: the keep-in-step list on the page is the one `AGENTS.md` has now.

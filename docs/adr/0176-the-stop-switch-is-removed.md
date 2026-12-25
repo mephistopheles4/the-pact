@@ -4,7 +4,7 @@ The `session-stop-deny` setting goes, with no stand-in (PACT-116). Replaces ADR 
 
 ## What changed
 
-- **No setting.** The renderer knows four settings; a configuration that still names the removed key is refused like any unknown one. It is not listed as retired, so no file but the history names it. The owner's configuration never set it.
+- **No setting.** The renderer knows a fixed list of settings; a configuration that still names the removed key is refused like any unknown one. It is not listed as retired, so no file but the history names it. The owner's configuration never set it.
 - **No rules.** The eight deny rules on raw `claude stop`, `claude kill`, `claude daemon stop` and `claude respawn` leave the install, the guard's table, the builder page and the threat model's controls.
 - **Old records are cleaned.** The eight strings stay as data (`RETIRED_DENY`): an install drops each one both recorded and still in `permissions.deny`, and records none. One the owner wrote, and so no record lists, stays. A `settings.json` that is not strict JSON is left alone, and the record keeps the rules until an install can read it. The list goes with the next change to the install record's format, or on the owner's call.
 - **The cleaner's stop answers to no switch.** It stops a finished session before it removes the worktree whenever `claude` is found.
@@ -33,3 +33,4 @@ The `session-stop-deny` setting goes, with no stand-in (PACT-116). Replaces ADR 
 ## How this was decided
 
 - **2026-11-26.** PACT-116, Standard tier. The owner ruled out the security pair on the spec, the diff and at Test, and accepted the removed control.
+- **2026-12-24.** PACT-409: the page no longer counts the renderer's settings.

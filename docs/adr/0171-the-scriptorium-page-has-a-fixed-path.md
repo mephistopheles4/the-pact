@@ -1,6 +1,6 @@
 # The Scriptorium page has a fixed path in the pact folder
 
-With no `--out`, `build.mjs --builder <file>` writes the page to `~/.pact/scriptorium.html`, making the folder if it is missing and replacing the page already there. No environment variable moves it.
+With no `--out`, `build.mts --builder <file>` writes the page to `~/.pact/scriptorium.html`, making the folder if it is missing and replacing the page already there. No environment variable moves it.
 
 - **One path is let in.** The default path is let past the Claude-folder, pact-folder and new-file refusals, and no other. It must be a plain file when it exists: `lstat` sees a link, a folder or anything else there and refuses. The clone, builder-kit, builder-file and git-work-tree refusals hold for it.
 - **`--out` keeps every refusal.** Given `--out`, a page goes only to a new file outside this clone, the kit, the Claude home, any `.claude` or `.pact` folder and any git work tree, written with `wx`. Naming the fixed path in `--out` is refused like any other path in the pact folder.

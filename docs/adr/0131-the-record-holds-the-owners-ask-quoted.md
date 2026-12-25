@@ -1,6 +1,6 @@
-# The record opens with the owner's ask, quoted
+# The record holds the owner's ask, quoted
 
-The rules file's "Keep the record" rule now opens each issue, spec or ticket with the owner's ask, quoted exactly: the sentences that define the work or change its scope, and nothing else from the conversation. An example the owner gives becomes an acceptance claim with its measure. With no record, the ask is quoted in each hand-off. In the review procedure, "the request" handed to every lens is that quoted ask, else the issue's or prompt's text, and a closing read's Spec drift item that departs from the ask, where the owner didn't ask for it, is a finding, not information.
+Each issue, ticket, spec and pull request quotes the owner exactly: the words that started the intent and the words that started the task, with the agent's words they answered when they don't stand alone, and nothing else from the conversation. Where no words of the owner's are behind one, it says so and why. The post's own text comes first, and the quotes stand below it, under "Why this exists". The rule is in [`pact/posting.md`](../../pact/posting.md). An example the owner gives becomes an acceptance claim with its measure. With no record, the ask is quoted in each hand-off. The review procedure hands every lens the request, and `unstated-lens` compares the spec or the result with it.
 
 ## Why
 
@@ -14,6 +14,6 @@ The rules file's "Keep the record" rule now opens each issue, spec or ticket wit
 - **Quote the conversation.** Not taken: "we are overcorrecting by quoting everything, well end up having the whole transcript on github". Only the sentences that define the work or change its scope are quoted.
 - **Run unstated-lens at Test, a named-gap rule, growth figures in reports.** Dropped when the owner narrowed the scope; each can be filed on its own.
 
-## Budget
+## How this was decided
 
-The rules file's budget (ADR 0129) rises from 4,050 to 4,100 words, a spec change, so the change adds only the sentences asked for. A first build trimmed other rules in "How Claude helps" to fit 4,050; those trims were edits nobody asked for, one of them changed a rule's meaning, and all were reverted. Any cut to make room belongs to #464.
+- **2026-12-24.** PACT-409: the page says where the quotes sit today and that there are two. The word budget and the closing read it named are gone. The file is renamed to match.

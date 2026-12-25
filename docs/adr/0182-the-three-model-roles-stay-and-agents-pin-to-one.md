@@ -6,7 +6,7 @@ The pact names models by role: planning, executor and light. `harnesses/known.js
 
 - **Agents pin to roles by the kind of task.** All eight lenses run on `planning`, and `scout` on `light`. Their efforts are in [ADR 0228](0228-the-lenses-go-back-to-medium-and-the-security-pair-to-high.md), and how Antigravity gets both in [ADR 0227](0227-antigravitys-rules-name-its-agents-models.md).
 - **Claude Code builds on its planning model, `opus`,** and changes the effort with the tier, not the model.
-- **An effort a harness lacks is clamped, not refused.** When a role's model takes its effort in its name (`<effort>`) and an agent asks for a known effort outside the harness's `efforts`, such as `max` on Antigravity, `gates/harness-render.mjs` takes the highest supported effort below it, or the lowest supported one when there is none below. The dry run warns, naming the agent and the clamped effort. A missing or unknown effort still refuses `agent-effort`.
+- **An effort a harness lacks is clamped, not refused.** When a role's model takes its effort in its name (`<effort>`) and an agent asks for a known effort outside the harness's `efforts`, such as `max` on Antigravity, `gates/harness-render.mts` takes the highest supported effort below it, or the lowest supported one when there is none below. The dry run warns, naming the agent and the clamped effort. A missing or unknown effort still refuses `agent-effort`.
 
 ## Why the roles stay
 

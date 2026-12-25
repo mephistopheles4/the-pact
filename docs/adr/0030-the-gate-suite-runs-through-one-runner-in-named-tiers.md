@@ -7,11 +7,11 @@ Every run of a tier of the gate's tests goes through one command, `node gates/te
 Only top-level test files in `gates/tests/` count. Nothing under `fixtures/` is a test file.
 
 - **`full`:** every top-level test file. This is "the full suite".
-- **The install tier:** every test file whose imports reach `install-harness.mjs`, directly or through a helper. It is worked out from the sources on every run, never kept as a list.
+- **The install tier:** every test file whose imports reach `install-harness.mts`, directly or through a helper. It is worked out from the sources on every run, never kept as a list.
 - **`fast`:** `full` without the install tier.
 - **`changed`:** the everyday run while building. It is `fast` plus the tests the changed paths can reach, with the reason for each file.
 
-**The smoke file,** `install-smoke.test.mjs`, holds the install's happy path: a clean dry run, an apply checked byte for byte, and a quiet next dry run. It is in the install tier, and `changed` runs it for every change to a payload file: one the install reads, outside `gates/` (`gates/tests/copy-list.mjs` lists them).
+**The smoke file,** `install-smoke.test.mts`, holds the install's happy path: a clean dry run, an apply checked byte for byte, and a quiet next dry run. It is in the install tier, and `changed` runs it for every change to a payload file: one the install reads, outside `gates/` (`gates/tests/copy-list.mts` lists them).
 
 ## What `changed` picks
 

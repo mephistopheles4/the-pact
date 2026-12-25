@@ -16,7 +16,7 @@ The `gate` workflow runs the install dry run and the `full` tier on Windows as w
 
 ## The lockdown test
 
-`gates/tests/workflow.test.mjs` holds the workflow file to an exact allow-list: its jobs, their pinned runners, steps and lines, its triggers and its concurrency group. No other workflow file may define a job or check named `gate`, `gate-macos`, `gate-windows` or `gate-node26`, the last being the same run on Node 26, which is not Test evidence.
+`gates/tests/workflow.test.mts` holds the workflow file to an exact allow-list: its jobs, their pinned runners, steps and lines, its triggers and its concurrency group. No other workflow file may define a job or check named `gate`, `gate-macos`, `gate-windows` or `gate-node26`, the last being the same run on Node 26, which is not Test evidence.
 
 ## Required on main
 

@@ -2,16 +2,16 @@
 
 The gate's tests share their helpers through modules in `gates/tests/`, each named for what it touches, and not through one `helpers.mjs`. The runner's `changed` tier picks a test that names a changed path in its own text or in any helper it imports ([ADR 0030](0030-the-gate-suite-runs-through-one-runner-in-named-tiers.md)), so a helper that reads the agent files ties every test that imports it to every agent file.
 
-- **`text.mjs`** touches nothing: the gate's paths, built from its own location; text built in memory; and readers of a module's output.
-- **`tree.mjs`** touches files a test names itself: a temp folder, a tree written into it, a file read back.
-- **`gate-files.mjs`** reads the gate's own files, plants into a module's text and copies the gate.
-- **`payload.mjs`** reads the repo's payload, agents included.
-- **`gate-run.mjs`** runs gate modules, in this process or as a child.
-- **`install-harness.mjs`** runs the install.
+- **`text.mts`** touches nothing: the gate's paths, built from its own location; text built in memory; and readers of a module's output.
+- **`tree.mts`** touches files a test names itself: a temp folder, a tree written into it, a file read back.
+- **`gate-files.mts`** reads the gate's own files, plants into a module's text and copies the gate.
+- **`payload.mts`** reads the repo's payload, agents included.
+- **`gate-run.mts`** runs gate modules, in this process or as a child.
+- **`install-harness.mts`** runs the install.
 
-Other helpers serve one subject each, such as `compact-harness.mjs`.
+Other helpers serve one subject each, such as `compact-harness.mts`.
 
-- **Each test imports only what it uses,** and a test that doesn't read the agents should not import `payload.mjs`.
+- **Each test imports only what it uses,** and a test that doesn't read the agents should not import `payload.mts`.
 - **No I/O at import.** Importing a helper touches no file and starts no process. The agent list, and the harness's `git` lookup, happen on first use.
 
 ## Why
@@ -27,7 +27,7 @@ Other helpers serve one subject each, such as `compact-harness.mjs`.
 
 ## Known limits
 
-- **The rule is still a superset.** A test that only names an agents folder in its own text is picked too, though it reads no agent file. So is one that reaches `payload.mjs` for something else, as `settings-install.test.mjs` does through `settings-rules.mjs`.
+- **The rule is still a superset.** A test that only names an agents folder in its own text is picked too, though it reads no agent file. So is one that reaches `payload.mts` for something else, as `settings-install.test.mts` does through `settings-rules.mts`.
 - **Nothing holds the split.** No test checks the picks for an agent-file change, or that a helper does nothing at import. Review does.
 
 ## How this was decided

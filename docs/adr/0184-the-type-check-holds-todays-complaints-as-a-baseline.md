@@ -1,11 +1,11 @@
 # The type check holds today's complaints as a baseline
 
-TypeScript checks the repo's scripts as they are, with nothing renamed, edited or built (PACT-153, step 1). `gates/typecheck/check.mjs` counts its complaints by file and error code and compares them with `gates/typecheck/baseline.json`. Any difference fails. The check runs in CI's `gate` job, after the suite.
+TypeScript checks the repo's scripts as they are, with nothing renamed, edited or built (PACT-153, step 1). `gates/typecheck/check.mts` counts its complaints by file and error code and compares them with `gates/typecheck/baseline.json`. Any difference fails. The check runs in CI's `gate` job, after the suite.
 
 ## Why
 
 - **Mistakes a check would have caught reached running code:** a removed property still read, a name used outside its block, a property one caller left out.
-- **A plain `tsc --noEmit` can't pass today.** It has 244 complaints outside the tests, in 28 files, the installer, the guard and the tools among them. Fixing them all is later work, file by file.
+- **A baseline let the check start before every complaint was fixed.** There were 244 outside the tests, in 28 files. They are fixed, so the baseline is empty and any new complaint fails.
 
 ## The decision
 
@@ -32,3 +32,4 @@ TypeScript checks the repo's scripts as they are, with nothing renamed, edited o
 
 - **2026-12-23.** PACT-401: the check's folder, its packages' place and its step in the job are written as PACT-395 left them.
 - **2026-12-24.** PACT-210: tests in TypeScript are checked, since new ones are written that way.
+- **2026-12-24.** PACT-409: the baseline is empty now, and the page says so.

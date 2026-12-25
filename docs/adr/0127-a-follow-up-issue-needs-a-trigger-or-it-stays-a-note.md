@@ -1,6 +1,6 @@
 # A follow-up issue needs a trigger, or it stays a note
 
-The default Cost limits row Follow-up issues counts issues filed from one review, each naming its trigger: an event or step that must not happen before it lands, such as a release, an install or a feature turned on. An issue with no trigger counts as past the limit, so the One rule sends it through At the limit to a note in the review's record, from the first one on. The limit of 2 stays for issues with a trigger, and the owner may still pick any note to file, as an override the One rule already allows (#444). The review procedure's overflow note gives "no trigger" as its reason text beside "issues overflow".
+The Cost limits row Follow-up issues in `pact/rules.md` counts issues filed from one review, each naming its trigger: an event or step that must not happen before it lands, such as a release, an install or a feature turned on. An issue with no trigger counts as past the limit, so the One rule sends it through At the limit to a note in the review's record, from the first one on. The limit of 2 stays for issues with a trigger, and the owner may still pick any note to file, as an override the One rule already allows (#444).
 
 ## Why
 
@@ -17,3 +17,4 @@ A finding routed to a note is never dropped, and the security bar still holds fo
 ## How this was decided
 
 - **2026-10-31.** The owner agreed in a lead session's chat that a follow-up issue needs a trigger and that it belongs in a pact cost limit, relayed by the headchef into #444. Standard tier; the spec go on revision 2 was the lead's own pick under the owner's level-3 command, not the owner's words. Built by do-444.
+- **2026-12-24.** PACT-409: the review procedure's overflow note, and its "no trigger" reason text, went with the shorter review procedure (`63235ce8`), so the page no longer names them. It says which row holds the trigger: the default configuration (`builder/default-config/blocks/cost-limits.md`) has a shorter row that doesn't.
