@@ -639,7 +639,7 @@ function planIdentity({
 
 /** Antigravity's grants and folder rights, and the identity step's lines. */
 function planAntigravity({
-  home, record, depsWill, taken, node, toolsOn, recorded, linkIn, p, idLines, turningOff, oldFiles, keyFolder,
+  home, record, depsWill, taken, node, toolsOn, identitySwitch, recorded, linkIn, p, idLines, turningOff, oldFiles, keyFolder,
   recordedOld, oldHelper,
 }: Request & Source & Checked & FilePlan & IdentityPlan) {
   // Off, the pact's grants leave Antigravity's config and CLI settings; every other grant stays.
@@ -714,8 +714,9 @@ function planAntigravity({
   const agCliBad = !agCliPlain || (agCliBaseText !== null && agCliRes === null);
   const agCliWarnLines = agCliBad && (agTaken || agRemoving || turningOff || agCliBytes !== null) ? [`WARN: ~/${hooksPart.AG_CLI_SETTINGS} is not a valid JSON object the install reads; leaving it untouched.`] : [];
   // A config.json the install can't change keeps the rules it holds; off Windows, the read grants' own warning says so.
+  const agConfigWarn = `WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.${!identitySwitch && agTaken ? " Delete by hand the pact's grants in it for gh app-auth and for git's push, fetch and pull; a later install doesn't, with agent-identity off." : ''}`;
   const agConfigBad = !agConfigPlain || (agBaseText !== null && agPosterRes === null);
-  const agConfigWarnLines = agConfigBad && (agTaken || agIdentityOff) && !(process.platform !== 'win32' && agSandboxPlan !== null) ? [`WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.`] : [];
+  const agConfigWarnLines = agConfigBad && (agTaken || agIdentityOff) && !(process.platform !== 'win32' && agSandboxPlan !== null) ? [agConfigWarn] : [];
   const agAclPlan = process.platform === 'win32' && agTaken ? antigravityPart.antigravityWindowsAclTargets({ home, nodeReal: node.real }) : null;
   const agPlannedRels = [...p.add, ...p.overwrite];
   const agAclPending = agAclPlan ? agAclPlan.targets.filter(t => {
@@ -729,7 +730,7 @@ function planAntigravity({
     ...agAclPending.map(t => `  grant ${t.grant} on ${antigravityPart.redactHomePath(t.path, home)}${io.present(t.path) ? '' : ' (after install creates it)'}`),
     ...(agSandboxNext?.changed || (agSandboxPlan?.warnings.length ?? 0) || (process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null) ? [`Antigravity sandbox read grants (~/${core.ANTIGRAVITY_CONFIG_REL}):`] : []),
     ...(agSandboxPlan?.warnings ?? []).map(w => `  WARN: ${core.formatPlain(w)}`),
-    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not a plain JSON object the install reads (a link, folder, or invalid JSON); leaving it untouched, with any of the pact's allow rules in it.`] : []),
+    ...(process.platform !== 'win32' && agSandboxPlan !== null && agSandboxNext === null ? [`  ${agConfigWarn}`] : []),
     ...(agSandboxNext?.changed ? [agTaken ? '  scoped read_file(...) entries would be updated' : '  scoped read_file(...) entries would be removed'] : []),
     ...(agPosterRes?.changed ? [`  ~/${core.ANTIGRAVITY_CONFIG_REL}: poster grant would be ${agPosterWanted.length ? 'updated' : 'removed'}`] : []),
     ...(agCliWill ? [`  ~/${hooksPart.AG_CLI_SETTINGS}: allow rules would be updated`] : []),
