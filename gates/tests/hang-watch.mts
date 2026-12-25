@@ -14,8 +14,8 @@ import { untilStill } from './wait.mts';
 type Row = { pid: number; parent: number; command: string };
 
 const { shared, file, quietMs } = workerData as { shared: SharedArrayBuffer; file: string; quietMs: number };
-const ticks = new Int32Array(shared, 0, 2);
-const name = new Uint8Array(shared, 8);
+const ticks = new Int32Array(shared, 0, 3);
+const name = new Uint8Array(shared, 12);
 const WINDOWS = process.platform === 'win32';
 
 /** Runs a system command; its text is empty if it fails or takes too long, since the report and the kill go on without it. */
@@ -60,6 +60,8 @@ if (process.platform === 'darwin') {
   for (const pid of [process.pid, ...children.slice(0, 3).map(c => c.pid)]) lines.push(`stacks of ${pid}:`, ...ask('sample', [String(pid), '1', '-mayDie']).text.split('\n').slice(0, 60));
 }
 lines.push('NEXT: find what the last test, or the code after it, waits on; a process listed above was still running');
+// From here on, a file that finishes by itself fails, and waits to be ended (hang-limits.mts).
+Atomics.store(ticks, 2, 1);
 writeSync(2, `${lines.join('\n')}\n`);
 for (const pid of [...children.map(c => c.pid).reverse(), process.pid]) {
   try {

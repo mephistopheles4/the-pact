@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 const { setTimeout: realSetTimeout } = globalThis;
 
 /**
- * The one deadline of every wait (PACT-328): a 30 s floor. The slowest wait measured on CI took 0.97 s (the install printing
+ * The one deadline of every wait a test makes (PACT-328): a 30 s floor. The slowest wait measured on CI took 0.97 s (the install printing
  * BACKUP STARTED, macOS, PR #938's run of all four jobs), and twice that is mostly process start, which a busy runner can
  * stretch many times over; the floor ends a hang well inside run.mjs's TEST_TIMEOUT_MS without failing a slow start.
  */
@@ -73,6 +73,17 @@ export const afterImmediates = () => new Promise(done => setImmediate(done));
 export function untilStill(ticks, quietMs) {
   let seen = Atomics.load(ticks, 0);
   while (Atomics.wait(ticks, 0, seen, quietMs) !== 'timed-out') seen = Atomics.load(ticks, 0);
+}
+
+/**
+ * How long a test file that hang-watch.mts is ending waits for its own end. The thread only has its report to print and its
+ * kills to make, so this only ends a hang. Past it the file still fails, but a child not ended by then is left.
+ */
+const END_MS = 60_000;
+
+/** Blocks a test file that is finishing by itself until hang-watch.mts ends it: for hang-limits.mts alone. Nothing wakes it. */
+export function awaitOwnEnd(ticks) {
+  Atomics.wait(ticks, 2, 1, END_MS);
 }
 
 /** One pass over the input that copies each character: work that grows in step with its length, whatever the characters. */

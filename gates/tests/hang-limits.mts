@@ -11,13 +11,15 @@
 // it and waits. So each test file also gets a thread that ends it once no test has started or ended for QUIET_MS (hang-watch.mts).
 //
 // One hang is not covered: a process that a test's own child left behind, and that still holds this file's output. The file
-// ends, its thread with it, and the runner waits for that output to close.
+// ends, its thread with it, and the runner waits for that output to close. A gap in how an ended file is counted is named at
+// the 'exit' handler below.
 //
 // All three limits only end a hang and claim nothing. Each states beside it what it was measured from (PACT-328).
 
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { awaitOwnEnd } from './wait.mts';
 
 /**
  * A synchronous child's limit when its caller set none: a minute under run.mjs's TEST_TIMEOUT_MS, so the child's own error
@@ -67,9 +69,10 @@ const NAME_BYTES = 400;
 /** Starts the thread that watches this file, and tells it of each test's start and end. */
 async function watchFile(file: string) {
   const { afterEach, beforeEach } = await import('node:test');
-  const shared = new SharedArrayBuffer(8 + NAME_BYTES);
-  const ticks = new Int32Array(shared, 0, 2);
-  const name = new Uint8Array(shared, 8);
+  // Three numbers (how many events, the length of the last one's text, and 1 once the thread is ending the file), then that text.
+  const shared = new SharedArrayBuffer(12 + NAME_BYTES);
+  const ticks = new Int32Array(shared, 0, 3);
+  const name = new Uint8Array(shared, 12);
   const tick = (event: string, test: string) => {
     // encodeInto stops at the last whole character that fits.
     const text = Buffer.alloc(NAME_BYTES);
@@ -81,6 +84,16 @@ async function watchFile(file: string) {
   };
   beforeEach(t => tick('started', t.name));
   afterEach(t => tick('ended', t.name));
+  // The thread ends the file's children before the file. Without the child that held it open, the file could then finish by
+  // itself, counted as passed, and take the thread with it before the rest is ended (PACT-467). So it waits here to be ended,
+  // and has a failing exit code should that wait run out.
+  // Not covered: a file whose own 'exit' handlers were already running when the thread began to end it, or end the process
+  // before this one runs.
+  process.on('exit', () => {
+    if (!Atomics.load(ticks, 2)) return;
+    process.exitCode = 1;
+    awaitOwnEnd(ticks);
+  });
   // No execArgv: the thread must not load this preload again. Unref'd, so it never keeps a finished file alive.
   new Worker(new URL('./hang-watch.mts', import.meta.url), { workerData: { shared, file, quietMs: QUIET_MS }, execArgv: [] }).unref();
 }
