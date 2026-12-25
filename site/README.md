@@ -28,7 +28,7 @@ It needs Node 24.22 or a later 24.
 
 The site is served at `pact.aymandiab.com` by Cloudflare Workers, as static files, with no code running on a request. It has no workers.dev address of its own. Cloudflare's own git connection, Workers Builds, does the deploying with Cloudflare's `cf` tool, which is a release candidate. `cloudflare.config.ts` holds the settings.
 
-- A merge to `main` that touches `site/` deploys. It doesn't wait for this repository's checks.
+- A merge to `main` that touches `site/`, `builder/` or `pact/` deploys. It doesn't wait for this repository's checks.
 - A push to another branch that touches `site/` gets a preview link, on the pull request too. Anyone with the link can open it, and visits to it aren't counted.
 
 `npm run build` and then `npm run deploy:check` is a dry run. It needs no account and uploads nothing.
@@ -44,11 +44,12 @@ The owner enters these on Cloudflare, under the Worker's Settings, then Build:
 | Deploy command | `npm run deploy` |
 | Enable Preview Builds | on |
 | Preview command | `npm run deploy:preview`, which builds the site itself, since Cloudflare runs no build command for a preview branch |
-| Build watch paths, include | `site/*` |
+| Build watch paths for `main`, include | `site/*`, `builder/*`, `pact/*` |
+| Build watch paths for previews, include | `site/*` |
 | Build variable, for the Node version | `NODE_VERSION` = `24` |
 | Build variable, to send Cloudflare no usage data | `CF_SEND_TELEMETRY` = `false` |
 
-The example Scriptorium is built from `builder/` and `pact/`, so it catches up with them at the next deploy.
+The example Scriptorium is built from `builder/` and `pact/`, so a merge that changes either deploys it too. A branch that touches only those gets no preview link.
 
 The first deploy settled some of what Cloudflare's docs don't:
 
@@ -59,6 +60,6 @@ The first deploy settled some of what Cloudflare's docs don't:
 
 Still to check:
 
-- that watch paths count from the repository's root, once the include path is `site/*`
+- that watch paths count from the repository's root, as the include paths assume
 - that `pact.aymandiab.com` stays after later deploys
 - that a pull request's preview build posts a working link
