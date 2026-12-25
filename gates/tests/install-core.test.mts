@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { BUILDER_KIT, RETIRED_SETTINGS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
 import { REPO, assertFails, assertPasses } from './text.mts';
@@ -1679,9 +1679,16 @@ test('PACT-315 claims 4, 8: with no pact packages, the builder, the renderers an
   const render = await import(pathToFileURL(join(root, 'gates', 'harness-render.mjs')).href);
   assert.equal(typeof render.renderHarnesses, 'function');
   const lone = await import(pathToFileURL(join(root, 'gates', 'install-core.mjs')).href);
+  assert.equal(typeof lone.parseRecord, 'function');
+  // The Codex plan is no part of the kit: its module, and those it imports that the kit lacks.
+  for (const rel of ['gates/install-codex.mjs', 'gates/install-identity-core.mjs', 'gates/install-json.mjs']) {
+    assert.ok(!BUILDER_KIT.includes(rel), rel);
+    copyInstalled(rel, join(root, rel));
+  }
+  const codex = await import(pathToFileURL(join(root, 'gates', 'install-codex.mjs')).href);
   // Off with nothing recorded, the plan reads nothing, so it neither loads the parser nor refuses a file Codex can't read.
-  assert.deepEqual(lone.codexEnvPlan('x = [\n', { on: false, recorded: {}, wanted: new Map() }), { next: undefined, set: [], drop: [], record: {}, refusal: null });
-  const r = lone.codexEnvPlan('model = "x"\n', { on: true, recorded: {}, wanted: CODEX_WANTED });
+  assert.deepEqual(codex.codexEnvPlan('x = [\n', { on: false, recorded: {}, wanted: new Map() }), { next: undefined, set: [], drop: [], record: {}, refusal: null });
+  const r = codex.codexEnvPlan('model = "x"\n', { on: true, recorded: {}, wanted: CODEX_WANTED });
   assert.equal(r.refusal?.rule, 'codex-env-deps');
   assert.equal(r.next, undefined);
   assert.ok(core.nextFor('codex-env-deps').startsWith('NEXT: run the install again'));

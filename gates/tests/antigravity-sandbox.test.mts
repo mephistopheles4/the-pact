@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import * as core from '../install-core.mts';
+import { core } from './install-modules.mts';
 import { grantWindowsAcl } from '../install-io.mts';
 import { applyBoundInProcess, home, installInProcess, makeRepo, passed, refused, sharedRepoFor, WIN } from './install-harness.mts';
 

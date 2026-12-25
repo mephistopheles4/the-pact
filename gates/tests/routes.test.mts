@@ -10,7 +10,7 @@ import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { renderHarnesses } from '../harness-render.mts';
 import { parseKnown, resolveHarnesses } from '../harnesses.mts';
-import { expectedCopySet } from '../install-core.mts';
+import { expectedCopySet } from '../install-files.mts';
 import { runCore } from './gate-run.mts';
 import { realAgents } from './payload.mts';
 import { REPO, WAIT_RULE, assertPasses, moduleResult, waitProblems } from './text.mts';

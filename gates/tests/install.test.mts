@@ -189,7 +189,7 @@ test('a node.cmd shim first on PATH is never run', { skip: !WIN && 'a .cmd shim 
 // prints first shows which one refused (#210, round 2).
 test('bad case: two paths in the commit that differ only in case refuse', t => {
   const MARK = 'MARK the runner started';
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  const tree = core.parseTree(readFileSync(join(work, 'tree')));", `  say('${MARK}');\n  const tree = core.parseTree(readFileSync(join(work, 'tree')));`));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "  const tree = requestPart.parseTree(readFileSync(join(work, 'tree')));", `  say('${MARK}');\n  const tree = requestPart.parseTree(readFileSync(join(work, 'tree')));`));
   assert.ok(install(repo, home(t)).stdout.includes(MARK), 'control: the planted runner prints its marker when it starts');
   // Built in the index, since a folding disk cannot hold both files.
   const tmp = join(repo, 'Executability-lens.tmp');

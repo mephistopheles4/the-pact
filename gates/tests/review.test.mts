@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { GATE, REPO, lastLine } from './text.mts';
-import { tempDir } from './tree.mts';
+import { shortName, shortNamedDir, tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
 const REVIEW = join(GATE, 'review.mts');
@@ -196,22 +196,16 @@ test('bad case: a folder in your own pact folder refuses when the run names anot
   assert.deepEqual(readdirSync(join(mine, '.pact')), []);
 });
 
-/** The 8.3 short name Windows gives `p`, or null when it gives none. */
-function shortName(p) {
-  // Verbatim, so Node does not escape the quotes cmd.exe reads.
-  const r = spawnSync('cmd.exe', ['/d', '/s', '/c', `\"for %I in (\"${p}\") do @echo %~sI\"`], { encoding: 'utf8', windowsVerbatimArguments: true });
-  const s = r.status === 0 ? r.stdout.trim() : '';
-  return s && s.toLowerCase() !== p.toLowerCase() ? s : null;
-}
-
+// ADR 0095: the Windows job's temp folder may be on a drive with no short names, so the folder is made on one that gives them.
 test('bad case: a .claude folder named by its short name refuses', { skip: !WIN && 'short names are Windows only (not run)' }, t => {
-  const base = tempDir(t);
-  mkdirSync(join(base, '.claude'));
-  const short = shortName(join(base, '.claude'));
-  if (!short || /\.claude$/i.test(short)) {
-    t.skip('this volume gives no short names (not run)');
+  const base = shortNamedDir(t);
+  if (!base) {
+    t.skip('no drive here gives short names (not run)');
     return;
   }
+  mkdirSync(join(base, '.claude'));
+  const short = shortName(join(base, '.claude'));
+  assert.ok(short && !/\.claude$/i.test(short), 'the .claude folder has a short name');
   refusedWith(review(t, join(short, 'review')), 'review-folder', /in or under a folder named \.claude/);
   assert.deepEqual(readdirSync(join(base, '.claude')), []);
 });

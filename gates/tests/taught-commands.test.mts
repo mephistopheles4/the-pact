@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { GH_FORM, gitForm, posterCommand } from '../../pact/guard/github-commands.mts';
-import { antigravityIdentityGrants, antigravityPosterGrant, isIdentityGrant, isPosterGrant } from '../install-core.mts';
+import { antigravityIdentityGrants, antigravityPosterGrant, isIdentityGrant, isPosterGrant } from '../install-antigravity.mts';
 import { REPO } from './text.mts';
 
 /** A grant in the form older installs wrote to config.json. */

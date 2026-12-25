@@ -1,5 +1,5 @@
 // Codex's environment include test, shared by the guard (pact/guard/guard.mts)
-// and the install (gates/install-core.mts) so both read a Codex config alike.
+// and the install (gates/install-codex.mts) so both read a Codex config alike.
 // Imports nothing: it installs beside the guard in ~/.pact/guard/ and in the
 // builder kit under ~/.pact/builder/pact/guard/.
 

@@ -7,9 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mts';
+import { applyBound, commitAll, git, home, install, installInProcess, listTree, makeRepo, nodeEnv, passed, refused, renderedHash, sharedRepo, spawnNodeInstall, spawnNodeInstallAsync, WIN } from './install-harness.mts';
 import { runCore } from './gate-run.mts';
-import { tempDir } from './tree.mts';
+import { shortName, shortNamedDir, tempDir } from './tree.mts';
 import { claudeCut, forClaude, skipUnlessLinuxCi } from './text.mts';
 import { until } from './wait.mts';
 
@@ -148,7 +148,7 @@ test('node: --apply with a commit other than HEAD refuses', async t => {
 });
 
 test('node: a runner that exits 0 with any other last line is refused by the bootstrap', t => {
-  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "    say('RESULT: pass');\n    return;\n  }\n  core.checkApply({ configApplies,", "    say('RESULT: pass');\n    say('one more line');\n    return;\n  }\n  core.checkApply({ configApplies,"));
+  const repo = makeRepo(t, root => edit(root, 'gates/install-run.mts', "    say('RESULT: pass');\n    return;\n  }\n  requestPart.checkApply({ configApplies,", "    say('RESULT: pass');\n    say('one more line');\n    return;\n  }\n  requestPart.checkApply({ configApplies,"));
   refused(install(repo, home(t)), /^REFUSED: the install runner did not end with a pass\./m);
 });
 
@@ -236,13 +236,20 @@ test('node: the runner started from the working tree refuses', t => {
   }
 });
 
+// ADR 0095: the Windows job's temp folder has a long name, so this test hands the install, dry run and apply, one by its short name.
 test('node: other pact-install folders in the temp folder are counted, never removed', t => {
   const repo = sharedRepo();
-  const tmp = tempDir(t, 'pact-tmp-');
+  const named = WIN ? shortNamedDir(t) : null;
+  const short = named && shortName(named);
+  if (WIN && process.env.CI) assert.ok(short, 'a drive on the runner gives short names');
+  const tmp = short ?? tempDir(t, 'pact-tmp-');
   mkdirSync(join(tmp, 'pact-install-left'));
-  const r = install(repo, home(t), { env: { TEMP: tmp, TMP: tmp, TMPDIR: tmp } });
+  const h = home(t);
+  const env = { TEMP: tmp, TMP: tmp, TMPDIR: tmp };
+  const r = install(repo, h, { env });
   passed(r);
   assert.match(r.stdout, /^NOTE: 1 other pact-install-\* folder\(s\) in the temp folder/m);
+  passed(install(repo, h, { apply: true, env, extra: ['--rendered-hash', renderedHash(r)] }));
   assert.deepEqual(workFolders(tmp), ['pact-install-left']);
 });
 

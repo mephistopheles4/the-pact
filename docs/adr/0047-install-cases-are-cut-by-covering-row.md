@@ -3,7 +3,7 @@
 An end-to-end install case is cut only when an in-process row already checks the decision it makes. A row is one bad case in a plain `test()` loop ([ADR 0092](0092-gate-bad-cases-are-plain-test-loops.md)). The cut is proved once, in the change that makes it, by naming the covering row on the issue. No list of cases is kept, and nothing compares the suite before and after.
 
 - **A case may be cut** when a row in `install-core.test.mts`, or in another file that never installs, checks the same decision by its rule id, or by the same pure function's output. The issue names, for each property, the row and the cases it covers.
-- **A row may be added** where the decision is already a pure function in `gates/install-core.mts`: one line in its rows, or one assertion. Where it is not, the case stays.
+- **A row may be added** where the decision is already a pure function in one of the installer's modules (`gates/install-*.mts`): one line in its rows, or one assertion. Where it is not, the case stays.
 - **A case stays** when:
   - only a whole run can decide it: argument handling as the shell hands it over, staging, the bootstrap, the runner's process, apply-time hashing, links, and git or Node kept out of a folder;
   - it is a happy path;
@@ -24,3 +24,4 @@ A row says which rule refused, never what reached the disk. Only a whole run sho
 - **2026-10-10** in mephistopheles4/the-pact#189, spec revision 3, S7, signed off by the owner, and built in #210. The owner set a target of 20 to 30 cases left, as an aim and not a done-criterion. The first cut took 43 of 262, and 219 stayed: 128 checked that a refused install wrote nothing, and most of the rest were only a whole run's to decide. The review put back two of the 45 first cut: one for a check the bootstrap makes itself, which no row reaches, and the one that shows the dry run saying the gate changed.
 - **2026-11-26.** PACT-114: the owner dropped the rule that a case showing a refused install wrote nothing is never cut.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
+- **2026-12-24.** PACT-451: the install's decisions are in several modules ([ADR 0239](0239-the-installers-decisions-are-cut-by-job.md)).

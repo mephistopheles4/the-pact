@@ -315,7 +315,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
 
 // #482 C4: the install's own checks, each row seen to refuse, with a base before and after.
 {
-  const core = await import('../install-core.mts');
+  const { core } = await import('./install-modules.mts');
   const { createHash } = await import('node:crypto');
   const overlay = core.readSettings(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
   const home = join('/', 'tmp', 'claude-home');

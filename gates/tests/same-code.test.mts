@@ -1,7 +1,7 @@
 // PACT-210 C5: the comparison each step of the move to TypeScript is reviewed by.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { differences, pairsOf, stop } from '../typecheck/same-code.mts';
+import { asCore, differences, movedDifferences, pairsOf, stop } from '../typecheck/same-code.mts';
 
 after(stop);
 
@@ -57,4 +57,55 @@ test('same-code pairs a renamed or edited script, and names each one it does not
   });
   // A rename to another ending or another name, and a script that became a link.
   assert.deepEqual(status('D', 'c.mjs', 'A', 'c.ts', 'D', 'd.mjs', 'A', 'd2.mts', 'T', 'e.mjs'), { pairs: [], added: ['c.ts', 'd2.mts'], unpaired: ['D c.mjs', 'D d.mjs', 'T e.mjs'] });
+});
+
+// PACT-451 C5: the installer's split, compared as one file against many.
+const WHOLE = `import { list, other } from './shared.mts';
+const SMALL = 1;
+/** Doubles. */
+const twice = (n: number) => n * 2;
+export function use(n) {
+  return \`\${twice(n) + SMALL}
+const text\`;
+}
+export const all = list.map(use);
+export const local = twice => twice + 1;
+`;
+const CORE = `import { list } from './shared.mts';
+import { use } from './install-a.mts';
+export const SMALL = 1;
+export const all = list.map(use);
+export const local = twice => twice + 1;
+`;
+const PART = `import { SMALL } from './install-core.mts';
+const twice = n => n * 2;
+export function use(n) {
+  return \`\${twice(n) + SMALL}
+const text\`;
+}
+`;
+const cut = (core: string, part: string) => movedDifferences({ path: 'gates/install-core.mts', text: WHOLE }, [{ path: 'gates/install-core.mts', text: core }, { path: 'gates/install-a.mts', text: part }]);
+
+test('PACT-451: a file cut into modules is the same code, and each declaration that gained export is named', async () => {
+  const { lines, exported } = await cut(CORE, PART);
+  assert.deepEqual(lines, []);
+  assert.deepEqual(exported, ['SMALL']);
+});
+
+test('bad case: PACT-451: a declaration changed, lost, copied or unexported, or a name imported from elsewhere, is named', async () => {
+  for (const [core, part, says] of [
+    [CORE, PART.replace('n * 2', 'n * 3'), ['not found: twice', 'new in gates/install-a.mts: twice']],
+    [CORE, PART.replace(/^const twice.*\n/m, ''), ['not found: twice']],
+    [`${CORE}const twice = n => n * 2;\n`, PART, ['2 times: twice']],
+    [CORE, PART.replace('export function', 'function'), ['no longer exported: use']],
+    [CORE.replace('./shared.mts', './strict-json.mts'), PART, ['imported in gates/install-core.mts, but not as before: list from ./strict-json.mjs']],
+    [CORE.replace('{ list }', '{ other as list }'), PART, ['imported in gates/install-core.mts, but not as before: import { other as list } from "./shared.mjs";']],
+  ] as [string, string, string[]][]) assert.deepEqual((await cut(core, part)).lines, says);
+});
+
+test('PACT-451: a runner that reads the new modules is the same code once each is read as core, and one changed call is not', async () => {
+  const before = { path: 'r.mts', text: "import * as core from './install-core.mts';\ncore.a(core.b);\n" };
+  const after = { path: 'r.mts', text: "import * as core from './install-core.mts';\nimport * as filesPart from './install-files.mts';\nfilesPart.a(core.b);\n" };
+  assert.deepEqual(await differences(before, asCore(after)), []);
+  assert.deepEqual(await differences(before, asCore({ ...after, text: after.text.replace('filesPart.a', 'filesPart.c') })), ['- core.a(core.b);', '+ core.c(core.b);']);
 });
