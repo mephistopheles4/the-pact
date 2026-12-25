@@ -13,10 +13,8 @@
 // script alone. The page run counts only that script's complaints, so a file
 // both runs reach is counted once, from the root run.
 //
-// A test in TypeScript is checked like any script, unless unchecked-tests.txt
-// names it: a test that moved with complaints it had all along (PACT-210). That
-// list only shrinks: a file on it with no complaint left fails the check. A test
-// that has not moved is not checked.
+// A test in TypeScript is checked like any script. A test that has not moved
+// from .mjs is not checked.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,7 +23,6 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TSC = join(dirname(HERE), 'node_modules', 'typescript', 'bin', 'tsc');
 const BASELINE = join(HERE, 'baseline.json');
-const UNCHECKED = join(HERE, 'unchecked-tests.txt');
 // What noImplicitAny says where a type isn't written down. The option is on
 // because without it tsc lets any property be read from a plain object in a
 // JavaScript file, a removed one too; the scripts carry few types yet, so these are left out.
@@ -35,8 +32,6 @@ const COMPLAINT = /^(.+?)\(\d+,\d+\): error (TS\d+): /;
 const ROOT_PROJECT = 'tsconfig.json';
 const PAGE_PROJECT = 'gates/typecheck/tsconfig.page.json';
 const PAGE_FILES = new Set(['builder/scriptorium.mjs']);
-/** A test in TypeScript: the only kind of file unchecked-tests.txt may name. */
-const TS_TEST = /^gates\/tests\/[\w./-]+\.mts$/;
 
 /** What tsc complained about, or why its output can't be trusted. */
 function readResult({ error, signal, status, stdout, stderr }) {
@@ -68,10 +63,9 @@ function countsOf(found) {
 
 /**
  * One run of the check. `compile` returns spawnSync's result, `baseline` is the
- * file's text or null, `unchecked` is unchecked-tests.txt's text, and `write`
- * takes the baseline's new text.
+ * file's text or null, and `write` takes the baseline's new text.
  */
-export function check({ args, compile, baseline, unchecked, write }) {
+export function check({ args, compile, baseline, write }) {
   const fail = (...lines) => ({ ok: false, lines: [...lines, 'typecheck: fail'] });
   const lower = args[0] === '--lower';
   if (args.length > (lower ? 1 : 0)) return fail(`Unknown arguments: ${args.join(' ')}. The only one is --lower.`);
@@ -87,18 +81,12 @@ export function check({ args, compile, baseline, unchecked, write }) {
     if (want === null || typeof want !== 'object' || Array.isArray(want)) return fail('gates/typecheck/baseline.json does not hold an object.');
   } else if (!lower) return fail('gates/typecheck/baseline.json is missing.');
 
-  const listed = new Set<string>(unchecked.split(/\r?\n/).filter(l => l && !l.startsWith('#')));
-  const misplaced = [...listed].filter(l => !TS_TEST.test(l));
-  if (misplaced.length) return fail('gates/typecheck/unchecked-tests.txt may name only .mts files under gates/tests/:', ...misplaced, 'NEXT: take the line off the list, and fix what the check then says.');
-
   const root = readResult(compile(ROOT_PROJECT));
   if (root.broken) return fail(...root.broken);
   const page = readResult(compile(PAGE_PROJECT));
   if (page.broken) return fail(`${PAGE_PROJECT}:`, ...page.broken);
-  const clean = [...listed].filter(l => !root.found.some(f => f.file === l));
-  if (clean.length) return fail('gates/typecheck/unchecked-tests.txt names a file that is gone or has no complaint left:', ...clean, 'NEXT: take the line off the list, so the file stays clean.');
-  // Only a listed test and one that has not moved are left out, so no other name escapes the count.
-  const counted = f => !listed.has(f.file) && !/^gates\/tests\/.*\.[cm]?js$/.test(f.file);
+  // Only a test that has not moved is left out, so no other name escapes the count.
+  const counted = f => !/^gates\/tests\/.*\.[cm]?js$/.test(f.file);
   const found = [...root.found.filter(counted), ...page.found.filter(f => PAGE_FILES.has(f.file))];
   const got = countsOf(found);
 
@@ -136,7 +124,6 @@ function main() {
     args: process.argv.slice(2),
     compile,
     baseline: existsSync(BASELINE) ? readFileSync(BASELINE, 'utf8') : null,
-    unchecked: readFileSync(UNCHECKED, 'utf8'),
     write: text => writeFileSync(BASELINE, text),
   });
   console.log(lines.join('\n'));

@@ -8,7 +8,7 @@ PACT-210. The repo's scripts and tests move to TypeScript in a few pull requests
 - **New scripts and tests are `.mts` from the start.** `gates/tests/old-scripts.txt` lists every tracked `.mjs`, `.cjs` and `.js` outside `site/`. A gate test fails on one that is not listed, on a line whose script is gone, and on any other ending the checks do not read, such as `.ts` or `.cts`.
 - **A rename changes no code.** A fix goes in a pull request of its own.
 - **What installs is plain JavaScript.** The install writes each `.mts` script as `.mjs`, its types blanked out in place and its loads pointed at `.mjs`, and every path under the home folder keeps its name. It refuses, before it writes anything there, when types can't be blanked out, when it sees a load that still names a `.mts`, or when two files would take one name.
-- **A test that moves keeps the type complaints it had.** `gates/typecheck/unchecked-tests.txt` names it until they are fixed. A shipped script never goes on that list, and strict mode stays off.
+- **A test in TypeScript passes the type check, like any script.** No list leaves one out. Strict mode stays off.
 - **The test runner refuses a test-like name it does not take,** such as `x.test.ts`. Passed over, the test would vanish and the run would stay green.
 
 ## Why
@@ -27,8 +27,9 @@ The owner asked for a way to make sure that the files the pact changes move to T
 - **`.ts` with `"type": "module"`.** An installed file would take its meaning from whatever `package.json` sits in the owner's home folder.
 - **Installing the `.mts` files as they are.** Every installed path, and every rule, hook and agent file that names one, would change, and the guard, which runs before each shell call, would have its types blanked out on every start.
 - **A check of new files only.** It has to work out what is new against a base, and doesn't show what is left.
-- **Fixing the tests' types as they move.** That is about 2,270 complaints, in the same pull requests as the renames.
+- **Fixing the tests' types as they move.** That was about 2,270 complaints, in the same pull requests as the renames. A list named those tests until PACT-458 fixed them.
 
 ## How this was decided
 
 - **2026-12-24.** PACT-451: the script that compared a renamed script with its old version is gone, because it could not follow code from one function into several. Review holds a later rename to this rule.
+- **2026-12-24.** PACT-458: every moved test passes the type check, so the list that left them out, and the code that read it, are gone.

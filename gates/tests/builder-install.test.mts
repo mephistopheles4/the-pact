@@ -30,7 +30,7 @@ function pageLogic() {
   const ctx = vm.createContext({ TextEncoder });
   const got = vm.runInContext(`${script}\n;({ PACT, initialState, startState, problems, buildFiles, blockProblems, resetAll, restoreAll, addAgent, takePreset, presetPicks, presetFromText });`, ctx);
   const clone = v => (v === null || typeof v !== 'object' ? v : structuredClone(v));
-  const out = { PACT: clone(got.PACT) };
+  const out: Record<string, any> = { PACT: clone(got.PACT) };
   for (const [k, f] of Object.entries(got)) if (typeof f === 'function') out[k] = (...a) => clone(f(...a));
   return out;
 }

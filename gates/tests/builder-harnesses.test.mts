@@ -137,7 +137,7 @@ for (const [name, change, says] of [
   ['a reserved id', { id: 'pact' }, /id/],
   ['an id with a capital', { id: 'Mine' }, /id/],
   ['a path inside ~/.pact', { rules: { path: '~/.pact/RULES.md' } }, /\.pact/],
-]) {
+] satisfies [string, Record<string, any>, RegExp][]) {
   test(`bad own harness: ${name} is refused by the page`, () => {
     const s = L.initialState();
     assert.match(L.addHarness(s, { ...OWN, ...change }) ?? '', says);
@@ -248,7 +248,7 @@ test('PACT-287 C22: a Scriptorium fill of rules that name the old tool-gh-app ma
   assert.doesNotMatch(rulesWith(O, false), /Use your pinned GitHub App|tool-gh-app/);
 });
 
-const SHOWN_STATES = [
+const SHOWN_STATES: [string, (s: any) => void][] = [
   ['a page with nothing changed', () => {}],
   ['edited parts, limits, tools, commands, an agent, an override and an own harness', s => {
     s.parts.moves[0].text = 'I sense the work my own way.';
@@ -433,13 +433,13 @@ for (const [name, files, says] of [
   ['a config.json that is not JSON', { '.pact/config.json': '{' }, /config\.json/],
   ['an own harness the installer refuses', { '.pact/config.json': JSON.stringify({ schema: 1, harnesses: { own: [{ ...OWN, rules: { path: '/etc/x.md' } }] } }) }, /harness-path/],
   ['a record that is not JSON', { '.pact/install.json': 'x' }, /install\.json/],
-]) {
+] satisfies [string, Record<string, string>, RegExp][]) {
   test(`bad machine file: ${name} is a finding, and the page is still written with the known harnesses`, t => {
     const m = machine(t, { '.claude/keep': '', ...files });
     const r = m.cli(['--builder', EXAMPLE]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(r.stdout.split('\n').some(l => l.startsWith('FINDING harnesses') && says.test(l)), r.stdout);
-    assert.ok(!r.stdout.includes('/etc/x.md'), 'no path from the file is printed');
+    assert.ok(!(r.stdout + r.stderr).includes('/etc/x.md'), 'no path from the file is printed');
     const P = logic(readFileSync(join(m.home, '.pact', 'scriptorium.html'), 'utf8'));
     assert.deepEqual(P.harnessList(P.initialState()).map(x => x.id), ['claude']);
   });
@@ -626,7 +626,7 @@ test('PACT-111 C10: with no config.json, --overview shows the pact’s default c
 for (const [name, place, says] of [
   ['a git work tree', t => { const d = tempDir(t, 'pact-overview-repo-'); mkdirSync(join(d, '.git')); return join(d, 'o.html'); }, /git work tree/],
   ['an existing file', t => { const d = tempDir(t, 'pact-overview-'); writeTree(d, { 'o.html': 'kept' }); return join(d, 'o.html'); }, /new file/],
-]) {
+] satisfies [string, (t: any) => string, RegExp][]) {
   test(`bad --overview: ${name} is refused and nothing is written`, t => {
     const m = machine(t, { '.claude/keep': '' });
     const out = place(t);

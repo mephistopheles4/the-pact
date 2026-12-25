@@ -25,7 +25,7 @@ TypeScript checks the repo's scripts as they are, with nothing renamed, edited o
 
 - **Messages in place of counts.** They carry long inferred types that change with unrelated edits.
 - **`@ts-check` file by file.** Most files would stay unchecked, and each needs an edit.
-- **A check of every test in `gates/tests/`.** The old ones have many complaints, mostly stand-in objects that leave fields out on purpose, and CI runs those files anyway. A test in TypeScript is checked, unless `gates/typecheck/unchecked-tests.txt` names it ([ADR 0234](0234-scripts-are-typescript-that-node-runs-as-it-is.md)).
+- **A check of a file in `gates/tests/` still in `.mjs`.** CI runs those files anyway, and the test runner, `run.mjs`, is the only one left. Every test in TypeScript is checked ([ADR 0234](0234-scripts-are-typescript-that-node-runs-as-it-is.md)).
 - **A job of its own.** It would need the owner to change the ruleset before it was required.
 
 ## How this was decided
@@ -33,3 +33,4 @@ TypeScript checks the repo's scripts as they are, with nothing renamed, edited o
 - **2026-12-23.** PACT-401: the check's folder, its packages' place and its step in the job are written as PACT-395 left them.
 - **2026-12-24.** PACT-210: tests in TypeScript are checked, since new ones are written that way.
 - **2026-12-24.** PACT-409: the baseline is empty now, and the page says so.
+- **2026-12-24.** PACT-458: the tests that moved with old complaints are fixed, and the list that left them out is gone.
