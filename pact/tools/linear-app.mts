@@ -148,8 +148,8 @@ export const NEXT = Object.freeze({
   'header/provider': 'NEXT: Claude Code runs header --provider claude; Codex and Antigravity reach Linear another way.',
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
   'header/none': 'NEXT: run linear-app.mjs mint --provider claude in your own terminal',
-  store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, then setup.`,
-  'store-migrate': `NEXT: keep using linear-app: the old item is untouched and still read. If this repeats, run ${TOOL} status --provider <p> and tell the owner. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, then setup.`,
+  store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, rotates the client secret if forget says to, then runs setup.`,
+  'store-migrate': `NEXT: keep using linear-app: the old item is untouched and still read. If this repeats, run ${TOOL} status --provider <p> and tell the owner. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, rotates the client secret if forget says to, then runs setup.`,
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
   forget: 'NEXT: fix the step the lines above name, then run forget again.',
@@ -413,14 +413,14 @@ function noteUnrevoked(io, p, until, fresh) {
 const rotateNext = (p, entry, fresh = false, forgotten = false) =>
   `NEXT: unless you ${fresh ? 'have since that day' : 'already have for this token'}, rotate the client secret in Linear, ${forgotten ? 'and ' : ''}save the new one in ${managerOfRefs(entry)?.label ?? 'your password manager'}${forgotten ? '' : `, then run linear-app.mjs mint --provider ${p}`}`;
 
-/** Say that an earlier mint left a token working that nothing uses, while it may still work. `forgotten` is forget's last word on it. */
-function sayUnrevoked(io, p, entry, stream, forgotten = false) {
+/** Say that an earlier mint left a token working that nothing uses, while it may still work. `forgotten` is forget's last word on it, and `rotate` false when it has already said to rotate the secret. */
+function sayUnrevoked(io, p, entry, stream, { forgotten = false, rotate = true } = {}) {
   if (!entry.unrevoked) return;
   const { on, until, fresh } = entry.unrevoked;
   const works = until === NO_LIFETIME ? 'Linear gave it no usable lifetime, so when it stops working is not known' : `it can work until ${until.slice(0, 10)}`;
   say(io, `linear-app: ${p}: a token no longer in use was not revoked on ${on}; ${works}, unless the client secret was rotated ${fresh ? 'after that' : 'just before that or since'}`, stream);
   if (until === NO_LIFETIME && !forgotten) say(io, `linear-app: once the secret is rotated, linear-app.mjs forget --provider ${p} and a new setup clear this warning`, stream);
-  say(io, rotateNext(p, entry, fresh, forgotten), stream);
+  if (rotate) say(io, rotateNext(p, entry, fresh, forgotten), stream);
 }
 
 function writeConfig(io, cfg) {
@@ -1505,7 +1505,8 @@ async function forget(io, p) {
   }
   say(io, `linear-app: revoke: ${gone}`);
   // A token that could not be read may still work, deleted or not.
-  if (gone === 'failed' || unread) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
+  const rotate = gone === 'failed' || unread;
+  if (rotate) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
     if (!locked) io.credStore.delete(tokenTarget(p));
   } catch {
@@ -1538,7 +1539,7 @@ async function forget(io, p) {
       if (failed.length) cfg[p].forgetting = true;
       else {
         // The warning goes with the entry, so it is said before.
-        sayUnrevoked(io, p, cfg[p], 'err', true);
+        sayUnrevoked(io, p, cfg[p], 'err', { forgotten: true, rotate: !rotate });
         delete cfg[p];
       }
       writeConfig(io, cfg);

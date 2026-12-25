@@ -1540,7 +1540,7 @@ test('PACT-482: a mint whose store write half failed says the previous token was
     assert.equal(refusal(w), id);
     assert.equal(w.fetches.length, 0);
   }
-  assert.match(all(w), /NEXT: .*the owner runs forget, .*then setup/, 'a token that stays unreadable has a way out');
+  assert.match(all(w), /NEXT: .*the owner runs forget, .*then runs setup/, 'a token that stays unreadable has a way out');
   // And it works: forget deletes what it can't read.
   assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
   assert.equal(w.store.has(tokenTarget('claude')), false);
@@ -1579,11 +1579,21 @@ test('PACT-483: forget says until when a token a mint left working can still wor
   await setUp(u);
   u.state.grant = { status: 200, json: { access_token: 'lin_oauth_badscope_123456', scope: 'read' } };
   await backgroundMint(u, 1);
+  u.state.revokeStatus = 200;
   clear(u);
   assert.equal(await main(['forget', '--provider', 'claude'], u.io), 0, all(u));
   assert.match(all(u), /when it stops working is not known/);
   assert.match(all(u), /^NEXT: unless you have since that day, rotate the client secret in Linear, and save the new one in Proton Pass$/m);
   assert.doesNotMatch(all(u), /clear this warning/);
+  // Its own token's revoke fails too: that rotation is needed whatever was rotated before, so the warning adds no "unless".
+  const f = world(t);
+  await setUp(f);
+  await backgroundMint(f, 0);
+  clear(f);
+  assert.equal(await main(['forget', '--provider', 'claude'], f.io), 0, all(f));
+  assert.match(all(f), /^NEXT: rotate the client secret in Linear, so the old token stops working/m);
+  assert.match(all(f), UNREVOKED);
+  assert.doesNotMatch(all(f), /NEXT: unless/);
   // Past that token's expiry there is nothing to say.
   const x = world(t);
   await setUp(x);
@@ -1593,7 +1603,7 @@ test('PACT-483: forget says until when a token a mint left working can still wor
   assert.equal(await main(['forget', '--provider', 'claude'], x.io), 0, all(x));
   assert.doesNotMatch(all(x), /was not revoked/);
   // Both store refusals a mint can repeat for good name the way out.
-  for (const id of ['store', 'store-migrate']) assert.match(NEXT[id], /If only this provider's saved token stays unreadable, the owner runs forget, .*, then setup\.$/, id);
+  for (const id of ['store', 'store-migrate']) assert.match(NEXT[id], /If only this provider's saved token stays unreadable, the owner runs forget, .*, rotates the client secret if forget says to, then runs setup\.$/, id);
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
