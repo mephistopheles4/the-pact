@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@plausible-analytics/tracker": "0.4.7",
-    "astro": "7.4.13"
+    "astro": "7.5.2"
   },
   "devDependencies": {
     "cf": "1.0.0-rc.2"

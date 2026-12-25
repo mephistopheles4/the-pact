@@ -9,7 +9,7 @@ A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every 
   - each action pinned by its full commit SHA, to a release at least 7 days old. The test checks the pin, not its age;
   - the checkout keeps no credentials (`persist-credentials: false`);
   - nothing uploaded or cached.
-- **Dependabot** proposes updates to the actions and to the packages in `pact/deps`, each held back 7 days after its release.
+- **Dependabot** proposes updates to the actions and to the packages in `pact/deps` and `site`, each held back 7 days after its release.
 - **The ruleset on `main`:**
   - `gate`, `gate-windows` and `pr-title` are required, with GitHub Actions as their expected source, so a status posted through the API under the same name doesn't count. `pr-title` comes from `pr-title.yml`. `gate-macos` is not required yet;
   - a branch need not be up to date with `main` to merge;
@@ -33,3 +33,4 @@ A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every 
 - **2026-12-23.** PACT-406 rewrote the page to say what holds. A read of the ruleset that day showed the three required checks, and no rule that a branch be up to date.
 - **2026-12-25.** PACT-479: a new release waits 7 days, down from 14, at the owner's word.
 - **2026-12-25.** PACT-488: `gate` also runs the site's unit tests, which no CI job ran.
+- **2026-12-25.** PACT-489: Dependabot also proposes updates to the site's packages.

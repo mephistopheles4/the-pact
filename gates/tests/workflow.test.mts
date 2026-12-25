@@ -855,21 +855,27 @@ const uncooled = (src: string): string[] => readYaml(src).updates
   .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== '{"default-days":"7"}').map((u: any) => u['package-ecosystem']);
 const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
 
-// PACT-479 C5, and PACT-290: the pact's own packages too, in one weekly pull request.
-test('dependabot keeps the pinned actions current, holding a release back a week', () => {
+// PACT-479 C5, PACT-290 and PACT-489: the pact's own packages and the site's too, each set in one weekly pull request.
+test("dependabot keeps the actions, the pact's packages and the site's current, holding a release back a week", () => {
   assert.deepEqual(uncooled(dependabot()), []);
-  assert.deepEqual(readYaml(dependabot()).updates.map((u: any) => [u['package-ecosystem'], u.directory, u['commit-message'].prefix]),
-    [['github-actions', '/', 'chore(deps)'], ['npm', '/pact/deps', 'chore(deps)']]);
+  const { updates } = readYaml(dependabot());
+  assert.deepEqual(updates.map((u: any) => [u['package-ecosystem'], u.directory, u['commit-message'].prefix, u.groups]), [
+    ['github-actions', '/', 'chore(deps)', { 'codeql-action': { patterns: ['github/codeql-action/*'] } }],
+    ['npm', '/pact/deps', 'chore(deps)', { 'pact-deps': { patterns: ['*'] } }],
+    ['npm', '/site', 'chore(deps)', { site: { patterns: ['*'] } }],
+  ]);
+  // No other setting, such as an ignore rule or a limit of no pull requests, can quietly stop an entry.
+  for (const u of updates) assert.deepEqual(Object.keys(u).sort(), ['commit-message', 'cooldown', 'directory', 'groups', 'package-ecosystem', 'schedule']);
 });
 
 // PACT-479 C5: 14 days, no cooldown, and a kind of release let through early, planted in each entry.
 test('dependabot: an entry with another wait, or none, is seen', () => {
   const cooldown = '    cooldown:\n      default-days: 7\n';
   const parts = dependabot().split(cooldown);
-  assert.equal(parts.length, 3, 'one cooldown in each of the two entries');
+  assert.equal(parts.length, 4, 'one cooldown in each of the three entries');
   for (const bad of [cooldown.replace('7', '14'), '', `${cooldown}      semver-patch-days: 1\n`]) {
-    assert.deepEqual(uncooled(parts[0] + bad + parts[1] + cooldown + parts[2]), ['github-actions']);
-    assert.deepEqual(uncooled(parts[0] + cooldown + parts[1] + bad + parts[2]), ['npm']);
+    ['github-actions', 'npm', 'npm'].forEach((ecosystem, i) =>
+      assert.deepEqual(uncooled(parts.slice(1).reduce((src, part, j) => src + (i === j ? bad : cooldown) + part, parts[0])), [ecosystem]));
   }
 });
 
