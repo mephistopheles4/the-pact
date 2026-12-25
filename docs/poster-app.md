@@ -39,8 +39,13 @@ home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
   and every read-back run on your `gh` login, through the recorded gh, with the
   token variables stripped.
 - **Which login each check compares.** `as`, `edit/author` and the read-back's
-  author are the bot. `post/tracker` compares with the pin's owner, so a tracker
-  comment the app wrote is refused when quoted as the owner's.
+  author are the bot. `post/tracker` compares with the pin's person, else its owner, so
+  a tracker comment the app wrote is refused when quoted as the owner's.
+- **With a person pinned,** where [an organization owns the
+  app](agent-identity.md#an-organizations-app), `post/tracker` and
+  `edit/confirm` also ask that the comment's author id is the person's and that
+  the comment was never edited, since colleagues can edit it. The way out of an
+  edited one is a new comment.
 - **Whose repo.** The poster refuses no owner; `owner/github` only notices a
   repo whose owner changed. GitHub decides where the app works: gh-app-auth asks
   it for the repo's installation on every call, so a post to a repo the app isn't
@@ -61,7 +66,10 @@ hold it: `post/owned-line`), and an item that holds one isn't edited
 
 `edit/confirm` accepts a decision by the pin's owner with the owner's mark, or by
 the bot with a `Heard in chat by <label>.` line naming its own signature label;
-a mark under the other author, or naming another label, is refused.
+a mark under the other author, or naming another label, is refused. With a
+person pinned, only that person's own comment confirms: the organization's
+owners can write as the bot. A read-back confirmed only in chat then stays
+`pending`, which holds up no work.
 
 ## Rule ids
 

@@ -165,7 +165,10 @@ how every session in every repo behaves. So:
   about it. In Codex or Antigravity, run it outside the sandbox, since gh can't
   reach its extensions and login from inside. The gh-app-auth setup the dry run prints, and the key
   steps it prints, are the owner's to run in their own terminal; the guard
-  denies setup in a session.
+  denies setup in a session. When an organization owns the app, the apply
+  prints whose comments count as the owner's words. Give the owner that line,
+  word for word, and ask if the login is theirs: at the first apply nothing
+  else checks it.
 - **The retired keys.** `checkpoint-stops` or `setup-offer` set to `true` or `false` in a configuration, a project file or a builder file is ignored, with a dry-run WARN or a page note. Any other value is refused.
 - **The auto-compact field checks,** run by the owner in the first sessions after an
   install; a session reports them and does not run them for the owner.
