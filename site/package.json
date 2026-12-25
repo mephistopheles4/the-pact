@@ -20,7 +20,7 @@
     "astro": "7.5.2"
   },
   "devDependencies": {
-    "cf": "1.0.0-rc.2"
+    "cf": "1.2.0"
   },
   "overrides": {
     "ws": "8.23.0",
