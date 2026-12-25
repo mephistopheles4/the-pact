@@ -148,9 +148,8 @@ jobs:
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
       - name: Site unit tests
         run: |
-          files="$(git ls-files 'site/*.test.*')"
-          if [ -z "$files" ]; then echo "The site has no test file. NEXT: put its tests back under site/, named *.test.js or *.test.mts."; exit 1; fi
-          env -u NODE_OPTIONS node --test $files
+          if [ -z "$(git ls-files 'site/*.test.*')" ]; then echo "The site has no test file."; echo "NEXT: put its tests back under site/, named *.test.js or *.test.mts."; exit 1; fi
+          env -u NODE_OPTIONS node --test 'site/**/*.test.*'
       - name: Fetch the checks' packages
         run: env -u NODE_OPTIONS npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
       - name: Type check

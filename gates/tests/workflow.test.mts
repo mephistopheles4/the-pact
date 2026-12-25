@@ -77,8 +77,8 @@ const MDLINT = 'env -u NODE_OPTIONS node gates/mdlint/check.mts';
 const TESTLINT = 'env -u NODE_OPTIONS node gates/testlint/check.mts';
 // PACT-316: the table-of-contents check runs after the suite and before the fetch.
 const TOC = 'env -u NODE_OPTIONS node docs/toc.mjs --check';
-// PACT-488: the site's unit tests, with nothing installed for them; the test runner passes when it finds none, so the step fails then itself.
-const SITE_TESTS = `files="$(git ls-files 'site/*.test.*')"\nif [ -z "$files" ]; then echo "The site has no test file. NEXT: put its tests back under site/, named *.test.js or *.test.mts."; exit 1; fi\nenv -u NODE_OPTIONS node --test $files\n`;
+// PACT-488: the site's unit tests, with nothing installed for them. Node's test runner passes when it finds no test file, so the step looks for one itself and fails.
+const SITE_TESTS = `if [ -z "$(git ls-files 'site/*.test.*')" ]; then echo "The site has no test file."; echo "NEXT: put its tests back under site/, named *.test.js or *.test.mts."; exit 1; fi\nenv -u NODE_OPTIONS node --test 'site/**/*.test.*'\n`;
 // PACT-290: every gate job installs the pact's own packages (pact/deps) before the dry run, which reads them from npm's cache, and the suite, which needs them. No script runs and no bin is linked.
 const DEPS = 'env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund';
 // PACT-290, the owner's ask: the audit gate is a job of its own, so an advisory is reported once, not once per job; it reads every lockfile and installs nothing.
@@ -657,7 +657,8 @@ for (const [label, plant, says] of [
   // ADR 0095: the Windows job's temp folder is on the checkout's drive.
   ["leaves the Windows suite's temp folder on the default drive", s => s.replace(/(name: Gate suite, full tier\n {8}shell: bash\n[\s\S]*?)\n {10}export TEMP=[^\n]*/, '$1'), 'gate-windows does not run the full tier'],
   ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 10 does not run " + MDLINT],
-  ["lets the site's unit tests pass when there are none", s => s.replace(/ {10}if \[ -z "\$files" \][^\n]*\n/, ''), "gate's step 7 does not run " + SITE_TESTS],
+  // PACT-488 C3, C5: the step fails when the site has no test file.
+  ["lets the site's unit tests pass when there are none", s => s.replace(/ {10}if \[ -z [^\n]*\n/, ''), "gate's step 7 does not run " + SITE_TESTS],
 ] satisfies [string, (...args: any[]) => any, string][]) {
   test('bad case: the gate allow-list catches a workflow that ' + label, () => {
     const src = readFileSync(WORKFLOW, 'utf8').replace(/\r\n/g, '\n');

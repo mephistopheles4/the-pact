@@ -17,3 +17,7 @@ test('only the campaign parameters of an address are sent', () => {
     r: 'https://example.com/search?utm_campaign=launch',
   });
 });
+
+test('a visit with no page before it keeps null for that address', () => {
+  assert.equal(scrubPayload({ u: 'https://pact.aymandiab.com/', r: null }).r, null);
+});
