@@ -581,11 +581,12 @@ export const isFinished = r => r.kind === 'bg' && r.status === 'idle' && typeof 
 /**
  * Where a pid of this process means something, in the form Claude Code writes as a status file's `pidDomain`:
  * on Linux the machine id and the pid namespace, so a sandbox with its own namespace reads as
- * another place; elsewhere the host name. null when a part is empty or can't be read.
+ * another place; on macOS the platform alone, which names no machine; elsewhere the host name.
+ * null when a part is empty or can't be read.
  */
 export function pidDomain(platform: string = process.platform, { read: readText = p => readFileSync(p, 'utf8'), link = p => readlinkSync(p), host = hostname }: { read?: (p: string) => string, link?: (p: string) => string, host?: () => string } = {}): string | null {
   try {
-    const parts = platform === 'linux' ? [readText('/etc/machine-id').trim(), link('/proc/self/ns/pid')] : [host().toLowerCase()];
+    const parts = platform === 'linux' ? [readText('/etc/machine-id').trim(), link('/proc/self/ns/pid')] : platform === 'darwin' ? [] : [host().toLowerCase()];
     return parts.every(Boolean) ? [platform, ...parts].join(':') : null;
   } catch {
     return null;

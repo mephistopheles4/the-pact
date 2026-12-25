@@ -3935,7 +3935,7 @@ test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own
   const f = makeRepo(t);
   const w = f.add('w');
   const own = cleaner.pidDomain();
-  assert.match(own, process.platform === 'linux' ? /^linux:[0-9a-f]+:pid:\[\d+\]$/ : /^[a-z0-9]+:[^A-Z]+$/);
+  assert.match(own, process.platform === 'linux' ? /^linux:[0-9a-f]+:pid:\[\d+\]$/ : process.platform === 'darwin' ? /^darwin$/ : /^[a-z0-9]+:[^A-Z]+$/);
   // A real process, ended: the default liveness check runs, not a stand-in.
   const { pid } = spawnSync(process.execPath, ['-e', '']);
   const kept = (over, io?) => {
@@ -3959,7 +3959,9 @@ test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own
   kill.mock.restore();
   assert.equal(cleaner.pidDomain('linux', { read: () => '\n', link: () => 'pid:[1]', host: () => 'h' }), null, 'an empty machine id');
   assert.equal(cleaner.pidDomain('linux', { read: () => { throw new Error('no'); }, link: () => 'pid:[1]', host: () => 'h' }), null, 'a machine id that does not read');
-  assert.equal(cleaner.pidDomain('darwin', { host: () => '' }), null, 'an empty host name');
+  assert.equal(cleaner.pidDomain('win32', { host: () => '' }), null, 'an empty host name');
+  // PACT-270: the form Claude Code 2.1.354 wrote on a Mac.
+  assert.equal(cleaner.pidDomain('darwin', { host: () => 'HOST' }), 'darwin');
   assert.equal(cleaner.pidDomain('win32', { host: () => 'HOST' }), 'win32:host');
 
   // A stopped session whose status file outlives it: the wait after the stop ends, and the worktree goes.
