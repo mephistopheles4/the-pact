@@ -291,4 +291,14 @@ test('PACT-473: with agent-identity off, Codex\'s rules file for it is named whe
     assert.equal(warned(r).length, 1, r.out);
     assert.equal(readFileSync(at(h, rel), 'utf8'), 'left\n');
   }
+
+  const silent = async (config: object) => {
+    writeFileSync(at(h, '.pact/config.json'), JSON.stringify(config));
+    const r = await installInProcess(sharedRepo(), h, ENV);
+    passed(r);
+    assert.deepEqual(warned(r), []);
+  };
+  await silent(ON);
+  rmSync(at(h, rel));
+  await silent(OFF);
 });
