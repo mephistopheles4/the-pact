@@ -823,13 +823,12 @@ test('PACT-478: forget and setup name a temporary key file they could not delete
   assert.ok(![...w.out, ...w.err].join('').includes(JSON.parse(readFileSync(own, 'utf8')).data));
 });
 
-test('PACT-481: with the file store in use, forget finishes beside a keyring that stays locked and lists no token, and says one may be there', async t => {
-  // No token of claude's is there; codex's is, and only a keyring that lists it can tell.
+test('PACT-481: with the file store in use, forget finishes beside a keyring that stays locked, and says a token may be there', async t => {
   for (const [how, p] of [['locked', 'claude'], ['hidden', 'claude'], ['hidden', 'codex']]) {
     const { w, service, run } = await mixedWorld(t);
     service.fail.add(how);
     assert.equal(await run('forget', '--provider', p), 0, `${how} ${p}: ${w.err.join('')}`);
-    assert.match(w.out.join(''), /NOTE: the keyring is locked, so a token saved there before --store file may still be there/);
+    assert.match(w.out.join(''), /NOTE: the keyring is locked, so a token saved there before --store file may still be there: unlock it and run forget again to remove one/);
     assert.deepEqual(service.targets(), [tokenTarget('codex'), opTokenTarget('test-1p')].sort(), 'nothing there was deleted');
   }
 });

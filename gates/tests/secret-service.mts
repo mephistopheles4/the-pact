@@ -9,7 +9,7 @@ export const SECRET = 'a-secret-the-package-carried';
  * for a withTarget entry (Windows). Every call is counted; `fail` makes a named
  * call throw an error that carries a secret, which must never surface, and
  * `locked` in it makes every call on an item there fail as a locked keyring's do;
- * with `hidden`, a locked keyring that shows nothing it holds, every item reads as missing.
+ * `hidden` is another kind of locked keyring.
  */
 export function fakeKeyring(fail = new Set<string>()) {
   const items = new Map();
@@ -55,7 +55,7 @@ export function fakeKeyring(fail = new Set<string>()) {
 
 /**
  * A fake secret-tool on a Map keyed by pact-store and pact-target, as the Linux old names are. `locked` in `fail`
- * is a locked keyring, whose items search also lists, and `hidden` one that lists none. It is dbus-send too, for the lock itself.
+ * is a locked keyring, whose items search also lists, and `hidden` another kind. It is dbus-send too, for the lock itself.
  */
 export function fakeSecretTool(fail = new Set<string>()) {
   const items = new Map();

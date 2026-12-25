@@ -255,7 +255,7 @@ for (const platform of ['linux']) {
 }
 
 // PACT-480: a locked keyring has its own refusal, under either name.
-test('a locked Secret Service refuses store/locked, whether or not it shows what it holds, and an unlocked one with nothing reads as none', () => {
+test('a locked Secret Service refuses store/locked, and an unlocked one with nothing reads as none', () => {
   const locked = e => e instanceof Refusal && e.id === 'store/locked' && e.message === 'store/locked';
   for (const names of [['old'], ['new'], ['old', 'new']]) {
     for (const service of [false, true]) {
@@ -266,7 +266,7 @@ test('a locked Secret Service refuses store/locked, whether or not it shows what
       const absent = 'the-pact/signet/codex/token';
       for (const how of ['locked', 'hidden']) {
         for (const { fail } of [w.st, w.kr]) fail.add(how);
-        // Beside a key folder, a keyring that lists no such token is told apart from one that does.
+        // Beside a key folder, the two refusals are told apart.
         for (const t of [T, absent]) {
           const id = service && (t === absent || how === 'hidden') ? 'store/unlisted' : 'store/locked';
           for (const op of ['read', 'delete']) assert.throws(() => store[op](t), (e: any) => e instanceof Refusal && e.id === id, `${how}, ${names} ${op} ${t}, service ${service}`);
@@ -274,12 +274,11 @@ test('a locked Secret Service refuses store/locked, whether or not it shows what
         if (!service && how === 'locked') assert.throws(() => store.write(absent, Buffer.from('v')), locked);
         for (const { fail } of [w.st, w.kr]) fail.clear();
       }
-      // No dbus-send to ask: the list still tells of a token under its old name.
-      if (names.includes('old')) {
-        for (const { fail } of [w.st, w.kr]) for (const no of ['locked', 'dbus-send']) fail.add(no);
-        for (const op of ['read', 'delete']) assert.throws(() => store[op](T), locked, `no dbus-send, ${names} ${op}, service ${service}`);
-        for (const { fail } of [w.st, w.kr]) fail.clear();
-      }
+      // No dbus-send to ask.
+      for (const { fail } of [w.st, w.kr]) for (const no of ['locked', 'dbus-send']) fail.add(no);
+      for (const op of ['read', 'delete']) assert.throws(() => store[op](T), locked, `no dbus-send, ${names} ${op}, service ${service}`);
+      assert.equal(store.read(absent), null);
+      for (const { fail } of [w.st, w.kr]) fail.clear();
       // Unlocked, and with no dbus-send to ask.
       for (const no of ['none', 'dbus-send']) {
         w.st.fail.add(no);
@@ -346,7 +345,7 @@ test('on a Secret Service, every old-name call carries its own namespace pact-st
     store.write(target, Buffer.from('v'));
     store.read(target);
     store.delete(target);
-    assert.deepEqual(w.st.spawns.map(([, args]) => args[0]), ['store', 'lookup', 'lookup', 'clear', 'search', '--session']);
+    assert.deepEqual(w.st.spawns.map(([, args]) => args[0]), ['store', 'lookup', 'lookup', 'clear', '--session', 'search']);
     for (const [file, args] of w.st.spawns) if (file === '/usr/bin/secret-tool') assert.equal(args[args.indexOf('pact-store') + 1], value, args.join(' '));
   }
 });

@@ -1444,13 +1444,13 @@ test('PACT-478: forget and a mint name a temporary key file that could not be de
   assert.equal(fs.existsSync(folder), false);
 });
 
-test('PACT-481: with the file store in use, forget finishes beside a keyring that stays locked and lists no token, and says one may be there', async t => {
+test('PACT-481: with the file store in use, forget finishes beside a keyring that stays locked, and says a token may be there', async t => {
   const { w, service, run } = await mixedWorld(t);
   service.fail.add('hidden');
-  // claude's token is in the key folder, antigravity's only in the keyring: what can't be seen can still work.
+  // claude's token is in the key folder, antigravity's only in the keyring, where it can still work.
   for (const p of ['claude', 'antigravity']) {
     assert.equal(await run('forget', '--provider', p), 0, all(w));
-    assert.match(all(w), /NOTE: the keyring is locked, so a token saved there before --store file may still be there/);
+    assert.match(all(w), /NOTE: the keyring is locked, so a token saved there before --store file may still be there: unlock it and run forget again to remove one/);
     assert.equal(all(w).includes('NEXT: rotate the client secret'), p === 'antigravity', all(w));
   }
   service.fail.clear();
@@ -1523,6 +1523,21 @@ test('PACT-482: a mint whose store write half failed says the previous token was
   assert.match(all(w), /the previous token was not revoked and may no longer be saved; it can work until 2027-01-06\nNEXT: unless you already have for this token, rotate the client secret in Linear/);
   assert.deepEqual(savedRecord(w), { on: '2027-01-04', until: '2027-01-06T12:00:00.000Z' });
   assert.doesNotMatch(all(w) + w.state.childOut, /lin_oauth/);
+  // The new token's revoke fails too: both are said, and the one record keeps the later expiry.
+  w.state.revokeStatus = 503;
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.match(all(w), /the new token could not be revoked/);
+  assert.match(all(w), /the previous token was not revoked/);
+  assert.deepEqual([savedRecord(w).until, savedRecord(w).fresh], ['2027-02-03T12:00:00.000Z', true]);
+  // The previous token can't be read: nothing is asked of Linear, so nothing is lost.
+  w.io.credStore.read = () => {
+    throw new Refusal('store-migrate');
+  };
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), 'store-migrate');
+  assert.equal(w.fetches.length, 0);
 
   // The same through the two names of a Secret Service.
   const m = await mixedWorld(t);

@@ -607,14 +607,13 @@ async function childMint(io, p) {
   // Every key store call under the lease ends within LEASE_WORK_MS of the take: those calls block the refresh.
   const done = startDeadline(LEASE_WORK_MS);
   try {
-    // The token to replace is read only now, with the lock held. A read that ran out of time, or met a locked keyring, is no "no token":
-    // the mint stops before it starts, so a token the owner is replacing is never left unrevoked.
+    // The token to replace is read only now, with the lock held. A read that failed is no "no token": the mint stops
+    // before it starts, so a token the owner is replacing is never left unrevoked.
     let old = null;
     try {
       old = readRecord(io, p);
     } catch (e) {
-      if (isLocked(e) || (e instanceof Refusal && e.id === 'store/slow')) throw e;
-      old = null;
+      throw e instanceof Refusal ? e : new Refusal('store');
     }
     // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
     // another connector was just served is not revoked.
@@ -665,6 +664,8 @@ async function childMint(io, p) {
         childSay(io, 'refused store/slow');
         return 1;
       }
+      // Revoked first: the read after it may wait on a locked store.
+      const revoked = await dropNew();
       // Two names, and one may have been written: unless the store still gives the old token, nothing holds it any more.
       let kept = false;
       try {
@@ -673,7 +674,7 @@ async function childMint(io, p) {
         // not known, so it is said
       }
       const lost = old && !kept && old.expires > io.now() ? ` lost=${new Date(old.expires).toISOString()}` : '';
-      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${await dropNew()}${lost}`);
+      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${revoked}${lost}`);
       return 1;
     }
     // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
@@ -704,7 +705,7 @@ function childEnv(io, wait) {
 }
 
 const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
-const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?(?: lost=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
+const CHILD_NO_RE = /^linear-app-child: refused ([a-z-]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?(?: lost=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
 
 /** The signet command line that runs the child, with references only. */
 export function signetArgs(io, p, entry) {
