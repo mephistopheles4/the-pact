@@ -271,8 +271,8 @@ export function changedSince(last: LastSave | null, config: string | null, build
   if (!last) return [];
   const out = [];
   if (config === null) out.push('config.json was gone from the folder, so this save wrote a new one, without what it leaves to your file, such as your own apps, commands and tools.');
-  else if (config !== last.config) out.push("config.json changed after this page last saved it. This page's changes were written over it, and one you have undone since may still be in it. Check it against config.json.bak, the file as it was.");
-  if (builder !== null && builder !== last.builder) out.push('builder.json changed after this page last saved it. Its tiers, workflows and other parts are now as this page has them. The file as it was is in builder.json.bak.');
+  else if (config !== last.config) out.push("config.json changed after the Scriptorium page's last save. The page's changes were written over it, and one you have undone since may still be in it. Check it against config.json.bak, the file as it was.");
+  if (builder !== null && builder !== last.builder) out.push("builder.json changed after the Scriptorium page's last save. Its tiers, workflows and other parts are now as the page has them. The file as it was is in builder.json.bak.");
   return out;
 }
 

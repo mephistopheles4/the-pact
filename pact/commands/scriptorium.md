@@ -51,10 +51,12 @@ and renders the page. The shapes are in the headers of the kit's
    - Save its whole text to a temporary file outside any repo, with your file-writing
      tool, never through a shell command.
    - Run `env -u NODE_OPTIONS node ~/.pact/builder/builder/save.mjs <that file>`,
-     whatever script the setup names, and follow only its last `NEXT:` line.
+     whatever script the setup names. Its last `NEXT:` line gives the order of the steps below.
    - For each `AGENT` line that says a file was not written, show me that file's text, say
      whether it replaces one, and run the script again with `--agent <name>` only on my yes.
-   - Delete the temporary file once the last agent file is settled.
+   - Delete the temporary file once no agent file is left to settle, at once if there is none.
+   - Then run the install's dry run, as that line says, show me all of it, and install only
+     when I say so.
 
    If I say I sent it and no setup shows, call `skill_page_wait` until none is
    left, and use the last one: an earlier send can still be waiting there.

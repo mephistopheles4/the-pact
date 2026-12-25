@@ -40,3 +40,4 @@ This gathers the reasons of [spec 0021](https://github.com/mephistopheles4/the-p
 
 - **2026-12-24.** PACT-429: the Harnesses dialog's controls moved into Agents, and the page also reads the saved settings, so a save no longer drops them ([ADR 0237](0237-one-agents-panel-sets-every-model-and-effort.md)).
 - **2026-12-24.** PACT-409: the build bundles the harness code, as ADR 0218 set, instead of copying it.
+- **2026-12-24.** PACT-154: the page sends its setup to the agent, and a script saves it ([ADR 0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

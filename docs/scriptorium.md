@@ -25,7 +25,7 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 ## Around the page
 
 - **Everyday:** Skills, Commands and Presets sit at the top. A preset fills the
-  page with a saved setup, and nothing is written until you send it.
+  page with a saved configuration, and nothing is written until you send it.
 - **Advanced:** Settings, Agents and The pact are folded behind the Advanced button.
 - Beside them are a tour, Reset, the light and dark switch, and Send to your agent.
 - **The short guide** under the header goes away with Dismiss and comes back with
@@ -137,7 +137,7 @@ so a label you change later still reaches it. The key's fields and limits are in
 ## Sending your setup
 
 1. **Send to your agent** hands your setup to the chat. When your agent opened the
-   page through Grimoire, it arrives there. Otherwise the page copies it, and you
+   page inside the app, with the Grimoire plugin, it arrives there. Otherwise the page copies it, and you
    paste it into the chat; if the browser won't copy, the page shows the text for you to
    copy. If something needs a fix first, the page lists it and sends nothing.
 2. **Your agent saves it.** It says what the setup changes, then runs the kit's script,
@@ -157,7 +157,7 @@ A save writes `"base": "default"` and only the parts that differ from the pact's
 default, so every other part follows the default as it changes. It
 keeps the settings, commands, tools, decision model, harnesses and agent settings you
 didn't change, and copies the old `config.json` and `builder.json` to `.bak` files. It
-writes nothing when it can't read the `config.json` there. If either file changed since this
+writes nothing when it can't read the `config.json` there. If either file changed since the
 page's last save, it says what it wrote over. It remembers that save in
 `~/.pact/last-setup.json`, so a change you send, undo and send again leaves nothing behind.
 
@@ -179,10 +179,23 @@ home folder, for a practice run.
 
 ## What the page keeps and sends
 
-Its content policy refuses every connection, and it sends nothing until you press
-Send to your agent. Sending or pasting puts the setup in the chat, so your model's provider
-gets it: your settings, the parts you changed, your agents' prompts and the names of the
-skills you put on a stage. A copied setup may also sync with your clipboard to your other devices.
+Opened as a file, its content policy refuses every connection, and it sends nothing until you
+press Send to your agent. Opened inside the app with the Grimoire plugin, it talks to Grimoire's
+service on your computer, which holds a setup until your agent takes it, and your agent can
+read what is on the page before you press.
+
+Sending or pasting puts the setup in the chat, so your model's provider gets it:
+
+- your settings, the parts you changed, and the workflow and playbooks with the skills on them;
+- the skill sources you list, with their repo names;
+- the apps the pact installs into, and any you added;
+- your own agent files, whole;
+- the path of the save script, when it is outside your home folder.
+
+Saving prints each changed line in the chat too, old lines of the files on your computer
+included, so keep secrets out of those files. A copied setup may also sync with your clipboard
+to your other devices. `last-setup.json` and the `.bak` files keep text you have since
+removed from the page.
 
 The page keeps none of your choices, so reload before you send and they are gone. The browser
 remembers only the light or dark choice and the panel sizes. The file itself holds

@@ -19,3 +19,7 @@ A person who changed an effort in one place could find it unchanged in another, 
 - **An older pact refuses the light effort.** [Rolling back](../install.md#roll-back-to-an-older-version) says what to take out first.
 - **A model for one agent in one app is set by hand,** in `config.json`.
 - **Cells are longer** once an effort is changed, since each names every app.
+
+## How this was decided
+
+- **2026-12-24.** PACT-154: the page sends its setup, and a script saves it with the same merge ([ADR 0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

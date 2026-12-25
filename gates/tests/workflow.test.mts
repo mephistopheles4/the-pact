@@ -26,6 +26,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { test } from 'node:test';
+import { BASH } from './page-save.mts';
 import { tokens } from './text.mts';
 import { REPO, skipUnlessLinuxCi } from './text.mts';
 
@@ -710,8 +711,6 @@ test('bad case: the folder check refuses a weekly audit that never tells the own
 });
 
 // PACT-363 C3: what the alert's script does, run as GitHub runs it (bash -e) with a stand-in for gh.
-const gitBash = () => join(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '..', '..', '..', 'bin', 'bash.exe');
-const BASH = process.platform === 'win32' ? gitBash() : 'bash';
 const FAKE_GH = `gh() {
   if [ "$1" = api ]; then
     case "$FAKE" in open) echo https://github.com/o/r/issues/1 ;; broken) return 1 ;; esac

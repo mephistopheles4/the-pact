@@ -5,7 +5,7 @@ Every install puts in place the `/pact:scriptorium` command and the builder kit 
 ## The command and the kit
 
 - **`/pact:scriptorium` always installs,** and no configuration turns it off. It has `disable-model-invocation: true`, so only the owner starts it.
-- **The kit** is what `builder/build.mts` reads, copied into `~/.pact/builder/` in the repo's own layout: the builder and its parts, the page and its script, the presets, the default configuration, the pact's agents, commands, workflows and procedures, the renderer and the harness code, the brand mark and the example builder file.
+- **The kit** is what `builder/build.mts` reads, and the script that saves what the page sends, copied into `~/.pact/builder/` in the repo's own layout: the builder and its parts, the page and its script, the presets, the default configuration, the pact's agents, commands, workflows and procedures, the renderer and the harness code, the brand mark and the example builder file.
   - `BUILDER_KIT` and its patterns list the kit, in one place ([ADR 0238](0238-each-shared-list-has-one-home.md)). The install refuses half a kit, and seam A, the install's check of the files it stages, refuses a builder file the kit doesn't list.
   - The rules go in unrendered, as `pact/rules.source.md`, a copy the install makes before the render. A commit that holds one is refused.
   - The kit holds no file named `CLAUDE.md`, so Claude Code never loads it as rules.
@@ -15,7 +15,7 @@ Every install puts in place the `/pact:scriptorium` command and the builder kit 
 
 ## Presets, tiers and skills
 
-- **A preset is a builder file:** the parts it changes, its models and its agent files. Six ship in `builder/presets/`: Level 1 · Beginner and Level 2 · Intermediate, on two tiers; Level 3 · Full, Level 3 · Matt Pocock skills and Level 3 · Superpowers skills; and Ultra Code. Each carries its own tiers and sensitive route. The build checks each like any builder file. The Presets dialog, and a shared preset opened from a file, show a checklist, one row per section, before anything is taken, and Undo takes it back. Nothing is written until Save.
+- **A preset is a builder file:** the parts it changes, its models and its agent files. Six ship in `builder/presets/`: Level 1 · Beginner and Level 2 · Intermediate, on two tiers; Level 3 · Full, Level 3 · Matt Pocock skills and Level 3 · Superpowers skills; and Ultra Code. Each carries its own tiers and sensitive route. The build checks each like any builder file. The Presets dialog, and a shared preset opened from a file, show a checklist, one row per section, before anything is taken, and Undo takes it back. Nothing is written until a setup is sent and saved.
 - **The page starts from Level 3 · Full.** A builder file that changes no part opens on it, and Reset comes back to it. A file that brings parts of its own opens on those.
 - **Skills bind to stages, never to moves.** The moves are upheld at all times. A skill or command is a node on a workflow stage, offered or used, at the tiers it names. A builder file's old `presets` and `workflows` keys are refused.
 - **The tiers are a list,** one to six, lightest first, each with an id that the stages, the offers and the sensitive route point at. The pact's default has three.
@@ -50,3 +50,4 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
 - **2026-12-24.** PACT-450: the list of the kit's files is in one place, not two copies a test held equal.
 - **2026-12-24.** PACT-409: the Node version is 24.15, as the install asks for.
+- **2026-12-24.** PACT-154: the kit holds the save script, and the page sends its setup instead of saving it ([ADR 0240](0240-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

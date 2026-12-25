@@ -663,7 +663,7 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   const by = source => (source === 'default' ? "the pact's default configuration, your base," : 'the user configuration');
   for (const [k, e] of parsed.edits) out.push(`  WARN: ${by(e.source)} edits ${k} (${e.op})${inFile(k)}.`);
   if (parsed.sensitive) out.push(`  WARN: ${by(parsed.sensitive === 'default' ? 'default' : 'user')} sets the sensitive list and route.`);
-  if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and save from it to keep your list and route as settings instead.");
+  if (parsed.edits.get('sensitive')?.op === 'replace') out.push("  WARN: the sensitive part is your own copy of its text, so a change to the pact's wording doesn't reach it; build your Scriptorium page again and send from it to keep your list and route as settings instead.");
   for (const w of parsed.workflows) out.push(`  WARN: ${by(w.source)} sets workflow playbook ${w.id}.`);
   for (const w of parsed.shippedWorkflows) out.push(`  the sensitive-work list changes the shipped workflow playbook ${w.id}: sha256 ${w.renderedSha256}`);
   if (parsed.sensitiveKept.length) {
@@ -673,10 +673,10 @@ export function configBlock(parsed, rulesHash, record, ids = []) {
   }
   if (parsed.sensitiveRouteUnshown) {
     out.push("  WARN: the sensitive key sets a plan, build or stage that the Software Delivery playbook's stage table doesn't show, so a session never sees it.");
-    out.push('  NEXT: build your Scriptorium page again; if you set a stage, move the later security offer to that stage; then save, which writes the table to match.');
+    out.push('  NEXT: build your Scriptorium page again; if you set a stage, move the later security offer to that stage; then send, and the save writes the table to match.');
   }
   // A block that copies the default's (PACT-169) keeps the default's later changes out.
-  for (const m of parsed.sameAsDefault) out.push(`  NOTE: ${m}: your block is a copy of the pact's default, so the default's later changes don't reach it; save from your Scriptorium page to follow the default instead.`);
+  for (const m of parsed.sameAsDefault) out.push(`  NOTE: ${m}: your block is a copy of the pact's default, so the default's later changes don't reach it; send from your Scriptorium page to follow the default instead.`);
   for (const [name, a] of parsed.agentSets) out.push(`  WARN: the user configuration sets ${name} to \`${a.model}\`, ${a.effort} effort.`);
   for (const r of parsed.retiredNames) out.push(`  WARN: the user configuration's ${r.mark} block names ${r.agent}, an agent the pact retired; take the name out of the block, and where it sat in the spec pair put unstated-lens in its place.`);
   out.push('  Edited text is checked only for its characters and line ends, not for wording, meaning or file imports: read each block before you install.');

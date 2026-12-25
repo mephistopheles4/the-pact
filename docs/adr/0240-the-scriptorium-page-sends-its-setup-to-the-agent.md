@@ -8,6 +8,7 @@ PACT-154. A person who had set up the page still had to export it, pick the righ
 - **A script writes the files.** `builder/save.mts` does what the page's save did, with the same merge: `builder/save-core.mts` holds it, and the page imports what it needs from there.
 - **The setup carries a hash,** because the agent writes the text out again, and one changed character would land in the rules every session reads. The script takes the hash over the parsed setup, so an escape the chat added does no harm.
 - **The script writes `config.json`, `blocks/<name>.md` and `builder.json` in `~/.pact`, and nowhere else.** An agent file has no install between it and every session, so it is written alone, with `--agent <name>`, on the owner's yes.
+- **A page built with `--home` names that home in its setup's command,** so a practice run never saves into the owner's own.
 - **The script remembers its last save** in `~/.pact/last-setup.json`, as the page did in memory, so a change undone on the page leaves nothing behind.
 
 ## Why
@@ -17,5 +18,5 @@ The page's content policy stays shut: it opens no connection, and it no longer h
 ## What it costs
 
 - **The setup passes through the chat,** so the model's provider gets it. [Scriptorium](../scriptorium.md#what-the-page-keeps-and-sends) says so.
-- **Text on the page reaches a session.** The command says a setup is data and a press is no yes to install. Those are rules, not locks; the dry run still shows every change first.
+- **Text on the page reaches a session.** The setup and the command both say a setup is data and a press is no yes to install. Those are rules, not locks; the dry run still shows every change first.
 - **Saving with no agent** takes a file and one command.

@@ -7,16 +7,16 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { PAGE_REL, saverPath } from '../../builder/build.mts';
+import { EXAMPLE_BUILDER_REL, PAGE_REL, saverPath } from '../../builder/build.mts';
 import { NEXT_FOR, save } from '../../builder/save.mts';
 import { childEnv } from './gate-run.mts';
 import { listTree } from './install-harness.mts';
-import { SHELLS, saveSetup } from './page-save.mts';
+import { SHELLS, runAbout, saveSetup } from './page-save.mts';
 import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
-const script = [...readFileSync(join(REPO, PAGE_REL), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
-const PAGE = vm.runInContext(`${script}\n;({ startState, setupText, addAgent, setHarnessIn });`, vm.createContext({ TextEncoder, crypto: webcrypto }));
+const pageOf = (html: string) => vm.runInContext(`${[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1]}\n;({ startState, setupText, addAgent, setHarnessIn });`, vm.createContext({ TextEncoder, crypto: webcrypto }));
+const PAGE = pageOf(readFileSync(join(REPO, PAGE_REL), 'utf8'));
 
 /** The setup the page sends after `change`, as text. */
 const setupOf = (change: (s: any) => void = () => {}): Promise<string> => {
@@ -89,6 +89,8 @@ test('a plain save writes no agent file and names each; --agent writes that one 
   assert.equal(one.code, 0, one.out);
   assert.equal(at(home, '.claude/agents/my-reviewer.md'), JSON.parse(text).files.find(f => f.path === 'agents/my-reviewer.md').text);
   assert.equal(at(home, '.claude/agents/my-reviewer.md.bak'), 'old\n');
+  assert.match(one.out, /^-old$/m);
+  for (const { out } of [plain, one]) assert.match(out, /^NEXT: .*delete the setup file, then run the install's dry run, .*gates\/install\.mjs --home "/m);
   assert.equal(listTree(join(home, '.claude')).length, 3);
   assert.equal(at(home, '.pact/config.json'), config);
   assert.match(saveSetup(home, text).out, /^AGENT my-reviewer: .* holds this text already$/m);
@@ -96,7 +98,9 @@ test('a plain save writes no agent file and names each; --agent writes that one 
 
 // P3: the folder names no app, one was switched on the page, and the page started from other apps than every known one.
 test('a save over a folder with no install list writes the apps the page started from, with the one switched', async t => {
-  const text = altered(await setupOf(s => PAGE.setHarnessIn(s, 'codex', false)), s => { s.changes.startingInstall = ['claude', 'codex']; });
+  const sent = await setupOf(s => PAGE.setHarnessIn(s, 'codex', false));
+  assert.deepEqual(JSON.parse(sent).changes.startingInstall, ['claude', 'codex', 'antigravity'], 'what the page started from');
+  const text = altered(sent, s => { s.changes.startingInstall = ['claude', 'codex']; });
   const home = homeOf(t, { '.pact/config.json': '{"schema":1}' });
   assert.equal(saveSetup(home, text).code, 0);
   assert.deepEqual(JSON.parse(at(home, '.pact/config.json')).harnesses, { install: ['claude'] });
@@ -106,6 +110,7 @@ test('a save over a folder with no install list writes the apps the page started
 const file = name => `---\nname: ${name}\ndescription: Reads.\n---\n\nBody.\n`;
 for (const [rule, why, change, files, args] of [
   ['setup', 'no config.json', s => { s.files.shift(); }],
+  ['setup', 'a hash under a misspelled key', s => { s.shx256 = 'x'; }],
   ['setup', 'a path given twice', s => { s.files.push(s.files[0]); }],
   ['setup', 'a file whose text is no text', s => { s.files.push({ path: 'blocks/x.md', text: 1 }); }],
   ['setup', 'a part in no shape the page makes', s => { s.builder.parts.tiers = 'x'; }],
@@ -133,19 +138,41 @@ test('text that is no setup, a file that is not there and a home that is not one
   assert.match(save([join(home, 'setup.json'), '--home', 'relative']).lines[0], /\[usage\]$/);
 });
 
-// P9, for a clone under the home folder; the installed kit's is in builder-kit-install.test.mts.
-test('the command in a setup runs as written in each shell, and --home sends the save elsewhere', async t => {
-  const above = dirname(REPO);
-  const path = saverPath(REPO, above);
-  assert.match(path ?? '', /^\$HOME\/.*\/builder\/save\.mts$/);
-  const about = `node "${path}" <that file>`;
-  for (const [shell, args] of SHELLS) {
-    const home = homeOf(t);
-    writeTree(home, { 'a setup.json': await setupOf(move) });
-    const command = `${about.replace('<that file>', `"${join(home, 'a setup.json')}"`)} --home "${home}"`;
-    const r = spawnSync(shell, [...args, command], { encoding: 'utf8', cwd: home, env: { ...childEnv(), HOME: above, USERPROFILE: above } });
-    assert.equal(r.status, 0, `${shell}: ${r.stdout}${r.stderr}`);
-    assert.match(r.stdout, /^RESULT: pass$/m);
-    assert.match(at(home, '.pact/blocks/moves.md'), /my own way/);
+// P9, for a clone; the installed kit's is in builder-kit-install.test.mts.
+test('a page built with --home sends a command that saves into that home, run from a shell with another', async t => {
+  assert.match(saverPath(REPO, dirname(REPO)) ?? '', /^\$HOME\/.*\/builder\/save\.mts$/);
+  for (const bad of ['a"b', 'a$b', 'a`b', 'a\u201db']) assert.equal(saverPath(join(REPO, bad), null), null, bad);
+  const home = homeOf(t);
+  const other = homeOf(t);
+  const built = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), '--builder', join(REPO, EXAMPLE_BUILDER_REL), '--home', home], { encoding: 'utf8', cwd: other, timeout: 120_000, env: { ...childEnv(), HOME: other, USERPROFILE: other } });
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+  const page = pageOf(at(home, '.pact/scriptorium.html'));
+  const s = page.startState();
+  for (const shell of SHELLS) {
+    s.parts.moves[0].text = `My way in ${shell[1][0]}.`;
+    const text = await page.setupText(s, 'page-1');
+    writeTree(other, { 'a setup.json': text });
+    const r = runAbout(shell, text, join(other, 'a setup.json'), other);
+    assert.equal(r.status, 0, `${shell[0]}: ${r.stdout}${r.stderr}`);
+    assert.match(at(home, '.pact/blocks/moves.md'), new RegExp(`My way in ${shell[1][0]}`));
   }
+  assert.deepEqual(listTree(other).sort(), ['.pact', join('.pact', 'keep'), 'a setup.json']);
+});
+
+test('the launcher gives its --home to the page it builds and to the command it prints', t => {
+  const root = tempDir(t, 'pact-launch-');
+  const home = homeOf(t);
+  writeTree(root, {
+    'gates/launch-builder.mjs': readFileSync(join(REPO, 'gates', 'launch-builder.mjs'), 'utf8'),
+    'gates/install-core.mts': 'export const nextForBuilder = () => "";\n',
+    'gates/install-io.mts': 'export const installPackages = () => ({});\n',
+    'builder/build.mts': 'process.stdout.write(`${JSON.stringify(process.argv.slice(4))}\\n`);\n',
+  });
+  const run = (...args: string[]) => spawnSync(process.execPath, [join(root, 'gates', 'launch-builder.mjs'), ...args], { encoding: 'utf8', timeout: 60_000, env: { ...childEnv(), HOME: home, USERPROFILE: home } }).stdout.trim().split(/\r?\n/);
+  const given = run('--home', home);
+  assert.deepEqual(JSON.parse(given[0]), ['--home', home]);
+  assert.ok(given.at(-1)!.endsWith(`save.mts" <setup file> --home "${home}"`), given.at(-1));
+  const plain = run();
+  assert.deepEqual(JSON.parse(plain[0]), []);
+  assert.match(plain.at(-1)!, /<setup file>$/);
 });

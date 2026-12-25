@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { webcrypto } from 'node:crypto';
 import { test } from 'node:test';
-import { saverPath } from '../../builder/build.mts';
-import { SHELLS } from './page-save.mts';
+import vm from 'node:vm';
+import { SHELLS, runAbout } from './page-save.mts';
 import { applyBound, home, install, listTree, makeRepo, passed, refused } from './install-harness.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
@@ -27,7 +28,7 @@ function repoWithKit(t, more?) {
 }
 
 // #203 C5; #262: the kit installs with /scriptorium, with no commands list, and runs from the pact home.
-test('the builder kit installs with no commands list, holds the unrendered rules and no CLAUDE.md, and its builder writes a page outside any repo', t => {
+test('the builder kit installs with no commands list, holds the unrendered rules and no CLAUDE.md, and its builder writes a page outside any repo', async t => {
   const repo = repoWithKit(t);
   const h = home(t);
   const dry = install(repo, h);
@@ -56,14 +57,19 @@ test('the builder kit installs with no commands list, holds the unrendered rules
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   const page = readFileSync(out, 'utf8');
   assert.match(page, /<title>Scriptorium<\/title>/);
-  // PACT-154 P9: the setup's own command, as the page built at the kit's fixed place writes it, saves from the kit.
-  assert.equal(saverPath(kit, h), '$HOME/.pact/builder/builder/save.mjs');
-  for (const [shell, args] of SHELLS) {
+  // PACT-154 P9: the command in a setup from the page at the kit's fixed place saves from the kit, as written.
+  const atHome = spawnSync(process.execPath, [join(kit, 'builder', 'build.mjs'), '--builder', builder], { encoding: 'utf8', env: { ...env, HOME: h, USERPROFILE: h }, cwd: work });
+  assert.equal(atHome.status, 0, atHome.stdout + atHome.stderr);
+  const script = [...readFileSync(join(h, '.pact', 'scriptorium.html'), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)![1];
+  const sent = vm.runInContext(`${script}\n;(page => setupText(startState(), page))`, vm.createContext({ TextEncoder, crypto: webcrypto }));
+  for (const shell of SHELLS) {
+    const text = await sent(shell[0]);
+    assert.match(JSON.parse(text).about, /node "\$HOME\/\.pact\/builder\/builder\/save\.mjs" <that file>, and/);
     const setup = join(work, 'setup.json');
-    writeFileSync(setup, JSON.stringify({ scriptorium: 1, page: shell, files: [{ path: 'config.json', text: '{"schema":1}\n' }], changes: { harnesses: { remove: [], take: {}, models: {}, add: {}, agentModels: {} }, startingInstall: [], agents: {}, settings: [] }, builder: { parts: {}, models: [], skills: [] } }));
-    const saved = spawnSync(shell, [...args, `node "${saverPath(kit, h)}" "${setup}"`], { encoding: 'utf8', env: { ...env, HOME: h, USERPROFILE: h }, cwd: work });
-    assert.equal(saved.status, 0, `${shell}: ${saved.stdout}${saved.stderr}`);
-    assert.equal(JSON.parse(readFileSync(join(h, '.pact', 'last-setup.json'), 'utf8')).page, shell);
+    writeFileSync(setup, text);
+    const saved = runAbout(shell, text, setup, h);
+    assert.equal(saved.status, 0, `${shell[0]}: ${saved.stdout}${saved.stderr}`);
+    assert.equal(JSON.parse(readFileSync(join(h, '.pact', 'last-setup.json'), 'utf8')).page, shell[0]);
   }
   // #464 T8 C5: the page shows the kit's own text.
   const { pactText } = JSON.parse(/\/\* pact-data:begin \*\/ ([\s\S]*?) \/\* pact-data:end \*\//.exec(page)[1]);

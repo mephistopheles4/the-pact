@@ -70,6 +70,8 @@ function textAt(path: string, name: string): string | null {
   }
 }
 
+/** What a setup holds, and nothing else: a misspelled sha256 would otherwise count as no hash. */
+const SETUP_KEYS = ['scriptorium', 'about', 'page', 'files', 'changes', 'builder', 'sha256'];
 const isText = (v: unknown) => typeof v === 'string';
 const isTexts = (v: unknown) => Array.isArray(v) && v.every(isText);
 
@@ -77,7 +79,7 @@ const isTexts = (v: unknown) => Array.isArray(v) && v.every(isText);
 function isSetup(s: any): s is Setup {
   const c = s?.changes;
   const apps = c?.harnesses;
-  return isObj(s) && s.scriptorium === 1 && isText(s.page) && (s.sha256 === undefined || isText(s.sha256))
+  return isObj(s) && Object.keys(s).every(k => SETUP_KEYS.includes(k)) && s.scriptorium === 1 && isText(s.page) && (s.sha256 === undefined || isText(s.sha256))
     && Array.isArray(s.files) && s.files.every(f => isObj(f) && isText(f.path) && isText(f.text))
     && new Set(s.files.map(f => f.path)).size === s.files.length
     && isObj(c) && isTexts(c.startingInstall) && isTexts(c.settings) && isObj(c.agents) && Object.values(c.agents).every(isTexts)
@@ -134,8 +136,11 @@ function lastSave(text: string | null, page: string): LastSave | null {
   }
 }
 
+/** The dry run, as the last step of a save. */
+const dryRun = (homeFlag: string) => `run the install's dry run, show all of it, and install only when the owner says so. With NODE_OPTIONS cleared: node gates/install.mjs${homeFlag} from the root of a clone of the pact, or npx @mephistopheles4/the-pact@latest --default${homeFlag} for a release.`;
+
 /** Write one agent file of the setup into ~/.claude/agents, the one it replaces kept as .bak. */
-function saveAgent(home: string, files: SaveFile[], name: string, say: (line: string) => void) {
+function saveAgent(home: string, files: SaveFile[], name: string, homeFlag: string, say: (line: string) => void) {
   const file = files.find(f => agentOf(f.path) === name);
   if (!file) return refuse('agent-none', `the setup holds no agent file named ${plain(name)}.`);
   const shown = `~/.claude/${file.path}`;
@@ -154,7 +159,7 @@ function saveAgent(home: string, files: SaveFile[], name: string, say: (line: st
     say(`WROTE ${shown}`);
     changedLines(was ?? '', file.text).forEach(say);
   }
-  say('NEXT: an agent file needs no install: every session reads it from now on. Settle the next agent file the same way; after the last, delete the setup file.');
+  say(`NEXT: an agent file needs no install: every session reads it from now on. Settle the next agent file the same way. After the last, delete the setup file, then ${dryRun(homeFlag)}`);
 }
 
 /** Write the setup's configuration into ~/.pact, and name each agent file it leaves. */
@@ -216,7 +221,8 @@ function saveConfig(home: string, setup: Setup, homeFlag: string, say: (line: st
     if (was === f.text) say(`AGENT ${name}: ~/.claude/${f.path} holds this text already`);
     else say(`AGENT ${name}: not written, since every session would read it at once. It would ${was === null ? 'be a new file' : 'replace the file there'}, ~/.claude/${f.path}. Show the owner its text, and on their yes run this again with --agent ${name}${homeFlag}`);
   }
-  say(`NEXT: run the install's dry run, show all of it, and install only when the owner says so. With NODE_OPTIONS cleared: node gates/install.mjs${homeFlag} from the root of a clone of the pact, or npx @mephistopheles4/the-pact@latest --default${homeFlag} for a release.`);
+  const waiting = setup.files.some(f => agentOf(f.path) !== null);
+  say(`NEXT: ${waiting ? 'settle each AGENT line above with the owner, then ' : ''}delete the setup file, then ${dryRun(homeFlag)}`);
 }
 
 /** One run: the lines it prints and its exit code. */
@@ -242,8 +248,9 @@ export function save(argv: string[], { home = homedir() }: { home?: string } = {
     if (text === null) return refuse('file', 'there is no file at that path.');
     const setup = readSetup(text);
     if (setup.sha256 === undefined) say('NOTE: the setup carries no hash, so nobody checked that it was copied whole.');
-    if (values.agent !== undefined) saveAgent(home, setup.files, values.agent, say);
-    else saveConfig(home, setup, values.home === undefined ? '' : ` --home "${home}"`, say);
+    const homeFlag = values.home === undefined ? '' : ` --home "${home}"`;
+    if (values.agent !== undefined) saveAgent(home, setup.files, values.agent, homeFlag, say);
+    else saveConfig(home, setup, homeFlag, say);
     say('RESULT: pass');
     return { code: 0, lines };
   } catch (e) {

@@ -1057,8 +1057,8 @@ and used. To build your own configuration first, choose Scriptorium, or pass
 have one, writes the page to `~/.pact/scriptorium.html`, prints its path and
 installs nothing. Press **Send to your agent** on the page and paste the setup into your
 agent's chat. Your agent saves it into `~/.pact`; then run the command again and
-choose the default: it uses what was saved. With `--home`, give your agent the command the
-launcher prints last, since the one in the setup saves into your own home folder.
+choose the default: it uses what was saved. With `--home`, the setup's command saves into
+that home folder too.
 
 On a machine whose npm cache lacks the [pact's packages](#the-pacts-packages),
 the dry run refuses with `deps-not-cached` and says to run it again with

@@ -1139,13 +1139,22 @@ test('stub page: an error to fix sends and copies nothing, and a warning alone d
 
 // PACT-154 P8: one button, no way to write a file, and no two switches with one name.
 test('the page holds no Export, no folder save and no download, and each switch on the canvas has its own name', () => {
-  assert.doesNotMatch(PAGE, /showDirectoryPicker|createObjectURL|Save to a folder|\bdownload:|text: 'Export'/);
+  assert.doesNotMatch(PAGE, /showDirectoryPicker|createObjectURL|Save to a folder|\bdownload:|Download it/);
   const P = bootPage();
   assert.equal(P.button(P.ids.actions, 'Export'), undefined);
   assert.equal(P.button(P.ids.actions, 'Send to your agent').attrs['data-send'], '');
-  const names = P.find(P.ids.wf, n => / on or off$/.test(n.attrs['aria-label'])).map(n => n.attrs['aria-label']);
-  assert.ok(names.length > 20, String(names.length));
-  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+  const book = () => P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
+  const books = book().children.map(o => o.attrs.value ?? o.value);
+  assert.equal(books.length, 3);
+  for (const id of books) {
+    book().value = id;
+    book().listeners.change.forEach(f => f({}));
+    // Two blank ones of each kind say the same, so they are numbered.
+    for (const kind of ['Condition', 'Skill']) for (let n = 0; n < 2; n += 1) P.find(P.ids.wf, x => x.className === 'wf-lib' && x.text.startsWith(kind))[0].click();
+    const names = P.find(P.ids.wf, n => n.attrs.role === 'switch' && n.className === 'wf-sw').map(n => n.attrs['aria-label']);
+    assert.ok(names.length > 4, `${id}: ${names.length}`);
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], id);
+  }
 });
 
 /** What the stub tests of the Agents dialog use: its controls by name, and a change made to one. */
@@ -1274,14 +1283,14 @@ function savingPage(t, ...usages) {
     return saveSetup(homes[n], P.sent.at(-1)!.text).out;
   };
   const config = n => JSON.parse(readFileSync(at(n, 'config.json'), 'utf8'));
-  return { at, save, config, settings: n => config(n).settings };
+  return { homes, at, save, config, settings: n => config(n).settings };
 }
 
 test('a setting changed, sent, changed back and sent again is the folder\'s first value, a save that failed part way included', async t => {
   const { at, save, config, settings } = savingPage(t, 90);
   await save(0, { identity: true });
   assert.deepEqual(settings(0), { 'usage-pause': 90, 'agent-identity': true });
-  assert.doesNotMatch(await save(0, { identity: false }), /changed after this page/);
+  assert.doesNotMatch(await save(0, { identity: false }), /changed after the Scriptorium page/);
   assert.deepEqual(settings(0), { 'usage-pause': 90 });
   // A block file that can't be written stops the save after it wrote config.json.
   mkdirSync(at(0, 'blocks'));
@@ -1290,7 +1299,7 @@ test('a setting changed, sent, changed back and sent again is the folder\'s firs
   assert.match(await save(0, { identity: true, move: 'Mine.' }), /^REFUSED: .*stopped part way\. \[write\]$/m);
   assert.deepEqual([settings(0), config(0).edits.length], [{ 'usage-pause': 90, 'agent-identity': true }, 1]);
   chmodSync(at(0, 'blocks/moves.md'), 0o644);
-  assert.doesNotMatch(await save(0, { identity: false, move: DEFAULT_PARTS.moves[0].text }), /changed after this page/);
+  assert.doesNotMatch(await save(0, { identity: false, move: DEFAULT_PARTS.moves[0].text }), /changed after the Scriptorium page/);
   assert.deepEqual([settings(0), config(0).edits], [{ 'usage-pause': 90 }, undefined]);
 });
 
@@ -1303,17 +1312,27 @@ test('a save into one folder never takes a value from another the page was saved
   assert.deepEqual([settings(0), settings(1)], [{ 'usage-pause': 90 }, { 'usage-pause': 70 }]);
 });
 
+test('a page opened later keeps what an earlier one saved', async t => {
+  const first = savingPage(t, 90);
+  await first.save(0, { identity: true });
+  const later = bootPage();
+  typeInto(later.find(openSettings(later), x => x.attrs['aria-label'] === 'Move 1 text')[0], 'Mine.');
+  await send(later);
+  assert.equal(saveSetup(first.homes[0], later.sent[0].text).code, 0);
+  assert.deepEqual([first.settings(0), first.config(0).edits.length], [{ 'usage-pause': 90, 'agent-identity': true }, 1]);
+});
+
 test('a folder changed between two saves is used as it stands, even back at an earlier save, and the save says so', async t => {
   const { at, save, settings } = savingPage(t, 90);
   await save(0, { identity: true });
   const earlier = readFileSync(at(0, 'config.json'), 'utf8');
   await save(0, { identity: false });
   writeFileSync(at(0, 'config.json'), earlier);
-  assert.match(await save(0), /config\.json changed after this page last saved it\..*config\.json\.bak/);
+  assert.match(await save(0), /config\.json changed after the Scriptorium page's last save\..*config\.json\.bak/);
   assert.deepEqual(settings(0), { 'usage-pause': 90, 'agent-identity': true });
   assert.equal(readFileSync(at(0, 'config.json.bak'), 'utf8'), earlier);
   writeFileSync(at(0, 'builder.json'), '{"schema":1,"base":"default","mine":1}');
-  assert.match(await save(0), /builder\.json changed after this page last saved it\..*builder\.json\.bak/);
+  assert.match(await save(0), /builder\.json changed after the Scriptorium page's last save\..*builder\.json\.bak/);
   assert.equal(JSON.parse(readFileSync(at(0, 'builder.json'), 'utf8')).mine, 1);
   rmSync(at(0, 'config.json'));
   assert.match(await save(0), /config\.json was gone from the folder/);
@@ -1828,9 +1847,7 @@ test('stub page: a send names each skill source the configuration carries, and s
   assert.match(P.saved(), /Check · skills · this configuration names skill sources, which nothing fetches: owner\/skills at aaaaaaa, 2 paths\. Install them only if you chose them\./);
   const plain = bootPage();
   await send(plain);
-  const named = (DEFAULT_CONFIG.skills ?? []).map(s => `${s.repo} at ${s.commit.slice(0, 7)}, ${s.paths.length} path${s.paths.length === 1 ? '' : 's'}`).join('; ');
-  if (named) assert.ok(plain.saved().includes(`fetch from #183 T4b on: ${named}. Save`), plain.saved());
-  else assert.doesNotMatch(plain.saved(), /Check · skills/);
+  assert.doesNotMatch(plain.saved(), /Check · skills/);
 });
 
 // #262 addendum 3: Add agent in the Agents panel reaches the saved files.
@@ -2006,6 +2023,7 @@ test('PACT-169 C9: a frozen copy of the current default is tied to it, an older 
   assert.equal(readFileSync(at('builder.json.bak'), 'utf8'), oldBuilder);
   assert.deepEqual(JSON.parse(readFileSync(at('config.json'), 'utf8')).edits, [{ mark: 'cost-limits', op: 'replace', file: 'cost-limits.md' }]);
   assert.match(said, /^NOTE: now follows the pact's default: tiers$/m);
+  assert.match(said, /^NEXT: delete the setup file, then run the install's dry run, .*gates\/install\.mjs --home "/m);
 });
 
 // PACT-169 C9: a shared file with base gives every part, the ones it leaves out filled from the default configuration.
@@ -3785,7 +3803,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   await send(P);
   assert.doesNotMatch(P.saved(), /workflow-social-media-post\.md/, 'untouched switch triggers no false-dirty playbook save');
 
-  // Editing stage name on social-media-post updates Export files and summary; Reset restores active playbook and Preview state.
+  // Editing stage name on social-media-post updates the sent files and summary; Reset restores active playbook and Preview state.
   const stageCard = P.find(P.ids.wf, n => String(n.className).split(' ').includes('wf-stage') && n.dataset.id === 'brief-and-angle')[0];
   stageCard.listeners.keydown.forEach(f => f({ key: 'Enter', target: stageCard }));
   const inspectPane = P.find(P.ids.wf, n => n.attrs.id === 'wf-tabpanel-inspect')[0];

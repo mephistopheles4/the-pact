@@ -49,10 +49,9 @@ if ('rule' in packages) {
 } else {
   const own = join(home, '.pact', 'builder.json');
   const file = existsSync(own) ? own : join(ROOT, 'examples', 'pact-config', 'builder.json');
-  const built = spawnSync(process.execPath, [join(ROOT, 'builder', 'build.mts'), '--builder', file], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'inherit', windowsHide: true, shell: false });
+  const built = spawnSync(process.execPath, [join(ROOT, 'builder', 'build.mts'), '--builder', file, ...(values.home === undefined ? [] : ['--home', home])], { cwd: home, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'inherit', windowsHide: true, shell: false });
   process.exitCode = built.status ?? 1;
   if (built.status === 0) {
-    // The page's own command starts at $HOME, which isn't the folder --home names.
     say('Press Send to your agent on that page. Your agent saves the setup it is given to a file, then runs, with NODE_OPTIONS cleared and that file\'s path in place of <setup file>:');
     say(`  node "${join(ROOT, 'builder', 'save.mts')}" <setup file>${values.home === undefined ? '' : ` --home "${home}"`}`);
   }
