@@ -7,7 +7,7 @@ The pin, `~/.pact/github.json`, named one account that answered two questions: w
 - **The pin can name a `person` beside the `owner`.** The owner is the account that owns the app. The person is whose words count. With no `person`, the owner is the person, so a personal app's pin is what it was, byte for byte.
 - **The person is the account `gh` is signed in as at the first apply,** read only when GitHub says an organization owns the app. The apply prints who it took and how to undo it. A later apply under another account id refuses.
 - **Exactly one person counts,** on each computer. No role or membership is read.
-- **With a person pinned, the poster asks more of a comment:** the author's id as well as the login, and that it was never edited. A decision the bot posted confirms no read-back.
+- **With a person pinned, the poster asks more of a comment:** the author's id as well as the login, and that GitHub doesn't show it as edited. A decision the bot posted confirms no read-back.
 - **The organization app's pull requests still count as insiders' code.**
 
 ## Why

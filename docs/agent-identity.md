@@ -109,6 +109,8 @@ the organization example-org owns the app; only jo's comments count as the owner
   the same account is taken up.
 - **It is per computer.** A colleague who sets up the same app on their own
   computer is the person there, and only there.
+- **If a company manages your login,** whoever runs its sign-in system may be able
+  to sign in as you, and what they write then counts as yours.
 - **Colleagues can edit your comments,** in a repository they can write to, and
   GitHub still shows you as the author. So the poster takes only a comment of
   yours that GitHub doesn't show as edited. To fix one, post a new one.
@@ -116,8 +118,8 @@ the organization example-org owns the app; only jo's comments count as the owner
   for it. They can also do whatever the app is allowed to do in every repository
   it is installed on, yours included. So what the app posts never confirms a read-back, and one you confirmed
   only in chat normally stays pending, which holds up no work. A plain "yes" in
-  your own comment doesn't move it either: that takes a whole decision in the
-  poster's layout, [typed by you](poster.md).
+  your own comment doesn't move it either: that takes a whole decision in
+  [the poster's layout](poster.md#ask-items-and-the-read-back), typed by you.
 - **The app's pull requests still count as insiders' code,** so whoever can
   make a key for the app can open one that a session checks out and runs.
 - **GitHub may hide a private app** from a member who doesn't manage it. The

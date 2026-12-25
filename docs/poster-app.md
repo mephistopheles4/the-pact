@@ -44,7 +44,7 @@ home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
 - **With a person pinned,** where [an organization owns the
   app](agent-identity.md#an-organizations-app), `post/tracker` and
   `edit/confirm` also ask that the comment's author id is the person's and that
-  the comment was never edited, since colleagues can edit it. The way out of an
+  GitHub doesn't show the comment as edited, since colleagues can edit it. The way out of an
   edited one is a new comment.
 - **Whose repo.** The poster refuses no owner; `owner/github` only notices a
   repo whose owner changed. GitHub decides where the app works: gh-app-auth asks

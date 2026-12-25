@@ -2070,8 +2070,8 @@ test('the identity pin read takes the exact pin shape, and nothing looser', () =
   // PACT-418 claim 8: a person beside the owner reads, in the owner's shape and no other.
   const withPerson = person => json({ owner, person, apps: { claude: APP } });
   const person = { login: 'jo', id: 1000002 };
-  for (const good of [person, { ...person, login: 'jo-b_corp' }]) assert.deepEqual(core.identityPin(withPerson(good)), { owner, person: good, apps: { claude: APP } });
-  for (const bad of [null, 'jo', { login: 'jo' }, { ...person, id: '1000002' }, { ...person, login: 'bad login' }, { ...person, login: 'jo_co' }, { ...person, type: 'User' }]) assert.equal(core.identityPin(withPerson(bad)), null, JSON.stringify(bad));
+  for (const good of [person, { ...person, login: 'jo-b_corp' }, { ...person, login: 'jo_eightchr' }]) assert.deepEqual(core.identityPin(withPerson(good)), { owner, person: good, apps: { claude: APP } });
+  for (const bad of [null, 'jo', { login: 'jo' }, { ...person, id: '1000002' }, { ...person, login: 'bad login' }, { ...person, login: 'jo_co' }, { ...person, login: 'jo_ninechars' }, { ...person, login: 'jo--b_corp' }, { login: 'jo_corp' }, { ...person, type: 'User' }]) assert.equal(core.identityPin(withPerson(bad)), null, JSON.stringify(bad));
   for (const [name, text] of [
     ['not json', '{'],
     ['bom before json', `\ufeff${pinJson()}`],

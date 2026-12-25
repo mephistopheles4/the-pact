@@ -205,10 +205,9 @@ function parsePin(text) {
   } catch {
     throw new Stop('stop/pin');
   }
-  const isAccount = a => sameKeys(a, ['login', 'id']) && LOGIN_RE.test(a.login ?? '') && isId(a.id);
-  const isPerson = a => isAccount(a) || (sameKeys(a, ['login', 'id']) && typeof a.login === 'string' && MANAGED_LOGIN_RE.test(a.login) && isId(a.id));
+  const isAccount = (a, managed = false) => sameKeys(a, ['login', 'id']) && (LOGIN_RE.test(a.login ?? '') || (managed && typeof a.login === 'string' && MANAGED_LOGIN_RE.test(a.login))) && isId(a.id);
   const named = sameKeys(pin, ['owner', 'person', 'apps']);
-  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isPerson(pin.person)) || !isObject(pin.apps)) throw new Stop('stop/pin');
+  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person, true)) || !isObject(pin.apps)) throw new Stop('stop/pin');
   for (const [p, a] of Object.entries<any>(pin.apps)) {
     if (!APP_PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) throw new Stop('stop/pin');
     if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) throw new Stop('stop/pin');

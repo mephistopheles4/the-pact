@@ -238,6 +238,8 @@ export function identityPerson(user): { login: string, id: number } | null {
 export const identityPersonLine = (owner: { login: string }, person: { login: string }) => `the organization ${owner.login} owns the app; only ${person.login}'s comments count as the owner's words. If that isn't you: sign gh in as yourself, move ~/.pact/github.json aside, and apply again.`;
 /** The way out when `gh` is signed in as an organization, a bot or an account that can't be the person. */
 export const IDENTITY_PERSON_NEXT = 'NEXT: the owner signs gh in as themselves, in their own terminal: gh auth login; then run the dry run again and apply with the command it prints.';
+/** The way out when the pin names a person and GitHub no longer calls the app's owner an organization. */
+export const IDENTITY_NO_ORGANIZATION_NEXT = "NEXT: whose words count is the owner's choice, so an agent session stops here and tells the owner. The owner checks on GitHub who owns the app, and only if no organization does, moves ~/.pact/github.json aside; then run the dry run again: node gates/install.mjs.";
 /** The way out when `gh` can't read the app: GitHub may hide an organization's private app from a member who doesn't manage it. */
 export const IDENTITY_APP_UNSEEN_NEXT = "NEXT: the owner checks, in their own terminal (gh auth status), which account gh is signed in as, and for an organization's private app, asks an owner there to make them a manager of it; then run the dry run again and apply with the command it prints. With no sign-in, they run gh auth login there first.";
 
@@ -250,7 +252,7 @@ export function identityPinNext(text: string | null, owner: { login: string, id:
   const was = text === null ? null : identityPin(text);
   if (was && was.owner.id !== owner.id) return { refusal: { rule: 'identity-pin-owner', why: '.pact/github.json pins another owner than the account that owns this app.' } };
   if (person && was?.person && was.person.id !== person.id) return { refusal: { rule: 'identity-pin-person', why: `.pact/github.json pins ${was.person.login} as the person whose words count, and gh is signed in as ${person.login}.` } };
-  if (!person && was?.person) return { refusal: { rule: 'identity-pin-person', why: `.pact/github.json pins ${was.person.login} as the person whose words count, and GitHub doesn't say an organization owns this app.` } };
+  if (!person && was?.person) return { refusal: { rule: 'identity-pin-person', why: `.pact/github.json pins ${was.person.login} as the person whose words count, and GitHub doesn't say an organization owns this app.`, next: IDENTITY_NO_ORGANIZATION_NEXT } };
   const apps = { ...(was ? was.apps : {}), [provider]: app };
   const sorted = Object.fromEntries(PIN_PROVIDERS.filter(p => Object.hasOwn(apps, p)).map(p => [p, apps[p]]));
   return { text: `${JSON.stringify({ owner, ...(person ? { person } : {}), apps: sorted }, null, 2)}\n` };

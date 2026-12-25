@@ -1929,7 +1929,7 @@ export const NEXT_FOR = Object.freeze({
   'edit/status': "NEXT: a read-back moves only from pending to confirmed or corrected, and the move names the owner's decision comment in intent.comment. To leave it, send the item's own status, comment and corrected text unchanged.",
   'edit/confirm': "NEXT: intent.comment must be this login's own decision comment on this item's issue or pull request, an ask item the owner confirmed in chat that names this item in Answers:. Post that decision first, then edit.",
   'edit/confirm intent.comment (person)': "NEXT: an organization owns this app, so only the pinned person's own unedited decision comment moves a read-back, never one the app posted. Leave the read-back pending, which holds up no work.",
-  'edit/confirm intent.comment (form)': "NEXT: the pinned person wrote this comment, but a plain yes moves no read-back. It takes a whole decision in the poster's layout, on this item's own issue or pull request: `Owner decision, from chat.` as its first line, an `Answers:` line naming this item, the owner's words, the same intent text (or the corrected one) with `Read-back: confirmed in this session's chat.`, and exactly one `Signed:` line. Leave the read-back pending, which holds up no work.",
+  'edit/confirm intent.comment (form)': "NEXT: the pinned person wrote this comment, but a plain yes moves no read-back. It takes a whole decision in the poster's layout, on this item's own issue or pull request: `Owner decision, from chat.` as its first line, an `Answers:` line naming this item, the owner's words under `## Why this exists`, the same intent text (or the corrected one) under `## Understood intent`, then `Read-back: confirmed in this session's chat.`, and exactly one `Signed:` line, with a blank line between the parts. Leave the read-back pending, which holds up no work.",
   'edit/confirm intent.comment (edited)': "NEXT: the decision comment was edited, and in an organization's repo others can edit it. Ask the pinned person to post the decision again as a new comment and name that one in intent.comment; leave the read-back pending meanwhile.",
   'post/missing intent': "NEXT: a post with a quote needs its Understood intent: give `intent` ({ text, status }), what you took the owner's words to mean. If there is nothing to read into them, give `intent_skip` instead, one line saying why, and no `intent`.",
   'post/field intent_skip': 'NEXT: give `intent` or `intent_skip`, never both, and no `intent_skip` on a decision, on a post with no quote or beside `no_block`. Keep the one that fits and post again.',
@@ -2193,10 +2193,9 @@ export function parsePin(text) {
   } catch {
     return null;
   }
-  const isAccount = a => sameKeys(a, ['login', 'id']) && isLogin(a.login) && isId(a.id);
-  const isPerson = a => isAccount(a) || (sameKeys(a, ['login', 'id']) && typeof a.login === 'string' && MANAGED_LOGIN_RE.test(a.login) && isId(a.id));
+  const isAccount = (a, managed = false) => sameKeys(a, ['login', 'id']) && (isLogin(a.login) || (managed && typeof a.login === 'string' && MANAGED_LOGIN_RE.test(a.login))) && isId(a.id);
   const named = sameKeys(pin, ['owner', 'person', 'apps']);
-  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isPerson(pin.person)) || !isObject(pin.apps)) return null;
+  if (!(named || sameKeys(pin, ['owner', 'apps'])) || !isAccount(pin.owner) || (named && !isAccount(pin.person, true)) || !isObject(pin.apps)) return null;
   for (const [p, a] of Object.entries<any>(pin.apps)) {
     if (!PROVIDERS.includes(p) || !sameKeys(a, ['app_id', 'slug', 'bot_login', 'bot_id'])) return null;
     if (!isId(a.app_id) || !isId(a.bot_id) || typeof a.slug !== 'string' || !SLUG_RE.test(a.slug) || a.bot_login !== `${a.slug}[bot]`) return null;

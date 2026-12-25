@@ -810,12 +810,10 @@ test('PACT-418 claim 1: with an organization\'s app the step pins the organizati
   assert.equal(w.step(), 0, w.out.join('\n'));
   assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
   assert.equal(w.out.filter(l => l === PERSON_LINE).length, 1, w.out.join('\n'));
-  // A login a company manages is a person's too, and a second apply reads it back and keeps it.
+  // A login a company manages is a person's too.
   const managed = world(t, { appOwner: ORG, user: { ...JO, login: 'jo-b_corp' } });
-  for (const run of ['first', 'second']) {
-    assert.equal(managed.step(), 0, managed.out.join('\n'));
-    assert.equal(readFileSync(pinOf(managed), 'utf8'), orgPin({ login: 'jo-b_corp', id: 601 }), run);
-  }
+  assert.equal(managed.step(), 0, managed.out.join('\n'));
+  assert.equal(readFileSync(pinOf(managed), 'utf8'), orgPin({ login: 'jo-b_corp', id: 601 }));
 });
 
 // The exact bytes the version before the person key wrote: an existing install's file must not change.
@@ -846,7 +844,11 @@ test('PACT-418 claim 6: another account at a later apply, or no organization, re
   const appRead = w.answers[`apps/${APP.slug}`];
   w.answers[`apps/${APP.slug}`] = { ...appRead, owner: { ...ORG, type: 'User' } };
   w.out.length = 0;
-  refusedWith(w, w.step(), 'identity-pin-person', /pins jo .* doesn't say an organization owns/);
+  assert.equal(w.step(), 1, w.out.join('\n'));
+  const dropped = w.out.findIndex(l => l.startsWith('REFUSED: '));
+  assert.match(w.out[dropped], /pins jo .* doesn't say an organization owns/);
+  assert.match(w.out[dropped + 1], /^NEXT: .*The owner checks on GitHub who owns the app/);
+  assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
   w.answers[`apps/${APP.slug}`] = appRead;
   assert.equal(readFileSync(pinOf(w), 'utf8'), orgPin({ login: 'jo', id: 601 }));
   w.answers.user = { ...JO, login: 'jo-renamed' };

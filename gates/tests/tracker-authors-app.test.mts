@@ -224,6 +224,8 @@ test('agent app checker: the table adapter counts a pinned app only when the inp
     { id: 'owner-extra-field', plant: pinOf({ owner: { login: OWNER, id: OWNER_ID, email: 'x' } }), fails: ['stop/pin'], why: 'an owner entry with a field the pin does not have' },
     { id: 'person-extra-field', plant: pinOf({ person: { login: 'jo', id: 5, type: 'User' } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person with a field the pin does not have' },
     { id: 'bad-managed-person-login', plant: pinOf({ person: { login: 'jo_co', id: 5 } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a person login of no shape GitHub gives' },
+    { id: 'managed-person-login-too-long', plant: pinOf({ person: { login: 'jo_ninechars', id: 5 } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a short code over eight characters' },
+    { id: 'managed-person-without-id', plant: pinOf({ person: { login: 'jo_corp' } }), fails: ['stop/pin'], why: 'PACT-418 claim 8: a company-managed login with no id' },
     { id: 'managed-owner-login', plant: pinOf({ owner: { login: 'jo_corp', id: OWNER_ID } }), fails: ['stop/pin'], why: 'an owner login only a person may have' },
     { id: 'apps-an-array', plant: pinOf({ apps: [] }), fails: ['stop/pin'], why: 'apps written as an array' },
   ];

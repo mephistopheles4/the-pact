@@ -213,7 +213,7 @@ export function identityStep({ home, provider, env, clone = null, platform = pro
     const pinFile = at(home, '.pact/github.json');
     const pinned = { app_id: app.app_id, slug: app.name, bot_login: botLogin, bot_id: bot.id };
     const pin = identityPart.identityPinNext(existsSync(pinFile) ? readFileSync(pinFile, 'utf8') : null, owner, person, provider, pinned);
-    if ('refusal' in pin) stop(pin.refusal.rule, pin.refusal.why);
+    if ('refusal' in pin) stop(pin.refusal.rule, pin.refusal.why, 'next' in pin.refusal ? pin.refusal.next : null);
     const cfgFile = identityPart.identityGitconfigPath(home, provider);
     let mine = '';
     if (existsSync(cfgFile)) {
