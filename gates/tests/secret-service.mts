@@ -7,14 +7,16 @@ export const SECRET = 'a-secret-the-package-carried';
 /**
  * A fake @napi-rs/keyring: one Map, keyed by service and account, or by target
  * for a withTarget entry (Windows). Every call is counted; `fail` makes a named
- * call throw an error that carries a secret, which must never surface.
+ * call throw an error that carries a secret, which must never surface, and
+ * `locked` in it makes every call on an item there fail as a locked keyring's do.
  */
 export function fakeKeyring(fail = new Set<string>()) {
   const items = new Map();
   const calls = [];
-  const act = (name, fn) => {
+  const act = (name, fn, key?) => {
     calls.push(name);
     if (fail.has(name)) throw new Error(`keyring said ${SECRET}`);
+    if (fail.has('locked') && (name === 'setSecret' || items.has(key))) throw new Error("Couldn't access platform storage: Secret Service: unlock prompt was dismissed");
     return fn();
   };
   class Entry {
@@ -30,7 +32,7 @@ export function fakeKeyring(fail = new Set<string>()) {
       return e;
     }
     getSecret() {
-      return act('getSecret', () => (items.has(this.key) ? [...items.get(this.key)] : null));
+      return act('getSecret', () => (items.has(this.key) ? [...items.get(this.key)] : null), this.key);
     }
     setSecret(u8) {
       assert.ok(u8 instanceof Uint8Array);
@@ -43,13 +45,16 @@ export function fakeKeyring(fail = new Set<string>()) {
       act('setPassword', () => items.set(this.key, Buffer.from(text, 'utf8')));
     }
     deleteCredential() {
-      return act('deleteCredential', () => items.delete(this.key));
+      return act('deleteCredential', () => items.delete(this.key), this.key);
     }
   }
   return { keyring: { Entry, findCredentials: () => assert.fail('no call lists') }, items, calls, fail };
 }
 
-/** A fake secret-tool on a Map keyed by pact-store and pact-target, as the Linux old names are. */
+/**
+ * A fake secret-tool on a Map keyed by pact-store and pact-target, as the Linux old names are. `locked` in `fail`
+ * is a locked keyring, whose items search also lists.
+ */
 export function fakeSecretTool(fail = new Set<string>()) {
   const items = new Map();
   const spawns = [];
@@ -58,6 +63,8 @@ export function fakeSecretTool(fail = new Set<string>()) {
     assert.equal(file, '/usr/bin/secret-tool');
     if (fail.has(args[0])) return { status: 2, stdout: '', stderr: 'secret-tool failed' };
     const key = `${args[args.indexOf('pact-store') + 1]}|${args[args.indexOf('pact-target') + 1]}`;
+    if (args[0] === 'search') return { status: 0, stdout: items.has(key) ? `[/1]\nlabel = the-pact\n${fail.has('locked') ? '' : `secret = ${items.get(key)}\n`}` : '', stderr: '' };
+    if (fail.has('locked')) return { status: 1, stdout: '', stderr: args[0] === 'store' ? 'secret-tool: Cannot create an item in a locked collection\n' : '' };
     if (args[0] === 'lookup') return items.has(key) ? { status: 0, stdout: `${items.get(key)}\n`, stderr: '' } : { status: 1, stdout: '', stderr: '' };
     if (args[0] === 'store') return items.set(key, opts.input), { status: 0, stdout: '', stderr: '' };
     if (args[0] === 'clear') return items.delete(key), { status: 0, stdout: '', stderr: '' };
@@ -73,5 +80,7 @@ export function fakeSecretService() {
   const st = fakeSecretTool(fail);
   /** The targets that hold anything, under either name. */
   const targets = () => [...new Set([...kr.items.keys(), ...st.items.keys()].map(k => k.split('|')[1]))].sort();
-  return { keyring: kr.keyring, spawn: st.spawn, fail, targets };
+  /** Drop every item's new name, as if a build without the package had stored it. */
+  const dropNew = () => kr.items.clear();
+  return { keyring: kr.keyring, spawn: st.spawn, fail, targets, dropNew };
 }

@@ -23,3 +23,4 @@ clef-run.test.mts Linux without setpriv: with the keeper sent SIGKILL, the super
 clef-run.test.mts Linux without setpriv: with the supervisor and the keeper both killed, ensure under another's lock leaves the orphan, the keyed probe finds it, and the next ensure ends it through the /proc sweep
 signet.test.mts on Windows, forget deletes pass-cli's keyring entry for the session after the folder, and names the step when it fails
 usage-hook.test.mts PACT-364 C10: with claude in no usual place, the running session's own program is asked
+keystore.test.mts real store: a locked keyring refuses store/locked, and unlocking gives the item back

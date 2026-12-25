@@ -823,6 +823,32 @@ test('PACT-478: forget and setup name a temporary key file they could not delete
   assert.ok(![...w.out, ...w.err].join('').includes(JSON.parse(readFileSync(own, 'utf8')).data));
 });
 
+test('PACT-480: forget, setup, run and status say when the keyring is locked, and forget finishes once it is unlocked', async t => {
+  const { w, service, run } = await mixedWorld(t);
+  const locked = () => assert.equal(refusal(w), `signet: ${REASONS['store/locked']}`);
+  service.dropNew();
+  service.fail.add('locked');
+  assert.equal(await run('forget', '--provider', 'codex'), 1, w.out.join(''));
+  assert.match(w.err.join(''), /forget: token in the Secret Service failed/);
+  locked();
+  // The same with the Secret Service as the store.
+  rmSync(keyFolder(w.io.home, 'signet'), { recursive: true });
+  for (const args of [['forget'], ['setup', '--program', w.passCli], ['run', '--reason', 'r', '--secret', `A=${REF}`, '--', 'probe']]) {
+    assert.notEqual(await run(args[0], '--provider', 'codex', ...args.slice(1)), 0, args[0]);
+    locked();
+  }
+  // Setup for a provider with no token yet, whose write is what fails, and for one whose other manager's token is there.
+  for (const p of ['claude', 'test-1p']) {
+    assert.equal(await run('setup', '--provider', p, '--manager', 'proton-pass', '--program', w.passCli), 1, p);
+    locked();
+  }
+  assert.equal(await run('status', '--provider', 'codex'), 0, w.err.join(''));
+  assert.match(w.out.join(''), /token: unknown \(the keyring is locked\)/);
+  service.fail.clear();
+  assert.equal(await run('forget', '--provider', 'codex'), 0, w.err.join(''));
+  assert.deepEqual(service.targets(), [opTokenTarget('test-1p')]);
+});
+
 // C6: the reason, the secrets and the command, each checked before any spawn.
 test('a bad reason, secret or command refuses before any spawn, and no temp folder is left after a failed command', async t => {
   const w = world(t);

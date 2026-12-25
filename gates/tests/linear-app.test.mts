@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mts';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mts';
 import { Refusal, keyFolder, makeStore, timeLeft } from '../../pact/tools/keystore.mts';
-import { BACKENDS } from '../../pact/tools/signet.mts';
+import { BACKENDS, REASONS as SIGNET_REASONS } from '../../pact/tools/signet.mts';
 import { fakeSecretService } from './secret-service.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir } from './tree.mts';
@@ -134,7 +134,7 @@ function world(t, { env = {}, signetOn = true, platform = process.platform, prog
       }
       if (args[1] === 'run') {
         state.beforeRun?.();
-        if (state.signetCode !== null) return { status: state.signetCode, stdout: '', stderr: 'signet: the agent identity can\'t log in; its token may have expired: renew it in Proton Pass and run setup again\nNEXT: x\n' };
+        if (state.signetCode !== null) return { status: state.signetCode, stdout: '', stderr: state.signetErr ?? 'signet: the agent identity can\'t log in; its token may have expired: renew it in Proton Pass and run setup again\nNEXT: x\n' };
         const sep = args.indexOf('--');
         const childArgs = args.slice(sep + 3);
         const cout = [];
@@ -1442,6 +1442,45 @@ test('PACT-478: forget and a mint name a temporary key file that could not be de
   w.io.fs = fs;
   assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
   assert.equal(fs.existsSync(folder), false);
+});
+
+test('PACT-480: forget, setup, a mint and status say when the keyring is locked, and forget finishes once it is unlocked', async t => {
+  const { w, service, folder, run } = await mixedWorld(t);
+  service.dropNew();
+  service.fail.add('locked');
+  assert.equal(await run('forget', '--provider', 'antigravity'), 1, all(w));
+  assert.match(all(w), /forget: token in the Secret Service failed/);
+  assert.equal(refusal(w), 'store/locked');
+  // The same with the Secret Service as the store.
+  fs.rmSync(folder, { recursive: true });
+  assert.equal(await run('forget', '--provider', 'antigravity'), 1, all(w));
+  assert.equal(refusal(w), 'store/locked');
+  assert.ok(!all(w).includes('rotate'), 'the retry revokes the token, so nothing needs rotating');
+  assert.equal(await run('status', '--provider', 'antigravity'), 0, all(w));
+  assert.match(all(w), /antigravity token: unknown \(the keyring is locked\)/);
+  assert.equal(await run(...setupArgs('antigravity')), 1);
+  assert.equal(refusal(w), 'store/locked');
+  // signet's own token is the locked one: its status and its refusal say so, in setup and in a mint.
+  const { statusOut } = w.state;
+  w.state.statusOut = 'manager: locked\ntoken: unknown (the keyring is locked)\n';
+  assert.equal(await run(...setupArgs('antigravity')), 1);
+  assert.equal(refusal(w), 'store/locked');
+  Object.assign(w.state, { statusOut, signetCode: 125, signetErr: `signet: ${SIGNET_REASONS['store/locked']}\nNEXT: x\n` });
+  assert.equal(await run('mint', '--provider', 'claude'), 1);
+  assert.equal(refusal(w), 'store/locked');
+  w.state.signetCode = null;
+  const io = { ...w.io, credStore: undefined, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } };
+  clear(w);
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
+  assert.match(all(w), /refused store\/locked/);
+  assert.equal(w.fetches.length, 0, 'a token is there, so no new one is asked for');
+  // No token yet: the new one can't be stored, so it is revoked.
+  assert.equal(await main(['--child-mint', '--provider', 'codex'], { ...io, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } }), 1);
+  assert.match(all(w), /refused store\/locked revoke=revoked/);
+  service.fail.clear();
+  assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+  assert.ok(w.fetches.some(f => f.url === REVOKE_URL), 'the token is revoked once it can be read');
+  assert.deepEqual(service.targets(), [tokenTarget('claude')]);
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
