@@ -823,6 +823,16 @@ test('PACT-478: forget and setup name a temporary key file they could not delete
   assert.ok(![...w.out, ...w.err].join('').includes(JSON.parse(readFileSync(own, 'utf8')).data));
 });
 
+test('PACT-481: with the file store in use, forget finishes beside a keyring that stays locked, and says a token may be there', async t => {
+  for (const [how, p] of [['locked', 'claude'], ['hidden', 'claude'], ['hidden', 'codex']]) {
+    const { w, service, run } = await mixedWorld(t);
+    service.fail.add(how);
+    assert.equal(await run('forget', '--provider', p), 0, `${how} ${p}: ${w.err.join('')}`);
+    assert.match(w.out.join(''), /NOTE: the keyring is locked, so a token saved there before --store file may still be there: unlock it and run forget again to remove one/);
+    assert.deepEqual(service.targets(), [tokenTarget('codex'), opTokenTarget('test-1p')].sort(), 'nothing there was deleted');
+  }
+});
+
 test('PACT-480: forget, setup, run and status say when the keyring is locked, and forget finishes once it is unlocked', async t => {
   const { w, service, run } = await mixedWorld(t);
   const locked = () => assert.equal(refusal(w), `signet: ${REASONS['store/locked']}`);
@@ -838,10 +848,12 @@ test('PACT-480: forget, setup, run and status say when the keyring is locked, an
     locked();
   }
   // Setup for a provider with no token yet, whose write is what fails, and for one whose other manager's token is there.
+  service.fail.add('dbus-send');
   for (const p of ['claude', 'test-1p']) {
     assert.equal(await run('setup', '--provider', p, '--manager', 'proton-pass', '--program', w.passCli), 1, p);
     locked();
   }
+  service.fail.delete('dbus-send');
   assert.equal(await run('status', '--provider', 'codex'), 0, w.err.join(''));
   assert.match(w.out.join(''), /token: unknown \(the keyring is locked\)/);
   service.fail.clear();

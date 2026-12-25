@@ -39,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { DEPS_NEXT, depsRequire } from '../deps-load.mts';
 import { readArgs } from './args.mts';
 import { absoluteEntries, findProgram as lookUp } from './program.mts';
-import { Refusal, deletePassCliKey, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder, timeLeft } from './keystore.mts';
+import { Refusal, deletePassCliKey, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder, timeLeft, unseenNote } from './keystore.mts';
 
 // The harness names. A provider may also take any name the rule below takes.
 export const PROVIDERS = Object.freeze(['claude', 'codex', 'antigravity']);
@@ -1047,21 +1047,21 @@ const sayTemp = (io, path) => say(io, `signet: a temporary key file is left, and
 
 /**
  * With the file store in use, delete the provider's tokens from the Secret Service, where a setup before `--store file`
- * put them. A machine that needs the file store often has none, so one that doesn't answer is said, and is no failed step.
+ * put them. A machine that needs the file store often has none, so one that doesn't answer, or stays locked, is said, and is no failed step.
  * @returns the managers whose token was there, and the steps that failed
  */
 function forgetInService(io, p) {
   const service = makeStore(io, { namespace: NS, service: true });
   const found: Backend[] = [];
   const failed: string[] = [];
-  let answers = true;
+  let unseen = null;
   for (const row of Object.values(BACKENDS)) {
     try {
       if (!service.read(row.targets.token(p))) continue;
     } catch (e) {
       // Locked: the token is there, and stays.
       if (isLocked(e)) failed.push('token in the Secret Service');
-      else answers = false;
+      else unseen ??= e;
       continue;
     }
     found.push(row);
@@ -1071,7 +1071,7 @@ function forgetInService(io, p) {
       failed.push('token in the Secret Service');
     }
   }
-  if (!answers) say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
+  if (unseen) say(io, unseenNote(unseen));
   return { found, failed };
 }
 

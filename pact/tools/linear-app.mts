@@ -32,7 +32,7 @@ import { tmpdir, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { Refusal, cleanEnv, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder } from './keystore.mts';
+import { Refusal, cleanEnv, envGet, isLocked, keyFolder, keyFolderInUse, leftTemps, lockedAt, makeStore, startDeadline, tidyKeyFolder, unseenNote } from './keystore.mts';
 import { depsRequire } from '../deps-load.mts';
 import { readArgs } from './args.mts';
 import { findProgram as lookUp, startProgram } from './program.mts';
@@ -148,7 +148,7 @@ export const NEXT = Object.freeze({
   'header/provider': 'NEXT: Claude Code runs header --provider claude; Codex and Antigravity reach Linear another way.',
   'header/server': `NEXT: the owner checks the Linear server entry in Claude Code against linear-app.json, or runs ${TOOL} setup --provider claude again.`,
   'header/none': 'NEXT: run linear-app.mjs mint --provider claude in your own terminal',
-  store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it.`,
+  store: `NEXT: run ${TOOL} status --provider <p>; if the store still fails, tell the owner, whose own terminal may unlock it. If only this provider's saved token stays unreadable, the owner runs forget, which deletes it even when it says it did not finish, then setup.`,
   'store-migrate': `NEXT: keep using linear-app: the old item is untouched and still read. If this repeats, run ${TOOL} status --provider <p> and tell the owner.`,
   'store/none': 'NEXT: start a Secret Service (such as gnome-keyring), or run setup with --store file, then run again.',
   'store/file': 'NEXT: run setup with --store file, or forget every provider first, then run setup again.',
@@ -607,14 +607,13 @@ async function childMint(io, p) {
   // Every key store call under the lease ends within LEASE_WORK_MS of the take: those calls block the refresh.
   const done = startDeadline(LEASE_WORK_MS);
   try {
-    // The token to replace is read only now, with the lock held. A read that ran out of time, or met a locked keyring, is no "no token":
-    // the mint stops before it starts, so a token the owner is replacing is never left unrevoked.
+    // The token to replace is read only now, with the lock held. A read that failed is no "no token": the mint stops
+    // before it starts, so a token the owner is replacing is never left unrevoked.
     let old = null;
     try {
       old = readRecord(io, p);
     } catch (e) {
-      if (isLocked(e) || (e instanceof Refusal && e.id === 'store/slow')) throw e;
-      old = null;
+      throw e instanceof Refusal ? e : new Refusal('store');
     }
     // A background renewal that queued behind another mint finds a fresh token: it mints nothing, so the token
     // another connector was just served is not revoked.
@@ -665,7 +664,17 @@ async function childMint(io, p) {
         childSay(io, 'refused store/slow');
         return 1;
       }
-      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${await dropNew()}`);
+      // Revoked first: the read after it may wait on a locked store.
+      const revoked = await dropNew();
+      // Two names, and one may have been written: unless the store still gives the old token, nothing holds it any more.
+      let kept = false;
+      try {
+        kept = old !== null && readRecord(io, p)?.token === old.token;
+      } catch {
+        // not known, so it is said
+      }
+      const lost = old && !kept && old.expires > io.now() ? ` lost=${new Date(old.expires).toISOString()}` : '';
+      childSay(io, `refused ${isLocked(e) ? e.id : 'store'} ${revoked}${lost}`);
       return 1;
     }
     // The old token is revoked only while the lease holds; once lost, another minter may be serving it, so it is left to expire.
@@ -696,7 +705,7 @@ function childEnv(io, wait) {
 }
 
 const CHILD_OK_RE = /^linear-app-child: ok (\d{4}-\d{2}-\d{2})T[0-9:.]+Z old=(revoked|failed|none|kept|left)(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
-const CHILD_NO_RE = /^linear-app-child: refused ([a-z]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?$/;
+const CHILD_NO_RE = /^linear-app-child: refused ([a-z-]+(?:\/[a-z-]+)?)(?: (\d{3}) ([a-z_]{1,40}))?(?: revoke=(revoked|failed|none))?(?: until=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z|unknown))?(?: lost=(\d{4}-\d{2}-\d{2}T[0-9:.]+Z))?$/;
 
 /** The signet command line that runs the child, with references only. */
 export function signetArgs(io, p, entry) {
@@ -756,6 +765,11 @@ async function mint(io, p, { wait, limit = MINT_LIMIT_MS }) {
     if (no[4] === 'failed') {
       say(io, 'linear-app: the new token could not be revoked: rotate the client secret in Linear', 'err');
       if (no[5]) noteUnrevoked(io, p, no[5], true);
+    }
+    if (no[6]) {
+      say(io, `linear-app: the previous token was not revoked and may no longer be saved; it can work until ${no[6].slice(0, 10)}`, 'err');
+      say(io, rotateNext(p, entry), 'err');
+      noteUnrevoked(io, p, no[6], false);
     }
     if (no[1] === 'store' && io.credStore.kind === 'file') for (const path of leftTemps(io, NS, tokenTarget(p))) sayTemp(io, path);
     refuse(no[1]);
@@ -1480,7 +1494,7 @@ async function forget(io, p) {
       // folder: its token is likely the one that can't be reached.
       if (isLocked(e)) failed.push('token in the Secret Service');
       else if (!rec && name) unread = true;
-      if (!isLocked(e)) say(io, 'NOTE: the Secret Service did not answer, so a token saved there before --store file may still be there');
+      if (!isLocked(e)) say(io, unseenNote(e));
     }
   }
   let gone = rec ? await revoke(io, rec.token) : 'none';

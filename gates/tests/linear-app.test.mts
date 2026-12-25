@@ -1444,6 +1444,19 @@ test('PACT-478: forget and a mint name a temporary key file that could not be de
   assert.equal(fs.existsSync(folder), false);
 });
 
+test('PACT-481: with the file store in use, forget finishes beside a keyring that stays locked, and says a token may be there', async t => {
+  const { w, service, run } = await mixedWorld(t);
+  service.fail.add('hidden');
+  // claude's token is in the key folder, antigravity's only in the keyring, where it can still work.
+  for (const p of ['claude', 'antigravity']) {
+    assert.equal(await run('forget', '--provider', p), 0, all(w));
+    assert.match(all(w), /NOTE: the keyring is locked, so a token saved there before --store file may still be there: unlock it and run forget again to remove one/);
+    assert.equal(all(w).includes('NEXT: rotate the client secret'), p === 'antigravity', all(w));
+  }
+  service.fail.clear();
+  assert.deepEqual(service.targets(), [tokenTarget('antigravity'), tokenTarget('claude')], 'nothing there was deleted');
+});
+
 test('PACT-480: forget, setup, a mint and status say when the keyring is locked, and forget finishes once it is unlocked', async t => {
   const { w, service, folder, run } = await mixedWorld(t);
   service.dropNew();
@@ -1473,14 +1486,72 @@ test('PACT-480: forget, setup, a mint and status say when the keyring is locked,
   clear(w);
   assert.equal(await main(['--child-mint', '--provider', 'claude'], io), 1);
   assert.match(all(w), /refused store\/locked/);
-  assert.equal(w.fetches.length, 0, 'a token is there, so no new one is asked for');
-  // No token yet: the new one can't be stored, so it is revoked.
+  // No token yet, and none can be stored: none is asked for either.
+  assert.equal(await main(['--child-mint', '--provider', 'codex'], { ...io, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } }), 1);
+  assert.equal(all(w).split('refused store/locked').length, 3, all(w));
+  assert.equal(w.fetches.length, 0, 'no new token is asked for');
+  // The lock shows only at the write: the new token is revoked.
+  service.fail.add('dbus-send');
   assert.equal(await main(['--child-mint', '--provider', 'codex'], { ...io, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } }), 1);
   assert.match(all(w), /refused store\/locked revoke=revoked/);
   service.fail.clear();
   assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
   assert.ok(w.fetches.some(f => f.url === REVOKE_URL), 'the token is revoked once it can be read');
   assert.deepEqual(service.targets(), [tokenTarget('claude')]);
+});
+
+// A Secret Service keeps a token under two names. The first write replaces the old token, so a failed second one leaves it nowhere.
+test('PACT-482: a mint whose store write half failed says the previous token was not revoked, until when it can work, and what to do', async t => {
+  const w = world(t);
+  await setUp(w);
+  w.state.clock = NOW + 28 * DAY;
+  const { write } = w.io.credStore;
+  const half = replace => (tg, b) => {
+    if (replace) write(tg, b);
+    throw new Error('down');
+  };
+  // Nothing was written: the old token is still saved and in use, and there is nothing to say.
+  w.io.credStore.write = half(false);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), 'store');
+  assert.doesNotMatch(all(w), /previous token/);
+  assert.equal(savedRecord(w), undefined);
+  w.io.credStore.write = half(true);
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.equal(refusal(w), 'store');
+  assert.match(all(w), /the previous token was not revoked and may no longer be saved; it can work until 2027-01-06\nNEXT: unless you already have for this token, rotate the client secret in Linear/);
+  assert.deepEqual(savedRecord(w), { on: '2027-01-04', until: '2027-01-06T12:00:00.000Z' });
+  assert.doesNotMatch(all(w) + w.state.childOut, /lin_oauth/);
+  // The new token's revoke fails too: both are said, and the one record keeps the later expiry.
+  w.state.revokeStatus = 503;
+  clear(w);
+  assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+  assert.match(all(w), /the new token could not be revoked/);
+  assert.match(all(w), /the previous token was not revoked/);
+  assert.deepEqual([savedRecord(w).until, savedRecord(w).fresh], ['2027-02-03T12:00:00.000Z', true]);
+  // The previous token can't be read: nothing is asked of Linear, so nothing is lost.
+  for (const id of ['store-migrate', 'store']) {
+    w.io.credStore.read = () => {
+      throw new Refusal(id);
+    };
+    clear(w);
+    assert.equal(await main(['mint', '--provider', 'claude'], w.io), 1);
+    assert.equal(refusal(w), id);
+    assert.equal(w.fetches.length, 0);
+  }
+  assert.match(all(w), /NEXT: .*the owner runs forget, .*then setup/, 'a token that stays unreadable has a way out');
+  // And it works: forget deletes what it can't read.
+  assert.equal(await main(['forget', '--provider', 'claude'], w.io), 1);
+  assert.equal(w.store.has(tokenTarget('claude')), false);
+
+  // The same through the two names of a Secret Service.
+  const m = await mixedWorld(t);
+  fs.rmSync(m.folder, { recursive: true });
+  m.service.fail.add('setSecret');
+  clear(m.w);
+  assert.equal(await main(['--child-mint', '--provider', 'claude'], { ...m.w.io, credStore: undefined, env: { LINEAR_APP_CLIENT_ID: CLIENT_ID, LINEAR_APP_CLIENT_SECRET: CLIENT_SECRET } }), 1);
+  assert.match(all(m.w), /refused store revoke=revoked lost=\d{4}-/);
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.
