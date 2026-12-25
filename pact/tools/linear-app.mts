@@ -360,6 +360,7 @@ function readConfig(io: any) {
       out[p] = { name: e.name, client_id_ref: e.client_id_ref, client_secret_ref: e.client_secret_ref };
       const u = unrevokedOf(io, e);
       if (u) out[p].unrevoked = u;
+      if (e.forgetting === true) out[p].forgetting = true;
     }
   }
   return out;
@@ -367,7 +368,8 @@ function readConfig(io: any) {
 
 function entryFor(io, p) {
   const e = readConfig(io)[p];
-  return e ?? refuse('config/missing');
+  // One a forget has not finished with counts as gone, so a harness entry still there can't mint.
+  return e && !e.forgetting ? e : refuse('config/missing');
 }
 
 /** What an `unrevoked` record, or the child's line, says for a token Linear gave no readable lifetime. */
@@ -1274,7 +1276,7 @@ async function status(io, only) {
     say(io, 'linear-app.json: not the expected shape');
   }
   for (const p of only ? [only] : PROVIDERS) {
-    say(io, cfg[p] ? `${p}: set up as ${cfg[p].name}` : `${p}: not set up`);
+    say(io, cfg[p]?.forgetting ? `${p}: forget did not finish: run ${TOOL} forget --provider ${p} again` : cfg[p] ? `${p}: set up as ${cfg[p].name}` : `${p}: not set up`);
     let line;
     try {
       const rec = readRecord(io, p);
@@ -1353,7 +1355,7 @@ async function guide(io, only, { vault, item }) {
   for (const p of only ? [only] : PROVIDERS) {
     if (cfg[p]) {
       await status(io, p);
-      say(io, `${p}: done. To undo: ${TOOL} forget --provider ${p}, or remove the app in Linear's settings.`);
+      if (!cfg[p].forgetting) say(io, `${p}: done. To undo: ${TOOL} forget --provider ${p}, or remove the app in Linear's settings.`);
       continue;
     }
     say(io, `${p}: not set up. The steps:`);
@@ -1429,10 +1431,15 @@ async function guide(io, only, { vault, item }) {
   }
 }
 
-/** forget (store only): revoke the stored token, delete it and the provider's entry. */
+/**
+ * forget (store only): revoke the stored token, delete it and the provider's entry. After a failed step the provider
+ * stays in linear-app.json, marked, for a retry: it holds the harness entry's name. While any provider is there the key
+ * folder stays too, since a retry finds the file store by it.
+ */
 async function forget(io, p) {
   noTls(io);
   const failed = [];
+  let setUp = true;
   let name = null;
   try {
     name = readConfig(io)[p]?.name ?? null;
@@ -1447,10 +1454,10 @@ async function forget(io, p) {
   }
   const gone = rec ? await revoke(io, rec.token) : 'none';
   say(io, `linear-app: revoke: ${gone}`);
-  if (gone === 'failed') say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
+  // A token that could not be read is deleted all the same, and may still work.
+  if (gone === 'failed' || (failed.length && name)) say(io, `NEXT: rotate the client secret in Linear, so the old token stops working, and save the new one in ${io.manager?.label ?? 'your password manager'}.`, 'err');
   try {
     io.credStore.delete(tokenTarget(p));
-    if (io.credStore.kind === 'file') tidyKeyFolder(io, NS);
   } catch {
     failed.push('token');
   }
@@ -1463,18 +1470,26 @@ async function forget(io, p) {
         await h.remove(name);
         say(io, `linear-app: ${HARNESS[p]} entry ${name} removed`);
       } else if (e.kind === 'other') say(io, `linear-app: the ${HARNESS[p]} entry ${name} is not linear-app's, so it stays`);
-    } catch {
+    } catch (e) {
+      if (e instanceof Refusal && e.id === 'program/missing') say(io, `linear-app: ${REASONS[e.id]}`, 'err');
       failed.push(`${HARNESS[p]} entry`);
     }
   }
   try {
     const cfg = readConfig(io);
     if (cfg[p]) {
-      delete cfg[p];
+      if (failed.length) cfg[p].forgetting = true;
+      else delete cfg[p];
       writeConfig(io, cfg);
     }
+    setUp = Object.keys(cfg).length > 0;
   } catch {
     failed.push('linear-app.json');
+  }
+  try {
+    if (!failed.length && !setUp && io.credStore.kind === 'file') tidyKeyFolder(io, NS);
+  } catch {
+    failed.push('token');
   }
   for (const step of failed) say(io, `forget: ${step} failed`, 'err');
   if (failed.length) refuse('forget');

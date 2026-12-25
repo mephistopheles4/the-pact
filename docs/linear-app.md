@@ -70,7 +70,7 @@ A provider keeps its manager until you move it in signet (see [signet](signet.md
 
 ## Where things are kept
 
-- **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, each entry in its provider's scheme (`pass://` or `op://`), the server name, and, after a mint left a token working that nothing uses, the day and when that token expires, or `unknown`. `forget` drops the provider's entry with them.
+- **The client id and secret:** in your password manager, read through signet at each mint. `~/.pact/linear-app.json` keeps only their references, each entry in its provider's scheme (`pass://` or `op://`), the server name, and, after a mint left a token working that nothing uses, the day and when that token expires, or `unknown`. `forget` drops the provider's entry with them. If a step fails, it keeps that entry, marked, and with `--store file` the key folder: nothing mints with a marked entry, and running `forget` again finishes the job.
 - **The token:** in Credential Manager on Windows, the Keychain on macOS, or a Secret Service on Linux and WSL. On Windows it is kept with Enterprise persistence, so a roaming profile, AppData folder redirection or the domain's Credential Roaming copies it off the machine; setup and `status` say so in a `NOTE:` line. A token set up before this change moves there on its next write (for linear-app, its next mint). After `setup --store file` on Linux, it is in clear text in `~/.local/share/the-pact-linear-app/`, and in your backups.
 - **If a call refuses `store-migrate`:** the key store could not copy a Secret Service item to its new name. The old item is untouched and still read, so keep going; if it repeats, run `status` and tell the owner.
 - **The mint lock:** `~/.pact/linear-app/<provider>.lease`, a folder `proper-lockfile` makes, taken by every mint so two never revoke each other's token. The holder refreshes it every 30 seconds, and one not refreshed for 120 seconds is taken over; the key store calls under it share one 80-second deadline from the take, so a live minter's lock is never taken. `mint` waits up to 30 seconds for it, then refuses `lock/held`. A mint that finds its lock taken stores nothing, revokes the token it just minted, and refuses `lock/lost`. A key store step past 60 seconds refuses `store/slow`.
@@ -112,7 +112,7 @@ In order:
 
 ## Rolling back
 
-1. Run `forget --provider <p>` for each provider.
+1. Run `forget --provider <p>` for each provider, until each exits 0.
 2. Take `linear-app` off `tools`, and install.
 3. Restore your own entries from your scripts, or from `mcp_config.json.bak-linear-app`.
 4. If the client secret moved, rotate it back into your own item.
@@ -120,4 +120,4 @@ In order:
 
 ## Turning it off
 
-Run `forget --provider <p>` for each provider. It deletes the token and removes only linear-app's own entry. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear. `mcp_config.json.bak-linear-app` stays: delete it once you no longer need it, since it may hold other servers' secrets.
+Run `forget --provider <p>` for each provider, until each exits 0. It deletes the token and removes only linear-app's own entry. If the harness's program is gone for good, `forget` can't check its entry: delete that entry and the provider's part of `~/.pact/linear-app.json` by hand, then run `forget` once more. Then take `linear-app` off `tools` and install. Revoking the Linear app is yours, in Linear. `mcp_config.json.bak-linear-app` stays: delete it once you no longer need it, since it may hold other servers' secrets.
