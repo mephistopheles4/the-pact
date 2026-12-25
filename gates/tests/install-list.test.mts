@@ -338,4 +338,9 @@ test('PACT-474: with agent-identity off, each file that still holds permissions 
     assert.deepEqual(named(r), [1, 1, 1], r.out);
     assert.deepEqual(Object.keys(left).map(rel => readFileSync(at(h, rel), 'utf8')), held);
   }
+
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify(ON));
+  const on = await installInProcess(sharedRepo(), h, ENV);
+  passed(on);
+  assert.deepEqual(named(on), [0, 0, 0], on.out);
 });
