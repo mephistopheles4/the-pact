@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { core } from './install-modules.mts';
 import { BUILDER_KIT, RETIRED_SETTINGS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
-import { REPO, assertFails, assertPasses } from './text.mts';
+import { type Row, REPO, assertFails, assertPasses } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -29,6 +29,8 @@ function decided(fn) {
     throw e;
   }
 }
+/** What a table's run() is: the rows also hand it the test's `t`, which it leaves alone. */
+type Run = (tree: any, t?: any) => any;
 /** A plant that replaces `from` with `to` in the tree's one value `key`. */
 const rep = (from, to, key = 'in') => t => ({ ...t, [key]: t[key].replace(from, to) });
 const set = (v, key = 'in') => t => ({ ...t, [key]: v });
@@ -39,8 +41,8 @@ const json = v => JSON.stringify(v);
 const winArgs = () => ({ in: json(['--home', 'C:\\Users\\user\\.claude', '--apply', '--commit', ID('a'), '--rendered-hash', H('b'), '--review-folder', 'D:\\review out']) });
 {
   const base = winArgs;
-  const run = t => decided(() => core.parseArgs(JSON.parse(t.in), 'win32'));
-  const rows = [
+  const run: Run = t => decided(() => core.parseArgs(JSON.parse(t.in), 'win32'));
+  const rows: Row[] = [
     { id: 'unknown-word', plant: rep('"--apply"', '"--aply"'), fails: ['args-unread'], says: /holds 1 word the script does not read \(--aply\)/, why: 'a misspelled option is never dropped' },
     { id: 'repeated-option', plant: t => ({ in: json([...JSON.parse(t.in), '--apply']) }), fails: ['args-unread'], why: 'an option given twice' },
     { id: 'repeated-valued-option', plant: t => ({ in: json([...JSON.parse(t.in), '--home', 'C:\\other']) }), fails: ['args-unread'], says: /2 words/, why: 'a second value can never replace the first' },
@@ -84,8 +86,8 @@ const winArgs = () => ({ in: json(['--home', 'C:\\Users\\user\\.claude', '--appl
 const unixArgs = () => ({ in: json(['--home', '/home/user/.claude', '--project-folder', '/work/my project']) });
 {
   const base = unixArgs;
-  const run = t => decided(() => core.parseArgs(JSON.parse(t.in), 'linux'));
-  const rows = [
+  const run: Run = t => decided(() => core.parseArgs(JSON.parse(t.in), 'linux'));
+  const rows: Row[] = [
     { id: 'relative', plant: rep('/home/user/.claude', 'home/.claude'), fails: ['path-not-full'], why: 'a relative path' },
     { id: 'windows-drive', plant: rep('/home/user/.claude', 'C:/home'), fails: ['path-not-full'], why: 'a drive path is not full on Unix' },
     { id: 'backslash-root', plant: rep('/home/user/.claude', '\\\\home'), fails: ['path-not-full'], why: 'the Windows rule holds on every OS' },
@@ -136,8 +138,8 @@ const rec = (mode, type, id, rel) => `${mode} ${type} ${id}\t${rel}\0`;
 const treeBase = () => ({ in: [rec('100644', 'blob', ID('1'), 'AGENTS.md'), rec('100644', 'blob', ID('2'), 'pact/rules.md'), rec('100644', 'blob', ID('3'), 'gates/seam-a.mts'), rec('100755', 'blob', ID('4'), 'scripts/run.sh'), rec('100644', 'blob', ID('5'), 'gates/tests/x.test.mjs')].join('') });
 {
   const base = treeBase;
-  const run = t => decided(() => core.parseTree(Buffer.from(t.in)));
-  const rows = [
+  const run: Run = t => decided(() => core.parseTree(Buffer.from(t.in)));
+  const rows: Row[] = [
     { id: 'bad-record', plant: t => ({ in: `${t.in}garbage\0` }), fails: ['tree-record'], why: 'a record git would never print' },
     { id: 'executable-mode', plant: rep(`100644 blob ${ID('2')}`, `100755 blob ${ID('2')}`), fails: ['tree-mode'], why: 'only plain files install' },
     { id: 'symlink-mode', plant: rep(`100644 blob ${ID('3')}`, `120000 blob ${ID('3')}`), fails: ['tree-mode'], why: 'a link in the commit' },
@@ -169,8 +171,8 @@ test("the install stages the gate's own files and nothing else git tracks in gat
 
 {
   const base = () => ({ id: ID('a'), actual: ID('a') });
-  const run = t => decided(() => core.checkStagedBlob('pact/x.md', t.id, t.actual));
-  const rows = [{ id: 'bytes-not-blob', plant: set(ID('b'), 'actual'), fails: ['stage-blob'], why: 'a staged file that changed after the bootstrap wrote it' }];
+  const run: Run = t => decided(() => core.checkStagedBlob('pact/x.md', t.id, t.actual));
+  const rows: Row[] = [{ id: 'bytes-not-blob', plant: set(ID('b'), 'actual'), fails: ['stage-blob'], why: 'a staged file that changed after the bootstrap wrote it' }];
   test('staged blob: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`staged blob: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('staged blob: base passes after the rows', async t => assertPasses(await run(base(), t)));
@@ -181,8 +183,8 @@ test("the install stages the gate's own files and nothing else git tracks in gat
 const recordBase = () => ({ in: json({ commit: ID('a'), digest: null, config: [], files: [{ path: 'CLAUDE.md', sha256: H('b') }], gate: [] }) });
 {
   const base = recordBase;
-  const run = t => decided(() => core.parseRecord(t.in));
-  const rows = [
+  const run: Run = t => decided(() => core.parseRecord(t.in));
+  const rows: Row[] = [
     { id: 'not-json', plant: rep('{', '{,'), fails: ['record-unreadable'], why: 'a record that does not parse' },
     { id: 'no-commit', plant: rep(`"commit":"${ID('a')}",`, ''), fails: ['record-not-pact'], why: 'a record must name its commit' },
     { id: 'empty-commit', plant: rep(ID('a'), ''), fails: ['record-not-pact'], why: 'an empty commit is no commit' },
@@ -232,8 +234,8 @@ test('the record the install writes keeps today\'s shape and order', () => {
 const reachBase = () => ({ in: `${ID('c')}\n${ID('b')}\n${ID('a')}\n` });
 {
   const base = reachBase;
-  const run = t => decided(() => core.parseReachable(Buffer.from(t.in), ID('c')));
-  const rows = [
+  const run: Run = t => decided(() => core.parseReachable(Buffer.from(t.in), ID('c')));
+  const rows: Row[] = [
     { id: 'upper-case', plant: rep(ID('b'), ID('B')), fails: ['reachable-malformed'], why: 'git writes ids in lower case' },
     { id: 'short-line', plant: rep(ID('b'), 'b'.repeat(39)), fails: ['reachable-malformed'], why: 'an id is 40 hex' },
     { id: 'carriage-return', plant: rep(`${ID('b')}\n`, `${ID('b')}\r\n`), fails: ['reachable-malformed'], why: 'git writes line feeds only' },
@@ -278,8 +280,8 @@ test('the gate block: changed, added and removed lines, compared without regard 
 
 {
   const base = () => ({ in: json({ lines: ['PASS x', 'RESULT: pass'], failed: false }) });
-  const run = t => decided(() => core.checkVerdict(JSON.parse(t.in), 'the check'));
-  const rows = [
+  const run: Run = t => decided(() => core.checkVerdict(JSON.parse(t.in), 'the check'));
+  const rows: Row[] = [
     { id: 'failed-with-pass-line', plant: rep('"failed":false', '"failed":true'), fails: ['verdict-failed'], why: 'a non-zero exit refuses even with a RESULT: pass line' },
     { id: 'failed-on-the-configuration', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL config-value: .pact/config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'the mistake is in the person\'s own file, so its next step is to fix that file' },
     { id: 'failed-on-a-project-file', plant: t => ({ in: t.in.replace('"PASS x"', '"FAIL project-json: .claude/pact-config.json: x"').replace('"failed":false', '"failed":true') }), fails: ['verdict-config'], why: 'a project\'s own configuration is the person\'s file too' },
@@ -305,8 +307,8 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
 // #261 C4
 {
   const base = renderBase;
-  const run = renderRun();
-  const rows = [
+  const run: Run = renderRun();
+  const rows: Row[] = [
     { id: 'two-output-hashes', plant: rep('DIFF', `RENDERED ${H('b')}\nDIFF`), fails: ['render-two-hashes'], why: 'two output hashes' },
     // #302 C3: a retired name in a block is a warning line the install reads, once per part and only for a retired agent.
     { id: 'retired-name-twice', plant: rep('RESULT', 'RETIRED-NAME block moves good-enough-lens\nRETIRED-NAME block moves good-enough-lens\nRESULT'), fails: ['render-retired-twice'], why: 'one retired name reported twice for one part' },
@@ -404,8 +406,8 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
 
 {
   const base = noneBase;
-  const run = renderRun();
-  const rows = [
+  const run: Run = renderRun();
+  const rows: Row[] = [
     { id: 'digest', plant: rep('RESULT', `DIGEST ${D}\nRESULT`), fails: ['render-none-extras'], why: 'a digest with no configuration' },
     { id: 'value', plant: rep('RESULT', 'VALUE usage-pause 90\nRESULT'), fails: ['render-none-extras'], why: 'a value with no configuration' },
     { id: 'edit', plant: rep('RESULT', 'EDIT moves remove\nRESULT'), fails: ['render-none-extras'], why: 'an edit with no configuration' },
@@ -439,8 +441,8 @@ const noneBase = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, 'CONFIG n
 
 {
   const base = noneBase;
-  const run = renderRun(true);
-  const rows = [{ id: 'stage-render-read-config', plant: () => renderBase(), fails: ['render-project-config'], why: "the stage's render must read no configuration" }];
+  const run: Run = renderRun(true);
+  const rows: Row[] = [{ id: 'stage-render-read-config', plant: () => renderBase(), fails: ['render-project-config'], why: "the stage's render must read no configuration" }];
   test('renderer lines on a project install: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`renderer lines on a project install: ${r.id}`, async t => assertFails(await run(r.plant(base()), t), r.fails, r.says));
   test('renderer lines on a project install: base passes after the rows', async t => assertPasses(await run(base(), t)));
@@ -510,7 +512,7 @@ test('the project render lines: a project whose only content is the retired sett
   const p = core.parseProjectRenderLines(onlyRetired.split('\n'), sha256);
   assert.equal(p.values.size, 0);
   assert.equal(p.retiredSettings.get('checkpoint-stops'), 'false');
-  assert.throws(() => core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60\n', '').split('\n'), sha256), e => e.rule === 'project-render-counts');
+  assert.throws(() => core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60\n', '').split('\n'), sha256), (e: any) => e.rule === 'project-render-counts');
 });
 
 // #564 C3, S4.3: the WARN for a user, a default and a project configuration, each value, in the spec's words.
@@ -545,8 +547,8 @@ const DD = digestOf(`user ${U}\nblock a.md ${H('e')}\ndefault ${DB}\nblock tiers
 const baseRender = () => ({ in: [`RENDERED ${H('a')}`, `DIFF ${H('d')}`, `CONFIG user ${U}`, `EDIT moves replace ${H('e')} a.md`, `EDIT tiers replace ${H('b')} tiers.md default`, `DIGEST ${DD}`, 'SAME-AS-DEFAULT moves', 'SENSITIVE set default', `BASE default ${DB}`, 'COMMANDS none', 'COMMANDS_OFF none', 'TOOLS none', `WORKFLOW software-delivery workflow-software-delivery.md ${H('c')} ${H('c')} default`, 'RESULT: pass'].join('\n') });
 {
   const base = baseRender;
-  const run = renderRun();
-  const rows = [
+  const run: Run = renderRun();
+  const rows: Row[] = [
     { id: 'default-edit-no-base', plant: rep(`BASE default ${DB}\n`, ''), fails: ['render-base'], why: "a section from the default with no base" },
     { id: 'base-twice', plant: rep('COMMANDS none', `BASE default ${DB}\nCOMMANDS none`), fails: ['render-base'], why: 'one base' },
     { id: 'base-on-the-default', plant: rep(`CONFIG user ${U}`, `CONFIG default ${U}`), fails: ['render-base'], why: "the pact's default takes no base of its own" },
@@ -614,8 +616,8 @@ test('the renderer lines: the parse gives the hashes, the configuration, the edi
 const projCheckBase = () => ({ in: json({ lines: ['ROOT C:\\work\\proj', 'STATE new', 'RESULT: pass'], failed: false }) });
 {
   const base = projCheckBase;
-  const run = t => decided(() => core.parseProjectCheck(JSON.parse(t.in), 'win32'));
-  const rows = [
+  const run: Run = t => decided(() => core.parseProjectCheck(JSON.parse(t.in), 'win32'));
+  const rows: Row[] = [
     { id: 'failed', plant: rep('"failed":false', '"failed":true'), fails: ['project-check'], why: 'the project module refused the folder' },
     { id: 'no-pass-line', plant: rep('"RESULT: pass"', '"RESULT: fail"'), fails: ['project-check-lines'], why: 'both parts of the verdict' },
     { id: 'extra-line', plant: rep('"STATE new",', '"STATE new","NOTE x",'), fails: ['project-check-lines'], why: 'exactly three lines' },
@@ -640,8 +642,8 @@ const PD = digestOf(`user ${U}\nproject ${PF}\n`);
 const projRenderBase = () => ({ in: [`RENDERED ${H('a')}`, `CONFIG user ${U}`, `PROJECT ${PF}`, `DIGEST ${PD}`, 'VALUE usage-pause 60', 'RESULT: pass'].join('\n') });
 {
   const base = projRenderBase;
-  const run = t => decided(() => core.parseProjectRenderLines(t.in.split('\n'), sha256));
-  const rows = [
+  const run: Run = t => decided(() => core.parseProjectRenderLines(t.in.split('\n'), sha256));
+  const rows: Row[] = [
     { id: 'two-output-hashes', plant: rep('CONFIG', `RENDERED ${H('b')}\nCONFIG`), fails: ['project-render-two-hashes'], why: 'two output hashes' },
     { id: 'two-user-lines', plant: rep('PROJECT', 'CONFIG none\nPROJECT'), fails: ['project-render-two-users'], why: 'two user configuration lines' },
     { id: 'two-project-hashes', plant: rep('DIGEST', `PROJECT ${H('4')}\nDIGEST`), fails: ['project-render-two-files'], why: 'two project file hashes' },
@@ -750,8 +752,8 @@ test('the project render with no user file: the digest is the project file\'s al
 
 {
   const base = () => ({ in: json([{ name: 'pact-project.md', file: true, link: false, size: 100 }]), hash: H('a') });
-  const run = t => decided(() => core.checkProjectOutput(JSON.parse(t.in), t.hash, H('a')));
-  const rows = [
+  const run: Run = t => decided(() => core.checkProjectOutput(JSON.parse(t.in), t.hash, H('a')));
+  const rows: Row[] = [
     { id: 'second-file', plant: t => ({ ...t, in: json([...JSON.parse(t.in), { name: 'x', file: true, link: false, size: 1 }]) }), fails: ['project-output'], why: 'exactly the rules file' },
     { id: 'other-name', plant: rep('pact-project.md', 'pact.md'), fails: ['project-output'], why: 'by its exact name' },
     { id: 'a-link', plant: rep('"link":false', '"link":true'), fails: ['project-output'], why: 'a plain file' },
@@ -765,8 +767,8 @@ test('the project render with no user file: the digest is the project file\'s al
 
 {
   const base = () => ({ in: json({ lines: [`WROTE ${H('a')} ${H('b')}`, 'RESULT: pass'], failed: false }) });
-  const run = t => decided(() => core.parseProjectWrite(JSON.parse(t.in), H('a')));
-  const rows = [
+  const run: Run = t => decided(() => core.parseProjectWrite(JSON.parse(t.in), H('a')));
+  const rows: Row[] = [
     { id: 'other-hash', plant: rep(`WROTE ${H('a')}`, `WROTE ${H('c')}`), fails: ['project-write'], why: 'the bytes the dry run showed' },
     { id: 'extra-line', plant: rep('"RESULT: pass"', '"x","RESULT: pass"'), fails: ['project-write'], why: 'exactly two lines' },
     { id: 'failed', plant: rep('"failed":false', '"failed":true'), fails: ['project-write'], says: /may hold what the write left/, why: 'both parts of the verdict, and the refusal says what may be left' },
@@ -781,8 +783,8 @@ test('the project render with no user file: the digest is the project file\'s al
 const outBase = () => ({ in: json([{ name: 'CLAUDE.md', file: true, link: false, size: 10 }, { name: 'config.diff', file: true, link: false, size: 0 }, { name: 'agent-data-lens.md', file: true, link: false, size: 5 }]) });
 {
   const base = outBase;
-  const run = t => decided(() => core.checkRenderOutput(JSON.parse(t.in), ['data-lens']));
-  const rows = [
+  const run: Run = t => decided(() => core.checkRenderOutput(JSON.parse(t.in), ['data-lens']));
+  const rows: Row[] = [
     { id: 'second-file', plant: t => ({ in: json([...JSON.parse(t.in), { name: 'extra', file: true, link: false, size: 1 }]) }), fails: ['render-output'], why: 'a file the renderer should not leave' },
     { id: 'no-diff', plant: t => ({ in: json(JSON.parse(t.in).filter(e => e.name !== 'config.diff')) }), fails: ['render-output'], why: 'no diff file' },
     { id: 'no-agent-file', plant: t => ({ in: json(JSON.parse(t.in).filter(e => e.name !== 'agent-data-lens.md')) }), fails: ['render-output'], why: 'an AGENT line with no file' },
@@ -798,8 +800,8 @@ const outBase = () => ({ in: json([{ name: 'CLAUDE.md', file: true, link: false,
 
 {
   const base = () => ({ rules: H('a'), diff: H('d') });
-  const run = t => decided(() => core.checkRenderedHashes(t, { renderHash: H('a'), diffHash: H('d') }));
-  const rows = [
+  const run: Run = t => decided(() => core.checkRenderedHashes(t, { renderHash: H('a'), diffHash: H('d') }));
+  const rows: Row[] = [
     { id: 'rules-hash', plant: set(H('b'), 'rules'), fails: ['render-rules-hash'], why: 'a renderer that reports a hash other than its output' },
     { id: 'diff-hash', plant: set(H('b'), 'diff'), fails: ['render-diff-hash'], why: "a diff hash that is not its diff's" },
   ];
@@ -818,8 +820,8 @@ const agentRun = t => {
 };
 {
   const base = agentBase;
-  const run = agentRun;
-  const rows = [
+  const run: Run = agentRun;
+  const rows: Row[] = [
     { id: 'not-committed', plant: set('NONE', 'old'), fails: ['agent-not-committed'], why: 'a setting for an agent the commit lacks' },
     { id: 'over-1mib', plant: t => ({ ...t, size: String(1024 * 1024 + 1) }), fails: ['agent-too-big'], why: 'a rendered agent over its cap' },
     { id: 'hash-not-reported', plant: t => ({ ...t, hash: H('0') }), fails: ['agent-hash'], why: 'a rendered agent file other than the reported one' },
@@ -855,8 +857,8 @@ const copyBase = () => ({ in: [`INSTALL ${H('1')} pact/rules.md @claude/rules`, 
 // #261 C3
 {
   const base = copyBase;
-  const run = t => decided(() => core.matchCopySet(t.in.split('\n'), copySet(staged.keys()), staged, ID('a')));
-  const rows = [
+  const run: Run = t => decided(() => core.matchCopySet(t.in.split('\n'), copySet(staged.keys()), staged, ID('a')));
+  const rows: Row[] = [
     { id: 'listed-twice', plant: rep('RESULT', `INSTALL ${H('2')} pact/agents/a.md @claude/agents/a.md\nRESULT`), fails: ['copy-set-twice'], why: 'one file listed twice' },
     { id: 'file-left-off', plant: rep(`INSTALL ${H('2')} pact/agents/a.md @claude/agents/a.md\n`, ''), fails: ['copy-set-mismatch'], why: 'a seam A that leaves a file off its list' },
     { id: 'file-added', plant: rep('RESULT', `INSTALL ${H('7')} AGENTS.md AGENTS.md\nRESULT`), fails: ['copy-set-mismatch'], why: 'a file that never installs' },
@@ -880,11 +882,11 @@ const cmdStaged = new Map([...staged, ['pact/commands/finis.md', H('9')], ['pact
 const cmdCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('9')} pact/commands/finis.md @claude/commands/pact/finis.md\nRESULT`), list: 'finis' });
 {
   const base = cmdCopyBase;
-  const run = t => {
+  const run: Run = t => {
     const st = t.extra ? new Map([...cmdStaged, [`pact/commands/${t.extra}.md`, H('c')]]) : cmdStaged;
     return decided(() => core.matchCopySet(t.in.split('\n'), copySet(st.keys(), t.list ? t.list.split(',') : []), st, ID('a')));
   };
-  const rows = [
+  const rows: Row[] = [
     { id: 'listed-command-left-off', plant: rep(`INSTALL ${H('9')} pact/commands/finis.md @claude/commands/pact/finis.md\n`, ''), fails: ['copy-set-mismatch'], why: 'seam A must list a command the list names' },
     { id: 'unlisted-command-added', plant: rep('RESULT', `INSTALL ${H('b')} pact/commands/make-it-so.md @claude/commands/pact/make-it-so.md\nRESULT`), fails: ['copy-set-mismatch'], why: 'the two sides read different lists' },
     { id: 'install-side-list-differs', plant: t => ({ ...t, list: 'finis,make-it-so' }), fails: ['copy-set-mismatch'], why: 'the install side names a command seam A did not list' },
@@ -907,8 +909,8 @@ const toolCopyBase = () => ({ in: copyBase().in.replace('RESULT', `INSTALL ${H('
 // #280 C2
 {
   const base = toolCopyBase;
-  const run = t => decided(() => core.matchCopySet(t.in.split('\n'), copySet(toolStaged.keys(), [], t.list ? t.list.split(',') : []), toolStaged, ID('a')));
-  const rows = [
+  const run: Run = t => decided(() => core.matchCopySet(t.in.split('\n'), copySet(toolStaged.keys(), [], t.list ? t.list.split(',') : []), toolStaged, ID('a')));
+  const rows: Row[] = [
     { id: 'listed-tool-left-off', plant: rep(`INSTALL ${H('9')} pact/tools/poster.mjs .pact/tools/poster.mjs\n`, ''), fails: ['copy-set-mismatch'], why: 'seam A must list a tool the list names' },
     { id: 'tool-off-but-listed', plant: t => ({ ...t, list: '' }), fails: ['copy-set-mismatch'], why: 'off, a tool never installs' },
     { id: 'tool-at-home-root', plant: rep('.pact/tools/poster.mjs', 'tools/poster.mjs'), fails: ['copy-set-mismatch'], why: "the general pact/ rule's path is not the tool's" },
@@ -938,7 +940,7 @@ test('C5: resolveDestinations, expectedCopySet, and inTargets refuse bad command
   const e = core.expectedCopySet(staged, ['finis'], [], false, [CLAUDE]);
   assert.deepEqual(e, staged.map(s => [s, null]), 'bad rendered subpaths pair with null');
   for (const badDest of ['@claude/commands/finis.md', '@claude/commands/other/finis.md', '@claude/commands/pact/a/b.md', '@claude/commands/pact/..', '@claude/commands/pact/../x.md']) {
-    assert.throws(() => core.resolveDestinations([['x', { dest: badDest, sha256: H('1') }]], [CLAUDE]), er => er.rule === 'dest-skip', badDest);
+    assert.throws(() => core.resolveDestinations([['x', { dest: badDest, sha256: H('1') }]], [CLAUDE]), (er: any) => er.rule === 'dest-skip', badDest);
   }
   const targets = [{ id: 'claude', rules: '.claude/CLAUDE.md', agents: '.claude/agents', commands: '.claude/commands' }];
   assert.equal(core.inTargets('.claude/commands/pact/finis.md', 'claude', targets), true);
@@ -1001,8 +1003,8 @@ const OVERLAY = json({ permissions: { defaultMode: 'auto', ask: ['PowerShell(x)'
 const overlayBase = () => ({ in: [`SETTINGS ${sha256(OVERLAY)} pact/settings.overlay.json`, 'RESULT: pass'].join('\n'), staged: sha256(OVERLAY), text: OVERLAY });
 {
   const base = overlayBase;
-  const run = t => decided(() => core.checkOverlay(t.in.split('\n'), sha256(t.text), t.staged === 'NONE' ? undefined : t.staged, t.text));
-  const rows = [
+  const run: Run = t => decided(() => core.checkOverlay(t.in.split('\n'), sha256(t.text), t.staged === 'NONE' ? undefined : t.staged, t.text));
+  const rows: Row[] = [
     { id: 'no-settings-line', plant: rep(/^SETTINGS .*\n/, ''), fails: ['overlay-line'], why: 'seam A must report the overlay' },
     { id: 'two-settings-lines', plant: t => ({ ...t, in: `${t.in.split('\n')[0]}\n${t.in}` }), fails: ['overlay-line'], why: 'exactly one overlay hash' },
     { id: 'other-path', plant: rep('pact/settings.overlay.json', 'pact/other.json'), fails: ['overlay-line'], why: 'the overlay at its one path' },
@@ -1021,8 +1023,8 @@ const overlayBase = () => ({ in: [`SETTINGS ${sha256(OVERLAY)} pact/settings.ove
 const noLink = () => false;
 {
   const base = () => ({ in: json([['pact/rules.md', '.claude/CLAUDE.md'], ['pact/agents/a.md', '.claude/agents/a.md']]), link: '' });
-  const run = t => decided(() => core.installDestinations(new Map(JSON.parse(t.in).map(([rel, dest]) => [rel, { dest, sha256: H('1') }])), rel => rel === t.link));
-  const rows = [
+  const run: Run = t => decided(() => core.installDestinations(new Map(JSON.parse(t.in).map(([rel, dest]) => [rel, { dest, sha256: H('1') }])), rel => rel === t.link));
+  const rows: Row[] = [
     { id: 'unsafe', plant: rep('".claude/agents/a.md"', '"../a.md"'), fails: ['dest-skip'], why: 'a destination outside the home folder' },
     { id: 'rooted', plant: rep('".claude/agents/a.md"', '"/etc/a.md"'), fails: ['dest-skip'], why: 'a rooted destination' },
     { id: 'protected', plant: rep('".claude/agents/a.md"', '".claude/settings.json"'), fails: ['dest-skip'], why: "the owner's settings" },
@@ -1140,8 +1142,8 @@ test('the plan: a record listing the retired cross script, under a payload witho
 
 {
   const base = () => ({ in: json(['make-it-so', 'finis']), present: json(['.claude/skills/other', '.claude/skills/pact-finis-old', '.claude/commands/pact/finis.md']) });
-  const run = t => decided(() => core.checkSkillClash(JSON.parse(t.in), rel => JSON.parse(t.present).includes(rel)));
-  const rows = [
+  const run: Run = t => decided(() => core.checkSkillClash(JSON.parse(t.in), rel => JSON.parse(t.present).includes(rel)));
+  const rows: Row[] = [
     { id: 'same-named-skill', plant: t => ({ ...t, present: json(['.claude/skills/pact-finis']) }), fails: ['command-skill-clash'], says: /^REFUSED: \.claude\/skills\/pact-finis exists in your home folder, and Claude Code would run that skill in place of the pact command \/pact:finis\./, why: 'a skill of the same name runs in place of the command' },
     { id: 'first-name-clashes', plant: t => ({ ...t, present: json(['.claude/skills/pact-make-it-so']) }), fails: ['command-skill-clash'], why: 'each listed name is checked' },
   ];
@@ -1166,8 +1168,8 @@ const COMMAND_DIRS = [CLAUDE.commands.dir];
 // #261 C3
 {
   const base = () => ({ files: json([['.claude/CLAUDE.md', H('1')], ['.claude/commands/pact/finis.md', H('2')]]), record: json({ commit: 'x', files: [{ path: '.claude/commands/pact/finis.md', sha256: H('2') }] }), live: json(['.claude/CLAUDE.md', '.claude/commands/pact/finis.md']) });
-  const run = t => decided(() => core.checkNewPaths(new Map(JSON.parse(t.files)), t.record === 'null' ? null : core.parseRecord(t.record), rel => ({ exists: JSON.parse(t.live).includes(rel) }), COMMAND_DIRS));
-  const rows = [
+  const run: Run = t => decided(() => core.checkNewPaths(new Map(JSON.parse(t.files)), t.record === 'null' ? null : core.parseRecord(t.record), rel => ({ exists: JSON.parse(t.live).includes(rel) }), COMMAND_DIRS));
+  const rows: Row[] = [
     { id: 'unlisted-live-file', plant: t => ({ ...t, record: json({ commit: 'x', files: [{ path: '.claude/CLAUDE.md', sha256: H('1') }] }) }), fails: ['unlisted-live'], says: /^REFUSED: \.claude\/commands\/pact\/finis\.md already exists, and the install record does not list it/, why: "the owner's own command is never overwritten" },
     { id: 'first-install', plant: t => ({ ...t, record: 'null' }), fails: ['unlisted-live'], why: 'with no record, nothing live at a new command path is the pact\'s' },
     // unlisted-live, #261 C3: the review file is never laid over a live file the pact did not put there.
@@ -1366,8 +1368,8 @@ test('a __proto__ key in the live file or the overlay is a plain key, and pollut
   const live = core.readSettings('{"__proto__":{"polluted":true},"permissions":{"allow":["a"]}}');
   const overlay = core.readSettings('{"__proto__":{"also":true},"permissions":{"ask":["x"]}}');
   const merged = core.mergeSettings(live, overlay);
-  assert.equal({}.polluted, undefined);
-  assert.equal({}.also, undefined);
+  assert.equal(({} as any).polluted, undefined);
+  assert.equal(({} as any).also, undefined);
   const text = core.settingsText(merged);
   assert.deepEqual(Object.keys(JSON.parse(text)), ['__proto__', 'permissions']);
   assert.match(text, /"__proto__": \{\n\s+"polluted": true,\n\s+"also": true/);
@@ -1780,8 +1782,8 @@ test('the guard after an apply: auto mode, and no retired ask rule left', () => 
 
 {
   const base = () => ({ in: json({ renderedHash: H('a'), commit: ID('c') }) });
-  const run = t => decided(() => core.checkBinding(JSON.parse(t.in), H('a'), ID('c')));
-  const rows = [
+  const run: Run = t => decided(() => core.checkBinding(JSON.parse(t.in), H('a'), ID('c')));
+  const rows: Row[] = [
     { id: 'wrong-hash', plant: rep(H('a'), H('b')), fails: ['hash-mismatch'], why: 'a configuration changed since the dry run' },
     { id: 'first-63', plant: rep(H('a'), 'a'.repeat(63)), fails: ['hash-mismatch'], why: 'a hash cut short' },
     { id: 'digest-length', plant: rep(H('a'), 'a'.repeat(12)), fails: ['hash-mismatch'], why: 'the digest is not the hash' },
@@ -1803,8 +1805,8 @@ test('the binding: nothing given is nothing compared', () => {
 const applyBase = () => ({ in: json({ configApplies: true, hashGiven: true, drift: false, dirty: false, settingsObject: true }) });
 {
   const base = applyBase;
-  const run = t => decided(() => core.checkApply(JSON.parse(t.in)));
-  const rows = [
+  const run: Run = t => decided(() => core.checkApply(JSON.parse(t.in)));
+  const rows: Row[] = [
     { id: 'no-hash-with-config', plant: rep('"hashGiven":true', '"hashGiven":false'), fails: ['apply-needs-hash'], why: 'a configuration applies' },
     { id: 'drift', plant: rep('"drift":false', '"drift":true'), fails: ['apply-drift'], says: /owner's decision/, why: 'live files changed since the last install' },
     { id: 'dirty', plant: rep('"dirty":false', '"dirty":true'), fails: ['apply-dirty'], why: 'the working tree is not clean' },
@@ -1824,8 +1826,8 @@ test('apply: no configuration needs no hash', () => {
 const workBase = () => ({ in: json({ parentReal: 'C:\\T', tmpReal: 'c:\\t', name: 'pact-install-Ab12', hasGit: false, runnerReal: 'C:\\T\\pact-install-Ab12\\stage\\gates\\install-run.mts', expectedRunnerReal: 'c:\\t\\pact-install-ab12\\stage\\gates\\install-run.mts', fold: true }) });
 {
   const base = workBase;
-  const run = t => decided(() => core.checkWorkFolder(JSON.parse(t.in)));
-  const rows = [
+  const run: Run = t => decided(() => core.checkWorkFolder(JSON.parse(t.in)));
+  const rows: Row[] = [
     { id: 'not-in-temp', plant: rep('"parentReal":"C:\\\\T"', '"parentReal":"C:\\\\repo"'), fails: ['run-work-folder'], why: 'run from the clone' },
     { id: 'other-name', plant: rep('"name":"pact-install-Ab12"', '"name":"stage"'), fails: ['run-work-folder'], why: 'a folder the bootstrap did not make' },
     { id: 'holds-git', plant: rep('"hasGit":false', '"hasGit":true'), fails: ['run-work-folder'], why: 'a work folder that is a repo' },
@@ -1839,8 +1841,8 @@ const workBase = () => ({ in: json({ parentReal: 'C:\\T', tmpReal: 'c:\\t', name
 
 {
   const base = () => ({ in: json(['/tmp/pact-install-x', ID('a'), '3', '--', '--apply']) });
-  const run = t => decided(() => core.parseRunnerArgs(JSON.parse(t.in)));
-  const rows = [
+  const run: Run = t => decided(() => core.parseRunnerArgs(JSON.parse(t.in)));
+  const rows: Row[] = [
     { id: 'no-separator', plant: rep('"--",', ''), fails: ['run-args'], why: "the bootstrap's shape only" },
     { id: 'short-commit', plant: rep(ID('a'), 'a'.repeat(7)), fails: ['run-args'], why: 'a full commit id' },
     { id: 'bad-count', plant: rep('"3"', '"-1"'), fails: ['run-args'], why: 'a count of paths' },
@@ -1852,8 +1854,8 @@ const workBase = () => ({ in: json({ parentReal: 'C:\\T', tmpReal: 'c:\\t', name
 
 {
   const base = () => ({ in: json({ lines: [`REVIEW ${H('a')} ${H('d')}`, 'RESULT: pass'], failed: false }) });
-  const run = t => decided(() => core.checkReviewLines(JSON.parse(t.in), H('a'), H('d')));
-  const rows = [
+  const run: Run = t => decided(() => core.checkReviewLines(JSON.parse(t.in), H('a'), H('d')));
+  const rows: Row[] = [
     { id: 'other-hashes', plant: rep(`REVIEW ${H('a')}`, `REVIEW ${H('b')}`), fails: ['review-failed'], why: 'a review module that reports other hashes than this run rendered' },
     { id: 'extra-line', plant: rep('"RESULT: pass"', '"x","RESULT: pass"'), fails: ['review-failed'], why: 'exactly two lines' },
     { id: 'failed', plant: rep('"failed":false', '"failed":true'), fails: ['review-failed'], why: 'both parts of the verdict' },
@@ -1998,7 +2000,7 @@ test('the renderer lines: the identity switch is on only for VALUE agent-identit
   assert.deepEqual(parse(on).tools, ['poster']);
   assert.equal(decided(() => parse(on.replace('TOOLS poster', 'TOOLS poster,gh-app'))).fails[0], 'render-unknown-line', 'gh-app is no pact tool');
   assert.equal(decided(() => parse(on.replace('VALUE agent-identity on', 'VALUE agent-identity yes'))).fails[0], 'render-unknown-line');
-  assert.throws(() => core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', 'VALUE agent-identity on').split('\n'), sha256), e => e.rule === 'project-render-unknown-line');
+  assert.throws(() => core.parseProjectRenderLines(projRenderBase().in.replace('VALUE usage-pause 60', 'VALUE agent-identity on').split('\n'), sha256), (e: any) => e.rule === 'project-render-unknown-line');
 });
 
 // #603 C5: the install owns two env keys, records them, and removes only a key whose live value is the recorded one.
@@ -2060,7 +2062,7 @@ test('the identity keys are read from the record\'s entries, others are ignored,
 });
 
 const APP = { app_id: 2000001, slug: 'example-owner-claude', bot_login: 'example-owner-claude[bot]', bot_id: 3000001 };
-const pinJson = (apps = { claude: APP }, owner = { login: 'example-owner', id: 1000001 }) => json({ owner, apps });
+const pinJson = (apps: Record<string, any> = { claude: APP }, owner: { login: string, id?: number } = { login: 'example-owner', id: 1000001 }) => json({ owner, apps });
 
 // #603 C5, #PACT-122 #PACT-119 C8: strict pin parsing matches the runtime validator, rejecting BOM, bad logins, zero/negative ids, uppercase slugs, and unknown or malformed provider apps.
 test('the identity pin read takes the exact pin shape, and nothing looser', () => {
@@ -2118,8 +2120,8 @@ test('the identity gitconfig split finds the owner\'s lines below the marker, an
 {
   const base = () => ({ script: '/home/user/.pact/guard/claude.mjs', platform: 'linux', systemRoot: null });
   const win = (patch) => () => ({ script: 'C:\\Users\\user\\.pact\\guard\\claude.mjs', platform: 'win32', systemRoot: 'C:\\WINDOWS', ...patch });
-  const run = t => decided(() => core.claudeGuardHookEntry(t));
-  const rows = [
+  const run: Run = t => decided(() => core.claudeGuardHookEntry(t));
+  const rows: Row[] = [
     { id: 'posix-relative', plant: set('guard/claude.mjs', 'script'), fails: ['hook-command-path'], why: 'relative POSIX paths fail' },
     { id: 'posix-dot-rel', plant: set('.pact/guard/claude.mjs', 'script'), fails: ['hook-command-path'], why: 'leading-dot relative paths fail' },
     { id: 'posix-ctrl', plant: rep('user', 'user\n', 'script'), fails: ['hook-command-path'], why: 'control chars fail' },
@@ -2130,13 +2132,13 @@ test('the identity gitconfig split finds the owner\'s lines below the marker, an
     { id: 'win-bad-sysroot', plant: win({ systemRoot: 'C:\\Win dows' }), fails: ['hook-command-path'], why: 'unexpected system root character fails' },
   ];
   test('hook command path entry: base passes', async t => {
-    assertPasses(await run(base()), t);
-    assertPasses(await run(win({})()), t);
+    assertPasses(await run(base(), t));
+    assertPasses(await run(win({})(), t));
   });
   for (const r of rows) test(`hook command path entry: ${r.id}`, async t => assertFails(await run(r.plant(base())), r.fails, r.says));
   test('hook command path entry: base passes after the rows', async t => {
-    assertPasses(await run(base()), t);
-    assertPasses(await run(win({})()), t);
+    assertPasses(await run(base(), t));
+    assertPasses(await run(win({})(), t));
   });
 }
 
@@ -2144,16 +2146,16 @@ test('the identity gitconfig split finds the owner\'s lines below the marker, an
 {
   const want = core.claudeGuardHookEntry({ script: '/home/user/.pact/guard/claude.mjs', platform: 'linux', systemRoot: null });
   const base = () => ({ in: json({ hooks: { PreToolUse: [], PostCompact: [] } }) });
-  const run = t => decided(() => core.claudeGuardPlan(core.readSettings(t.in), want, { key: '/home/user/.pact/guard/claude.mjs', platform: 'linux' }));
-  const rows = [
+  const run: Run = t => decided(() => core.claudeGuardPlan(core.readSettings(t.in), want, { key: '/home/user/.pact/guard/claude.mjs', platform: 'linux' }));
+  const rows: Row[] = [
     { id: 'hooks-array', plant: set(json({ hooks: [] })), fails: ['hooks-shape'], says: /hooks is not a JSON object/, why: 'array hooks root refuses' },
     { id: 'hooks-string', plant: set(json({ hooks: 'bad' })), fails: ['hooks-shape'], says: /hooks is not a JSON object/, why: 'scalar hooks root refuses' },
     { id: 'pretooluse-object', plant: set(json({ hooks: { PreToolUse: {} } })), fails: ['hooks-shape'], says: /hooks\.PreToolUse is not a list/, why: 'object PreToolUse refuses' },
     { id: 'pretooluse-string', plant: set(json({ hooks: { PreToolUse: 'echo hi' } })), fails: ['hooks-shape'], says: /hooks\.PreToolUse is not a list/, why: 'scalar PreToolUse refuses' },
   ];
-  test('hardened hook shape check: base passes', async t => assertPasses(await run(base()), t));
+  test('hardened hook shape check: base passes', async t => assertPasses(await run(base(), t)));
   for (const r of rows) test(`hardened hook shape check: ${r.id}`, async t => assertFails(await run(r.plant(base())), r.fails, r.says));
-  test('hardened hook shape check: base passes after the rows', async t => assertPasses(await run(base()), t));
+  test('hardened hook shape check: base passes after the rows', async t => assertPasses(await run(base(), t)));
 }
 
 // #PACT-122 #PACT-119 C8: exact entry shapes on Windows and POSIX, matcher matching, in-place updates preserving owner hooks, and clean removal.
