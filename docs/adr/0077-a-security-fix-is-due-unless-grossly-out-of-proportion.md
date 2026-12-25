@@ -23,4 +23,4 @@ Builds on [ADR 0068](0068-qualities-a-list-each-lens-checks-against.md).
 ## How this was decided
 
 - **2026-12-24.** PACT-434: a `security?` row may be `auto` after a second look, on the owner's word that doubt alone never comes to them.
-- **2026-12-24.** PACT-409: the page says what counts as a security finding and an accepted risk today. ADR 0132 replaced the dated entries, and the line a lens wrote for each finding that matched one.
+- **2026-12-24.** PACT-409: the page says what counts as a security finding and an accepted risk today. ADR 0132 replaced the dated entries, and the line a lens wrote for each finding that matched one. A change that weakens a control counts like one that removes it, and the security pair reads the project's own threat model at the base too, as the guide says.

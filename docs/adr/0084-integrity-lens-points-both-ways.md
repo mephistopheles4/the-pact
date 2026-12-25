@@ -20,4 +20,4 @@ The lens roster, model, effort and tools; the Tests added cost row and its limit
 
 ## How this was decided
 
-- **2026-12-24.** PACT-409: the review procedure's own line on cut findings is gone: one on a test that guards a sensitive-work item was a security finding, never `auto`, and came to the owner. It went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02).
+- **2026-12-24.** PACT-409: the review procedure's own line on cut findings is gone: one on a test that guards a sensitive-work item was a security finding, never `auto`, and came to the owner. It went with the shorter review procedure, whose text the owner approved on [#464](https://github.com/mephistopheles4/the-pact/issues/464) (T2, `63235ce8`, 2026-11-02). The lens file gives a cover that does not catch no severity, so the page no longer calls it high.

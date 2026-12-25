@@ -42,4 +42,4 @@ Supersedes in part [ADR 0067](0067-every-agent-can-be-set-on-any-claude-code-mod
 - **2026-10-12** on #262, phase 2: the owner's decision in chat.
 - **2026-12-23.** PACT-406: the security-set list, the lens procedure's own file and the weighing of the pinned blocks moved here from ADR 0061, which is deleted.
 - **2026-12-24.** PACT-446: a block or configuration file with CRLF line endings no longer refuses, since a git clone on Windows can make one. The scanner's reason stands, and a carriage return with no line feed after it still refuses.
-- **2026-12-24.** PACT-409: the protected set is gone, and the page says what `AGENTS.md` holds in its place.
+- **2026-12-24.** PACT-409: the protected set is gone, and the page says what `AGENTS.md` holds in its place. It also names the folders the install writes to today.
