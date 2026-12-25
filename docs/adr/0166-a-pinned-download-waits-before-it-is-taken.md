@@ -19,4 +19,4 @@ The tool downloads a program and a model and runs them with the owner's rights, 
 
 ## How this was decided
 
-- **2026-12-25.** PACT-479: the wait is 7 days, down from 14, at the owner's word. It is the same for every version the pact takes, and gives up seven days in which someone could have spotted a bad file.
+- **2026-12-25.** PACT-479: the wait is 7 days, down from 14, at the owner's word. The updates Dependabot proposes and the packages of the checks and the site wait as long. It gives up seven days in which someone could have spotted a bad file.

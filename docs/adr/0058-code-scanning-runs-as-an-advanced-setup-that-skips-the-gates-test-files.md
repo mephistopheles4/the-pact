@@ -49,4 +49,4 @@ Two of the 21 alerts sit in shipped code. They are reviewed under #243, and #239
 ## How this was decided
 
 - **2026-12-24.** PACT-409: the page names both test file endings, and says where the risks and the debug rule stand now. Default setup is off, so the section on the wait for it is gone, and so is the security route.
-- **2026-12-25.** PACT-479: Dependabot's cooldown, one of R28's bounds, is 7 days, down from 14.
+- **2026-12-25.** PACT-479: Dependabot's cooldown, one of R28's bounds, is 7 days, down from 14, at the owner's word.

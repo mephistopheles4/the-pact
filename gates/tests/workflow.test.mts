@@ -846,28 +846,26 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
 
-/** Each update entry in dependabot.yml that is not weekly, or does not hold a release back exactly 7 days. */
-const uncooled = (src: string) => src.split(/^ {2}- package-ecosystem: /m).slice(1)
-  .filter(entry => !/\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 7\n {4}\w/.test(entry)).map(entry => entry.split('\n')[0]);
+/** Each update entry in dependabot.yml that is not weekly, or does not hold every release back exactly 7 days. */
+const uncooled = (src: string): string[] => readYaml(src).updates
+  .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== '{"default-days":7}').map((u: any) => u['package-ecosystem']);
 const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
 
+// PACT-479 C5, and PACT-290: the pact's own packages too, in one weekly pull request.
 test('dependabot keeps the pinned actions current, holding a release back a week', () => {
-  const src = dependabot();
-  assert.deepEqual(uncooled(src), []);
-  assert.match(src, /- package-ecosystem: github-actions\n {4}directory: \/\n/);
-  // PACT-290: the pact's own packages too, in one weekly pull request.
-  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n/);
-  assert.equal(src.match(/\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/g)?.length, 2);
+  assert.deepEqual(uncooled(dependabot()), []);
+  assert.deepEqual(readYaml(dependabot()).updates.map((u: any) => [u['package-ecosystem'], u.directory, u['commit-message'].prefix]),
+    [['github-actions', '/', 'chore(deps)'], ['npm', '/pact/deps', 'chore(deps)']]);
 });
 
-test('PACT-479: a wait of 14 days, or none, is seen in either entry', () => {
-  for (const bad of ['    cooldown:\n      default-days: 14\n', '']) {
-    const [head, ...entries] = dependabot().split(/(?=^ {2}- package-ecosystem: )/m);
-    entries.forEach((entry, i) => {
-      const planted = entry.replace('    cooldown:\n      default-days: 7\n', bad);
-      assert.notEqual(planted, entry, 'the plant changed the entry');
-      assert.equal(uncooled(head + entries.with(i, planted).join('')).length, 1);
-    });
+// PACT-479 C5: 14 days, no cooldown, and a kind of release let through early, planted in each entry.
+test('dependabot: an entry with another wait, or none, is seen', () => {
+  const cooldown = '    cooldown:\n      default-days: 7\n';
+  const parts = dependabot().split(cooldown);
+  assert.equal(parts.length, 3, 'one cooldown in each of the two entries');
+  for (const bad of [cooldown.replace('7', '14'), '', `${cooldown}      semver-patch-days: 1\n`]) {
+    assert.deepEqual(uncooled(parts[0] + bad + parts[1] + cooldown + parts[2]), ['github-actions']);
+    assert.deepEqual(uncooled(parts[0] + cooldown + parts[1] + bad + parts[2]), ['npm']);
   }
 });
 
