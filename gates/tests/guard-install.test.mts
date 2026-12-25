@@ -257,7 +257,7 @@ test('bad case: a changed pact hook is drift, a hooks file that is not a strict 
   }
 });
 
-// The undo steps are followed by hand, so they must allow what the guard's apply backs up.
+// The undo steps are followed by hand, so they must allow what the guard's apply backs up (PACT-470 C4).
 test('bad case: the undo steps allow each hooks file the apply backs up, one it made included', async t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -274,8 +274,9 @@ test('bad case: the undo steps allow each hooks file the apply backs up, one it 
   assert.deepEqual(record(h).files.filter(hooksFile), []);
   const undo = readFileSync(join(REPO, 'docs', 'install.md'), 'utf8').replaceAll('\r\n', '\n').split('\n## Undo an apply\n')[1].split('\n## ')[0];
   const rule = start => undo.split(/\n(?=   - |\d\. )/).find(b => b.startsWith(`   - ${start}`)).replace(/\s+/g, ' ');
-  assert.match(rule('each path is under'),/hooks file \(`~\/\.codex\/hooks\.json`, `~\/\.gemini\/config\/hooks\.json`/);
-  assert.match(rule('each `was: absent` path'), /a hooks file under its `entries`/);
+  assert.match(rule('each path is in'), /\(#what-a-backup-can-list\)/);
+  assert.ok(undo.includes(`\n| \`${CODEX}\`, \`${AG}\` |`), 'a row for the hooks files');
+  assert.match(rule('each `was: absent` path'), /a shared file under its `entries`/);
 });
 
 test('bad case: a hooks path only the install record names is held to the same bound, under a harness that isn\'t found or that the install doesn\'t have', async t => {
@@ -1045,7 +1046,9 @@ test('PACT-287 decision 253: turning agent-identity off removes Codex\'s rules f
   assert.match(dry.stdout, removedLine(core.CODEX_IDENTITY_RULES_REL), dry.out);
   assert.match(dry.stdout, /^ {2}~\/\.gemini\/config\/config\.json: the pact's grants would be removed\r?$/m, dry.out);
   assert.match(dry.stdout, /^ {2}~\/\.gemini\/antigravity-cli\/settings\.json: the pact's grants would be removed\r?$/m, dry.out);
-  passed(await applyBoundInProcess(repo, h, { env: NO_SESSION }));
+  const off = await applyBoundInProcess(repo, h, { env: NO_SESSION });
+  passed(off);
+  for (const r of [dry, off]) assert.doesNotMatch(r.stdout, /may let Antigravity/, r.out);
   assert.equal(existsSync(at(h, core.CODEX_IDENTITY_RULES_REL)), false);
   const s2 = core.antigravitySandboxReadPlan({ home: h, nodeDir: dirname(realpathSync(process.execPath)), platform: process.platform });
   assert.deepEqual(json(h, core.ANTIGRAVITY_CONFIG_REL).userSettings.globalPermissionGrants.allow, process.platform === 'win32' ? ['read_url(github.com)'] : ['read_url(github.com)', ...s2.wanted]);

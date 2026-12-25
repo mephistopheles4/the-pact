@@ -275,7 +275,11 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   which keep `.git`
   read-only, so Codex asks before a commit. The guard reads each call before
   either runs, and refuses `rebase -x`, `--upload-pack` and `--receive-pack`.
-  Turning the switch off removes the rules file and those grants. Antigravity
+  Turning the switch off removes the rules file and those grants, but not from a
+  file the install can't change, such as one you reach through a link. While the
+  switch is off, each install names in a `WARN:` line every file that still holds
+  them, or grants like them, and leaves it to you: no record says who wrote a
+  grant. Antigravity
   reads its grants when a session starts, so restart open Antigravity sessions
   after an apply that changes them.
 - **The environment.** Claude Code's `settings.json` `env`, and for Codex

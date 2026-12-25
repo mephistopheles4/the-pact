@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as linearApp from '../../pact/tools/linear-app.mts';
 import { HELP, MANAGERS, NEXT, OP_NEXT, OP_REASONS, REASONS, SCOPES, configFile, isRef, lockPath, main, parseArgs, realIo, tokenTarget } from '../../pact/tools/linear-app.mts';
-import { Refusal, timeLeft } from '../../pact/tools/keystore.mts';
+import { Refusal, keyFolder, makeStore, timeLeft } from '../../pact/tools/keystore.mts';
 import { BACKENDS } from '../../pact/tools/signet.mts';
 import { REPO } from './text.mts';
 import { leaseFs, tempDir } from './tree.mts';
@@ -1320,6 +1320,47 @@ test('C5: forget removes the pact\'s entry only, and says so when it leaves anot
   assert.deepEqual(w.state.codex.get('linear-homunculus'), other);
   assert.match(all(w), /the Codex entry linear-homunculus is not linear-app's, so it stays/);
   assert.ok(!w.spawns.some(s => s.args[1] === 'remove'), 'no remove ran');
+});
+
+test('PACT-475: with the file store and no Secret Service, a second forget finishes one that failed, and nothing mints in between', async t => {
+  const steps: [string, (w: any, folder: string) => void][] = [
+    ['Antigravity entry', w => writeFileSync(agFile(w), '{ not json')],
+    ['token read', (_w, folder) => writeFileSync(join(folder, readdirSync(folder)[0]), '{ not json')],
+  ];
+  for (const [step, spoil] of steps) {
+    const w = world(t);
+    await setUp(w, 'antigravity');
+    await setUp(w, 'claude');
+    // Claude Code's entry is gone already, so its forget needs no program.
+    writeFileSync(join(w.home, '.claude.json'), '{}');
+    w.io.platform = 'linux';
+    // Nothing here answers as a Secret Service.
+    w.io.spawn = () => ({ status: 2, stdout: '', stderr: '' });
+    w.io.keyring = {};
+    const folder = keyFolder(w.home, 'linear-app');
+    mkdirSync(folder, { recursive: true });
+    makeStore(w.io, { namespace: 'linear-app', file: true }).write(tokenTarget('antigravity'), w.store.get(tokenTarget('antigravity')));
+    // Each run is a new process, which finds its store by itself.
+    const run = (...args: string[]) => {
+      delete w.io.credStore;
+      clear(w);
+      return main(args, w.io);
+    };
+    const entry = readFileSync(agFile(w), 'utf8');
+    spoil(w, folder);
+    assert.equal(await run('forget', '--provider', 'antigravity'), 1, step);
+    assert.ok(w.err.includes(`forget: ${step} failed\n`), all(w));
+    // A token deleted unread was never revoked.
+    assert.equal(/rotate the client secret in Linear/.test(all(w)), step === 'token read', all(w));
+    writeFileSync(agFile(w), entry);
+    assert.notEqual(await run('mint', '--provider', 'antigravity'), 0, step);
+    assert.equal(refusal(w), 'config/missing');
+    assert.equal(await run('forget', '--provider', 'claude'), 0, all(w));
+    assert.equal(await run('forget', '--provider', 'antigravity'), 0, all(w));
+    assert.deepEqual(JSON.parse(readFileSync(agFile(w), 'utf8')).mcpServers, {}, step);
+    assert.deepEqual(JSON.parse(readFileSync(configFile(w.io), 'utf8')), {}, step);
+    assert.equal(fs.existsSync(folder), false, step);
+  }
 });
 
 // PACT-293 C2: on Windows npm's .cmd for claude or codex is found and run by its absolute path, through cross-spawn.

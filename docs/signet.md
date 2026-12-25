@@ -15,6 +15,7 @@ The commands here are for a POSIX shell. In PowerShell, write the script's path 
 
 - [Providers and their managers](#providers-and-their-managers)
 - [Turning it on with Proton Pass](#turning-it-on-with-proton-pass)
+  - [The file store](#the-file-store)
 - [Turning it on with 1Password](#turning-it-on-with-1password)
 - [After an update](#after-an-update)
 - [Using it](#using-it)
@@ -42,14 +43,27 @@ Every provider you set up joins what any session can reach: a session can name a
 
 1. **Make the agent identity** for one provider in your own Proton Pass account: `pass-cli agent create <name> --expiration <period> --vault <vault>`, or in the app. Grant it only the vaults or items it needs, as `viewer`, and never a vault one provider's model must not see. Any session can name any provider, so what a session can reach is every provider's grant together. Make one provider's now, and each of the others when you first use it.
 2. **Add `signet` to `tools`** in `~/.pact/config.json` (or tick it in Scriptorium), then apply the install. It installs `~/.pact/tools/signet.mjs` and the key store beside it. The agent-identity switch doesn't turn it on.
-3. **Run setup yourself, in your own terminal,** never through a session: `node ~/.pact/tools/signet.mjs setup --provider claude`. It finds `pass-cli` on `PATH`, passing over any `PATH` folder inside the folder you run it from, unless you run it from your home folder or a drive's root. Run from there, the path it prints is your check. To name it yourself, pass `--program <full path>`, which is taken wherever it is, that folder included (`--pass-cli` still works with Proton Pass); on Windows, give the drive and point it at `pass-cli.exe`. It prints the path and version it found before it asks for the token: if that is not the `pass-cli` you installed, or is a version manager's shim ([why](#after-an-update)), press Ctrl+C and name the real program with `--program`. Then it saves the path, which every later call runs, reads the access token with echo off, keeps it in your platform's secret store and logs in once. On Linux with no Secret Service, add `--store file` to keep the token in `~/.local/share/the-pact-signet/`. That folder holds the token in clear text, readable by you alone, so any program running as you can read it, and so can your backups. Use it only where your home is on a local disk, not a network or synced folder or a Windows drive under `/mnt/`, and never with `HOME` inside a repository.
+3. **Run setup yourself, in your own terminal,** never through a session: `node ~/.pact/tools/signet.mjs setup --provider claude`. It finds `pass-cli` on `PATH`, passing over any `PATH` folder inside the folder you run it from, unless you run it from your home folder or a drive's root. Run from there, the path it prints is your check. To name it yourself, pass `--program <full path>`, which is taken wherever it is, that folder included (`--pass-cli` still works with Proton Pass); on Windows, give the drive and point it at `pass-cli.exe`. It prints the path and version it found before it asks for the token: if that is not the `pass-cli` you installed, or is a version manager's shim ([why](#after-an-update)), press Ctrl+C and name the real program with `--program`. Then it saves the path, which every later call runs, reads the access token with echo off, keeps it in your platform's secret store and logs in once. On Linux with no Secret Service, add `--store file`, which keeps the token and `pass-cli`'s own login key in files: read [what those files expose](#the-file-store) first.
 4. **Check it:** `node ~/.pact/tools/signet.mjs status --provider claude`. Make sure the `pass-cli` path it prints is the one you installed. The version beside it is the one setup saw; an update doesn't renew it.
 
 On Windows the store keeps the token with Enterprise persistence: a roaming profile, AppData folder redirection or the domain's Credential Roaming copies it off the machine, and setup and `status` say so in a `NOTE:` line. A token set up before this change moves there on its next write (for linear-app, its next mint). If one of those applies, keep the agent's grants narrow and rotate the token when you leave the domain.
 
 If a call refuses `store-migrate`, the key store could not copy a Secret Service item to its new name. The old item is untouched and still read, so keep using signet; if it repeats, run `status` and tell the owner.
 
-An OS keyring that doesn't answer (headless Linux, WSL without one) makes the login fail; signet has no fallback that keeps the session key beside the session.
+A keyring that doesn't answer makes the login fail: `pass-cli` keeps the key that encrypts its session there. On Linux that is the kernel's own keyring, not the Secret Service, so a headless machine may have it and a container may not. signet keeps that key in a file only on Linux after `setup --store file`, and never falls back to one.
+
+### The file store
+
+`setup --store file` works on Linux only. It covers every provider on the machine, and keeps two things in files only you can read:
+
+- **The token,** in clear text, in `~/.local/share/the-pact-signet/`.
+- **`pass-cli`'s login key,** with Proton Pass, in `~/.local/share/the-pact-signet-data/<provider>/session/.session/local.key`, beside the session it encrypts.
+
+Any program running as you can read both, and so can whoever holds a backup of those folders. The key opens everything in the session folder: the live session (about two hours), part of the token, and the keys of every vault the agent can reach. A copy keeps those vault keys after the session ends, and after you forget or revoke the agent. They open nothing without the encrypted items, which are at Proton.
+
+Use it only where your home is on a local disk, not a network or synced folder or a Windows drive under `/mnt/`, and never with `HOME` inside a repository. Leave both folders out of your backups if you can.
+
+If you set it up before signet kept the login key in a file, the next `run` or `list` logs in again and makes the file: you do nothing. To go back to a Secret Service, `forget` every provider, then run setup without `--store file`.
 
 **When setup's login fails,** the provider is left with no token, an earlier working one included: setup writes the new token over the old one, and deletes it when the login (`pass-cli`) or `whoami` (`op`) then fails. Run setup again with a good token. A refusal before that, such as `program/old` or a token of the wrong shape, leaves the earlier token as it was.
 
@@ -143,16 +157,16 @@ Grant agents no vault other users write to: `list` brings its vault, item and fi
 
 `forget --provider <p>` clears that provider's state for both managers, whatever the setting.
 
-- **Proton Pass:** it logs out, deletes the session folder, deletes `pass-cli`'s own keyring entry for it on Windows, and deletes the token. On macOS and Linux that `pass-cli` entry stays: its name there is not yet known. Revoking the agent is yours, in Proton Pass.
+- **Proton Pass:** it logs out, deletes the session folder, deletes `pass-cli`'s own keyring entry for it on Windows, and deletes the token. On macOS and Linux that `pass-cli` entry stays: its name there is not yet known. With the file store, the key file goes with the session folder, and `forget` says so. It clears this machine only: a backup keeps its copy, and a session still open at Proton ends by itself, in about two hours. Revoking the agent is yours, in Proton Pass.
 - **1Password:** it deletes the provider's `op` config folder and the token, and `op`'s saved path, with the hash record an older signet kept, once no provider holds a 1Password token. Revoking the service account is yours, in 1Password.
 
-It goes through every step, says which failed, and a second `forget` clears what the first left.
+It goes through every step, says which failed, and a second `forget` clears what the first left. With the file store, a failed `forget` also leaves an entry in the key folder, with no secret in it: the folder then stays until that second `forget`, even if you forget other providers in between.
 
 **Use `forget`, never delete a provider's folder by hand.** signet finds custom providers by the folders in its data folder and keeps no list. With the folder gone, `status` no longer lists the provider while its token stays in the store, and forgetting the last listed 1Password provider drops the saved `op` path they share. The unlisted provider then refuses until setup runs again.
 
 ## A leaked token
 
-Revoke or renew the agent in Proton Pass, or revoke the service account in 1Password, first. Then `forget` for that provider, a custom one as well as a harness's, and `setup` with the new token.
+Revoke or renew the agent in Proton Pass, or revoke the service account in 1Password, first. Then `forget` for that provider, a custom one as well as a harness's, and `setup` with the new token. If signet's data folder or a backup of it leaked while you used the file store, revoke the agent and make a new one: a renewed token keeps the part that folder holds.
 
 ## Moving from a personal wrapper
 

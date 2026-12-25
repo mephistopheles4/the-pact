@@ -124,12 +124,12 @@ function markMarkup(root) {
 }
 
 const DATA_SLOT = '__pact_data__';
-// The page script's inputs: the kit's folders, and the files outside them
-// it may take, which import nothing (PACT-320; decision 428, on PACT-320; PACT-378).
+// The page script's inputs: the kit's folders, and the one file outside them
+// it may take, which imports nothing (PACT-320; decision 428, on PACT-320; PACT-378).
 // A package is never one, though CI's checks fetch theirs to gates/node_modules (PACT-395).
 const PAGE_INPUT_DIRS = Object.freeze(['builder/', 'gates/', 'harnesses/']);
 // esbuild takes a .mts input's types out, so the page holds plain JavaScript from either root.
-const pageInputFiles = (root: string) => ['env-glob', 'github-commands'].map(name => `pact/guard/${name}${ending(root)}`);
+const pageInputFiles = (root: string) => [`pact/guard/github-commands${ending(root)}`];
 
 /** A refusal of the page's own script, which the command line prints with NEXT_FOR.pageScript. */
 export class PageRefused extends Error {}

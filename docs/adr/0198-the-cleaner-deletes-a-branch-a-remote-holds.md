@@ -18,6 +18,7 @@ git compares a branch with its upstream or the main worktree's `HEAD`, so a chec
 - A remote-tracking ref is the last fetch's word. Where the remote branch is already gone, the ref may be the last thing holding the commits, and a later prune drops it.
 - `update-ref` has none of git's own checks on a branch in use, so the cleaner makes them itself, and another way git comes to hold a branch would go unseen.
 - Claude Code documents no `pidDomain`. If its form changes, worktrees stay in use as before.
+- On macOS `pidDomain` is only `darwin`, so where two Macs share a home folder, a session running on the other one can read as gone.
 
 ## Added from spec 0037: what was weighed
 

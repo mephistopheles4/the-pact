@@ -34,4 +34,4 @@ PACT-395. Supersedes in part [ADR 0184](0184-the-type-check-holds-todays-complai
 
 ## How this was decided
 
-- **2026-12-24.** PACT-471: the test-hygiene lint's folder is `testlint/`, named for its job as the other two are. It was `eslint/`, and ESLint is gone ([ADR 0242](0242-the-test-hygiene-lint-runs-on-oxlint.md)).
+- **2026-12-24.** PACT-471: the test-hygiene lint's folder is `testlint/`, named for its job as the other two are. It was `eslint/`, and ESLint is gone ([ADR 0243](0243-the-test-hygiene-lint-runs-on-oxlint.md)).

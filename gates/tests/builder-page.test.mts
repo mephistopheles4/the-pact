@@ -468,14 +468,13 @@ test("bad case: a gate module the page imports that loads a node: built-in is re
   assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /would not bundle: .*node:fs.* at gates\/shared\.mts:1$/.test(e.message));
 });
 
+// PACT-466: the input is the guard's env-glob, so the test also fails if the page may take that module, or all of pact/guard/, again.
 test("bad case: an input from outside the kit's folders is refused, naming it", t => {
   const root = buildRoot(t, r => {
-    mkdirSync(join(r, 'docs', 'planted'), { recursive: true });
-    writeFileSync(join(r, 'docs', 'planted', 'x.mjs'), 'export const x = globalThis.y;\n');
     const p = join(r, 'builder', 'scriptorium.mjs');
-    writeFileSync(p, readFileSync(p, 'utf8').replace("\n'use strict';\n", "\n'use strict';\nimport { x } from '../docs/planted/x.mjs';\nglobalThis.z = x;\n"));
+    writeFileSync(p, readFileSync(p, 'utf8').replace("\n'use strict';\n", "\n'use strict';\nimport { envGlob } from '../pact/guard/env-glob.mts';\nglobalThis.z = envGlob;\n"));
   });
-  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /took docs\/planted\/x\.mjs, which lies outside/.test(e.message));
+  assert.throws(() => buildPage(root, PAGE), e => e instanceof PageRefused && /took pact\/guard\/env-glob\.mts, which lies outside/.test(e.message));
 });
 
 // PACT-395: CI's checks fetch their packages to gates/node_modules, inside a folder the page may take from.

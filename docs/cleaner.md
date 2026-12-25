@@ -134,12 +134,15 @@ a third line, a step kept for the owner, says who may pass it.
 - **Not in use: a status file whose process is gone.** The file outlives a
   stopped process, so it holds nothing once all of these are true: it is named
   for its `pid`, no such process runs, and its `pidDomain` is the cleaner's
-  own (the host name; on Linux the machine id and the pid namespace). A live or
-  reused pid, no `pidDomain`, or one from another machine, container, sandbox
-  or WSL start keeps the worktree; the next Claude Code start there clears the
-  file. On macOS the cleaner expects `darwin:<host name, lower case>`, a form
-  not yet confirmed from a real status file. If Claude Code writes another, a
-  stopped session keeps its worktree until the next Claude Code start.
+  own (the host name on Windows; the machine id and the pid namespace on Linux;
+  only `darwin` on macOS). A live or reused pid, no `pidDomain`, or one from
+  another machine, container, sandbox or WSL start keeps the worktree; the next
+  Claude Code start there clears the file. The macOS value names no machine, so
+  with a home folder shared between two Macs, a session running on the other Mac
+  can read as gone here. Its uncommitted files and unpushed commits still stop a
+  yes, but a clean, pushed worktree can go from under it, with its ignored
+  files, even when that session has locked it. Don't run the cleaner while the
+  other Mac has sessions open.
 - **Commits found nowhere else, on a detached HEAD:** a worktree whose
   detached HEAD has commits on no branch and no remote. After the folder
   goes, nothing would name them. On a branch the same commits are a soft risk

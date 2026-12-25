@@ -259,6 +259,23 @@ function replaceAllowGrants(allow: unknown[], wanted: string[], isOurs: (g: unkn
 }
 
 /**
+ * Whether the allow list at `path` in an Antigravity settings text holds every grant the steps want, and no other
+ * grant they count as the pact's (PACT-470). The order and a repeat are the owner's. False when the text can't be read.
+ */
+export function antigravityGrantsHold(text: string, path: readonly string[], steps: readonly (readonly [string[], (g: unknown) => boolean])[]) {
+  let at: any;
+  try {
+    at = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    return false;
+  }
+  for (const key of path) at = at?.[key];
+  const allow: unknown = at ?? [];
+  const wanted = steps.flatMap(([grants]) => grants);
+  return Array.isArray(allow) && wanted.every(g => allow.includes(g)) && !allow.some(g => !wanted.includes(g) && steps.some(([, isOurs]) => isOurs(g)));
+}
+
+/**
  * Antigravity's config text with `wanted` replacing only the grants matched by `isOurs` (defaulting to
  * `isIdentityGrant`) in `userSettings.globalPermissionGrants.allow`. Every other grant and key stays in order.
  * Strips a leading UTF-8 BOM on read. Written as Antigravity writes it, two-space indent with `&`, `<` and `>` escaped.
