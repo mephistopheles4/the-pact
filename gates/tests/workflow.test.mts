@@ -653,6 +653,7 @@ for (const [label, plant, says] of [
   ["fetches the checks' packages before the suite", s => s.replace(FETCH_STEP, '').replace(SUITE_STEP, FETCH_STEP + SUITE_STEP), "gate's step 6 does not run " + TOC],
   ['drops the package signature check from gate-windows', s => s.replace(/( {6}- name: Package signatures and provenance\n {8}shell: bash\n {8}run: [^\n]*\n)/, ''), 'gate-windows holds other steps than checkout, setup-node, the packages, the dry run, the full tier and the 1 after it'],
   ["runs the suite without the key store's real-backend tests", s => s.replace(/(\n {2}gate-windows:\n[\s\S]*?)\n {8}env:\n {10}PACT_KEYRING_TESTS: '1'/, '$1'), 'gate-windows does not run the full tier'],
+  // ADR 0095: the Windows job's temp folder is on the checkout's drive.
   ["leaves the Windows suite's temp folder on the default drive", s => s.replace(/(name: Gate suite, full tier\n {8}shell: bash\n[\s\S]*?)\n {10}export TEMP=[^\n]*/, '$1'), 'gate-windows does not run the full tier'],
   ['lets the Markdown lint fix files', s => s.replace(MDLINT, MDLINT + ' --fix'), "gate's step 9 does not run " + MDLINT],
 ]) {

@@ -4,11 +4,11 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
 /**
  * The temp folder by its full long name. A Windows temp folder can carry a
- * short 8.3 name with a ~ (GitHub's runner has one, #351), which the install
+ * short 8.3 name with a ~ (the default one on GitHub's runner does, #351), which the install
  * refuses in a Claude home, so every test home is made under the long name.
  */
 export const longTmp = () => realpathSync.native(tmpdir());
@@ -28,15 +28,17 @@ export function shortName(p: string): string | null {
 }
 
 /**
- * A temp folder on a drive that gives short names (Windows only), or null: the
- * temp folder's drive, else the home folder's, since CI's temp folder is on a
- * drive that may give none (PACT-462).
+ * A temp folder that Windows gave a short name of its own, or null when no
+ * drive here gives one. It tries the temp folder's drive, then the home
+ * folder's: CI's temp folder is on a drive that may give none (PACT-462).
  */
 export function shortNamedDir(t): string | null {
   for (const root of [longTmp(), realpathSync.native(homedir())]) {
     const d = mkdtempSync(join(root, 'pact-short-names-'));
     t.after(() => rmSync(d, { recursive: true, force: true }));
-    if (shortName(d)) return d;
+    // A parent's short name alone doesn't count: a drive can stop giving them.
+    const short = shortName(d);
+    if (short && basename(short).toLowerCase() !== basename(d).toLowerCase()) return d;
   }
   return null;
 }

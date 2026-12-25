@@ -5,8 +5,8 @@
 # line added for a test that guards the installer's link, path or file
 # handling goes to the owner first, as the runner's NEXT line says.
 # Taken from a local PowerShell full run at the part-1 PR's head (#351),
-# less the short-name case: GitHub's runner gives its temp folder a short
-# name, so that case runs there (spec S4.4's expected difference), and plus
+# less the short-name case: the test makes its folder on a drive that gives
+# short names, and the runner has one, so that case runs there (PACT-462), and plus
 # the unreadable-file case: the runner's elevated account reads past a deny,
 # so the plant can't take there; it runs on Linux and on Windows unelevated
 # (a reviewed skip of an installer file guard, the owner's q10). render-config's

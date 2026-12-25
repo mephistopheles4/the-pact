@@ -196,6 +196,7 @@ test('bad case: a folder in your own pact folder refuses when the run names anot
   assert.deepEqual(readdirSync(join(mine, '.pact')), []);
 });
 
+// ADR 0095: the Windows job's temp folder may be on a drive with no short names, so the folder is made on one that gives them.
 test('bad case: a .claude folder named by its short name refuses', { skip: !WIN && 'short names are Windows only (not run)' }, t => {
   const base = shortNamedDir(t);
   if (!base) {
