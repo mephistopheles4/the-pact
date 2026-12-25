@@ -25,12 +25,23 @@ const NAME = process.platform === 'win32' ? 'pass-cli.exe' : 'pass-cli';
 // The command a run starts: an executable file on PATH, as `which` finds one (with its .exe on Windows).
 const PROBE = process.platform === 'win32' ? 'probe.exe' : 'probe';
 
+/** What world() hands back: the parts a test swaps or adds to are any. */
+type World = {
+  root: string; home: string; tmp: string; bin: string; cwd: string; passCli: string;
+  io: any; state: Record<string, any>; credStore: any; store: Map<string, string | Buffer>;
+  spawns: any[]; runs: any[]; out: string[]; err: string[]; keysDropped: string[];
+  /** opWorld's op program. */
+  op?: string;
+  /** More arguments for setup, set by a case. */
+  extra?: string[];
+};
+
 /**
  * A world: home, tmp and bin folders under one temp root; pass-cli and a probe
  * command in bin; an in-memory store; spawn and runThrough fakes that record
  * every call. `state` steers the fake pass-cli.
  */
-function world(t, { env = {} } = {}): any {
+function world(t, { env = {} } = {}): World {
   const root = tempDir(t, 'pact-signet-test-');
   const home = join(root, 'home');
   const tmp = join(root, 'tmp');
