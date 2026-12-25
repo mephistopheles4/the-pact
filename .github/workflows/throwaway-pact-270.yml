@@ -1,0 +1,28 @@
+# Throwaway, never merged (PACT-270): reads the form of one pidDomain that Claude Code writes on a Mac.
+# No sign-in, no secrets, read-only token. The host name is never printed.
+name: throwaway-pact-270
+on:
+  push:
+    branches: [throwaway/pact-270-mac-form-never-merge]
+permissions:
+  contents: read
+jobs:
+  form:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Read the form
+        run: |
+          mkdir -p "$RUNNER_TEMP/cc" "$RUNNER_TEMP/home" "$RUNNER_TEMP/work"
+          npm install --prefix "$RUNNER_TEMP/cc" --ignore-scripts --no-audit --no-fund --save-exact @anthropic-ai/claude-code-darwin-arm64@2.1.354
+          bin="$(find "$RUNNER_TEMP/cc/node_modules/@anthropic-ai/claude-code-darwin-arm64" -type f -name claude | head -1)"
+          test -n "$bin"
+          chmod +x "$bin"
+          python3 .github/throwaway-pact-270.py "$bin" "$RUNNER_TEMP/home" "$RUNNER_TEMP/work" "$RUNNER_TEMP/found.json"
+          node .github/throwaway-pact-270.mts "$RUNNER_TEMP/found.json"
