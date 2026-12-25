@@ -846,13 +846,27 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
 
-test('dependabot keeps the pinned actions current, holding a release back two weeks', () => {
-  const src = readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
-  assert.match(src, /package-ecosystem: github-actions/);
-  assert.match(src, /default-days: 14/);
-  // PACT-290: the pact's own packages too, with the same cooldown, in one weekly pull request.
-  assert.match(src, /- package-ecosystem: npm\n {4}directory: \/pact\/deps\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/);
-  assert.match(src, /package-ecosystem: github-actions\n {4}directory: \/\n {4}schedule:\n {6}interval: weekly\n {4}cooldown:\n {6}default-days: 14\n {4}commit-message:\n {6}prefix: "chore\(deps\)"\n/);
+/** Each update entry in dependabot.yml that is not weekly, or does not hold every release back exactly 7 days. readYaml reads the 7 as text. */
+const uncooled = (src: string): string[] => readYaml(src).updates
+  .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== '{"default-days":"7"}').map((u: any) => u['package-ecosystem']);
+const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
+
+// PACT-479 C5, and PACT-290: the pact's own packages too, in one weekly pull request.
+test('dependabot keeps the pinned actions current, holding a release back a week', () => {
+  assert.deepEqual(uncooled(dependabot()), []);
+  assert.deepEqual(readYaml(dependabot()).updates.map((u: any) => [u['package-ecosystem'], u.directory, u['commit-message'].prefix]),
+    [['github-actions', '/', 'chore(deps)'], ['npm', '/pact/deps', 'chore(deps)']]);
+});
+
+// PACT-479 C5: 14 days, no cooldown, and a kind of release let through early, planted in each entry.
+test('dependabot: an entry with another wait, or none, is seen', () => {
+  const cooldown = '    cooldown:\n      default-days: 7\n';
+  const parts = dependabot().split(cooldown);
+  assert.equal(parts.length, 3, 'one cooldown in each of the two entries');
+  for (const bad of [cooldown.replace('7', '14'), '', `${cooldown}      semver-patch-days: 1\n`]) {
+    assert.deepEqual(uncooled(parts[0] + bad + parts[1] + cooldown + parts[2]), ['github-actions']);
+    assert.deepEqual(uncooled(parts[0] + cooldown + parts[1] + bad + parts[2]), ['npm']);
+  }
 });
 
 // #311 C4: on Linux under CI a wrong environment fails the test; anywhere else it skips.

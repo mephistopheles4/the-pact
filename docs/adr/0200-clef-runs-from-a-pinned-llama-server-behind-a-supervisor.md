@@ -1,6 +1,6 @@
 # Clef runs from a pinned llama-server behind a supervisor
 
-PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options of three specs the repo no longer holds (PACT-269). How `clef` works today is in [clef.md](../clef.md), and the pins' age rule is in [ADR 0166](0166-a-pinned-download-is-at-least-14-days-old.md).
+PACT-61, PACT-82 and PACT-91. This gathers the reasons and the rejected options of three specs the repo no longer holds (PACT-269). How `clef` works today is in [clef.md](../clef.md), and the pins' age rule is in [ADR 0166](0166-a-pinned-download-waits-before-it-is-taken.md).
 
 ## Decision
 
