@@ -1929,7 +1929,7 @@ which let commands run with no prompt, Antigravity's command grants, and the
 agent-identity step's files but gh-app-auth's own, which stay
 ([Turning it off](agent-identity.md#turning-it-off)). Check that both rules
 files are gone, and delete by hand one you reach through a link, which the
-install leaves. Antigravity's `read_file` grants go as the two rows for its
+install leaves and names in a `WARN:` line. Antigravity's `read_file` grants go as the two rows for its
 settings files say. If you can't apply, go
 through each path marked *not in the record* in
 [What a backup can list](#what-a-backup-can-list) by hand, as its row says for

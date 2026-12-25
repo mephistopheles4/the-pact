@@ -265,3 +265,47 @@ test('PACT-470: a file only the identity step writes, reached through a link, is
   passed(await applyBoundInProcess(sharedRepo(), h, ENV));
   assert.ok(!newest(h).some(e => e.path === rel));
 });
+
+// PACT-473 C1, C2
+test('PACT-473: with agent-identity off, each file that keeps its permissions is named with what to do, and the install still passes', async t => {
+  const h = fullHome(t);
+  const rel = core.CODEX_IDENTITY_RULES_REL;
+  const warned = (r: { stdout: string }) => r.stdout.split(/\r?\n/).filter(l => l.startsWith(`WARN: ~/${rel} is not removed`) && l.includes('delete it by hand'));
+  passed(await applyBoundInProcess(sharedRepo(), h, ENV));
+  writeFileSync(at(h, rel), 'left\n');
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify(OFF));
+
+  const plain = await installInProcess(sharedRepo(), h, ENV);
+  passed(plain);
+  assert.deepEqual(warned(plain), []);
+  assert.ok(plain.stdout.includes(`  ~/${rel}: would be removed`), plain.out);
+
+  const elsewhere = tempDir(t, 'pact-dotfiles-');
+  writeFileSync(join(elsewhere, 'pact-identity.rules'), 'left\n');
+  rmSync(at(h, '.codex/rules'), { recursive: true });
+  symlinkSync(elsewhere, at(h, '.codex/rules'), process.platform === 'win32' ? 'junction' : 'dir');
+  // Antigravity stays, with a config the install can't read.
+  const agConfig = at(h, core.ANTIGRAVITY_CONFIG_REL);
+  const readable = readFileSync(agConfig, 'utf8');
+  writeFileSync(agConfig, '{ not json');
+  writeFileSync(at(h, '.pact/config.json'), JSON.stringify({ ...OFF, harnesses: { install: PROVIDERS } }));
+  // The dry run, the apply that switches off, and a dry run after it.
+  for (const run of [installInProcess, applyBoundInProcess, installInProcess]) {
+    const r = await run(sharedRepo(), h, ENV);
+    passed(r);
+    assert.equal(warned(r).length, 1, r.out);
+    assert.equal(r.stdout.split(/\r?\n/).filter(l => l.includes(`WARN: ~/${core.ANTIGRAVITY_CONFIG_REL} is not`) && l.includes('Delete by hand')).length, 1, r.out);
+    assert.equal(readFileSync(at(h, rel), 'utf8'), 'left\n');
+  }
+
+  writeFileSync(agConfig, readable);
+  const silent = async (config: object) => {
+    writeFileSync(at(h, '.pact/config.json'), JSON.stringify(config));
+    const r = await installInProcess(sharedRepo(), h, ENV);
+    passed(r);
+    assert.deepEqual(warned(r), []);
+  };
+  await silent(ON);
+  rmSync(at(h, rel));
+  await silent(OFF);
+});
