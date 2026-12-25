@@ -34,3 +34,18 @@ updates:
       pact-deps:
         patterns:
           - "*"
+  # The site's packages (PACT-489): Astro, the visit counter and Cloudflare's
+  # tool, in one weekly pull request with the same wait. CI doesn't build the
+  # site. Cloudflare's preview does, so look at that before merging.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      site:
+        patterns:
+          - "*"
