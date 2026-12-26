@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.4.0](https://github.com/mephistopheles4/the-pact/compare/v1.3.0...v1.4.0) (2026-12-26)
+
+
+### Features
+
+* **PACT-154:** the Scriptorium page sends its setup to the agent ([#1092](https://github.com/mephistopheles4/the-pact/issues/1092)) ([273a9f4](https://github.com/mephistopheles4/the-pact/commit/273a9f4a55013b1882bd992e3078f3d0fef16c9a))
+* **PACT-210:** the guard and the hooks move to TypeScript, and an install tries the guard first ([#1077](https://github.com/mephistopheles4/the-pact/issues/1077)) ([605e91e](https://github.com/mephistopheles4/the-pact/commit/605e91e5dafeeb8c979f94929b809576fd957947))
+* **PACT-210:** the install writes plain JavaScript, and args and program move to TypeScript ([#1070](https://github.com/mephistopheles4/the-pact/issues/1070)) ([bf3ee94](https://github.com/mephistopheles4/the-pact/commit/bf3ee94c2fba32fde67d841418d47d6ec416f9cc))
+* **PACT-239:** --store file keeps pass-cli's login key in a file too ([#1105](https://github.com/mephistopheles4/the-pact/issues/1105)) ([bd02adf](https://github.com/mephistopheles4/the-pact/commit/bd02adf48af1437d2ec0214a11490ff6b299d77f))
+* **PACT-398:** Antigravity's skills are linked on Windows, and its parts are tried in the real app ([#1079](https://github.com/mephistopheles4/the-pact/issues/1079)) ([6dd03f9](https://github.com/mephistopheles4/the-pact/commit/6dd03f94a0e759a7630320ee4ce337cb2d6e7355))
+* **PACT-418:** one named person counts when an organization owns the app ([#1090](https://github.com/mephistopheles4/the-pact/issues/1090)) ([6b350c1](https://github.com/mephistopheles4/the-pact/commit/6b350c1626f2c4b1e1dd012cf28340f6b4f2cd83))
+* **PACT-470:** one list of the files an apply changes ([#1097](https://github.com/mephistopheles4/the-pact/issues/1097)) ([533f8a9](https://github.com/mephistopheles4/the-pact/commit/533f8a94a5646708dcc79b9e76d7eb9fba71f802))
+* **PACT-474:** the install names each file that still holds permissions ([#1107](https://github.com/mephistopheles4/the-pact/issues/1107)) ([8cbf7d4](https://github.com/mephistopheles4/the-pact/commit/8cbf7d4cd9142670cf520c159a23f91238480395))
+* **PACT-487:** the creature closes a ring at each checkpoint, and its tail comes to your hand ([#1121](https://github.com/mephistopheles4/the-pact/issues/1121)) ([b07113c](https://github.com/mephistopheles4/the-pact/commit/b07113cb783fcc830a80403fdf14605e427523e8))
+* **PACT-491:** the hand-off reminder asks only when the notes are out of date ([#1128](https://github.com/mephistopheles4/the-pact/issues/1128)) ([8057518](https://github.com/mephistopheles4/the-pact/commit/80575184df42f1aa327d2acec78476dda7fbb596))
+
+
+### Bug Fixes
+
+* **PACT-270:** the cleaner builds the pidDomain Claude Code writes on a Mac ([#1103](https://github.com/mephistopheles4/the-pact/issues/1103)) ([130bd35](https://github.com/mephistopheles4/the-pact/commit/130bd358c828a7ff78b73ba0fb2e56812cc6d0c9))
+* **PACT-449:** no gate test has to beat a short real time ([#1069](https://github.com/mephistopheles4/the-pact/issues/1069)) ([4eda221](https://github.com/mephistopheles4/the-pact/commit/4eda2212fed0443a9e4e1c7c5460fd3c8fce0541))
+* **PACT-452:** the install's text says a session can run it with agent identity on ([#1074](https://github.com/mephistopheles4/the-pact/issues/1074)) ([98a349e](https://github.com/mephistopheles4/the-pact/commit/98a349ec678b7a8a690c5848c98637438d2ae07e))
+* **PACT-453:** an install finishes while a program still holds the old packages ([#1072](https://github.com/mephistopheles4/the-pact/issues/1072)) ([fd5d856](https://github.com/mephistopheles4/the-pact/commit/fd5d85667e2a9a20947360c5b90a36d095ab8937))
+* **PACT-455:** the install says how to finish when its packages are in the way ([#1075](https://github.com/mephistopheles4/the-pact/issues/1075)) ([da2e709](https://github.com/mephistopheles4/the-pact/commit/da2e709ff160fd921c33a228db4e4df6bb347513))
+* **PACT-463:** one Cost limits table everywhere, with Tests added at 0 ([#1101](https://github.com/mephistopheles4/the-pact/issues/1101)) ([90edc82](https://github.com/mephistopheles4/the-pact/commit/90edc82e1fb63865e240649591626e6078bb7425))
+* **PACT-466:** the builder kit no longer installs the guard's env-glob ([#1104](https://github.com/mephistopheles4/the-pact/issues/1104)) ([6f307d4](https://github.com/mephistopheles4/the-pact/commit/6f307d41ceac6ef3c3a2092496fe1f3cc98c6e7d))
+* **PACT-467:** a test file the hang watch ends always counts as failed ([#1091](https://github.com/mephistopheles4/the-pact/issues/1091)) ([e281391](https://github.com/mephistopheles4/the-pact/commit/e28139114ba61c43696e001806b955bdf1192b17))
+* **PACT-473:** the install says so when it leaves a linked file in place ([#1102](https://github.com/mephistopheles4/the-pact/issues/1102)) ([ae49587](https://github.com/mephistopheles4/the-pact/commit/ae49587f113daba3ace842e369741eb3ca8bf771))
+* **PACT-475:** a second linear-app forget finishes one that failed partway ([#1108](https://github.com/mephistopheles4/the-pact/issues/1108)) ([185a662](https://github.com/mephistopheles4/the-pact/commit/185a6623a2c799638ad844d1884607afa7780e0d))
+* **PACT-476:** signet's forget keeps the key folder while another provider is unfinished ([#1109](https://github.com/mephistopheles4/the-pact/issues/1109)) ([c996e62](https://github.com/mephistopheles4/the-pact/commit/c996e62fefc544de8b205b1c0950381f21c748f0))
+* **PACT-477:** forget also clears a token left in the Secret Service, and names a leftover file it can't delete ([#1110](https://github.com/mephistopheles4/the-pact/issues/1110)) ([f0be8e7](https://github.com/mephistopheles4/the-pact/commit/f0be8e77d8d83d633df2a81be81d285d03e21a4a))
+* **PACT-480:** signet and linear-app say when the Linux keyring is locked ([#1113](https://github.com/mephistopheles4/the-pact/issues/1113)) ([35f759c](https://github.com/mephistopheles4/the-pact/commit/35f759c5824c59e1eb54e5a9175df0817246b0d9))
+* **PACT-482:** linear-app says when a failed mint leaves the previous token working ([#1115](https://github.com/mephistopheles4/the-pact/issues/1115)) ([96fccbe](https://github.com/mephistopheles4/the-pact/commit/96fccbec5b2095ffb514dfb6551387f2a373aac2))
+* **PACT-483:** linear-app's forget says when an old token can still work ([#1116](https://github.com/mephistopheles4/the-pact/issues/1116)) ([95afb93](https://github.com/mephistopheles4/the-pact/commit/95afb9373095507960259d221b2a8b5b7b7a799f))
+
 ## [1.3.0](https://github.com/mephistopheles4/the-pact/compare/v1.2.0...v1.3.0) (2026-12-24)
 
 
