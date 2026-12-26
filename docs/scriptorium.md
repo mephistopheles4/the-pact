@@ -39,8 +39,9 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
   no line in the rules. How the figures are read is in
   [The usage hook](install.md#the-usage-hook).
 - **The auto-compact window:** Claude Code compacts a session a little below this
-  size. In every app, from 80000 tokens under it, a hook asks the session each turn to
-  keep a hand-off file, which comes back after compaction. Off removes the hooks. More in
+  size. In every app, from 80000 tokens under it, a hook asks the session to update its
+  hand-off file while that file is out of date, and the file comes back after compaction.
+  Claude Code can get one earlier ask. Off removes the hooks. More in
   [the window and its hooks](install.md#the-auto-compact-window-and-its-hooks).
 - **Pact commands and Pact tools:** one switch each. A tool that is on adds its rule to the
   rules file; the dry run with `--review-folder` shows it. Each tool's guide has the rest:

@@ -176,11 +176,12 @@ how every session in every repo behaves. So:
   install; a session reports them and does not run them for the owner.
   *Compaction point:* on Windows CLI, a session compacts near 365000 to 370000
   with the hooks installed; fails if it compacts elsewhere. *Nudge and
-  hand-off:* the session gets the nudge past 320000, or once near 180000 when Claude Code's
-  idle compaction is on, and writes
+  hand-off:* a session whose hand-off file is missing or out of date gets the
+  nudge past 320000, and in Claude Code with idle compaction on also once from
+  about 180000, and writes
   `~/.pact/handoffs/<session id>.md`, and its `.archive.md` when it moves
   finished work there, with no permission prompt; fails on
-  no nudge, a nudge on every tool call or right after an update, or a prompt for the write. *Across
+  no nudge while the file is out of date, a nudge on every tool call or right after an update, or a prompt for the write. *Across
   compaction:* the first turn after compaction shows the "own notes" line and
   the file's text, with its `## Standing yeses` section first, its `### Skills the owner invoked`
   list inside it, and its `## Skills the agent invoked` section second, and the

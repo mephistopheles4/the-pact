@@ -5,7 +5,7 @@
 // and the hook names, written out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PACT_HOOKS } from '../shared.mts';
@@ -41,7 +41,7 @@ function setup(t, used = 0, { deps = true, loader = true } = {}) {
 function run(ctx, input, { window = '400000', env = {} } = {}) {
   // PACT-491: the settings come from the temp home, never from this machine's own.
   const clean: NodeJS.ProcessEnv = { ...process.env };
-  for (const name of ['NODE_OPTIONS', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', 'DISABLE_AUTO_COMPACT', 'CLAUDE_PROJECT_DIR']) delete clean[name];
+  for (const name of ['NODE_OPTIONS', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', 'DISABLE_AUTO_COMPACT', 'DISABLE_COMPACT', 'CLAUDE_PROJECT_DIR']) delete clean[name];
   Object.assign(clean, { CLAUDE_CONFIG_DIR: join(ctx.h, 'config') }, env);
   const r = spawnSync(process.execPath, [ctx.script, window], { input: typeof input === 'string' ? input : JSON.stringify({ session_id: SID, transcript_path: ctx.transcript, cwd: ctx.cwd, ...input }), encoding: 'utf8', env: clean });
   return { code: r.status, out: r.stdout, err: r.stderr };
@@ -64,7 +64,7 @@ const nudgeText = (ctx, kb?, opening = NEAR) => `${opening} The hand-off file at
 const shortText = (ctx, kb?) => `The hand-off file at ${shownPath(handoff(ctx))} is out of date and due an update now, by the rules given earlier in this context.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
 
 // C6
-test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, with a .turn file only once it nudged', t => {
+test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, and a session under it with no hand-off file leaves no file', t => {
   const under = setup(t, 319999);
   // PACT-491: the idle size is out of reach, so this is the window's line alone.
   for (const e of [UPS, PTU]) assert.deepEqual(run(under, e, { env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '1000000' } }), { code: 0, out: '', err: '' }, e.hook_event_name);
@@ -100,9 +100,9 @@ test('#482 C6: the env var\'s window is read first, then the argument', t => {
 
 test('#482 C6: past the line a turn with a prompt and two tool calls gets exactly one nudge; a turn with no prompt gets one on its first tool call; after Stop the next turn gets one again', t => {
   const ctx = setup(t, 340000);
-  const seq = [UPS, PTU, PTU, STOP, PTU, PTU, STOP, UPS, PTU];
+  const seq = [UPS, PTU, PTU, STOP, PTU, PTU, STOP, UPS, PTU, UPS];
   const nudges = seq.map(e => (run(ctx, e).out ? 1 : 0));
-  assert.deepEqual(nudges, [1, 0, 0, 0, 1, 0, 0, 1, 0]);
+  assert.deepEqual(nudges, [1, 0, 0, 0, 1, 0, 0, 1, 0, 1], 'a prompt opens the turn even with no Stop before it');
   assert.equal(turnWord(ctx), 'nudged');
   assert.equal(run(ctx, STOP).out, '');
   assert.equal(turnWord(ctx), 'open');
@@ -182,11 +182,13 @@ for (const harness of Object.keys(HARNESSES) as (keyof typeof HARNESSES)[]) {
     assert.equal(at(352000, 'tool'), shortText(ctx), '20,000 tokens on, in the same turn');
     assert.equal(at(353000, 'tool'), '', 'once per turn');
     write('a'.repeat(8193));
+    assert.equal(at(353000, 'tool'), '', 'an update still over 8 KB does not open the turn');
     assert.equal(at(353000, 'stop'), '');
     assert.equal(at(353000, 'prompt'), shortText(ctx, 9), 'just written, but over 8 KB');
     write();
     assert.equal(at(354000, 'tool'), '');
-    assert.equal(at(354000, 'stop'), '');
+    assert.equal(at(374000, 'tool'), shortText(ctx), 'the turn that was asked and then updated is asked again');
+    assert.equal(at(374000, 'stop'), '');
     // A compaction: the context shrinks, and the file ages from there.
     assert.equal(at(50000, 'prompt'), '');
     assert.equal(at(50000, 'stop'), '');
@@ -194,7 +196,37 @@ for (const harness of Object.keys(HARNESSES) as (keyof typeof HARNESSES)[]) {
   });
 }
 
-test('PACT-491: a state file from an older install, or a torn one, reads as a fresh start', t => {
+test('PACT-491 C1: a tool result that fills the tail, so no usage is found, does not open the turn', t => {
+  const { ctx, at } = session(t, 'claude');
+  assert.equal(at(330000, 'prompt'), nudgeText(ctx));
+  appendFileSync(ctx.transcript, `${JSON.stringify({ type: 'user', message: 'x'.repeat(300 * 1024) })}\n`);
+  assert.deepEqual(run(ctx, PTU), { code: 0, out: '', err: '' });
+  assert.equal(at(331000, 'tool'), '');
+});
+
+test('PACT-491 C2: after a compaction the whole text comes again, however small the drop, and usage from before it counts for nothing', t => {
+  for (const file of [false, true]) {
+    const { ctx, at, write } = session(t, 'claude');
+    const small = { window: '100000' };
+    if (file) write();
+    assert.equal(at(24000, 'prompt', small), file ? '' : nudgeText(ctx));
+    assert.equal(at(88000, 'prompt', small), file ? nudgeText(ctx) : shortText(ctx));
+    assert.equal(run(ctx, { hook_event_name: 'SessionStart', source: 'compact' }, small).code, 0);
+    appendFileSync(ctx.transcript, `${JSON.stringify({ type: 'system', subtype: 'compact_boundary' })}\n`);
+    assert.deepEqual(run(ctx, UPS, small), { code: 0, out: '', err: '' }, 'no usage since the compaction');
+    assert.equal(at(80000, 'prompt', small), nudgeText(ctx), `file: ${file}`);
+  }
+  // With no word of the compaction, a drop of 20,000 tokens tells it.
+  for (const [low, text] of [[310001, shortText], [310000, nudgeText]] as const) {
+    const { ctx, at } = session(t, 'antigravity');
+    assert.equal(at(330000, 'prompt'), nudgeText(ctx));
+    assert.equal(at(low, 'prompt'), '');
+    assert.equal(at(330000, 'prompt'), text(ctx), String(low));
+  }
+});
+
+// PACT-491 C5: a state it can't read never silences the hook.
+test('PACT-491 C5: a state file from an older install, or a torn one, reads as a fresh start', t => {
   for (const old of ['nudged\n', '{"turn":"nud', '', 'null']) {
     const { ctx, at } = session(t, 'claude');
     mkdirSync(ctx.dir, { recursive: true });
@@ -215,6 +247,9 @@ test('PACT-491 C3: Claude Code: near the idle size, a session with no file or an
   old.write();
   assert.equal(old.at(100000, 'tool'), '');
   assert.equal(old.at(180000, 'prompt'), nudgeText(old.ctx, undefined, EARLY));
+  old.write('a'.repeat(8193));
+  assert.equal(run(old.ctx, { hook_event_name: 'SessionStart', source: 'compact' }).code, 0);
+  assert.equal(old.at(180000, 'prompt'), nudgeText(old.ctx, 9, EARLY), 'once more in the next context, and for a file just written but over 8 KB');
   const fresh = session(t, 'claude');
   fresh.write();
   assert.equal(fresh.at(180000, 'prompt'), '');
@@ -235,6 +270,7 @@ test('PACT-491 C3: no early ask when idle compaction is off, by the variable or 
   const on = { idleCompaction: true };
   for (const [name, { env = {}, user = {}, project = {}, local = {} }, asked] of [
     ['variable', { env: { DISABLE_AUTO_COMPACT: '1' } }, false],
+    ['all compaction', { env: { DISABLE_COMPACT: '1' } }, false],
     ['user', { user: off }, false],
     ['auto-compact off', { user: { autoCompactEnabled: false } }, false],
     ['project', { user: on, project: off }, false],
@@ -246,7 +282,17 @@ test('PACT-491 C3: no early ask when idle compaction is off, by the variable or 
       writeFileSync(join(dir, file), JSON.stringify(doc));
     }
     assert.equal(at(200000, 'prompt', { env }) !== '', asked, name);
+    // The answer is kept for the context: turning it on now changes nothing.
+    writeFileSync(join(ctx.cwd, '.claude', 'settings.local.json'), JSON.stringify(on));
+    assert.equal(at(250000, 'prompt'), '', name);
     assert.equal(at(320000, 'prompt', { env }), asked ? shortText(ctx) : nudgeText(ctx), name);
+  }
+  // The user's own folder when CLAUDE_CONFIG_DIR is unset, and the project's from CLAUDE_PROJECT_DIR rather than cwd.
+  for (const env of [ctx => ({ CLAUDE_CONFIG_DIR: '', HOME: join(ctx.h, 'place'), USERPROFILE: join(ctx.h, 'place') }), ctx => ({ CLAUDE_PROJECT_DIR: join(ctx.h, 'place') })]) {
+    const { ctx, at } = session(t, 'claude');
+    mkdirSync(join(ctx.h, 'place', '.claude'), { recursive: true });
+    writeFileSync(join(ctx.h, 'place', '.claude', 'settings.json'), JSON.stringify(off));
+    assert.equal(at(200000, 'prompt', { env: env(ctx) }), '', Object.keys(env(ctx)).join());
   }
 });
 
@@ -581,7 +627,7 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
   // New SYSTEM CHECKPOINT step restores hand-off once, skips nudge on that turn, and writes <sid>.restored.
   mkdirSync(ctx.dir, { recursive: true });
   writeFileSync(handoff(ctx), '## Standing yeses\n- "Ship it."\n\n## Next\nverify\n');
-  writeFileSync(turnFile(ctx), 'nudged\n');
+  writeFileSync(turnFile(ctx), '{"turn":"nudged"}\n');
   writeFileSync(agTranscript, [
     JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 350000, cache_read_tokens: 10000 }),
     JSON.stringify({ step_index: 4, source: 'SYSTEM', type: 'CHECKPOINT', status: 'DONE' }),
@@ -595,4 +641,11 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
 
   // Same CHECKPOINT step does not restore a second time, and the file just written is not asked for.
   assert.deepEqual(agRun({ hookEventName: 'PreInvocation' }), { code: 0, out: '', err: '' });
+
+  // The old CHECKPOINT never silences the hook: once the file is out of date again, the whole text comes.
+  for (const [used, want] of [[330000, ''], [350000, nudgeText(ctx)]] as [number, string][]) {
+    appendFileSync(agTranscript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: used })}\n`);
+    const r = agRun({ hookEventName: 'PreInvocation' });
+    assert.equal(r.out && JSON.parse(r.out).injectSteps[0].systemMessage.systemMessage, want, String(used));
+  }
 });
