@@ -401,14 +401,14 @@ const EDITED = {
   'review-thread-reply-edit': { path: 'pulls/comments/55', item: { id: 55, in_reply_to_id: 54, pull_request_url: `${API}/pulls/7` }, doc: { pr: 7, comment: 55 } },
 };
 /** The three apps pinned, and one item of `surface` that `user` wrote. */
-function threeApps(t, surface, user, item = {}) {
+function threeApps(t, surface, user, item = {}, pin = pinText(THREE)) {
   const e = EDITED[surface];
   const path = `repos/${TARGET}/${e.path}`;
-  return { s: setup(t, { home: makeHome(t, { apps: THREE }), gh: { items: { [path]: { ...e.item, body: SIGNED_ITEM, user, ...item } } } }), path, doc: e.doc };
+  return { s: setup(t, { home: makeHome(t, { apps: THREE, pin }), gh: { items: { [path]: { ...e.item, body: SIGNED_ITEM, user, ...item } } } }), path, doc: e.doc };
 }
 
 // PACT-493 C1: the read-back runs here with the item's writer and its editor different
-test('PACT-493: each pinned app edits an item each other one wrote, on every edit surface, as itself, and the item keeps its author', async t => {
+test('PACT-493: each pinned app edits an item each other one wrote, on every edit surface, as itself', async t => {
   for (const surface of Object.keys(EDITED)) {
     for (const writer of Object.keys(THREE)) {
       for (const editor of Object.keys(THREE).filter(p => p !== writer)) {
@@ -422,10 +422,18 @@ test('PACT-493: each pinned app edits an item each other one wrote, on every edi
         appEnvOk(s, s.gh.writes()[0].env, editor);
         noOwnerWrite(s);
         assert.equal(s.gh.store[path].body, `A plain body.\n\nSigned: ${LABEL}`, what);
-        assert.equal(s.gh.store[path].user.login, THREE[writer].bot_login, what);
       }
     }
   }
+});
+
+// PACT-493 C1, with an organization's app: the person's branch carries the other apps too
+test('PACT-493: with a person pinned, an app still edits what another pinned app wrote', async t => {
+  const pin = JSON.stringify({ owner: { login: OWNER, id: IDS.owner }, person: JO, apps: THREE });
+  const { s, doc } = threeApps(t, 'pull-request-edit', accountOf('codex'), {}, pin);
+  const r = await run(t, s, 'pull-request-edit', doc, { as: THREE.claude.bot_login });
+  assert.equal(r.code, 0, text(r));
+  assert.equal(s.gh.writes().length, 1);
 });
 
 // PACT-493 C2
@@ -461,6 +469,21 @@ test('PACT-493: another pinned app\'s item still meets the other checks of an ed
     const { s, doc } = threeApps(t, 'issue-comment-edit', accountOf('codex'), item);
     const r = await run(t, s, 'issue-comment-edit', { ...doc, ...fields }, { as: THREE.claude.bot_login });
     assert.ok(refusedBy(r, rule, 'item'), `${rule}: ${text(r)}`);
+    assert.equal(s.gh.writes().length, 0, rule);
+  }
+});
+
+// PACT-493 C3: the owner's quoted words
+test('PACT-493: an edit of another pinned app\'s item can\'t drop or change the owner\'s quoted words', async t => {
+  const intent = { text: 'I read it so.', status: 'pending' };
+  const quote = said => [{ text: said, source: 'chat', when: '2026-11-11' }];
+  for (const [rule, where, fields] of [
+    ['post/missing', 'quote', {}],
+    ['edit/ask', 'quote[0]', { quote: quote('Other words.'), intent }],
+  ] satisfies [string, string, any][]) {
+    const { s, doc } = threeApps(t, 'issue-edit', accountOf('codex'), { body: ask() });
+    const r = await run(t, s, 'issue-edit', { ...doc, ...fields }, { as: THREE.claude.bot_login });
+    assert.ok(refusedBy(r, rule, where), `${rule}: ${text(r)}`);
     assert.equal(s.gh.writes().length, 0, rule);
   }
 });

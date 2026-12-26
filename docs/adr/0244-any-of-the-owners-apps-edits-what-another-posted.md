@@ -7,7 +7,7 @@ PACT-493. With an agent app pinned, the poster edits an item that any app in `~/
 - **`edit/author` takes the owner's other pinned apps,** on all four edit surfaces, matched by login and account id. An item by the owner, by anyone else or by an app that isn't pinned is refused, and read no further.
 - **Every other check of an edit stays:** the target, the signature, the time it was read, the decision mark, the owner's quoted words and the content scan.
 - **The read-back expects the author the item had,** since an edit doesn't change it.
-- **A session puts a missing signature line on itself,** through `gh app-auth exec`, when one of the owner's apps posted the item. The fix still goes through the poster. No `NEXT:` line hands the owner an edit a session can make.
+- **A session puts a missing signature line on itself,** through `gh app-auth exec`, when one of the owner's apps posted the item. The fix still goes through the poster. It moves text someone added by hand below the owner's words the same way. No `NEXT:` line hands the owner an edit a session can make.
 
 ## Why
 
@@ -17,11 +17,13 @@ PACT-493. With an agent app pinned, the poster edits an item that any app in `~/
 
 ## What it costs
 
-- **A steered session in one harness can change what another harness's app posted,** where before it could change only its own app's posts through the poster. It could already do so through `gh app-auth exec`, since GitHub lets an app with write access edit others' text. GitHub's edit history shows which app edited.
+- **A steered session in one harness can change what another harness's app posted,** where before it could change only its own app's posts through the poster. It could already do so through `gh app-auth exec`, since GitHub lets an app with write access edit others' text. GitHub's edit history shows which app edited. Such an edit can also move a read-back, on a decision the editing app posted.
+- **Nothing holds the body during a step outside the poster.** While a session adds the signature line or moves hand-added text, no check compares the owner's quoted words or the time the item was read, and the poster then takes the item as it stands. So `posting.md` has the session read the body right before it sends it, and change nothing else. The owner typed these before.
 
 ## Not taken
 
 - **Dropping `edit/unsigned` for an item an app wrote.** The signature is still what tells one session's post from another's.
+- **Another app's decision as the ground for a read-back.** `edit/confirm` still takes only the editing app's own decision, or the owner's.
 - **A setting for it.** The owner asked for less work, not a choice to make.
 
 ## How this was decided

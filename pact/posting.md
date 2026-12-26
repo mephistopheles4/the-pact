@@ -192,10 +192,13 @@ when no other row answers the sentence.
   the end of your `body_file`: the poster doesn't carry them. An item one of
   my pinned apps posted unsigned, such as a pull request body, needs its
   signature line before the poster can edit it. Add it yourself: read the body
-  to a file, add only a blank line and `Signed: <signer>` at its end, send it
+  to a file right before you send it, add only a blank line and
+  `Signed: <signer>` at its end, after closing a code fence it leaves open, send it
   back through `gh app-auth exec` (`gh pr edit <n> -R <owner>/<repo>
   --body-file <file>` for a pull request), then make the fix through the
-  poster. For an unsigned item my own account posted, post a new comment.
+  poster. Text someone added by hand below
+  my words goes above `## Why this exists` the same way, with nothing else
+  changed. For an item my own account posted, post a new comment.
   Never put a fix in the squash message, and never make the fix itself with
   `gh`. Delete the post's files
   once its post ends, whatever the result (verified, failed, unverified,
