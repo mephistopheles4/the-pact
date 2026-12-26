@@ -5,7 +5,7 @@
 // and the hook names, written out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PACT_HOOKS } from '../shared.mts';
@@ -39,9 +39,10 @@ function setup(t, used = 0, { deps = true, loader = true } = {}) {
 
 /** Run the hook for `input`; the window argument is 400000 unless `window` is given, and `env` adds to a clean environment. */
 function run(ctx, input, { window = '400000', env = {} } = {}) {
-  const clean: NodeJS.ProcessEnv = { ...process.env, ...env };
-  delete clean.NODE_OPTIONS;
-  if (!('CLAUDE_CODE_AUTO_COMPACT_WINDOW' in env)) delete clean.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+  // PACT-491: the settings come from the temp home, never from this machine's own.
+  const clean: NodeJS.ProcessEnv = { ...process.env };
+  for (const name of ['NODE_OPTIONS', 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS', 'DISABLE_AUTO_COMPACT', 'DISABLE_COMPACT', 'CLAUDE_PROJECT_DIR']) delete clean[name];
+  Object.assign(clean, { CLAUDE_CONFIG_DIR: join(ctx.h, 'config') }, env);
   const r = spawnSync(process.execPath, [ctx.script, window], { input: typeof input === 'string' ? input : JSON.stringify({ session_id: SID, transcript_path: ctx.transcript, cwd: ctx.cwd, ...input }), encoding: 'utf8', env: clean });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -50,16 +51,23 @@ const turnFile = ctx => join(ctx.dir, `${SID}.turn`);
 const handoff = ctx => join(ctx.dir, `${SID}.md`);
 const UPS = { hook_event_name: 'UserPromptSubmit', prompt: 'go' };
 const PTU = { hook_event_name: 'PostToolUse', tool_name: 'Bash' };
+/** The turn word in the hook's state file. */
+const turnWord = ctx => JSON.parse(readFileSync(turnFile(ctx), 'utf8')).turn;
 const STOP = { hook_event_name: 'Stop' };
 const archive = ctx => join(ctx.dir, `${SID}.archive.md`);
 const shownPath = p => p.replaceAll('\\', '/');
+const NEAR = 'Your context is nearing the auto-compact window.';
 /** The nudge, word for word, with the size sentence when `kb` is given. */
-const nudgeText = (ctx, kb?) => `Your context is nearing the auto-compact window. The hand-off file at ${shownPath(handoff(ctx))} is how this session's place survives compaction, and it is due an update now. The file holds only what is live: it is the current state, not a log. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. Its first section, ## Standing yeses, holds each standing yes and narrowing in the owner's own words, with when and where it was given and what it applies to. A rewrite copies each live entry in that section word for word and adds the owner's new ones; an entry leaves it when the owner withdraws it, the owner's newer words supersede it, or the work it names is done: merged, closed or finished. First under that heading, ahead of the yeses, ### Skills the owner invoked lists each skill the owner typed or asked for in this work, with when and what it was for, kept and left the same way, so a cut at 8 KB reaches it last. Its second section, ## Skills the agent invoked, names each skill the session invoked on its own, names only, on one line; a rewrite keeps it and adds new names, and a name leaves when the work it served is done or the owner's newer words superseded it. The file also holds the state, the open questions and the next step, for live work only: at each rewrite, a state line, pull request, session or question whose work is done, or that the owner's newer words superseded, leaves it. It never holds secrets, tokens or personal details. It is rewritten in place rather than added to; once past 6 KB it is rewritten in full from what is live, and cutting lines to fit is not a rewrite. It fits in the 8 KB that comes back after compaction. What leaves goes to ${shownPath(archive(ctx))}, which never comes back on its own, or is dropped.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
+const nudgeText = (ctx, kb?, opening = NEAR) => `${opening} The hand-off file at ${shownPath(handoff(ctx))} is how this session's place survives compaction, and it is due an update now. The file holds only what is live: it is the current state, not a log. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. Its first section, ## Standing yeses, holds each standing yes and narrowing in the owner's own words, with when and where it was given and what it applies to. A rewrite copies each live entry in that section word for word and adds the owner's new ones; an entry leaves it when the owner withdraws it, the owner's newer words supersede it, or the work it names is done: merged, closed or finished. First under that heading, ahead of the yeses, ### Skills the owner invoked lists each skill the owner typed or asked for in this work, with when and what it was for, kept and left the same way, so a cut at 8 KB reaches it last. Its second section, ## Skills the agent invoked, names each skill the session invoked on its own, names only, on one line; a rewrite keeps it and adds new names, and a name leaves when the work it served is done or the owner's newer words superseded it. The file also holds the state, the open questions and the next step, for live work only: at each rewrite, a state line, pull request, session or question whose work is done, or that the owner's newer words superseded, leaves it. It never holds secrets, tokens or personal details. It is rewritten in place rather than added to; once past 6 KB it is rewritten in full from what is live, and cutting lines to fit is not a rewrite. It fits in the 8 KB that comes back after compaction. What leaves goes to ${shownPath(archive(ctx))}, which never comes back on its own, or is dropped.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
+
+/** PACT-491: every later nudge in the same context. */
+const shortText = (ctx, kb?) => `The hand-off file at ${shownPath(handoff(ctx))} is out of date and due an update now, by the rules given earlier in this context.${kb === undefined ? '' : ` It is now ${kb} KB, and only its first 8 KB come back.`}`;
 
 // C6
-test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, with a .turn file only once it nudged', t => {
+test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, and a session under it with no hand-off file leaves no file', t => {
   const under = setup(t, 319999);
-  for (const e of [UPS, PTU]) assert.deepEqual(run(under, e), { code: 0, out: '', err: '' }, e.hook_event_name);
+  // PACT-491: the idle size is out of reach, so this is the window's line alone.
+  for (const e of [UPS, PTU]) assert.deepEqual(run(under, e, { env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '1000000' } }), { code: 0, out: '', err: '' }, e.hook_event_name);
   assert.equal(existsSync(under.dir), false, 'a session under the line leaves no file');
   const past = setup(t, 320000);
   const r = run(past, UPS);
@@ -74,7 +82,7 @@ test('#482 C6: the hook nudges past the line (window minus 80000) and not under 
   // PACT-241 C1: and that the skills the owner invoked sit first under the Standing yeses heading, and the agent's, names only, in a second section kept until the work merges.
   // PACT-263 C1-C5: and that the file holds only live work: an entry, a skill, a state line, a pull request or a session leaves once its work is done (merged, closed or finished) or the owner's newer words superseded it; past 6 KB the file is rebuilt from what is live, and cutting lines is no rewrite. The text names no harness.
   assert.equal(c.additionalContext, nudgeText(past));
-  assert.equal(readFileSync(turnFile(past), 'utf8').trim(), 'nudged');
+  assert.equal(turnWord(past), 'nudged');
   assert.deepEqual(readdirSync(past.h).sort(), ['.pact', 'transcript.jsonl'], 'nothing outside the pact folder');
   assert.deepEqual(readdirSync(past.cwd), [], 'nothing in the session\'s own folder');
 });
@@ -92,12 +100,12 @@ test('#482 C6: the env var\'s window is read first, then the argument', t => {
 
 test('#482 C6: past the line a turn with a prompt and two tool calls gets exactly one nudge; a turn with no prompt gets one on its first tool call; after Stop the next turn gets one again', t => {
   const ctx = setup(t, 340000);
-  const seq = [UPS, PTU, PTU, STOP, PTU, PTU, STOP, UPS, PTU];
+  const seq = [UPS, PTU, PTU, STOP, PTU, PTU, STOP, UPS, PTU, UPS];
   const nudges = seq.map(e => (run(ctx, e).out ? 1 : 0));
-  assert.deepEqual(nudges, [1, 0, 0, 0, 1, 0, 0, 1, 0]);
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'nudged');
+  assert.deepEqual(nudges, [1, 0, 0, 0, 1, 0, 0, 1, 0, 1], 'a prompt opens the turn even with no Stop before it');
+  assert.equal(turnWord(ctx), 'nudged');
   assert.equal(run(ctx, STOP).out, '');
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+  assert.equal(turnWord(ctx), 'open');
 });
 
 test('#482 C6: a subagent\'s input (with agent_id) gets no nudge and leaves no file', t => {
@@ -125,9 +133,180 @@ test('#482 C7: PreCompact names the hand-off file only when it exists', t => {
   assert.equal(existsSync(archive(ctx)), false);
 });
 
+// PACT-491 C1, C2, C4: the same story on each harness, told by the context each one's transcript holds.
+const HARNESSES = {
+  claude: {
+    line: used => ({ type: 'assistant', message: { usage: { input_tokens: used } } }),
+    prompt: UPS, tool: PTU, stop: STOP, text: out => out.hookSpecificOutput.additionalContext,
+  },
+  codex: {
+    line: used => ({ payload: { type: 'token_count', info: { last_token_usage: { input_tokens: used } } } }),
+    prompt: { ...UPS, turn_id: 't1' }, tool: { ...PTU, turn_id: 't1' }, stop: { ...STOP, turn_id: 't1' }, text: out => out.hookSpecificOutput.additionalContext,
+  },
+  antigravity: {
+    line: used => ({ type: 'PLANNER_RESPONSE', input_tokens: used }),
+    prompt: { hookEventName: 'PreInvocation' }, tool: { hookEventName: 'PreInvocation' }, stop: { hookEventName: 'Stop' }, text: out => out.injectSteps[0].systemMessage.systemMessage,
+  },
+};
+/** A session of `harness`: `at` sends one event with that much context in use, and gives the text the hook said, or ''. */
+function session(t, harness: keyof typeof HARNESSES) {
+  const ctx = setup(t);
+  const h = HARNESSES[harness];
+  const at = (used, event: 'prompt' | 'tool' | 'stop', opts = {}) => {
+    writeFileSync(ctx.transcript, `${JSON.stringify(h.line(used))}\n`);
+    const r = run(ctx, { ...h[event], conversationId: SID, transcriptPath: ctx.transcript }, opts);
+    assert.deepEqual([r.code, r.err], [0, '']);
+    return r.out && h.text(JSON.parse(r.out));
+  };
+  let clock = 1_700_000_000;
+  /** The session writes its hand-off file; each write gets its own time. */
+  const write = (text = 'goal\n') => {
+    mkdirSync(ctx.dir, { recursive: true });
+    writeFileSync(handoff(ctx), text);
+    clock += 60;
+    utimesSync(handoff(ctx), clock, clock);
+  };
+  return { ctx, at, write };
+}
+
+for (const harness of Object.keys(HARNESSES) as (keyof typeof HARNESSES)[]) {
+  test(`PACT-491 C1, C2: ${harness}: past the line, only an out-of-date file is asked for; the whole text comes once per context`, t => {
+    const { ctx, at, write } = session(t, harness);
+    assert.equal(at(330000, 'prompt'), nudgeText(ctx), 'no file');
+    assert.equal(at(331000, 'stop'), '');
+    assert.equal(at(331000, 'prompt'), shortText(ctx), 'still no file: the short text');
+    write();
+    assert.equal(at(332000, 'tool'), '', 'just updated');
+    assert.equal(at(332000, 'stop'), '');
+    assert.equal(at(351999, 'prompt'), '', 'the next prompt, 19,999 tokens on');
+    assert.equal(at(352000, 'tool'), shortText(ctx), '20,000 tokens on, in the same turn');
+    assert.equal(at(353000, 'tool'), '', 'once per turn');
+    write('a'.repeat(8193));
+    assert.equal(at(353000, 'tool'), '', 'an update still over 8 KB does not open the turn');
+    assert.equal(at(353000, 'stop'), '');
+    assert.equal(at(353000, 'prompt'), shortText(ctx, 9), 'just written, but over 8 KB');
+    write();
+    assert.equal(at(354000, 'tool'), '');
+    assert.equal(at(374000, 'tool'), shortText(ctx), 'the turn that was asked and then updated is asked again');
+    assert.equal(at(374000, 'stop'), '');
+    // A compaction: the context shrinks, and the file ages from there.
+    assert.equal(at(50000, 'prompt'), '');
+    assert.equal(at(50000, 'stop'), '');
+    assert.equal(at(320000, 'prompt'), nudgeText(ctx), 'the new context has not had the whole text');
+  });
+}
+
+test('PACT-491 C1: a tool result that fills the tail, so no usage is found, does not open the turn', t => {
+  const { ctx, at } = session(t, 'claude');
+  assert.equal(at(330000, 'prompt'), nudgeText(ctx));
+  appendFileSync(ctx.transcript, `${JSON.stringify({ type: 'user', message: 'x'.repeat(300 * 1024) })}\n`);
+  assert.deepEqual(run(ctx, PTU), { code: 0, out: '', err: '' });
+  assert.equal(at(331000, 'tool'), '');
+});
+
+test('PACT-491 C2: after a compaction the whole text comes again, however small the drop, and usage from before it counts for nothing', t => {
+  for (const file of [false, true]) {
+    const { ctx, at, write } = session(t, 'claude');
+    const small = { window: '100000' };
+    if (file) write();
+    assert.equal(at(24000, 'prompt', small), file ? '' : nudgeText(ctx));
+    assert.equal(at(88000, 'prompt', small), file ? nudgeText(ctx) : shortText(ctx));
+    assert.equal(run(ctx, { hook_event_name: 'SessionStart', source: 'compact' }, small).code, 0);
+    appendFileSync(ctx.transcript, `${JSON.stringify({ type: 'system', subtype: 'compact_boundary' })}\n`);
+    assert.deepEqual(run(ctx, UPS, small), { code: 0, out: '', err: '' }, 'no usage since the compaction');
+    assert.equal(at(80000, 'prompt', small), nudgeText(ctx), `file: ${file}`);
+  }
+  // With no word of the compaction, a drop of 20,000 tokens tells it.
+  for (const [low, text] of [[310001, shortText], [310000, nudgeText]] as const) {
+    const { ctx, at } = session(t, 'antigravity');
+    assert.equal(at(330000, 'prompt'), nudgeText(ctx));
+    assert.equal(at(low, 'prompt'), '');
+    assert.equal(at(330000, 'prompt'), text(ctx), String(low));
+  }
+});
+
+// PACT-491 C5: a state it can't read never silences the hook.
+test('PACT-491 C5: a state file from an older install, or a torn one, reads as a fresh start', t => {
+  for (const old of ['nudged\n', '{"turn":"nud', '', 'null']) {
+    const { ctx, at } = session(t, 'claude');
+    mkdirSync(ctx.dir, { recursive: true });
+    writeFileSync(turnFile(ctx), old);
+    assert.equal(at(330000, 'tool'), nudgeText(ctx), JSON.stringify(old));
+  }
+});
+
+// PACT-491 C3
+const EARLY = 'Your context is nearing the size at which Claude Code compacts a session left idle for about an hour.';
+test('PACT-491 C3: Claude Code: near the idle size, a session with no file or an old one is asked once, and an updated one is not', t => {
+  const none = session(t, 'claude');
+  assert.equal(none.at(179999, 'prompt'), '');
+  assert.equal(none.at(180000, 'tool'), nudgeText(none.ctx, undefined, EARLY));
+  for (const e of ['tool', 'stop', 'prompt', 'tool'] as const) assert.equal(none.at(250000, e), '', `asked once: ${e}`);
+  assert.equal(none.at(320000, 'tool'), shortText(none.ctx), 'past the line it is asked again, in short');
+  const old = session(t, 'claude');
+  old.write();
+  assert.equal(old.at(100000, 'tool'), '');
+  assert.equal(old.at(180000, 'prompt'), nudgeText(old.ctx, undefined, EARLY));
+  old.write('a'.repeat(8193));
+  assert.equal(run(old.ctx, { hook_event_name: 'SessionStart', source: 'compact' }).code, 0);
+  assert.equal(old.at(180000, 'prompt'), nudgeText(old.ctx, 9, EARLY), 'once more in the next context, and for a file just written but over 8 KB');
+  const fresh = session(t, 'claude');
+  fresh.write();
+  assert.equal(fresh.at(180000, 'prompt'), '');
+  assert.equal(fresh.at(200000, 'prompt'), nudgeText(fresh.ctx, undefined, EARLY), 'once it goes out of date');
+});
+
+test('PACT-491 C3: the idle size is CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS, at least 100000, and 200000 when it is no whole number', t => {
+  for (const [value, line] of [['150000', 130000], ['5000', 80000], ['lots', 180000]] as [string, number][]) {
+    const opts = { env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: value } };
+    const { at } = session(t, 'claude');
+    assert.equal(at(line - 1, 'prompt', opts), '', value);
+    assert.match(at(line, 'prompt', opts), /left idle/, value);
+  }
+});
+
+test('PACT-491 C3: no early ask when idle compaction is off, by the variable or the nearest settings file; past the line the whole text still comes', t => {
+  const off = { idleCompaction: false };
+  const on = { idleCompaction: true };
+  for (const [name, { env = {}, user = {}, project = {}, local = {} }, asked] of [
+    ['variable', { env: { DISABLE_AUTO_COMPACT: '1' } }, false],
+    ['all compaction', { env: { DISABLE_COMPACT: '1' } }, false],
+    ['user', { user: off }, false],
+    ['auto-compact off', { user: { autoCompactEnabled: false } }, false],
+    ['project', { user: on, project: off }, false],
+    ['local over project', { project: off, local: on }, true],
+  ] as [string, { env?: Record<string, string>, user?: object, project?: object, local?: object }, boolean][]) {
+    const { ctx, at } = session(t, 'claude');
+    for (const [dir, file, doc] of [[join(ctx.h, 'config'), 'settings.json', user], [join(ctx.cwd, '.claude'), 'settings.json', project], [join(ctx.cwd, '.claude'), 'settings.local.json', local]] as [string, string, object][]) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, file), JSON.stringify(doc));
+    }
+    assert.equal(at(200000, 'prompt', { env }) !== '', asked, name);
+    // The answer is kept for the context: turning it on now changes nothing.
+    writeFileSync(join(ctx.cwd, '.claude', 'settings.local.json'), JSON.stringify(on));
+    assert.equal(at(250000, 'prompt'), '', name);
+    assert.equal(at(320000, 'prompt', { env }), asked ? shortText(ctx) : nudgeText(ctx), name);
+  }
+  // The user's own folder when CLAUDE_CONFIG_DIR is unset, and the project's from CLAUDE_PROJECT_DIR rather than cwd.
+  for (const env of [ctx => ({ CLAUDE_CONFIG_DIR: '', HOME: join(ctx.h, 'place'), USERPROFILE: join(ctx.h, 'place') }), ctx => ({ CLAUDE_PROJECT_DIR: join(ctx.h, 'place') })]) {
+    const { ctx, at } = session(t, 'claude');
+    mkdirSync(join(ctx.h, 'place', '.claude'), { recursive: true });
+    writeFileSync(join(ctx.h, 'place', '.claude', 'settings.json'), JSON.stringify(off));
+    assert.equal(at(200000, 'prompt', { env: env(ctx) }), '', Object.keys(env(ctx)).join());
+  }
+});
+
+test('PACT-491 C4: Codex and Antigravity get no early ask', t => {
+  for (const harness of ['codex', 'antigravity'] as const) {
+    const { ctx, at } = session(t, harness);
+    assert.equal(at(319999, 'prompt'), '', harness);
+    assert.equal(at(320000, 'prompt'), nudgeText(ctx), harness);
+  }
+});
+
 // PACT-14 C2
-test('PACT-14 C2: at a nudge, a hand-off over 8 KB adds its size in KB, rounded up; one at exactly 8 KB, or none, adds nothing', t => {
-  for (const [bytes, kb] of [[null, undefined], [8192, undefined], [8193, 9], [70 * 1024, 70]]) {
+test('PACT-14 C2: at a nudge, a hand-off over 8 KB adds its size in KB, rounded up; none adds nothing, and one just written at exactly 8 KB is up to date', t => {
+  for (const [bytes, kb] of [[null, undefined], [8192, null], [8193, 9], [70 * 1024, 70]]) {
     const ctx = setup(t, 340000);
     if (bytes !== null) {
       mkdirSync(ctx.dir, { recursive: true });
@@ -137,7 +316,8 @@ test('PACT-14 C2: at a nudge, a hand-off over 8 KB adds its size in KB, rounded 
       if (e === PTU) run(ctx, STOP);
       const r = run(ctx, e);
       assert.equal(r.code, 0);
-      assert.equal(context(r).additionalContext, nudgeText(ctx, kb), `${bytes} bytes, ${e.hook_event_name}`);
+      const want = kb === null ? '' : e === UPS ? nudgeText(ctx, kb) : shortText(ctx, kb);
+      assert.equal(r.out && context(r).additionalContext, want, `${bytes} bytes, ${e.hook_event_name}`);
     }
     if (bytes !== null) assert.equal(readFileSync(handoff(ctx), 'utf8').length, bytes, 'the hook leaves the file as it was');
     assert.equal(existsSync(archive(ctx)), false, 'a nudge writes no archive (C4)');
@@ -386,22 +566,22 @@ test('PACT-360 C1/C7: Codex detects on turn_id alone, reads token_count (includi
   assert.deepEqual([r1.code, r1.err], [0, '']);
   assert.equal(context(r1).hookEventName, 'UserPromptSubmit');
   assert.match(context(r1).additionalContext, /^Your context is nearing/);
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'nudged');
+  assert.equal(turnWord(ctx), 'nudged');
 
   // Once per turn on PostToolUse, then Stop resets.
   assert.deepEqual(run(ctx, { hook_event_name: 'PostToolUse', turn_id: 't1', transcript_path: cxPath }), { code: 0, out: '', err: '' });
   assert.deepEqual(run(ctx, { hook_event_name: 'Stop', turn_id: 't1', transcript_path: cxPath }), { code: 0, out: '', err: '' });
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+  assert.equal(turnWord(ctx), 'open');
 
   // P3 post-compaction trap: input_tokens === 0 falls back to total_tokens.
   writeToken(0, 120000, 200000);
   const trap = run(ctx, { hook_event_name: 'PostToolUse', turn_id: 't2', transcript_path: cxPath });
-  assert.match(context(trap).additionalContext, /^Your context is nearing/);
+  assert.equal(context(trap).additionalContext, shortText(ctx));
 
   // Below threshold does not nudge.
   writeToken(0, 20806, 200000);
   assert.deepEqual(run(ctx, { hook_event_name: 'UserPromptSubmit', turn_id: 't3', transcript_path: cxPath }), { code: 0, out: '', err: '' });
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+  assert.equal(turnWord(ctx), 'open');
 
   // Subagent (agent_id set) gets no output.
   writeToken(150000, 150000, 200000);
@@ -438,16 +618,17 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
 
   // Stop resets .turn to open.
   assert.deepEqual(agRun({ hookEventName: 'Stop' }), { code: 0, out: '', err: '' });
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+  assert.equal(turnWord(ctx), 'open');
 
   // Subagent skipped (rootConversationId !== conversationId) while .turn is open.
   assert.deepEqual(agRun({ hookEventName: 'PreInvocation', rootConversationId: 'parent-1' }), { code: 0, out: '', err: '' });
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+  assert.equal(turnWord(ctx), 'open');
 
   // New SYSTEM CHECKPOINT step restores hand-off once, skips nudge on that turn, and writes <sid>.restored.
   mkdirSync(ctx.dir, { recursive: true });
   writeFileSync(handoff(ctx), '## Standing yeses\n- "Ship it."\n\n## Next\nverify\n');
-  writeFileSync(turnFile(ctx), 'nudged\n');
+  // Asked in this turn, the whole text given, and the file long out of date.
+  writeFileSync(turnFile(ctx), JSON.stringify({ turn: 'nudged', seen: statSync(handoff(ctx)).mtimeMs, at: 0, told: 340000 }));
   writeFileSync(agTranscript, [
     JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 350000, cache_read_tokens: 10000 }),
     JSON.stringify({ step_index: 4, source: 'SYSTEM', type: 'CHECKPOINT', status: 'DONE' }),
@@ -457,9 +638,12 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
   assert.ok(msg.includes('Ship it.'), msg);
   assert.ok(!msg.includes('Your context is nearing'), 'skips nudge on restore turn');
   assert.equal(readFileSync(join(ctx.dir, `${SID}.restored`), 'utf8').trim(), '4');
-  assert.equal(readFileSync(turnFile(ctx), 'utf8').trim(), 'open');
+  assert.equal(turnWord(ctx), 'open');
 
-  // Same CHECKPOINT step does not restore a second time.
-  const second = agRun({ hookEventName: 'PreInvocation' });
-  assert.match(JSON.parse(second.out).injectSteps[0].systemMessage.systemMessage, /^Your context is nearing/);
+  // Same CHECKPOINT step does not restore a second time, and usage from before it asks for nothing.
+  assert.deepEqual(agRun({ hookEventName: 'PreInvocation' }), { code: 0, out: '', err: '' });
+
+  // The old CHECKPOINT never silences the hook: with usage after it, the out-of-date file is asked for, in the whole text.
+  appendFileSync(agTranscript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 330000 })}\n`);
+  assert.equal(JSON.parse(agRun({ hookEventName: 'PreInvocation' }).out).injectSteps[0].systemMessage.systemMessage, nudgeText(ctx));
 });

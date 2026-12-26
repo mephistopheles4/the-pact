@@ -44,10 +44,10 @@ test('PACT-361 C4: with both hooks past their lines, one JSON object holds both 
     const ctx = setup(t);
     const both = start(ctx, 'run.mjs', [...HANDOFF, ...USAGE], event);
     assert.equal(both.code, 0, both.err);
-    assert.equal(readFileSync(ctx.turn, 'utf8'), 'nudged\n');
+    assert.equal(JSON.parse(readFileSync(ctx.turn, 'utf8')).turn, 'nudged');
     assert.ok(existsSync(ctx.heard));
     // The same home and state again, each hook called directly, as the entries before PACT-361 did.
-    writeFileSync(ctx.turn, 'open\n');
+    rmSync(ctx.turn);
     writeFileSync(ctx.heard, '{}');
     const handoff = context(start(ctx, 'compact-handoff.mjs', ['400000'], event));
     const usage = context(start(ctx, 'usage-pause.mjs', ['hook', ...USAGE], event));

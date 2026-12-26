@@ -1203,10 +1203,25 @@ floor).
   a second copy is taken out. The dry run warns once per event that holds a hook
   the pact did not install, one that names the script but is not the pact's
   entry included, and lists each pact event it adds, updates or removes.
-- **What the hook does.** Past the window minus 80000 tokens, it tells the
-  session once per turn, until compaction, as a plain statement, that its
-  hand-off file, `~/.pact/handoffs/<session id>.md`, is due an update.
-  The nudge says the file holds only what is live: the current state, not a
+- **When the hook asks.** Past the window minus 80000 tokens, and only while
+  the session's hand-off file, `~/.pact/handoffs/<session id>.md`, is out of
+  date, it tells the session (the nudge), as a plain statement, that the file
+  is due an update. Out of date means the file is missing, is over 8 KB, or has not
+  changed while the context grew by 20000 tokens. It asks at most once per
+  turn; a turn that updates the file within 8 KB can be asked again when the
+  file next goes out of date. The whole text comes once per context, and after
+  that a short one that names the file. After a compaction the whole text can
+  come again.
+- **Before an idle compaction.** Claude Code also compacts a session left idle
+  for about an hour, from 200000 tokens, which can be well under the line above.
+  So in Claude Code the hook asks once per context from 20000 tokens under that
+  size, if the file is out of date. It reads the size from
+  `CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS`, and leaves this out when
+  `DISABLE_AUTO_COMPACT` or `DISABLE_COMPACT` is set, or your settings turn
+  `idleCompaction` or `autoCompactEnabled` off (the nearest file that sets the
+  key wins: local, then project, then user). It doesn't read managed settings. Codex documents no idle compaction and none is known in
+  Antigravity, so neither gets this ask.
+- **What the hook says and brings back.** The whole text says the file holds only what is live: the current state, not a
   log, rewritten in place within 8 KB. At each rewrite, whatever is done
   (merged, closed or finished) or superseded by your newer words leaves for
   `<session id>.archive.md` beside it, or is dropped: a standing yes, a skill,
@@ -1224,7 +1239,7 @@ floor).
   one line; a name leaves when the work it served is done or your newer
   words superseded it. Past 6 KB, the
   file is rewritten in full from what is live; cutting lines to fit is not a
-  rewrite. It asks the compaction summary to
+  rewrite. The hook asks the compaction summary to
   name that file and say its first 8 KB come back, Standing yeses first, with
   your skills, then the agent's, and after compaction puts
   those 8 KB back into

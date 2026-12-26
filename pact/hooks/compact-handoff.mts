@@ -5,15 +5,22 @@
 // it does the same: a session still holding an older install's entry calls it so.
 //
 //   PostToolUse, UserPromptSubmit  (Claude Code, Codex) past the line
-//                                  (effectiveWindow minus 80000 tokens), once
-//                                  per turn, ask the session to update its
-//                                  hand-off file, one current state within 8 KB
-//                                  that holds only live work (PACT-263),
-//                                  and say its size when it is past that
+//                                  (effectiveWindow minus 80000 tokens), while
+//                                  the hand-off file is out of date (PACT-491),
+//                                  once per turn, ask the session to update it:
+//                                  one current state within 8 KB that holds only
+//                                  live work (PACT-263), with its size when it is
+//                                  past that. Out of date is missing, over 8 KB,
+//                                  or 20000 tokens of context since it changed.
+//                                  The whole text comes once per context, then a
+//                                  short one. Claude Code also compacts an idle
+//                                  session from a size of its own (idleSize):
+//                                  from 20000 tokens under it, ask once per
+//                                  context if the file is out of date
 //   PreInvocation                  (Antigravity) restore after a new CHECKPOINT
-//                                  step in transcriptPath, else nudge once per
-//                                  turn past window minus 80000 tokens
-//   Stop                           the turn is over: the next may nudge again
+//                                  step in transcriptPath, else ask as above past
+//                                  window minus 80000 tokens
+//   Stop                           the turn is over: the next may ask again
 //   PreCompact                     (Claude Code) ask the summary to name the
 //                                  hand-off file
 //   SessionStart (compact)         (Claude Code, Codex) put the hand-off file
@@ -28,7 +35,7 @@
 //
 // The hand-off lives in <pact home>/handoffs/<session_id>.md, <pact home> being
 // the folder above this script's own (<pact home>/hooks/). A small
-// <session_id>.turn file holds `open` or `nudged`. On Antigravity,
+// <session_id>.turn file holds one line of JSON, the State below. On Antigravity,
 // <session_id>.restored records the last restored CHECKPOINT step_index. The
 // nudge names <session_id>.archive.md beside the hand-off for history, which
 // the hook never reads. The hook never writes a hand-off or archive file, and
@@ -41,6 +48,7 @@
 // Node 24.15 or later, ESM. Importing it does nothing.
 
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,8 +60,14 @@ import { fileURLToPath } from 'node:url';
 let fromMarkdown: (text: string) => any;
 
 const MARGIN = 80000;
+// PACT-491: the context growth that puts a hand-off file out of date. A quarter of MARGIN, so a busy session is asked a few times before it compacts.
+const GROWTH = 20000;
+const IDLE_DEFAULT = 200000;
+const IDLE_MIN = 100000;
 const TAIL_BYTES = 256 * 1024;
 const FILE_CAP = 8 * 1024;
+const NEAR = 'Your context is nearing the auto-compact window.';
+const EARLY = 'Your context is nearing the size at which Claude Code compacts a session left idle for about an hour.';
 const YESES_HEAD = 'Standing yeses';
 const AGENT_SKILLS_HEAD = 'Skills the agent invoked';
 const OWNER_SKILLS_HEAD = 'Skills the owner invoked';
@@ -67,6 +81,46 @@ function tokenCount(text) {
   if (!m) return null;
   const n = Number(m[1]) * (m[2] === '' ? 1 : /k/i.test(m[2]) ? 1000 : 1000000);
   return n >= WINDOW_MIN && n <= WINDOW_MAX ? n : null;
+}
+
+/**
+ * PACT-491: what the hook remembers of a session. `turn` is whether this turn was asked; `seen` the hand-off file's
+ * write time and `at` the context in use when the hook saw it; `told` the context in use when the whole text was
+ * given, null when this context has not had it; `idleOff` that Claude Code's idle compaction was found off.
+ */
+type State = { turn: 'open' | 'nudged', seen: number | null, at: number, told: number | null, idleOff: boolean };
+
+/** The state in `file`; a fresh one when it is missing, torn or an older install's. */
+function readState(file: string): State {
+  const fresh: State = { turn: 'open', seen: null, at: 0, told: null, idleOff: false };
+  try {
+    const s = JSON.parse(readFileSync(file, 'utf8'));
+    return s && typeof s === 'object' ? { ...fresh, ...s } : fresh;
+  } catch {
+    return fresh;
+  }
+}
+
+/** PACT-491: the context size from which Claude Code compacts an idle session. */
+function idleSize() {
+  const raw = String(process.env.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS ?? '').trim();
+  return /^[1-9][0-9]*$/.test(raw) ? Math.max(IDLE_MIN, Number(raw)) : IDLE_DEFAULT;
+}
+
+/** PACT-491: whether Claude Code's idle compaction is off, by a variable or by the first of the local, project and user settings that sets a key. */
+function idleCompactionOff(cwd: unknown) {
+  if ([process.env.DISABLE_AUTO_COMPACT, process.env.DISABLE_COMPACT].some(v => /^(?:1|true|yes|on)$/i.test(v ?? ''))) return true;
+  const project = process.env.CLAUDE_PROJECT_DIR || (typeof cwd === 'string' ? cwd : '');
+  const files = [join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json')];
+  if (project) files.unshift(join(project, '.claude', 'settings.local.json'), join(project, '.claude', 'settings.json'));
+  const all = files.map(f => {
+    try {
+      return JSON.parse(readFileSync(f, 'utf8'));
+    } catch {
+      return null;
+    }
+  });
+  return ['idleCompaction', 'autoCompactEnabled'].some(key => all.find(s => typeof s?.[key] === 'boolean')?.[key] === false);
 }
 
 /** Read at most the last TAIL_BYTES of `transcriptPath` and return non-empty lines, oldest first. */
@@ -97,6 +151,8 @@ function contextInUse(transcriptPath: string, harness: 'claude' | 'codex' | 'ant
       continue;
     }
     if (!entry || typeof entry !== 'object') continue;
+    // PACT-491: usage from before a compaction says nothing of the context in use now.
+    if (entry.subtype === 'compact_boundary' || (harness === 'antigravity' && entry.type === 'CHECKPOINT')) return null;
     if (harness === 'antigravity') {
       if (entry.type !== 'PLANNER_RESPONSE') continue;
       if (typeof entry.input_tokens !== 'number' && typeof entry.cache_read_tokens !== 'number') continue;
@@ -257,22 +313,59 @@ export async function hook(input: any, windowArg: string | undefined): Promise<{
   const say = (name, text) => (harness === 'antigravity'
     ? { injectSteps: [{ systemMessage: { systemMessage: text } }] }
     : { hookSpecificOutput: { hookEventName: name, additionalContext: text } });
-  const setTurn = word => () => {
+  const save = (s: State) => () => {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(turn, `${word}\n`);
+    writeFileSync(turn, `${JSON.stringify(s)}\n`);
   };
-  const nudge = name => {
-    // PACT-14: the size is read on its own, so a file that can't be read leaves the nudge whole, without the size sentence.
-    let size = 0;
-    try {
-      if (existsSync(handoff)) size = statSync(handoff).size;
-    } catch {}
-    const over = size > FILE_CAP ? ` It is now ${Math.ceil(size / 1024)} KB, and only its first 8 KB come back.` : '';
-    const out = say(name, `Your context is nearing the auto-compact window. The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. The file holds only what is live: it is the current state, not a log. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. Its first section, ## Standing yeses, holds each standing yes and narrowing in the owner's own words, with when and where it was given and what it applies to. A rewrite copies each live entry in that section word for word and adds the owner's new ones; an entry leaves it when the owner withdraws it, the owner's newer words supersede it, or the work it names is done: merged, closed or finished. First under that heading, ahead of the yeses, ### Skills the owner invoked lists each skill the owner typed or asked for in this work, with when and what it was for, kept and left the same way, so a cut at 8 KB reaches it last. Its second section, ## Skills the agent invoked, names each skill the session invoked on its own, names only, on one line; a rewrite keeps it and adds new names, and a name leaves when the work it served is done or the owner's newer words superseded it. The file also holds the state, the open questions and the next step, for live work only: at each rewrite, a state line, pull request, session or question whose work is done, or that the owner's newer words superseded, leaves it. It never holds secrets, tokens or personal details. It is rewritten in place rather than added to; once past 6 KB it is rewritten in full from what is live, and cutting lines to fit is not a rewrite. It fits in the 8 KB that comes back after compaction. What leaves goes to ${archived}, which never comes back on its own, or is dropped.${over}`);
-    return { out, done: setTurn('nudged') };
+  // PACT-491: ask only while the hand-off file is out of date, once per turn; `idle` adds the one ask per context before an idle compaction.
+  const ask = (name: string, info: { used: number, effectiveWindow: number } | null, idle: boolean) => {
+    const s = readState(turn);
+    const before = JSON.stringify(s);
+    const past = info !== null && info.used >= info.effectiveWindow - MARGIN;
+    // With no usage in the tail (a huge tool result, say) the turn stays as it was.
+    if (name === 'UserPromptSubmit' || (info !== null && !past)) s.turn = 'open';
+    let out = null;
+    if (info !== null) {
+      const { used } = info;
+      // PACT-14: a file that can't be read counts as missing, so the session is still asked, without the size sentence.
+      let file;
+      try {
+        file = statSync(handoff, { throwIfNoEntry: false });
+      } catch {}
+      const size = file?.size ?? 0;
+      // A context this much smaller was compacted, so the whole text is gone from it. `compacted` below knows most compactions; this finds one on Antigravity with no hand-off file.
+      if (s.told !== null && used <= s.told - GROWTH) s.told = null;
+      if (!file) {
+        s.seen = null;
+      } else if (file.mtimeMs !== s.seen) {
+        s.seen = file.mtimeMs;
+        s.at = used;
+        // An update within the cap answers the ask, so a long turn can be asked again.
+        if (size <= FILE_CAP) s.turn = 'open';
+      } else {
+        // After a compaction the file ages from the smaller context.
+        s.at = Math.min(s.at, used);
+      }
+      const outOfDate = !file || size > FILE_CAP || used - s.at >= GROWTH;
+      let early = idle && !past && outOfDate && s.told === null && !s.idleOff && used >= idleSize() - GROWTH;
+      if (early && idleCompactionOff(input.cwd)) {
+        s.idleOff = true;
+        early = false;
+      }
+      if (early || (past && outOfDate && s.turn === 'open')) {
+        const over = size > FILE_CAP ? ` It is now ${Math.ceil(size / 1024)} KB, and only its first 8 KB come back.` : '';
+        out = say(name, s.told === null ? `${early ? EARLY : NEAR} ${rules}${over}` : `The hand-off file at ${shown} is out of date and due an update now, by the rules given earlier in this context.${over}`);
+        s.told ??= used;
+        s.turn = 'nudged';
+      }
+    }
+    if (out === null && JSON.stringify(s) === before) return null;
+    return { out, done: save(s) };
   };
+  const compacted = () => save({ ...readState(turn), turn: 'open', told: null });
+  const rules = `The hand-off file at ${shown} is how this session's place survives compaction, and it is due an update now. The file holds only what is live: it is the current state, not a log. An up-to-date hand-off file holds the goal, or its end, with where it came from, by its kind, and each narrowing of it with where that came from. Its first section, ## Standing yeses, holds each standing yes and narrowing in the owner's own words, with when and where it was given and what it applies to. A rewrite copies each live entry in that section word for word and adds the owner's new ones; an entry leaves it when the owner withdraws it, the owner's newer words supersede it, or the work it names is done: merged, closed or finished. First under that heading, ahead of the yeses, ### Skills the owner invoked lists each skill the owner typed or asked for in this work, with when and what it was for, kept and left the same way, so a cut at 8 KB reaches it last. Its second section, ## Skills the agent invoked, names each skill the session invoked on its own, names only, on one line; a rewrite keeps it and adds new names, and a name leaves when the work it served is done or the owner's newer words superseded it. The file also holds the state, the open questions and the next step, for live work only: at each rewrite, a state line, pull request, session or question whose work is done, or that the owner's newer words superseded, leaves it. It never holds secrets, tokens or personal details. It is rewritten in place rather than added to; once past 6 KB it is rewritten in full from what is live, and cutting lines to fit is not a rewrite. It fits in the 8 KB that comes back after compaction. What leaves goes to ${archived}, which never comes back on its own, or is dropped.`;
 
-  if (event === 'Stop') return existsSync(turn) ? { out: null, done: setTurn('open') } : null;
+  if (event === 'Stop') return existsSync(turn) ? { out: null, done: save({ ...readState(turn), turn: 'open' }) } : null;
   if (harness === 'antigravity') {
     if (event !== 'PreInvocation') return null;
     if (typeof transcriptPath === 'string' && existsSync(handoff)) {
@@ -292,7 +385,7 @@ export async function hook(input: any, windowArg: string | undefined): Promise<{
             done: () => {
               mkdirSync(dir, { recursive: true });
               writeFileSync(restored, `${step}\n`);
-              writeFileSync(turn, 'open\n');
+              compacted()();
             },
           };
         }
@@ -301,23 +394,16 @@ export async function hook(input: any, windowArg: string | undefined): Promise<{
     const window = tokenCount(windowArg);
     if (window === null) return null;
     const info = typeof transcriptPath === 'string' ? contextInUse(transcriptPath, 'antigravity', window) : null;
-    const past = info !== null && info.used >= info.effectiveWindow - MARGIN;
-    if (!past) return existsSync(turn) ? { out: null, done: setTurn('open') } : null;
-    let state = 'open';
-    try {
-      state = readFileSync(turn, 'utf8').trim();
-    } catch {}
-    return state === 'nudged' ? null : nudge(event);
+    return ask(event, info, false);
   }
   if (event === 'PreCompact') {
     if (!existsSync(handoff)) return null;
     return { out: `When you summarise, name the hand-off file ${shown}; its first 8 KB come back into context after compaction, its Standing yeses first and word for word, with the skills the owner invoked, then the skills the agent invoked, so say to read beyond them only where they point to more, and leave the Standing yeses and the skills to the file rather than restating them.\n` };
   }
   if (event === 'SessionStart') {
-    if (!existsSync(handoff)) return null;
-    const text = await buildRestoreText(handoff);
-    if (text === null) return null;
-    return { out: say('SessionStart', text) };
+    const done = existsSync(turn) ? compacted() : undefined;
+    const text = existsSync(handoff) ? await buildRestoreText(handoff) : null;
+    return { out: text === null ? null : say('SessionStart', text), done };
   }
   if (event !== 'PostToolUse' && event !== 'UserPromptSubmit') return null;
 
@@ -326,19 +412,7 @@ export async function hook(input: any, windowArg: string | undefined): Promise<{
     : tokenCount(windowArg);
   if (window === null) return null;
   const info = typeof transcriptPath === 'string' ? contextInUse(transcriptPath, harness, window) : null;
-  const past = info !== null && info.used >= info.effectiveWindow - MARGIN;
-
-  if (event === 'UserPromptSubmit') {
-    if (past) return nudge('UserPromptSubmit');
-    return existsSync(turn) ? { out: null, done: setTurn('open') } : null;
-  }
-  // PostToolUse: once per turn.
-  if (!past) return null;
-  let state = 'open';
-  try {
-    state = readFileSync(turn, 'utf8').trim();
-  } catch {}
-  return state === 'nudged' ? null : nudge('PostToolUse');
+  return ask(event, info, harness === 'claude');
 }
 
 /** Whether this file is the program Node was started with, through a link or not. */
