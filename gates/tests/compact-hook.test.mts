@@ -5,7 +5,7 @@
 // and the hook names, written out.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PACT_HOOKS } from '../shared.mts';
@@ -627,7 +627,8 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
   // New SYSTEM CHECKPOINT step restores hand-off once, skips nudge on that turn, and writes <sid>.restored.
   mkdirSync(ctx.dir, { recursive: true });
   writeFileSync(handoff(ctx), '## Standing yeses\n- "Ship it."\n\n## Next\nverify\n');
-  writeFileSync(turnFile(ctx), '{"turn":"nudged"}\n');
+  // Asked in this turn, the whole text given, and the file long out of date.
+  writeFileSync(turnFile(ctx), JSON.stringify({ turn: 'nudged', seen: statSync(handoff(ctx)).mtimeMs, at: 0, told: 340000 }));
   writeFileSync(agTranscript, [
     JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 350000, cache_read_tokens: 10000 }),
     JSON.stringify({ step_index: 4, source: 'SYSTEM', type: 'CHECKPOINT', status: 'DONE' }),
@@ -639,13 +640,10 @@ test('PACT-360 C3/C4/C7: Antigravity nudges via injectSteps, skips subagents, ig
   assert.equal(readFileSync(join(ctx.dir, `${SID}.restored`), 'utf8').trim(), '4');
   assert.equal(turnWord(ctx), 'open');
 
-  // Same CHECKPOINT step does not restore a second time, and the file just written is not asked for.
+  // Same CHECKPOINT step does not restore a second time, and usage from before it asks for nothing.
   assert.deepEqual(agRun({ hookEventName: 'PreInvocation' }), { code: 0, out: '', err: '' });
 
-  // The old CHECKPOINT never silences the hook: once the file is out of date again, the whole text comes.
-  for (const [used, want] of [[330000, ''], [350000, nudgeText(ctx)]] as [number, string][]) {
-    appendFileSync(agTranscript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: used })}\n`);
-    const r = agRun({ hookEventName: 'PreInvocation' });
-    assert.equal(r.out && JSON.parse(r.out).injectSteps[0].systemMessage.systemMessage, want, String(used));
-  }
+  // The old CHECKPOINT never silences the hook: with usage after it, the out-of-date file is asked for, in the whole text.
+  appendFileSync(agTranscript, `${JSON.stringify({ type: 'PLANNER_RESPONSE', input_tokens: 330000 })}\n`);
+  assert.equal(JSON.parse(agRun({ hookEventName: 'PreInvocation' }).out).injectSteps[0].systemMessage.systemMessage, nudgeText(ctx));
 });
