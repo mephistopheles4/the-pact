@@ -7,7 +7,7 @@ The cleaner passes `git worktree remove --force` at most once for a worktree: he
 ## What it covers
 
 - **Soft risks,** each with an override tag: changed or untracked files; a lock that is not a stopped session's.
-- **Not a risk: commits found nowhere else, on a branch.** The removal takes only the folder, and the branch stays with every commit, so a yes is enough when nothing else is in the way. `show` and `remove` both print the undo command. With a soft risk beside them the worktree needs the override; with a submodule, edits git is told not to check or a failed read, it gets no tag at all. `--recoverable` allows this kind too, since the flag already keeps ignored files and the undo command restores the rest.
+- **Not a risk: commits found nowhere else, on a branch.** The removal takes only the folder, and the branch stays with every commit, so a yes is enough when nothing else is in the way. `show` and `remove` both print the undo command. With a soft risk beside them the worktree needs the override; with a submodule, edits git is told not to check or a failed read, it is kept with no tag. `--recoverable` allows this kind too, since the flag already keeps ignored files and the undo command restores the rest.
 - **Hard keeps,** which get no override tag, for the reason given:
   - **In use:** the folder would go from under a live process.
   - **A link other than a package link, a `.git` entry below the root, or a pointer that names elsewhere:** the warning can't say what a forced removal would delete or which host it would touch.
@@ -30,7 +30,7 @@ The refusals git gives (changed files, an untracked file, a lock) are right for 
 
 - **One flag per run, not one flag per risk.** Not taken: a pair per worktree names what goes, in the command and in its permission prompt.
 - **A backup before discarding.** Not taken: it would copy files the owner chose to lose, and be the new place the data lives.
-- **A detached head made soft.** Not taken: nothing would hold its commits afterwards. A branch makes them soft, since the branch stays and names them.
+- **A detached head made soft.** Not taken: nothing would hold its commits afterwards. On a branch they need no override, since the branch stays and names them.
 - **Text-only authorisation, with no ask rule.** Not taken: the rule is text a session can ignore; the ask rule is the one control outside the session's own judgment.
 - **A tag that expires.** Not taken: the facts bind it, and a clock would add a second way for a stale tag to look fresh.
 - **`disableBypassPermissionsMode`.** Not taken: it is the owner's own setting, not the pact's to set.
@@ -52,7 +52,11 @@ It will also prompt on any command whose text names those three words in that or
 
 ## What it costs
 
-The cleaner can't see a live Codex or Antigravity session, or one on another Mac that shares the home folder. Commits found nowhere else don't stop a yes there: a clean folder can go from under such a session, with its ignored files, such as `.env`, as a clean, pushed one can. The commits stay on the branch.
+Where commits stay on a branch, a clean folder goes as a clean, pushed one does. The commits stay, but its ignored files, such as `.env`, go for good, and:
+
+- **No ask rule stands before it.** The rules match `--override` alone, so what is left is the session's own checkpoint and the harness's own approvals. Codex, which refuses an override, treats it as any other command.
+- **It can go from under a session the cleaner can't see:** a live Codex or Antigravity session, a Claude Code session in WSL or a container, or one on another Mac that shares the home folder.
+- **It can stop an idle background session.** One Claude Code marks as finished is stopped first, though it may only be waiting for an answer. `remove` then reads the folder again, and leaves it if anything changed.
 
 ## Left open
 

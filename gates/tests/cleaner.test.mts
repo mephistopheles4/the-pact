@@ -1897,6 +1897,37 @@ test('PACT-494 C1, C2: a clean worktree whose commits stay on its branch goes on
   assert.equal(f.git(f.root, 'rev-parse', 'refs/heads/own'), tip);
   f.git(f.root, ...undoArgs(rm.out));
   assert.equal(full(f, own), tip);
+
+  // A stopped session's lock is no soft risk, so it goes the same way.
+  const g = makeRepo(t);
+  g.git(g.add('done'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  sessionLock(g, 'done');
+  const gs = g.run(['show']);
+  assert.equal(otagOf(gs.out, 'done'), undefined, gs.out);
+  const grm = g.run(['remove', '--yes', String(ytagOf(gs.out, 'done'))]);
+  assert.match(grm.out, /^worktree done: removed; branch done kept with 1 commits$/m, grm.out);
+  assert.ok(!existsSync(g.wt('done')));
+});
+
+// PACT-494 C2, C6
+test('PACT-494 C2, C6: a finished session is stopped first, and the folder is read again: a commit it makes off the branch meanwhile keeps the worktree', t => {
+  const f = makeRepo(t);
+  const quiet = finished(f, 'quiet');
+  f.git(quiet, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const qio = stopIo(t, f);
+  const qrm = f.run(['remove', '--yes', String(ytagOf(f.run(['show'], qio.over).out, 'quiet'))], qio.over);
+  assert.match(qrm.out, /^worktree quiet: session stopped, removed; branch quiet kept with 1 commits$/m, qrm.out);
+
+  const g = makeRepo(t);
+  const late = finished(g, 'late');
+  g.git(late, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const io = stopIo(t, g, { during: () => {
+    g.git(late, 'checkout', '-q', '--detach');
+    g.git(late, 'commit', '-q', '--allow-empty', '-m', 'on no branch');
+  } });
+  const rm = g.run(['remove', '--yes', String(ytagOf(g.run(['show'], io.over).out, 'late'))], io.over);
+  assert.match(rm.out, /^worktree late: session stopped, left, it changed since the read$/m, rm.out);
+  assert.equal(g.git(late, 'log', '-1', '--format=%s').trim(), 'on no branch');
 });
 
 // PACT-494 C3
@@ -1925,35 +1956,52 @@ test('PACT-494 C3: commits on a branch with a changed file, an untracked file or
 });
 
 // PACT-494 C4
-test('PACT-494 C4: commits on a branch with an edit git is told not to check get no tag of either kind', t => {
+test('PACT-494 C4: commits on a branch with a hidden edit, a failed read or a submodule that isn\'t populated get no tag of either kind, and the block says why', t => {
   const f = makeRepo(t);
-  const w = f.add('hides');
-  f.git(w, 'commit', '-q', '--allow-empty', '-m', 'only here');
-  f.git(w, 'update-index', '--assume-unchanged', 'a.txt');
+  const hides = f.add('hides');
+  f.git(hides, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  f.git(hides, 'update-index', '--assume-unchanged', 'a.txt');
   const s = f.run(['show']);
-  assert.match(block(s.out, 'hides'), /^ {2}branch hides stays with its 1 commits, found nowhere else$/m, s.out);
-  assert.equal(ytagOf(s.out, 'hides'), undefined, s.out);
-  assert.equal(otagOf(s.out, 'hides'), undefined, s.out);
+  assert.equal(block(s.out, 'hides'), '  kept: hides edits from git\n  files git does not check for edits:\n    "a.txt"\n', s.out);
+
+  const g = makeRepo(t);
+  const unread = g.add('unread');
+  g.git(unread, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  writeFileSync(join(unread, 'new.txt'), 'x');
+  const gs = g.run(['show'], { lstat: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); } });
+  assert.equal(block(gs.out, 'unread'), '  kept: a read failed, so it is kept\n', gs.out);
+
+  const { f: h } = subRepo(t);
+  h.git(h.add('bare'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const hs = h.run(['show']);
+  assert.equal(block(hs.out, 'bare'), '  kept: holds a submodule, and its branch holds commits found nowhere else\n  push the branch, then run show again\n  submodules:\n    "sub"\n', hs.out);
 });
 
 // PACT-494 C5
-test('PACT-494 C5: with --recoverable such a worktree goes on a yes from a --recoverable show alone, and an ignored file still keeps it', t => {
+test('PACT-494 C5: with --recoverable such a worktree goes the same way, on a yes from a --recoverable show alone, and an ignored file still keeps it', t => {
   const f = makeRepo(t);
-  const io = { spawn: recorded().spawn };
-  f.git(f.add('own'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const rec = recorded();
+  const io = { spawn: rec.spawn };
+  const own = f.add('own');
+  f.git(own, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const tip = full(f, own);
   const env = f.add('env');
   f.git(env, 'commit', '-q', '--allow-empty', '-m', 'only here, env');
   writeFileSync(join(f.root, '.git', 'info', 'exclude'), '.env\n');
   writeFileSync(join(env, '.env'), 'x');
   const plain = ytagOf(f.run(['show'], io).out, 'own');
+  assert.ok(plain);
+  assert.equal(f.run(['remove', '--recoverable', '--yes', plain], io).lines.at(-1), 'RESULT: removed 0 left 0 changed 1');
   const s = f.run(['show', '--recoverable'], io);
   assert.match(block(s.out, 'env'), /^ {2}kept: holds ignored files, which are not in git$/m, s.out);
-  const tag = ytagOf(s.out, 'own');
-  assert.ok(plain && tag && tag !== plain, s.out);
-  assert.equal(f.run(['remove', '--recoverable', '--yes', plain], io).lines.at(-1), 'RESULT: removed 0 left 0 changed 1');
-  const rm = f.run(['remove', '--recoverable', '--yes', tag], io);
+  assert.match(block(s.out, 'own'), /^ {2}branch own stays with its 1 commits, found nowhere else$/m, s.out);
+  undoArgs(block(s.out, 'own'));
+  const rm = f.run(['remove', '--recoverable', '--yes', String(ytagOf(s.out, 'own'))], io);
   assert.match(rm.out, /^worktree own: removed; branch own kept with 1 commits$/m, rm.out);
-  assert.ok(branches(f).includes('own') && existsSync(env));
+  assert.equal(calls(rec, '--force').length, 0);
+  assert.equal(f.git(f.root, 'rev-parse', 'refs/heads/own'), tip);
+  f.git(f.root, ...undoArgs(rm.out));
+  assert.ok(existsSync(own) && existsSync(env));
 });
 
 // PACT-494 C6
@@ -3310,6 +3358,19 @@ test('PACT-36 C6: a jobs folder or job folder that is a link, or a state.json th
   assert.equal(hs.of('rm').length, 0);
 });
 
+// PACT-494 C7
+test('PACT-494 C7: where the branch stays by rule, for its commits or as the default branch, show says the session stays, and remove leaves it', t => {
+  const f = makeRepo(t);
+  f.git(withJob(f, 'stays', J1), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  withJob(f, 'master', J2);
+  const s = sessionIo(t, f);
+  const { shown, r } = showThen(f, s);
+  for (const name of ['stays', 'master']) assert.match(block(shown.out, name), /^ {2}its session stays in the list: its branch is still there$/m, shown.out);
+  assert.match(r.out, /^worktree stays: removed; branch stays kept with 1 commits\n {2}undo, .*\n {2}session stays in the list: its branch is still there$/m, r.out);
+  assert.match(r.out, /^SESSIONS: taken off 0 stayed 2$/m, r.out);
+  assert.equal(s.of('rm').length, 0, r.out);
+});
+
 // PACT-36 C13
 test('PACT-36 C13: a branch still there keeps the session: one branch -d kept, or a gone worktree\'s branch; a gone worktree\'s job naming no branch stays too', t => {
   const f = makeRepo(t);
@@ -3320,15 +3381,6 @@ test('PACT-36 C13: a branch still there keeps the session: one branch -d kept, o
   assert.match(r.out, /^worktree kept1: removed\n {2}session stays in the list: its branch is still there$/m, r.out);
   assert.equal(s.of('rm').length, 0, r.out);
   assert.match(r.out, /^SESSIONS: taken off 0 stayed 1$/m, r.out);
-
-  // PACT-494 C7: a branch that stays by rule keeps the session, and show says so before the yes.
-  const k = makeRepo(t);
-  k.git(withJob(k, 'stays', J1), 'commit', '-q', '--allow-empty', '-m', 'only here');
-  const ks = sessionIo(t, k);
-  const kr = showThen(k, ks);
-  assert.match(block(kr.shown.out, 'stays'), /^ {2}its session stays in the list: its branch is still there$/m, kr.shown.out);
-  assert.match(kr.r.out, /^worktree stays: removed; branch stays kept with 1 commits\n {2}undo, .*\n {2}session stays in the list: its branch is still there$/m, kr.r.out);
-  assert.equal(ks.of('rm').length, 0, kr.r.out);
 
   const g = makeRepo(t);
   g.git(g.root, 'branch', 'ahead');
@@ -3581,9 +3633,8 @@ test('PACT-175 C5, C7: --recoverable, in use and commits found nowhere else on i
   assert.match(block(r.out, 'rec'), /^ {2}kept: a filter program could run$/m, r.out);
   const used = f.run(['show'], { cwd: busy });
   assert.equal(block(used.out, 'busy'), '  kept: in use\n', used.out);
-  assert.match(block(used.out, 'ahead'), new RegExp(`^${SETTLED}$`, 'm'), used.out);
-  assert.doesNotMatch(block(used.out, 'ahead'), /^ {2}tag /m, 'no yes tag');
-  assert.equal(otagOf(used.out, 'ahead'), undefined, 'no override tag');
+  assert.match(block(used.out, 'ahead'), /^ {2}kept: holds a submodule, and its branch holds commits found nowhere else$/m, used.out);
+  assert.doesNotMatch(block(used.out, 'ahead'), /tag /, 'no tag of either kind');
 });
 
 // PACT-175 C3: B12 to B19
@@ -4081,6 +4132,18 @@ test('PACT-267 C9: with --recoverable a stranded branch needs a tag from a --rec
   f.git(f.root, 'config', 'filter.x.clean', 'cat');
   assert.match(stranded(f.run(['show', '--recoverable'], { spawn: recorded().spawn }).out, 'worktree-a'), /\n {2}kept: a filter program could run\n$/);
   assert.ok(branches(f).includes('worktree-a'));
+});
+
+// PACT-494
+test('PACT-494: past the sample, show counts the removable worktrees whose ignored files would go', t => {
+  const f = makeRepo(t);
+  writeFileSync(join(f.root, '.git', 'info', 'exclude'), '.env\n');
+  for (let i = 1; i <= cleaner.SHOWN_SAMPLE + 2; i += 1) {
+    const w = f.add(`w${i}`);
+    if (i !== cleaner.SHOWN_SAMPLE + 1) writeFileSync(join(w, '.env'), 'x');
+  }
+  const s = f.run(['show']);
+  assert.ok(s.lines.includes('and 2 more removable, 1 with ignored files that go with the folder: the list names them'), s.out);
 });
 
 // PACT-272 C1, C2, C3, C4, C5

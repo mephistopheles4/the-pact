@@ -79,7 +79,7 @@ The ask rule on the override matches any text that holds `cleaner.mjs` or `clean
   When candidates exist, `show` opens with a `SUMMARY:` line giving counts by
   kind (removable, kept with reasons, needs override), prints every kept and
   override block in full, and prints a sample of at most 5 removable blocks
-  (`and <N> more removable` when capped). It writes the complete list of blocks,
+  (`and <N> more removable` when capped, with how many of those hold ignored files). It writes the complete list of blocks,
   override pairs and tags to a per-repo file under the home folder
   (`~/.pact-cleaner-show-<12-hex>.txt`, mode `0600`, refusing symlinks) and
   prints `LIST: ~/.pact-cleaner-show-<12-hex>.txt`. When more than 5 removable
@@ -252,12 +252,16 @@ adds the worktree again.
   lock that is not a stopped session's), it has no yes tag and needs the
   override.
 - **With a submodule, edits git is told not to check, or a failed override
-  read,** it has no tag of either kind.
+  read,** it is kept with no tag, and the block says why. For a submodule, push
+  the branch, then run `show` again.
+- **With a finished session in it,** `remove` stops the session, then reads the
+  folder once more, and leaves it if anything changed.
 - **With `--recoverable`** it goes the same way: the flag keeps a worktree with
   ignored files, so the undo line restores all but the worktree's own reflog,
   refs and config.
 - **What the cleaner can't see:** a live Codex or Antigravity session in the
-  folder. A yes takes a clean folder from under it, ignored files included.
+  folder, or a Claude Code session in WSL or a container. A yes takes a clean
+  folder from under it, ignored files included.
 
 The branch needs nothing more. When its name starts with `worktree-`, later
 runs list it as a [stranded branch](#the-branch), kept and with no tag, so there is

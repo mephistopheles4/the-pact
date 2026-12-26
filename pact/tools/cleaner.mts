@@ -55,6 +55,7 @@
 // Commits found nowhere else on a branch (PACT-494) stay on it: the branch is
 // never deleted. A yes takes the folder, unless a soft risk (below), a
 // submodule, an edit git is told not to check or a failed read is there too.
+// After it stops a session there, remove reads the folder once more.
 //
 // The override (#523) is the one way past a refusal to remove a worktree, but
 // for settled submodules (below). A soft risk (changed or untracked files, a
@@ -1010,6 +1011,7 @@ const UNSEEN = 'a submodule folder holds files git does not see';
 const READ_FAILED = 'a read failed, so it is kept';
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
+const SUBMODULE_COMMITS = 'holds a submodule, and its branch holds commits found nowhere else';
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
 // Why a worktree holding submodules is not settled (PACT-175): the first check that fails.
 const NS_LOCKED = 'it is locked, and not by a stopped session';
@@ -1818,8 +1820,19 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
       };
       item.overrideTag = overrideTagOf(item);
       // With commits found nowhere else, a yes takes only a folder whose override read found nothing (PACT-494).
-      const { submodules, failed, hidden } = item.risk;
-      item.tag = unpushed && (item.overrideTag || submodules || failed || hidden.length) ? null : tagOf(item.facts);
+      if (unpushed && !item.overrideTag) {
+        const { submodules, failed, hidden } = item.risk;
+        if (failed) item.keep = READ_FAILED;
+        else if (hidden.length) {
+          item.keep = HIDES;
+          item.keepLists = [['files git does not check for edits', hidden]];
+        } else if (submodules) {
+          item.keep = SUBMODULE_COMMITS;
+          item.note = 'push the branch, then run show again';
+          item.keepLists = [['submodules', index.filter(e => e.mode === '160000').map(e => e.path)]];
+        }
+      }
+      item.tag = item.keep || (unpushed && item.overrideTag) ? null : tagOf(item.facts);
     } catch (e) {
       // With the flag, or in a partial clone, where no call fetches a missing object (PACT-350), one worktree's failing
       // read keeps that worktree alone.
@@ -1942,7 +1955,7 @@ export function blockLines(item) {
     shown[0] = shown[0].slice(0, -1);
     out.push(...shown);
   }
-  if (over || (item.tag && commitsStay)) out.push(undoLine(f, { files, stays: Boolean(f.branchKept) }));
+  if (over || commitsStay) out.push(undoLine(f, { files, stays: Boolean(f.branchKept) }));
   if (item.tag) out.push(over ? `  tag ${item.tag}: a yes alone leaves it, git refuses` : `  tag ${item.tag}`);
   if (over) out.push(`  override tag ${over}${files ? ` (deletes ${changed.length} changed, ${untracked.length} untracked)` : ''}: pass it as --override ${f.folder}=${over}, a step kept for the owner, only on the owner's own words in chat`);
   return out;
@@ -2083,7 +2096,9 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
   }
   // A settled worktree's last read (PACT-175): --force will skip git's own check, so work written since remove's
   // read, a stopping session's included, leaves the worktree. After a stop, the tag is the one built without the sessions.
-  if (f.submodules && !forced) {
+  // A worktree whose commits are only on its branch is read again too, once its session has stopped: a commit the
+  // session made off the branch meanwhile would go with the folder (PACT-494).
+  if ((f.submodules || (f.unpushed && f.stops)) && !forced) {
     let fresh = null;
     try {
       fresh = reread(item.name);
@@ -2254,6 +2269,8 @@ export function formatShow(items, listFile, prior = null) {
   ];
   const sample = removable.slice(0, SHOWN_SAMPLE);
   const omitted = removable.length - sample.length;
+  // What the cut blocks would have said is lost for good (PACT-494).
+  const losing = removable.slice(SHOWN_SAMPLE).filter(i => i.facts?.ignored.length || i.facts?.submodules?.some(s => s.ignored.length)).length;
   const how = tags.length || over.length ? (over.length ? HOW_TO : HOW_TO.slice(0, 2)) : [];
   const resultLine = `RESULT: shown ${tags.length}${tags.length && omitted === 0 ? ` ${tags.join(',')}` : ''}`;
   if (!items.length) return { lines: [resultLine], fullLines };
@@ -2271,7 +2288,7 @@ export function formatShow(items, listFile, prior = null) {
     ...kept.flatMap(blockLines),
     ...over.flatMap(blockLines),
     ...sample.flatMap(blockLines),
-    ...(omitted > 0 ? [`and ${omitted} more removable`] : []),
+    ...(omitted > 0 ? [`and ${omitted} more removable${losing ? `, ${losing} with ignored files that go with the folder: the list names them` : ''}`] : []),
     `LIST: ~/${basename(listFile)}`,
     ...how,
     resultLine,
