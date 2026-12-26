@@ -1481,7 +1481,8 @@ const climbs = name => name.split('/').some(part => part === '' || part === '.' 
  * entries git is told not to check (`hidden`), every changed and untracked
  * file with no folder collapsed, and one lstat tuple per such name, which are
  * never followed and run no git. A read that fails sets `failed`, which
- * withholds the override tag and nothing else (F6).
+ * withholds the override tag, and the yes tag too when commits are only on
+ * the worktree's branch (F6, PACT-494).
  */
 function overrideRead(git, path, admin, recoverable, lstat, index) {
   const risk = { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] };

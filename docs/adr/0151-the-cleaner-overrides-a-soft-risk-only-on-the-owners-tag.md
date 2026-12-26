@@ -12,7 +12,7 @@ The cleaner passes `git worktree remove --force` at most once for a worktree: he
   - **In use:** the folder would go from under a live process.
   - **A link other than a package link, a `.git` entry below the root, or a pointer that names elsewhere:** the warning can't say what a forced removal would delete or which host it would touch.
   - **Submodule data** (a gitlink in the index, or a `modules` folder in the admin folder): forcing deletes a submodule's repository, which no list names. ADR 0189 takes a settled one another way.
-  - **Edits git is told not to check** (assume-unchanged, skip-worktree): the cleaner can't list what those files hold. This one keeps its yes tag: in the default mode a plain yes removes the worktree and deletes those edits.
+  - **Edits git is told not to check** (assume-unchanged, skip-worktree): the cleaner can't list what those files hold. This one keeps its yes tag, unless its branch holds commits found nowhere else: in the default mode a plain yes removes the worktree and deletes those edits.
   - **A name the cleaner doesn't read, or a read that failed:** it can't safely say what it would delete.
   - **Commits found nowhere else on a detached head:** after the folder goes nothing names them.
   - **Every keep `--recoverable` adds:** the flag asks to keep whatever can't be recovered.
@@ -55,7 +55,8 @@ It will also prompt on any command whose text names those three words in that or
 Where commits stay on a branch, a clean folder goes as a clean, pushed one does. The commits stay, but its ignored files, such as `.env`, go for good, and:
 
 - **No ask rule stands before it.** The rules match `--override` alone, so what is left is the session's own checkpoint and the harness's own approvals. Codex, which refuses an override, treats it as any other command.
-- **It can go from under a session the cleaner can't see:** a live Codex or Antigravity session, a Claude Code session in WSL or a container, or one on another Mac that shares the home folder.
+- **It can go from under a session the cleaner can't see:** a live Codex or Antigravity session, a Claude Code session in WSL or a container, one on another Mac that shares the home folder, or any session whose own folder is elsewhere.
+- **A commit only the worktree's reflog names goes too,** such as one made on a detached head before a switch back to the branch. The undo line says that the reflog isn't restored.
 - **It can stop an idle background session.** One Claude Code marks as finished is stopped first, though it may only be waiting for an answer. `remove` then reads the folder again, and leaves it if anything changed.
 
 ## Left open

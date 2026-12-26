@@ -260,8 +260,9 @@ adds the worktree again.
   ignored files, so the undo line restores all but the worktree's own reflog,
   refs and config.
 - **What the cleaner can't see:** a live Codex or Antigravity session in the
-  folder, or a Claude Code session in WSL or a container. A yes takes a clean
-  folder from under it, ignored files included.
+  folder, a Claude Code session in WSL, a container or on another Mac, or any
+  session whose own folder is elsewhere. A yes takes a clean folder from under
+  it, ignored files included.
 
 The branch needs nothing more. When its name starts with `worktree-`, later
 runs list it as a [stranded branch](#the-branch), kept and with no tag, so there is
@@ -292,10 +293,12 @@ override.
 - **Edits git is told not to check** (an assume-unchanged or skip-worktree
   entry): the cleaner can't list what they hold. The block says `no override:`
   and names the files, since a yes deletes those edits too. The worktree keeps
-  its yes tag but gets no override tag.
+  its yes tag but gets no override tag, unless its branch holds commits found
+  nowhere else: then it is kept with no tag.
 - **A folder or branch name the cleaner doesn't read, or a read that
   failed:** it can't say what it would delete. A failed override read
-  withholds the override tag and nothing else; a plain yes goes on as before.
+  withholds the override tag, and a plain yes goes on as before, unless the
+  branch holds commits found nowhere else.
 - **Commits found nowhere else on a detached head:** no branch would hold
   them after the folder goes.
 - **Every keep `--recoverable` adds.** The flag asks to keep what can't be
