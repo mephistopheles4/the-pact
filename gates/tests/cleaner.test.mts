@@ -686,8 +686,8 @@ test('remove never forces: an untracked file and a lock each leave their worktre
   noPath(f, r.out);
 });
 
-// #438 C6, #523 C5
-test('commits found nowhere else: on a detached head they keep the worktree, on a branch they are a soft risk with an override tag; a commit on another branch is neither', t => {
+// #438 C6, PACT-494 C1, C4
+test('commits found nowhere else: on a detached head they keep the worktree, on a branch they stay with it and a yes takes the folder; a commit on another branch is neither', t => {
   const f = makeRepo(t);
   const own = f.add('own');
   f.git(own, 'commit', '-q', '--allow-empty', '-m', 'only here');
@@ -697,17 +697,16 @@ test('commits found nowhere else: on a detached head they keep the worktree, on 
   f.git(shared, 'commit', '-q', '--allow-empty', '-m', 'also on copy');
   f.git(f.root, 'branch', 'copy', 'shared');
   const r = f.run(['show']);
-  // #523 (C6 included): on a branch they are soft, an override's warning and no yes tag; on a detached head they stay kept.
-  assert.doesNotMatch(block(r.out, 'own'), /kept:|^ {2}tag /m, r.out);
-  assert.match(block(r.out, 'own'), /^ {2}WARNING: the override removes the folder; branch own keeps its 1 commits$/m, r.out);
+  assert.match(block(r.out, 'own'), /^ {2}branch own stays with its 1 commits, found nowhere else$/m, r.out);
+  assert.match(block(r.out, 'own'), /^ {2}tag [0-9a-f]{10}$/m, r.out);
   assert.equal(block(r.out, 'det'), '  kept: commits found nowhere else\n', r.out);
   assert.match(block(r.out, 'shared'), /^ {2}tag [0-9a-f]{10}$/m, r.out);
   // PACT-267 C2: git keeps a branch unmerged into HEAD and no remote holds it: the worktree counts as removed, and the line says why the branch stays.
   const rm = f.run(['remove', '--yes', tagsOf(r.out).join(',')]);
   assert.match(rm.out, /^worktree shared: removed; branch shared kept: it holds commits on no remote, and git does not count it as merged$/m, rm.out);
-  assert.equal(rm.lines.at(-1), 'RESULT: removed 1 left 0 changed 0', rm.out);
+  assert.equal(rm.lines.at(-1), 'RESULT: removed 2 left 0 changed 0', rm.out);
   assert.equal(rm.code, 0, rm.out);
-  assert.ok(existsSync(own) && existsSync(det) && !existsSync(shared));
+  assert.ok(!existsSync(own) && existsSync(det) && !existsSync(shared));
   assert.ok(branches(f).includes('own') && branches(f).includes('shared'));
 });
 
@@ -1874,32 +1873,103 @@ test('#523 C4: a lock that is not a stopped session\'s is lifted by an override,
   assert.ok(existsSync(h.wt('t')));
 });
 
-// #523 C5
-test('#523 C5: commits found nowhere else, on a branch, are soft: a warning and an override tag, a plain removal, the branch left', t => {
+// PACT-494 C1, C2
+test('PACT-494 C1, C2: a clean worktree whose commits stay on its branch goes on a yes: no force, no branch command, the branch where it was, and an undo that works', t => {
   const f = makeRepo(t);
   const own = f.add('own');
   f.git(own, 'commit', '-q', '--allow-empty', '-m', 'only here');
   const tip = full(f, own);
+  const undo = new RegExp(`^ {2}undo, from the repository root: git worktree add \\.claude/worktrees/own own \\(it was at ${tip}\\); not restored: ignored files, the worktree's reflog, refs and config$`, 'm');
   const s = f.run(['show']);
   const b = block(s.out, 'own');
-  assert.doesNotMatch(b, /kept:/, s.out);
-  assert.equal(ytagOf(s.out, 'own'), undefined, 'no yes tag');
-  assert.match(b, /^ {2}WARNING: the override removes the folder; branch own keeps its 1 commits$/m, s.out);
-  assert.match(b, new RegExp(`^ {2}undo, from the repository root: git worktree add \\.claude/worktrees/own own \\(it was at ${tip}\\); not restored: ignored files, the worktree's reflog, refs and config$`, 'm'), s.out);
-  const o = otagOf(s.out, 'own');
-  assert.ok(o, s.out);
+  assert.match(s.lines[0], /^SUMMARY: 1 removable, 0 kept, 0 needs override$/, s.out);
+  assert.doesNotMatch(b, /kept:|WARNING/, s.out);
+  assert.equal(otagOf(s.out, 'own'), undefined, 'no override tag');
+  assert.match(b, /^ {2}branch own stays with its 1 commits, found nowhere else$/m, s.out);
+  assert.match(b, undo, s.out);
   const rec = recording();
-  const rm = f.run(['remove', '--override', `own=${o}`], { spawn: rec.spawn });
+  const rm = f.run(['remove', '--yes', ytagOf(s.out, 'own')], { spawn: rec.spawn });
   assert.equal(rm.code, 0, rm.out);
-  assert.match(rm.out, /^worktree own: removed, overridden: branch own kept with 1 commits$/m, rm.out);
+  assert.match(rm.out, /^worktree own: removed; branch own kept with 1 commits$/m, rm.out);
+  assert.match(rm.out, undo, rm.out);
   assert.ok(!existsSync(own));
-  assert.equal(rec.calls.filter(c => c.args.includes('branch')).length, 0, 'no branch -d');
-  assert.equal(rec.calls.filter(c => c.args.includes('--force')).length, 0);
+  for (const word of ['branch', 'update-ref', '--force']) assert.equal(calls(rec, word).length, 0, word);
   assert.equal(f.git(f.root, 'rev-parse', 'refs/heads/own'), tip);
   f.git(f.root, ...undoArgs(rm.out));
-  assert.ok(existsSync(own));
+  assert.equal(full(f, own), tip);
+});
 
-  // A branch -d that fails after a lock-only override prints the <branch> form.
+// PACT-494 C3
+test('PACT-494 C3: commits on a branch with a changed file, an untracked file or another lock get no yes tag and still need the override', t => {
+  const f = makeRepo(t);
+  const soft: Record<string, (w: string) => void> = {
+    changed: w => writeFileSync(join(w, 'a.txt'), 'changed\n'),
+    untracked: w => writeFileSync(join(w, 'new.txt'), 'x'),
+    locked: () => sessionLock(f, 'locked', 'mine'),
+  };
+  for (const [name, make] of Object.entries(soft)) {
+    const w = f.add(name);
+    f.git(w, 'commit', '-q', '--allow-empty', '-m', `only here, ${name}`);
+    make(w);
+  }
+  const s = f.run(['show']);
+  for (const name of Object.keys(soft)) {
+    assert.equal(ytagOf(s.out, name), undefined, `${name}: no yes tag: ${s.out}`);
+    assert.ok(otagOf(s.out, name), `${name}: ${s.out}`);
+    assert.match(block(s.out, name), new RegExp(`^ {2}WARNING: the override removes the folder; branch ${name} keeps its 1 commits$`, 'm'), s.out);
+  }
+  const rm = f.run(['remove', '--override', Object.keys(soft).map(n => `${n}=${otagOf(s.out, n)}`).join(',')]);
+  assert.equal(rm.code, 0, rm.out);
+  assert.match(rm.out, /^worktree locked: removed, overridden: lock removed, branch locked kept with 1 commits$/m, rm.out);
+  for (const name of Object.keys(soft)) assert.ok(branches(f).includes(name), name);
+});
+
+// PACT-494 C4
+test('PACT-494 C4: commits on a branch with an edit git is told not to check get no tag of either kind', t => {
+  const f = makeRepo(t);
+  const w = f.add('hides');
+  f.git(w, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  f.git(w, 'update-index', '--assume-unchanged', 'a.txt');
+  const s = f.run(['show']);
+  assert.match(block(s.out, 'hides'), /^ {2}branch hides stays with its 1 commits, found nowhere else$/m, s.out);
+  assert.equal(ytagOf(s.out, 'hides'), undefined, s.out);
+  assert.equal(otagOf(s.out, 'hides'), undefined, s.out);
+});
+
+// PACT-494 C5
+test('PACT-494 C5: with --recoverable such a worktree goes on a yes from a --recoverable show alone, and an ignored file still keeps it', t => {
+  const f = makeRepo(t);
+  const io = { spawn: recorded().spawn };
+  f.git(f.add('own'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const env = f.add('env');
+  f.git(env, 'commit', '-q', '--allow-empty', '-m', 'only here, env');
+  writeFileSync(join(f.root, '.git', 'info', 'exclude'), '.env\n');
+  writeFileSync(join(env, '.env'), 'x');
+  const plain = ytagOf(f.run(['show'], io).out, 'own');
+  const s = f.run(['show', '--recoverable'], io);
+  assert.match(block(s.out, 'env'), /^ {2}kept: holds ignored files, which are not in git$/m, s.out);
+  const tag = ytagOf(s.out, 'own');
+  assert.ok(plain && tag && tag !== plain, s.out);
+  assert.equal(f.run(['remove', '--recoverable', '--yes', plain], io).lines.at(-1), 'RESULT: removed 0 left 0 changed 1');
+  const rm = f.run(['remove', '--recoverable', '--yes', tag], io);
+  assert.match(rm.out, /^worktree own: removed; branch own kept with 1 commits$/m, rm.out);
+  assert.ok(branches(f).includes('own') && existsSync(env));
+});
+
+// PACT-494 C6
+test('PACT-494 C6: a commit made after show makes the yes stale, and the worktree stays', t => {
+  const f = makeRepo(t);
+  const own = f.add('own');
+  f.git(own, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const tag = ytagOf(f.run(['show']).out, 'own');
+  assert.ok(tag);
+  f.git(own, 'commit', '-q', '--allow-empty', '-m', 'one more');
+  assert.equal(f.run(['remove', '--yes', tag]).lines.at(-1), 'RESULT: removed 0 left 0 changed 1');
+  assert.ok(existsSync(own));
+});
+
+// #523 C5
+test('#523 C5: a branch -d that fails after a lock-only override leaves the branch, and the undo line adds the worktree on it', t => {
   const g = makeRepo(t);
   g.add('lk');
   sessionLock(g, 'lk', 'mine');
@@ -2050,10 +2120,11 @@ test('#523 C11: the usage faults of --override', t => {
 });
 
 // #523 C12
-test('#523 C12: --recoverable keeps changed files with no override tag; commits found nowhere else still get one; a plain tag is stale', t => {
+test('#523 C12: --recoverable keeps changed files with no override tag; a lock with commits found nowhere else still gets one; a plain tag is stale', t => {
   const f = makeRepo(t);
   writeFileSync(join(f.add('dirty'), 'new.txt'), 'x');
   f.git(f.add('own'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  sessionLock(f, 'own', 'mine');
   const plain = f.run(['show'], { spawn: recorded().spawn });
   const oldOwn = otagOf(plain.out, 'own');
   assert.ok(oldOwn && otagOf(plain.out, 'dirty'));
@@ -2074,6 +2145,7 @@ test('#523 C13: the argv of every call in an override run: the pins everywhere, 
   f.add('lk');
   sessionLock(f, 'lk', 'mine');
   f.git(f.add('own'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  sessionLock(f, 'own', 'mine');
   const rec = recording();
   const s = f.run(['show'], { spawn: rec.spawn });
   const pairs = ['busy', 'lk', 'own'].map(n => `${n}=${otagOf(s.out, n)}`).join(',');
@@ -2109,6 +2181,7 @@ function assertNoBanned(calls, note) {
 test('#523 C14: show with only override tags still prints the how-to, and RESULT counts yes tags only', t => {
   const f = makeRepo(t);
   f.git(f.add('own'), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  sessionLock(f, 'own', 'mine');
   const r = f.run(['show']);
   assert.equal(r.lines.at(-1), 'RESULT: shown 0');
   assert.deepEqual(r.lines.slice(-4, -1), HOW_TO_LINES);
@@ -3248,6 +3321,15 @@ test('PACT-36 C13: a branch still there keeps the session: one branch -d kept, o
   assert.equal(s.of('rm').length, 0, r.out);
   assert.match(r.out, /^SESSIONS: taken off 0 stayed 1$/m, r.out);
 
+  // PACT-494 C7: a branch that stays by rule keeps the session, and show says so before the yes.
+  const k = makeRepo(t);
+  k.git(withJob(k, 'stays', J1), 'commit', '-q', '--allow-empty', '-m', 'only here');
+  const ks = sessionIo(t, k);
+  const kr = showThen(k, ks);
+  assert.match(block(kr.shown.out, 'stays'), /^ {2}its session stays in the list: its branch is still there$/m, kr.shown.out);
+  assert.match(kr.r.out, /^worktree stays: removed; branch stays kept with 1 commits\n {2}undo, .*\n {2}session stays in the list: its branch is still there$/m, kr.r.out);
+  assert.equal(ks.of('rm').length, 0, kr.r.out);
+
   const g = makeRepo(t);
   g.git(g.root, 'branch', 'ahead');
   plantJob(g, J1, { worktreePath: g.wt('ahead'), worktreeBranch: 'ahead' });
@@ -3500,7 +3582,8 @@ test('PACT-175 C5, C7: --recoverable, in use and commits found nowhere else on i
   const used = f.run(['show'], { cwd: busy });
   assert.equal(block(used.out, 'busy'), '  kept: in use\n', used.out);
   assert.match(block(used.out, 'ahead'), new RegExp(`^${SETTLED}$`, 'm'), used.out);
-  assert.doesNotMatch(block(used.out, 'ahead'), /^ {2}tag /m, 'commits found nowhere else on a branch: no yes tag');
+  assert.doesNotMatch(block(used.out, 'ahead'), /^ {2}tag /m, 'no yes tag');
+  assert.equal(otagOf(used.out, 'ahead'), undefined, 'no override tag');
 });
 
 // PACT-175 C3: B12 to B19

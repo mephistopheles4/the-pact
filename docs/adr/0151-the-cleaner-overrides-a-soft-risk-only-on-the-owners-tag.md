@@ -6,7 +6,8 @@ The cleaner passes `git worktree remove --force` at most once for a worktree: he
 
 ## What it covers
 
-- **Soft risks,** each with an override tag: changed or untracked files; commits found nowhere else, on a branch; a lock that is not a stopped session's.
+- **Soft risks,** each with an override tag: changed or untracked files; a lock that is not a stopped session's.
+- **Not a risk: commits found nowhere else, on a branch.** The removal takes only the folder, and the branch stays with every commit, so a yes is enough when nothing else is in the way. `show` and `remove` both print the undo command. With a soft risk beside them the worktree needs the override; with a submodule, edits git is told not to check or a failed read, it gets no tag at all. `--recoverable` allows this kind too, since the flag already keeps ignored files and the undo command restores the rest.
 - **Hard keeps,** which get no override tag, for the reason given:
   - **In use:** the folder would go from under a live process.
   - **A link other than a package link, a `.git` entry below the root, or a pointer that names elsewhere:** the warning can't say what a forced removal would delete or which host it would touch.
@@ -49,6 +50,10 @@ The list is not complete. The threat model counts an explicit ask rule as holdin
 
 It will also prompt on any command whose text names those three words in that order, a commit message for example. That is accepted: in an ask rule a match it shouldn't make only prompts.
 
+## What it costs
+
+The cleaner can't see a live Codex or Antigravity session, or one on another Mac that shares the home folder. Commits found nowhere else don't stop a yes there: a clean folder can go from under such a session, with its ignored files, such as `.env`, as a clean, pushed one can. The commits stay on the branch.
+
 ## Left open
 
 - **No ask rule behind a `settings.json` that is not strict JSON.** The cleaner does not check at run time that the rules are installed.
@@ -65,3 +70,4 @@ An installer from before the override leaves the two rules in `settings.json`, w
 - **2026-11-26.** PACT-105 dropped the check, right before the forced call, that the folder was no link and was still the one read ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
 - **2026-12-05.** PACT-175: a worktree whose submodules are settled is forced with no override.
 - **2026-12-23.** PACT-407 rewrote the page to say what holds. It still said the cleaner never forces but on an override, and counted `bypassPermissions` among the ask rule's misses, which the threat model doesn't. The file is renamed to match.
+- **2026-12-26.** PACT-494: commits found nowhere else on a branch were a soft risk until then. The owner had said yes to every such removal, and nothing was lost by them.
