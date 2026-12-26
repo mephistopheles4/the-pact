@@ -48,7 +48,8 @@ or push commits, as the table in the rules file's "Where to go next" says.
   signature line, which is added for you; where no tool adds it, write the
   signature line yourself as the body's last line. It never holds the words
   "owner decision": the edit checks would refuse every later edit. Find it among
-  the comments your gh login wrote, read as JSON, holding the whole line
+  the comments any of my pinned agent apps wrote (with none pinned, your gh
+  login), read as JSON, holding the whole line
   `Signed: status-<n>` outside a fence or quote. None: post it. One: edit it,
   from its body and the round comments read just before, writing a `body_file`
   with no signature line, which is added for you; leave out any old `Edited:`
@@ -165,7 +166,7 @@ when no other row answers the sentence.
   - When my words trip the content scan or hold a personal detail, leave that span out of the
     passage as `[left out]` and tell me in chat what you left out.
 - **The poster.** When your rules file says to post through the poster: post
-  to GitHub, or edit what you posted, with
+  to GitHub, or edit what you or another of my pinned agent apps posted, with
   `node ~/.pact/tools/poster.mjs <surface> --post <file>` in a POSIX
   shell, or `node "$HOME/.pact/tools/poster.mjs" <surface> --post <file>`
   in PowerShell (in Antigravity, use the literal tool path from your rules file); `schema` in place of the surface prints the fields and the
@@ -188,13 +189,18 @@ when no other row answers the sentence.
   then refuses the edit if the item changed since. An edit rebuilds `quote`, each `offer` in it and `intent` from the posted
   item, never from a kept file, and never removes text, except the status
   comment's old `Edited:` lines. On any other item, old `Edited:` lines go at
-  the end of your `body_file`: the poster doesn't carry them. A pull request body
-  posted unsigned can't be edited through the poster: write only the changed
-  line to a file, run an `issue-comment` post of kind `note` on `<the issue it works on>` with that
-  file as its `body_file` and `--dry-run`
-  after the read before posting, and give me the line in chat to type
-  on GitHub myself; never put a fix in the squash message, and never edit the
-  body with plain `gh`. Delete both files
+  the end of your `body_file`: the poster doesn't carry them. An item one of
+  my pinned apps posted unsigned, such as a pull request body, needs its
+  signature line before the poster can edit it. Add it yourself: read the body
+  to a file right before you send it, add only a blank line and
+  `Signed: <signer>` at its end, after closing a code fence it leaves open, send it
+  back through `gh app-auth exec` (`gh pr edit <n> -R <owner>/<repo>
+  --body-file <file>` for a pull request), then make the fix through the
+  poster. Text someone added by hand below
+  my words goes above `## Why this exists` the same way, with nothing else
+  changed. For an item my own account posted, post a new comment.
+  Never put a fix in the squash message, and never make the fix itself with
+  `gh`. Delete the post's files
   once its post ends, whatever the result (verified, failed, unverified,
   mismatch or unavailable), after a failed post or edit once you have checked whether
   it landed and sent it again if its `NEXT:` line says to, or once you drop it; keep one refused for a lens
@@ -213,6 +219,6 @@ when no other row answers the sentence.
   set each post's `as` to the app's bot login (`<slug>[bot]`). Assigning runs through
   `gh app-auth exec --repo github.com/<owner>/<repo> "--" gh issue/pr edit <n> -R <owner>/<repo> --add-assignee <owner>`
   (naming my login explicitly, because `@me` resolves to the app and apps can't be assigned).
-  The status comment is the one your posting identity wrote; an older one
+  The status comment is the one any of my pinned apps wrote; an older one
   by my account stays as it is. A tier or triage label you apply through the app
   doesn't count: my confirmation sets the tier, and you log it as a checkpoint.

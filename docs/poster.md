@@ -304,7 +304,8 @@ entities and no look-alike letters.
 
 ### Edits
 
-An edit replaces the body of something the poster's login posted, and nothing
+An edit replaces the body of something the poster's login posted, or, [with an
+app pinned](poster-app.md), another of the owner's pinned apps, and nothing
 else: no title, label or state. A review's body can't be edited. Read the
 item's current body and its time in one call, with
 `gh api repos/<owner>/<name>/<path> --jq '{body, updated_at}'`, where the path is
@@ -363,15 +364,17 @@ one of two places. The poster tries the old one first:
 
 A line added by hand below the signature, or between it and the read-back,
 hides a block at the bottom from the poster. Every edit of such an item is
-refused `edit/ask item`, since it would drop the owner's words: the owner moves
-the added line above `## Why this exists` on GitHub first.
+refused `edit/ask item`, since it would drop the owner's words: move the
+added line above `## Why this exists` first. A session does that through
+`gh app-auth exec` when one of the owner's pinned apps wrote the item; when the
+owner's account did, it posts a comment instead.
 
 An edit always writes the block at the bottom, so editing an older post moves
 it there and adds the labels. An edit of an ask item carries
 the `quote` and `intent` the item holds, and the poster checks that they match
 the item's own, byte for byte (`edit/ask`): a posted quote can't be changed
-through the poster. An older post has no `offer`, and an edit can't add one: the
-owner adds it by hand, or a session comments. A session rebuilds `quote` and `intent` from the posted
+through the poster. An older post has no `offer`, and an edit can't add one: a
+session comments. A session rebuilds `quote` and `intent` from the posted
 item, never from a kept file. A `status` edit and an item that isn't an ask
 item carry neither, and a `quote` or `intent` on them is refused
 `post/field`.
@@ -379,8 +382,7 @@ item carry neither, and a `quote` or `intent` on them is refused
 **An older ask-shaped item is not an ask item.** A body written before the
 switch that opens `## The ask` but has no read-back line, and no `Skipped: ` reason under the heading,
 fails the strict test, so an edit replaces it whole and its ask can't be
-carried over. Don't edit one through the poster: post a comment, or ask the
-owner to edit it by hand.
+carried over. Don't edit one through the poster: post a comment.
 
 An edit may move an ask item's read-back from `pending` to `confirmed` or to
 `corrected`, and no other move (`edit/status`). Such a **read-back edit** gives
@@ -567,7 +569,7 @@ nothing sent.
 | `file/bom` | The file starts with a byte-order mark |
 | `file/empty` | The post file or the body file is empty |
 | `text/body-length` | The `body_file` text, or the whole rendered body, is over 65,536 characters |
-| `edit/author` | The item's author isn't the `gh` login |
+| `edit/author` | The item's author isn't the `gh` login or, [with an app pinned](poster-app.md), one of the owner's pinned apps |
 | `edit/target` | The item isn't where the post says, or is a pull request read as an issue, or a thread's first comment |
 | `edit/changed` | `read_at` is given and isn't the item's `updated_at` |
 | `edit/unsigned` | The item or the rendered body has no signature line for `signer`, or has one for another label |
@@ -658,7 +660,7 @@ source; no test holds them.
   the session said the owner said.
 - **A misquote or a leaked span, once posted.** A posted quote can't be changed
   through the poster: an edit of an ask item must keep its quote and read-back
-  (or skip reason) as they are. The owner edits or deletes it by hand, GitHub's history keeps the
+  (or skip reason) as they are. A session posts the right words as a new comment, and the old ones are the owner's to edit or delete. GitHub's history keeps the
   old text, and a later session's edit carries the quote as the item now holds
   it.
 - **An older ask-shaped item.** One that opens `## The ask` but has no read-back

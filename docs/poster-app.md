@@ -38,8 +38,13 @@ home folder the account goes by stops the run (`pin/check`, `pin/elsewhere`).
 - **Reads stay yours.** The repo read, the item an edit reads, a tracker comment
   and every read-back run on your `gh` login, through the recorded gh, with the
   token variables stripped.
-- **Which login each check compares.** `as`, `edit/author` and the read-back's
-  author are the bot. `post/tracker` compares with the pin's person, else its owner, so
+- **An edit takes any pinned app's item.** `edit/author` passes an item the bot
+  wrote, or one whose author has the login and the account id of another app in
+  the pin. An item by the owner, by anyone else, or by an app that isn't pinned
+  is refused. The read-back expects the item's own author, which an edit doesn't
+  change ([ADR 0244](adr/0244-any-of-the-owners-apps-edits-what-another-posted.md)).
+- **Which login each check compares.** `as` and a new post's read-back author are
+  the bot. `post/tracker` compares with the pin's person, else its owner, so
   a tracker comment the app wrote is refused when quoted as the owner's.
 - **With a person pinned,** where [an organization owns the
   app](agent-identity.md#an-organizations-app), `post/tracker` and
