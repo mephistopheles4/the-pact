@@ -388,13 +388,121 @@ test('PACT-104: a failed config check for the picked app sends nothing, and fall
   assert.equal(s.gh.writes().length, 0);
 });
 
-// PACT-104 C6: an item one app wrote can't be edited as another
-test('PACT-104: an edit as the codex bot of a comment the claude bot wrote is refused edit/author, and nothing is sent', async t => {
-  const item = `A part.\n\nSigned: ${LABEL}\n`;
-  const { s, bot } = pinnedAs(t, 'codex', { items: { [`repos/${TARGET}/issues/comments/9001`]: { id: 9001, body: item, user: { login: OTHER_CLAUDE.bot_login }, issue_url: `${API}/issues/5` } } });
-  const r = await run(t, s, 'issue-comment-edit', { issue: 5, comment: 9001 }, { as: bot });
-  assert.ok(refusedBy(r, 'edit/author', 'item'), text(r));
-  assert.equal(s.gh.writes().length, 0);
+// ---------------------------------------------------------------- PACT-493: one pinned app edits what another posted
+
+const THREE = Object.fromEntries(['claude', 'codex', 'antigravity'].map((p, i) => [p, { ...appEntry(p, 2000011 + i), bot_id: 3000011 + i }]));
+const accountOf = provider => ({ login: THREE[provider].bot_login, id: THREE[provider].bot_id });
+const SIGNED_ITEM = `A part.\n\nSigned: ${LABEL}\n`;
+/** Each edit surface: the item it edits, by API path, and the fields that name it. */
+const EDITED = {
+  'issue-edit': { path: 'issues/5', item: { number: 5 }, doc: { issue: 5 } },
+  'pull-request-edit': { path: 'pulls/7', item: { number: 7 }, doc: { pr: 7 } },
+  'issue-comment-edit': { path: 'issues/comments/9001', item: { id: 9001, issue_url: `${API}/issues/5` }, doc: { issue: 5, comment: 9001 } },
+  'review-thread-reply-edit': { path: 'pulls/comments/55', item: { id: 55, in_reply_to_id: 54, pull_request_url: `${API}/pulls/7` }, doc: { pr: 7, comment: 55 } },
+};
+/** The three apps pinned, and one item of `surface` that `user` wrote. */
+function threeApps(t, surface, user, item = {}, pin = pinText(THREE)) {
+  const e = EDITED[surface];
+  const path = `repos/${TARGET}/${e.path}`;
+  return { s: setup(t, { home: makeHome(t, { apps: THREE, pin }), gh: { items: { [path]: { ...e.item, body: SIGNED_ITEM, user, ...item } } } }), path, doc: e.doc };
+}
+
+// PACT-493 C1: the read-back runs here with the item's writer and its editor different
+test('PACT-493: each pinned app edits an item each other one wrote, on every edit surface, as itself', async t => {
+  for (const surface of Object.keys(EDITED)) {
+    for (const writer of Object.keys(THREE)) {
+      for (const editor of Object.keys(THREE).filter(p => p !== writer)) {
+        const { s, path, doc } = threeApps(t, surface, accountOf(writer));
+        const as = THREE[editor].bot_login;
+        const r = await run(t, s, surface, doc, { as });
+        const what = `${surface}, ${editor} on ${writer}'s: ${text(r)}`;
+        assert.equal(r.code, 0, what);
+        assert.ok(last(r).startsWith(`RESULT: verified ${surface} `) && last(r).endsWith(` as ${as}`), what);
+        assert.equal(s.gh.writes().length, 1, what);
+        appEnvOk(s, s.gh.writes()[0].env, editor);
+        noOwnerWrite(s);
+        assert.equal(s.gh.store[path].body, `A plain body.\n\nSigned: ${LABEL}`, what);
+      }
+    }
+  }
+});
+
+// PACT-493 C1, with an organization's app: the person's branch carries the other apps too
+test('PACT-493: with a person pinned, an app still edits what another pinned app wrote', async t => {
+  const pin = JSON.stringify({ owner: { login: OWNER, id: IDS.owner }, person: JO, apps: THREE });
+  const { s, doc } = threeApps(t, 'pull-request-edit', accountOf('codex'), {}, pin);
+  const r = await run(t, s, 'pull-request-edit', doc, { as: THREE.claude.bot_login });
+  assert.equal(r.code, 0, text(r));
+  assert.equal(s.gh.writes().length, 1);
+});
+
+// PACT-493 C2
+test('PACT-493: an item by the owner, a stranger, an app that is not pinned, or a pinned app\'s name under another id is refused edit/author, and nothing is sent', async t => {
+  const others: [string, any][] = [
+    ['the owner', { login: OWNER, id: IDS.owner }],
+    ['a stranger', { login: 'someone-else', id: 4000001 }],
+    ['an app that is not pinned', { login: 'another-app[bot]', id: 4000002 }],
+    ['a pinned app\'s name under another id', { ...accountOf('codex'), id: 4000003 }],
+    ['a pinned app\'s name with no id', { login: THREE.codex.bot_login }],
+    ['a pinned app\'s id under another name', { login: 'another-app[bot]', id: THREE.codex.bot_id }],
+  ];
+  for (const surface of Object.keys(EDITED)) {
+    for (const [who, user] of others) {
+      const { s, doc } = threeApps(t, surface, user);
+      const r = await run(t, s, surface, doc, { as: THREE.claude.bot_login });
+      assert.ok(refusedBy(r, 'edit/author', 'item'), `${surface}, ${who}: ${text(r)}`);
+      assert.equal(s.gh.writes().length, 0, `${surface}, ${who}`);
+    }
+  }
+});
+
+// PACT-493 C3
+test('PACT-493: another pinned app\'s item still meets the other checks of an edit', async t => {
+  const read_at = '2026-12-26T10:00:00Z';
+  for (const [rule, item, fields] of [
+    ['edit/unsigned', { body: 'A part.\n' }, {}],
+    ['edit/unsigned', { body: 'A part.\n\nSigned: another-label\n' }, {}],
+    ['edit/decision', { body: `Owner decision, from chat.\n\n${SIGNED_ITEM}` }, {}],
+    ['edit/changed', { updated_at: '2026-12-26T10:00:01Z' }, { read_at }],
+    ['edit/target', { issue_url: `${API}/issues/6` }, {}],
+  ] satisfies [string, any, any][]) {
+    const { s, doc } = threeApps(t, 'issue-comment-edit', accountOf('codex'), item);
+    const r = await run(t, s, 'issue-comment-edit', { ...doc, ...fields }, { as: THREE.claude.bot_login });
+    assert.ok(refusedBy(r, rule, 'item'), `${rule}: ${text(r)}`);
+    assert.equal(s.gh.writes().length, 0, rule);
+  }
+});
+
+// PACT-493 C3: the owner's quoted words
+test('PACT-493: an edit of another pinned app\'s item can\'t drop or change the owner\'s quoted words', async t => {
+  const intent = { text: 'I read it so.', status: 'pending' };
+  const quote = said => [{ text: said, source: 'chat', when: '2026-11-11' }];
+  for (const [rule, where, fields] of [
+    ['post/missing', 'quote', {}],
+    ['edit/ask', 'quote[0]', { quote: quote('Other words.'), intent }],
+  ] satisfies [string, string, any][]) {
+    const { s, doc } = threeApps(t, 'issue-edit', accountOf('codex'), { body: ask() });
+    const r = await run(t, s, 'issue-edit', { ...doc, ...fields }, { as: THREE.claude.bot_login });
+    assert.ok(refusedBy(r, rule, where), `${rule}: ${text(r)}`);
+    assert.equal(s.gh.writes().length, 0, rule);
+  }
+});
+
+// PACT-493 C4
+test('PACT-493: a read-back that names another author than the item had is a mismatch', async t => {
+  const { s, path, doc } = threeApps(t, 'issue-comment-edit', accountOf('codex'));
+  const { makeGh } = s.io.app;
+  s.io.app.makeGh = (e, file) => {
+    const gh = makeGh(e, file);
+    return (args, input) => {
+      const r = gh(args, input);
+      if (args.includes('PATCH')) s.gh.store[path].user = accountOf('claude');
+      return r;
+    };
+  };
+  const r = await run(t, s, 'issue-comment-edit', doc, { as: THREE.claude.bot_login });
+  assert.equal(r.code, 1, text(r));
+  assert.ok(r.lines.some(l => l.startsWith('MISMATCH author: ')), text(r));
 });
 
 // #604 C6, PACT-287 S3.D2: the poster looks for the pin and each config where the install writes them
