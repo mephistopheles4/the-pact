@@ -1557,7 +1557,7 @@ session runs unguarded.
 ## What Antigravity doesn't do
 
 Seen on its command line, agy 1.2.14, on Windows
-([the probe](log/2026-11-25-antigravity.md)), and updated for agy 1.5.31
+([the probe](log/older.md#antigravity-agents-skills-the-guard-and-the-probe)), and updated for agy 1.5.31
 ([the browser probe](log/2026-12-18-behaviour-lens-browser-and-auto-mode.md)),
 and re-checked on agy 1.6.1 ([the re-check](log/2026-12-20-antigravity-limits-re-verified.md)), its agents'
 tools again on agy 1.6.3 ([the search server](log/2026-12-24-antigravity-search-server.md)):
