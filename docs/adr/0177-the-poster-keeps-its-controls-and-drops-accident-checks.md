@@ -15,7 +15,7 @@ A check the threat model names as a control stays: the threat model relies on it
 | The strict schema (`post/*`) | A threat-model control |
 | `secret/env`, the app token included | The only secret check the threat model relies on; no scanner knows live values |
 | `text/hidden` on the characters as written, and `text/hidden-line` | A threat-model control, and what keeps the signature in sight |
-| `edit/author`, `edit/target` | A control, and no edit of the wrong item |
+| `edit/author`, `edit/target` | A control, and no edit of the wrong item; with an app pinned, the author may be any of the owner's pinned apps ([ADR 0244](0244-any-of-the-owners-apps-edits-what-another-posted.md)) |
 | `edit/unsigned` | With no app, the owner's own comments share the session's login, so this stops a session editing the owner's typed words |
 | The read-back compare and every exit code | The poster's core job |
 | The poster never rewrites a body | A rewrite would post text the session never wrote; what lands is what it wrote and checked |

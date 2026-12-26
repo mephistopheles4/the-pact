@@ -124,7 +124,7 @@ export const SURFACES = Object.freeze({
 /** The fields a surface takes: the common ones and its own. */
 const fieldsOf = surface => ({ ...COMMON_FIELDS, ...SURFACES[surface] });
 
-/** The surfaces that edit a body the poster's login already posted (#413). */
+/** The surfaces that edit a body the poster's login, or another of the owner's pinned apps, already posted (#413, PACT-493). */
 const EDITS = new Set(['issue-edit', 'pull-request-edit', 'issue-comment-edit', 'review-thread-reply-edit']);
 export const isEdit = surface => EDITS.has(surface);
 
@@ -1404,9 +1404,11 @@ export function editBodyChecks(plan) {
 /**
  * The checks on the item GitHub returned, as { unusable, refusals }. An
  * answer that isn't an object, or whose author or target field has the wrong
- * type, is unusable; a null body counts as empty.
+ * type, is unusable; a null body counts as empty. The author must be `login` or
+ * one of `others`, the owner's other pinned apps as { login, id }, matched by
+ * both (PACT-493).
  */
-export function editItemChecks(plan, item, login): { unusable: boolean, refusals: { rule: string, where: string }[], body?: string } {
+export function editItemChecks(plan, item, login, others: { login: string, id: number }[] = []): { unusable: boolean, refusals: { rule: string, where: string }[], body?: string } {
   const bad = { unusable: true, refusals: [] };
   if (item === null || typeof item !== 'object' || Array.isArray(item)) return bad;
   if (typeof item.user?.login !== 'string') return bad;
@@ -1417,7 +1419,8 @@ export function editItemChecks(plan, item, login): { unusable: boolean, refusals
   const repo = `/repos/${plan.repo.owner}/${plan.repo.name}`.toLowerCase();
   const sits = (url, path) => url.toLowerCase().endsWith(`${repo}/${path}`);
   const refusals = [];
-  if (item.user.login !== login) refusals.push({ rule: 'edit/author', where: 'item' });
+  const ours = item.user.login === login || others.some(a => a.login === item.user.login && a.id === item.user.id);
+  if (!ours) refusals.push({ rule: 'edit/author', where: 'item' });
   let target = true;
   if (plan.surface === 'issue-comment-edit') {
     if (typeof item.issue_url !== 'string') return bad;
@@ -1430,7 +1433,7 @@ export function editItemChecks(plan, item, login): { unusable: boolean, refusals
   if (plan.surface === 'issue-edit' && item.pull_request !== undefined && item.pull_request !== null) target = false;
   if (!target) refusals.push({ rule: 'edit/target', where: 'item' });
   // Another account's item is read no further, so its text never reaches the readers (#394 C27); an own item in the wrong place is still read, so a body rule it breaks is still told.
-  if (item.user.login !== login) return { unusable: false, refusals };
+  if (!ours) return { unusable: false, refusals };
   if (plan.readAt !== undefined && item.updated_at !== plan.readAt) refusals.push({ rule: 'edit/changed', where: 'item' });
   const body = item.body ?? '';
   refusals.push(...bodyRules(body, plan.signer, 'item'));
@@ -1845,7 +1848,8 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
   const get = reader(io);
   const read = get(ghArgs('GET', p.path, false));
   if (!read.ok) return { code: 4, lines: [saidLine(read.stderr, ctx), 'RESULT: unavailable'] };
-  const c = editItemChecks(plan, parseJson(read.stdout), login);
+  const item = parseJson(read.stdout);
+  const c = editItemChecks(plan, item, login, who.others);
   if (c.unusable) return { code: 4, lines: ['the item read could not be read', 'RESULT: unavailable'] };
   if (c.refusals.length) return refused(c.refusals);
   const ask = askEdit(plan, c.body, who, io, ctx);
@@ -1867,7 +1871,8 @@ function editItem(plan, p, args, who, io, ctx, setPhase) {
   setPhase('sent');
   const again = get(ghArgs('GET', p.path, false));
   if (!again.ok) return { code: 1, lines: [saidLine(again.stderr, ctx), EDIT_LANDED_LINK, `RESULT: unverified ${url}`] };
-  const back = compare(plan, p.request, parseJson(again.stdout), login, p.id, p.key);
+  // An edit leaves the item's author as it was, which may be another of the owner's apps.
+  const back = compare(plan, p.request, parseJson(again.stdout), item.user.login, p.id, p.key);
   if (back.unusable.length) return { code: 1, lines: [`the read-back could not be read: ${back.unusable.join(', ')}`, EDIT_LANDED_LINK, `RESULT: unverified ${url}`] };
   if (back.mismatches.length) return { code: 1, lines: [...back.mismatches, ...back.notes, EDIT_LANDED_MISMATCH, `RESULT: mismatch ${url}`] };
   return { code: 0, lines: [...back.notes, `RESULT: verified ${plan.surface} ${url} as ${login}`] };
@@ -1919,13 +1924,13 @@ function trackerChecks(plan, who, io, ctx) {
  * value, path or text, so a refusal's output still carries none.
  */
 export const NEXT_FOR = Object.freeze({
-  'edit/author': 'NEXT: the poster edits only an item its own login wrote. Post a new comment instead, or ask the owner to edit the item by hand.',
+  'edit/author': "NEXT: the poster edits only what its own login or, with an app pinned, another of the owner's pinned apps wrote, and this item is someone else's. Post a new comment instead.",
   'edit/target': "NEXT: the item isn't where the post says. Check the issue, pull request and comment numbers against the item's page and post again with the right ones. An issue number that is a pull request's, or a thread's first comment, can't be edited here.",
   'edit/changed': "NEXT: the item changed after the read this edit was drafted from, so sending it could undo that change. Read it again, body and `updated_at` in one call, redraft from that body, and post with the new `read_at`. If the body is the one you drafted from, keep the draft and only change `read_at`.",
-  'edit/unsigned': 'NEXT: the item and the new body must each carry exactly one `Signed: <signer>` line for this post\'s signer, outside a fence: a fence your body_file leaves open hides the new one, so close it. Edit only an item you signed with that signer. For an item posted unsigned, post a new comment, or ask the owner to type the fix on GitHub.',
+  'edit/unsigned': 'NEXT: the item and the new body must each carry exactly one `Signed: <signer>` line for this post\'s signer, outside a fence: a fence your body_file leaves open hides the new one, so close it. Edit only an item you signed with that signer. For an item one of the owner\'s pinned apps posted unsigned, add only that line as its last one through `gh app-auth exec`, as the Posting section of ~/.pact/posting.md says, then send this edit again. For one the owner\'s account posted, post a new comment.',
   'edit/decision': 'NEXT: a body holding the words "owner decision" is never edited, even a quote of them. Post a new comment instead.',
   'edit/ask': "NEXT: an ask item's quote and intent must be the item's own, word for word. Rebuild them from the posted item, never from a kept file, or post a new comment instead.",
-  'edit/ask item': "NEXT: the item holds the owner's words, but its last lines aren't the read-back, a blank line and the signature, so an edit would drop them. Someone changed it by hand: ask the owner to move what was added there above `## Why this exists` on GitHub, then edit; or post a new comment instead.",
+  'edit/ask item': "NEXT: the item holds the owner's words, but its last lines aren't the read-back, a blank line and the signature, so an edit would drop them. Someone added text by hand. If one of the owner's pinned apps wrote the item, move only what was added there above `## Why this exists` through `gh app-auth exec`, then send this edit again. If the owner's account wrote it, post a new comment instead.",
   'edit/status': "NEXT: a read-back moves only from pending to confirmed or corrected, and the move names the owner's decision comment in intent.comment. To leave it, send the item's own status, comment and corrected text unchanged.",
   'edit/confirm': "NEXT: intent.comment must be this login's own decision comment on this item's issue or pull request, an ask item the owner confirmed in chat that names this item in Answers:. Post that decision first, then edit.",
   'edit/confirm intent.comment (person)': "NEXT: an organization owns this app, so only the pinned person's own unedited decision comment moves a read-back, never one the app posted. Leave the read-back pending, which holds up no work.",
@@ -2011,7 +2016,7 @@ const DRY_APP = "dry-run: the app's config check did not run";
 
 /**
  * The first stage of a run: the arguments, the plan, the scans and the dry run,
- * with nothing read from GitHub. `app` is null in owner mode, else { bot, owner,
+ * with nothing read from GitHub. `app` is null in owner mode, else { bot, others, owner,
  * person } from the pin (#599, S8), `person` only where an organization owns the app. Returns { result }, a finished run, or the plan and
  * what the second stage needs.
  */
@@ -2065,7 +2070,7 @@ function prepare(argv, io, app) {
 
 /**
  * The second stage: the identity checks, the reads and the one write. `io.gh`
- * is the runner that writes. In app mode `app` is { bot, owner, person }, the pin's,
+ * is the runner that writes. In app mode `app` is { bot, others, owner, person }, the pin's,
  * `io.gh` runs as the app, and `io.read` is the owner's own gh, which does
  * every read; the app's login is the poster's, and the pinned
  * person's, else the pinned owner's, is the owner's (#599, S8). Returns { code, lines }.
@@ -2085,7 +2090,8 @@ function send(s, io, app) {
     if (app) {
       login = app.bot;
       // An organization's owners can write as its app, so with a person pinned the bot confirms nothing.
-      who = app.person ? { post: login, owner: app.person.login, id: app.person.id } : { post: login, owner: app.owner.login, bot: login };
+      const { others } = app;
+      who = app.person ? { post: login, others, owner: app.person.login, id: app.person.id } : { post: login, others, owner: app.owner.login, bot: login };
     } else {
       const token = envValue(io.env, 'GH_TOKEN') || envValue(io.env, 'GITHUB_TOKEN');
       if (token && plan.as === undefined) return refused([{ rule: 'as/missing', where: 'as' }]);
@@ -2298,7 +2304,9 @@ export async function postAsApp(argv, io) {
     const provider = pickProvider(pin, PROVIDERS, postedAs(argv));
     if (provider === null) return post(argv, io);
     const entry = pin.apps[provider];
-    const app = { bot: entry.bot_login, owner: pin.owner, person: pin.person };
+    // The other apps in the pin, whose items this one may edit (PACT-493).
+    const others = Object.values<any>(pin.apps).filter(a => a !== entry).map(a => ({ login: a.bot_login, id: a.bot_id }));
+    const app = { bot: entry.bot_login, others, owner: pin.owner, person: pin.person };
     const s = prepare(argv, io, app);
     if (s.result) return s.result;
     if (!io.app.isFile(appConfigFile(home, provider))) return stoppedApp(rule, 'config/missing');
