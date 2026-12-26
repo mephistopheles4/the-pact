@@ -184,7 +184,7 @@
     "skill-copies": { "claim": "Absent: no harness the pact ships for takes copies on every system; Antigravity's are linked on Windows.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md" },
     "skill-copies-posix": { "claim": "On Windows a skill folder linked by a junction is listed and used, since 1.6.2, so skills are linked there. No one has seen a linked folder listed on macOS or Linux, so they are copied there.", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md" },
     "parts": {
-      "rules": { "status": "checked", "claim": "The global rules file loaded.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
+      "rules": { "status": "checked", "claim": "The global rules file loaded.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/older.md", "form": [
         ".gemini/AGENTS.md: text"
       ] },
       "agents": { "status": "checked", "claim": "scout, data-lens and adversarial-lens, each started from its installed file, searched through the pact-search server that file names, with no prompt, and were refused the session's own server. behaviour-lens, whose file names no server and has no inheritMcp line, searched from its shell and reached the session's.", "date": "2026-12-24", "version": "agy 1.6.3", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-search-server.md", "form": [
@@ -196,7 +196,7 @@
         ".gemini/config/agents/<name>.md: name: string",
         ".gemini/config/agents/<name>.md: tools[]: string"
       ] },
-      "commands": { "status": "checked", "claim": "A skill in a linked folder was listed and used. One with disable-model-invocation: true was kept from the model, and ran when typed. agents/openai.yaml alone kept nothing from the model. macOS and Linux get real folders: agy 1.2.14 listed and ran one on Windows (docs/log/2026-11-25-antigravity.md), and neither system was tried (PACT-459).", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": {
+      "commands": { "status": "checked", "claim": "A skill in a linked folder was listed and used. One with disable-model-invocation: true was kept from the model, and ran when typed. agents/openai.yaml alone kept nothing from the model. macOS and Linux get real folders: agy 1.2.14 listed and ran one on Windows (docs/log/older.md), and neither system was tried (PACT-459).", "date": "2026-12-24", "version": "agy 1.6.4", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-antigravity-takes-the-pacts-parts.md", "form": {
         "windows": [
           ".gemini/config/skills/<name> (link)/SKILL.md: description: string",
           ".gemini/config/skills/<name> (link)/SKILL.md: disable-model-invocation: boolean",
@@ -210,7 +210,7 @@
           ".gemini/config/skills/<name> (folder)/agents/openai.yaml: policy.allow_implicit_invocation: boolean"
         ]
       } },
-      "guard": { "status": "checked", "claim": "The installed entry refused a guarded command.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/2026-11-25-antigravity.md", "form": [
+      "guard": { "status": "checked", "claim": "The installed entry refused a guarded command.", "date": "2026-11-25", "version": "agy 1.2.14", "os": "windows", "how": "probe", "evidence": "docs/log/older.md", "form": [
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].command: string",
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].timeout: number",
         ".gemini/config/hooks.json: pact-guard.PreToolUse[].hooks[].type: string",

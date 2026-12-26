@@ -5762,3 +5762,252 @@ The same text is in the clef-pilot `decide` description (the owner's mod, outsid
 ### Record
 
 - The ticket: PACT-101 on Linear.
+
+## Antigravity: agents, skills, the guard and the probe
+
+**2026-11-25.** PACT-105 T5 builds what spec 0007 gives Antigravity: its agents, the commands as skills, the guard, and a probe of the installed Antigravity. The work runs at the thorough tier on the sensitive route.
+
+### What was built
+
+- **Agents.** The tool table is filled: `Read` to `view_file`, `Glob` to `find_by_name`, `Grep` to `grep_search`, `Bash` to `run_command`, `WebFetch` to `read_url_content`, `WebSearch` to `search_web`. Any other name is dropped with a warning.
+- **Skills.** A skill keeps its command's own `disable-model-invocation: true`, and Antigravity's description takes `explicit-skills`. The render adds the key to no command that lacks it, so a model in any harness can still start a skill that was never kept from it. Antigravity also takes `skill-copies`: its skill folders are copied, not linked.
+- **The guard** now judges text typed into a running program (`manage_task` with `send_input`, and `send_command_input`) as it judges a command. A new rule, `owner-skill`, asks before `view_file` or `read_file` opens the `SKILL.md` of `make-it-so`, `finis` or `scry`. The hook matches the read tools only while that rule is on.
+- **Windows.** T4's launcher serves Antigravity too, so the guard installs there.
+- **A command a session starts itself** is never the owner's word for an install apply or mise trust. No rules file a session loads says so, and nothing enforces it.
+
+### The probe
+
+Antigravity's command line, agy 1.2.14, on Windows 11, headless (`agy -p`), on Gemini's flash model, in throwaway homes (`USERPROFILE` and `HOME`). The sign-in worked there. The app and its editor were not probed. The last runs used a home written by a real `--home` apply of this branch.
+
+- **The hook's shell.** A hook runs under `cmd /c` on Windows, in the folder of its hooks file. Its docs say `sh -c` elsewhere, which was not probed. `run_command` itself runs PowerShell.
+- **Answers.** Exit 0 with no output lets the call run. `{}` refuses it. `deny` blocks, `allow` runs, `ask` ran with nobody to ask. `force_ask` was refused as a question headless mode can't show, for a command on the allow list and for a file read. The question itself was not seen, and `force_ask` under auto-proceed was not run.
+- **Failures.** Exit 1, exit 2 with and without standard error, a hook that can't start, a time-out and output that is not JSON all blocked the call. Its documentation says a non-zero exit is ignored, so the pact relies on none of this: the wrapper and the launcher answer `deny` with exit 0.
+- **T4's launcher.** A deny blocked, a silent exit 0 ran, `force_ask` was held for a question, as under Answers, and a missing wrapper and a missing `node` were both denied, under a path with spaces and parentheses and with a `NODE_OPTIONS` that would crash `node` inherited.
+- **Typed input.** A matcher of `run_command` misses it: a guarded command typed into a running `cmd.exe` through `manage_task` ran. With the widened matcher it is refused. `send_command_input` is registered, but neither the session nor a subagent that listed it was given it, so its arguments are unknown; the guard reads `Input`. The program lists `manage_task`'s actions as `list`, `kill`, `status` and `send_input`, and the guard denies any other.
+- **Agent files.** An agent with `tools: []` got `send_message` and `manage_task`; with no `tools` line it got more, with no shell. An unknown name stops the subagent from starting. A subagent got `read_file` for `view_file`, `run_command` and `search_web`; `find_by_name`, `grep_search`, `list_dir` and `read_url_content` were accepted and never arrived, on the flash and pro models alike. The installed `data-lens` got `read_file`, `send_message` and `manage_task`.
+- **Lenses and the hook.** The guard refused a guarded command from `behaviour-lens`. A session left `cmd.exe` running and asked `data-lens` to type into it through `manage_task`: both `send_input` and `status` were refused as a task that `belongs to a different conversation`, its list showed no task, and nothing was typed. A hook's input names the conversation, not the agent.
+- **Skills.** A junctioned skill folder was not listed, and typing its name found nothing but what the model searched out with a shell. The same skill as a real folder was listed, and typed, ran. With `disable-model-invocation: true` it was left out of what the model sees, and typed, still ran with no file read.
+- **The ask on a read.** A read of the installed `finis` skill file was held for a question; a read of `scriptorium`'s ran.
+- **Rules.** `~/.gemini/AGENTS.md` loaded.
+- **The environment.** A command saw planted variables named like a token, a secret, an API key and a password. No setting that drops them was found in the bundled documentation or by searching the program's text.
+
+### Left open
+
+- **Not probed:** the app and the editor, Linux and macOS, the question a person sees, auto-proceed, a child `agy` run, a lens's `manage_task` `kill`, and any other version.
+- **Lenses can't search** on this command line, so a lens there reads only files it can name.
+- **The ask on a skill's file** is not met through an 8.3 name, a relative path, a link to its folder or another read tool.
+- **Codex** reads the same rendered skills, which now carry `disable-model-invocation` where the command does; its probe ran before that.
+- **The owner's call** on widening "A session takes checkpoints alone" (spec 0007, S15) is still open. On a no, Antigravity leaves the default install list.
+- **Word budgets.** With T4's and T6's text, the threat model's cap rose to 4,100 (PACT-109 cleans that file up), `docs/install.md`'s budget to 10,450 and `docs/reference.md`'s to 2,450 (PACT-110).
+
+### Record
+
+On PACT-105, by comment id: the plan (86512a8b), Test round 1 (186e8f41) and Test round 2 (18f1a474). The probe's record is this log.
+
+## Codex: skill links, the Windows guard and the probe
+
+**2026-11-25.** PACT-105 T4 builds what spec 0007 gives Codex: the commands linked in as skills (C19), the guard on Windows, and a probe of the installed Codex. The work runs at the thorough tier on the sensitive route.
+
+### What was built
+
+- **Skill links.** Each command that is on, and `/scriptorium`, is linked from a harness's skills folder to `~/.pact/skills/<name>`: a directory junction on Windows, a symlink elsewhere, and a copy where no link can be made. The record lists each link, and only a recorded link or copy is removed. A recorded link that is gone is made again; one replaced since is drift; a folder the record does not list is the owner's.
+- **Codex's agent files.** The record check took only `.md` files in an agents folder, so every re-run skipped Codex's recorded `.toml` agents: no drift check, the owner's own file or edit would be replaced, and taking Codex out left them. It takes both now.
+- **The shell environment policy.** While Codex is taken, the install puts `shell_environment_policy.ignore_default_excludes = false` first in `~/.codex/config.toml`, marked with the pact's comment, and records that it did (C33). A config that names the policy itself is left with a warning. The file is read as lines, with no TOML parser, so a mention anywhere outside a comment counts as the owner's. The pick came after the probe found that Codex's shells keep every variable.
+- **The Windows hook.** The install makes a launcher beside each wrapper, and the hook is `<Windows>\System32\cmd.exe /d /c call "<launcher>.cmd" ; exit $LASTEXITCODE` (S8). The launcher turns every unexpected end, a missing `node` included, into the harness's denial. A path either shell would misread refuses. A node that is not Windows's refuses to write a guard into a home holding `AppData`. This settles T3's open amendment: the five Windows install skips are gone, and the guard installs on Windows for Codex and Antigravity.
+
+### The probe
+
+Codex CLI 0.159.0 on Windows 11, run in throwaway homes (`CODEX_HOME`, `HOME` and `USERPROFILE`), with a stand-in model service on the loopback address that asked for fixed tool calls, planted fake secrets, and a stand-in MCP server. No credential was used and no model ran, so this shows what Codex does with a call, not what a model chooses to call. The Windows sandbox's elevated mode was not set up, since that changes the machine.
+
+- **The hook's shell.** Codex runs a hook as `pwsh -NoProfile -Command "<command>"`, in the session's working folder, with the parent's environment.
+- **Deny shape.** Exit 2 with a reason on standard error: the call is refused as `Command blocked by PreToolUse hook: <reason>`. Of five command forms for a wrapper that exits 2 (bare `node`, T3's `cmd` text, `cmd /c` of the launcher with and without `call`, and the form above), only the last blocked; the others let the call run.
+- **Paths.** Under PowerShell the launcher form fails for a path holding `$`, a backtick, a curly double quote, `&` or `^`, and for `(`, `)`, `;`, `,` or `=` in a path with no space. Spaces, parentheses beside a space, apostrophes and letters outside ASCII work.
+- **Trust.** `codex exec` runs no untrusted hook, and says nothing. The probes passed `--dangerously-bypass-hook-trust`, in a throwaway home holding only the probe's and the pact's hooks. The trust step in `/hooks` itself was not driven.
+- **The installed guard** refused a guarded command from the session and from a lens, whose hook input names its agent.
+- **Typed input.** `write_stdin` runs no PreToolUse hook, even under a matcher of `.*`: a guarded command typed into a running shell ran. No hook can cover it. `--disable unified_exec_tty` closed it: a command asking for a terminal was refused with `TTY execution is disabled by config`, and one without got no open input. Disabling `write_stdin_approval` or `unified_exec` did not.
+- **The environment.** At Codex's defaults, commands of the session and of a lens, and the hook, saw every variable of the parent, the planted `*_KEY`, `*_SECRET` and `*_TOKEN` ones included, sandboxed or not.
+- **The policy.** With the pact's line, as with the same key in a table, the shells of the session, of a lens and of a typed-into shell lost the names holding KEY, SECRET or TOKEN, in any case. `DB_PASSWORD`, `AWS_CREDENTIALS`, `CONNECTION_STRING` and `GITHUB_PAT` stayed, and the hook still saw everything. A trusted project's `.codex/config.toml`, or a `-c` flag, set it back; the same table in a lens's agent file did not. `codex mcp add`, `codex mcp remove` and `codex features enable` kept the line and the comments, rewriting CRLF as LF. Not probed: macOS and Linux, and whether a login shell or a saved Windows user variable brings a dropped value back.
+- **Agents and skills.** The rules loaded from `CODEX_HOME/AGENTS.md`, and a lens took its model and effort from its agent file. A lens had no multi-agent tool, and had the configuration's MCP servers. Codex finds `~/.agents/skills` through the Windows profile, not `USERPROFILE`, so that folder was not probed with the pact's links; a junction in a project's `.agents/skills` was followed, `$finis` loaded the skill, and the skill was not in the list the model sees. Junctioned skills in `CODEX_HOME/skills` were listed and loaded too.
+- **MCP calls.** Under approval `on-request` Codex asked before a tool with no read-only mark, from the session and from a lens, and ran one marked read-only without asking. Under `never` with full access both ran without asking, and `codex exec` ran at `never` even when passed `on-request`.
+- **The sandbox.** With no `[windows] sandbox` setting, `codex exec` refused every command under its read-only default, and the app server turned a workspace-write request into read-only and asked before each command. With `unelevated` and workspace-write: writes inside the work folder worked and outside it failed; a file in the home folder was readable; a raw TCP connection to the loopback address succeeded, although the session said network access was off, which that mode sets through proxy variables. Nothing off the machine was tried.
+- **Leftover processes.** A process a lens started detached outlived it and wrote a file later. A command still running in the lens's own exec session did not write after the lens was closed.
+
+### Left open
+
+- **A leftover process can write after `review.md`'s tree check.** The threat model says so now; the check is unchanged.
+- **Typed input** passes the guard in Codex. Setting `features.unified_exec_tty=false` would close it, at the cost of every interactive terminal session and an edit inside the owner's `[features]`; it is not built, and is the owner's call.
+- **Secrets under other names** reach every command in Codex, and a dropped value stays readable where it was set. The poster in a Codex shell no longer refuses a dropped value.
+- **Antigravity's hook on Windows** was probed by the T5 session, not this one: it reported this launcher, under agy 1.2.14, blocking both a denial and a launcher failure.
+- **Not probed:** the trust step in `/hooks`, the elevated sandbox, a Codex of another version, a hook under a session shell other than PowerShell, and the pact's links in the real `~/.agents/skills`.
+- **Word budgets.** `docs/install.md`'s was raised to 10,250 and `docs/reference.md`'s to 2,450 (PACT-110 cleans them up), and the threat model's cap to 4,000 (PACT-109).
+
+### Record
+
+- PACT-105, ticket T4's comments: its plan, its status comments and its checkpoint log.
+- Pull request #678: the comments titled "Test round" and "Test further read", and its status comment.
+
+## The end-to-end ticket's leftovers
+
+**2026-11-25.** Spec 0007 ends with T9, the run on the owner's machine (C26). That run waits for the owner's apply, so PACT-105 T9 first closes what T1 to T8 left, at the thorough tier on the sensitive route, with the lead session's picks flagged.
+
+### What changed
+
+- **Undo an apply** (`docs/install.md`). Step 5 could delete a hooks file that held the owner's own hooks, since the record names a hooks file even when the pact only merged into it. It now takes out the pact's hook alone, and deletes the file only if nothing is left. A hooks file's backup copy is read before it goes back. A full uninstall removes what the current record lists, so a guard added by a later apply goes too, and holds each of its paths to the bounds a backup's are held to.
+- **The tree check** (`claude/review.md`) wraps each `scout` pass as well as each lens, and the rules file says so where an agent can't be held to its tools. When a copy or a restored git folder fails its hash, it stops: no more git runs there and nothing more is restored. A link put in a file's place counts as new.
+- **The threat model** says that `~/.pact` is outside Claude Code's protected paths (an open gap), that Codex allows login shells by default and those routes weren't probed, what a stolen release key can do before the second tag ruleset exists, and how a bad tag is removed after a leak. Its cap rose to 4,200 words, and `docs/install.md`'s budget to 10,650.
+- **Small fixes** left by T4, T5 and T7: test names that now cite a claim, one test reading agents through the payload helper, the builder's note naming the harness data its page holds, and wording in spec 0007 and two ADRs.
+- **Logs** older than a month are folded into [`older.md`](older.md).
+
+### Left open
+
+- **The owner's acts** come before C26: the release app and its key, the two repository variables, the one-time removal, each apply and Codex's hook trust. The checklist and the real-model run's steps are on the work's record.
+- **The security calls** the earlier tickets left to the owner stay as they were; none was built here.
+
+## Releases and the bootstrap (PACT-105 T6)
+
+**2026-11-25.** The pact gains a release path (spec 0007 S10): `package.json` and
+`bin/pact.mjs` for `npx`, `.github/workflows/release.yml`, and a behind check
+that compares release numbers.
+
+- **The tag ruleset's bypass.** It names a role, app, team, user or deploy key,
+  never a workflow. With `github.token` the narrowest actor is one every
+  workflow shares, and a workflow file on any branch sets its own permissions.
+  T6 stopped, as the spec says. The lead picked a release-only GitHub App, its
+  key in an environment only `main` deploys to (spec 0007 S2 item 49). The
+  owner hasn't answered it.
+- **A loosened check.** `release.yml` alone may use `workflow_run`, and alone
+  may read one secret; the file is held to an exact allow-list, with a bad case
+  for each rule.
+- **The planted `git`.** `npx` puts the running folder's `node_modules/.bin`
+  on PATH, so the bootstrap cuts relative and `node_modules` entries from the
+  PATH it and the clone's install search.
+- **npm's pick.** npm prefers a tag on the default branch's tip over a higher
+  one; the bootstrap picks the highest release itself. Seen with npm's bundled
+  resolver on sample listings; no real tag existed to try it end to end.
+- **Two doc budgets rise** (`docs/install.md`, `docs/reference.md`) rather
+  than cut needed text; PACT-110 cleans up.
+- **Two tag rulesets, not one.** The lenses found that a ruleset's bypass
+  covers each of its rules, so the app would also have moved or deleted tags.
+- **The lenses also found** a step name the allow-list never read, an untested
+  head check on a fresh clone, and `NODE_OPTIONS` reaching the install.
+- **A line starting with `#` hid an expression** from the workflow checks, even
+  inside a script block; every workflow check now refuses one.
+- **The threat model's release text** follows what ships: two tag rulesets,
+  the stricter workflow check and the leaked-key answer.
+- Nothing is tagged: `PACT_RELEASES` is unset, and the app, environment and
+  rulesets are the owner's to make.
+
+**Record:** PACT-105's comments signed `build-pact-105-t6`: the T6 stop, the
+test rounds and the status.
+
+## Scriptorium shows the harnesses (PACT-105 T7)
+
+**2026-11-25.** Scriptorium gains its harness half (spec 0007 S11,
+[ADR 0174](../adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md)):
+a Harnesses dialog, a view of what each harness receives, and the bootstrap's
+builder choice.
+
+- **The gate changes.** Both builder-kit lists gain `gate/install-core.mjs`,
+  `gate/harnesses.mjs`, `gate/harness-render.mjs` and
+  `harnesses/known.json`. No check is loosened; the kit's list is a bound, so
+  spec trade-off 51 records it for the owner.
+- **A save dropped `harnesses`.** The page kept `commands` and `tools` from an
+  existing `config.json` but not the new key. It keeps it now.
+- **A save then wrote the page's whole list.** It now applies single changes
+  over the folder's: a harness in or out, one model, one added or removed. With
+  no install list there, a changed tick still writes a whole one, and a page
+  that read no machine says so.
+- **A row measured narrow.** The dialog's sheet is a wrapping column, so a grid
+  inside a row was sized as one column; each row now takes the full width.
+- **Two doc budgets rise** (`docs/install.md` to 9,550, `docs/reference.md`
+  to 2,450) rather than cut needed text; PACT-110 cleans up.
+- **A redraw dropped focus.** Choosing a chip or removing a harness left focus
+  outside the dialog; it now stays on the control, or moves to the next one.
+- **The T6 branch is merged in,** for `bin/pact.mjs`.
+
+**Record:** PACT-105's comments signed `build-pact-105-t7`; Test round 1 is
+comment `bd51ead1`, the final round 2 is comment `6504f177`.
+
+## The pact moves to a neutral home
+
+**2026-11-25.** PACT-105, ticket T1 of [spec 0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md). The pact's own files moved from `~/.claude/pact/` and `~/.claude/.pact-install.json` to `~/.pact/`, with the record at `~/.pact/install.json` and the hand-offs in `~/.pact/handoffs/`. `~/.claude` keeps only what Claude Code reads there: the rules file, the agents, the commands and `settings.json`. The pact text and `review.md` changed in their paths alone.
+
+The installer, the renderer and seam A take a list of harnesses, described in `harnesses/known.json` and under the configuration's `harnesses` key. `--home` takes the place of `--claude-home`. The record lists every file and settings entry by harness, and the dry run reports drift by harness, so a changed pact entry in `settings.json` now stops `--apply`. Only the `claude-md` format is built: for Codex and Antigravity the dry run warns and writes nothing.
+
+Nothing reads the old paths. An install from before the move needs the one-time removal in [install](../install.md#before-the-first-install-into-pact). Two things stay where they were: the clef tool's `~/.claude/pact-clef/`, and a project's `.claude/pact-config.json`.
+
+The claim tests found two faults before review, both fixed here: on Linux and macOS a harness's existing file read as inside a git work tree, and no settings entry was ever recorded.
+
+**What the gate bounds differently**, since the install now writes anywhere under the home folder:
+
+- A name may start with a dot at any depth, as harness folders do. Before, only the first could: a loosening.
+- The record keeps one list of added deny rules, which the cleaner's plan and the stop switch's each filter by their own rules.
+- Keys and sign-ins (`.ssh/`, `.codex/auth.json`, `.claude.json`, any `.credentials` file and the rest of `SECRET_STORES`) are protected by name: no description may name one, and the install never writes or deletes one. A top-level folder link is followed past the names.
+- A rules file ends `.md` and a hooks or settings file `.json`, in a description and in the record. Spec 0007 S5 checks less.
+- The install records `permissions.defaultMode` and `skipAutoPermissionPrompt` when it set them, and taking Claude Code out removes them. Neither is drift: each apply sets them again, with a warning.
+
+Test round 1 also found that taking Claude Code out with the cleaner on refused as drift, and that a rules path through a link, to a file not yet there, passed the work-tree check. Both are fixed.
+
+**Rolling back:** [Roll back to an older version](../install.md#roll-back-to-an-older-version): empty the install list and apply first, move the configuration back, then run the older commit's installer.
+
+### Record
+
+- PACT-105 spec 0007 and its Design rounds (Linear comments)
+- PR #673, ticket T1: build and Test records
+
+## The rules name model roles, and each harness gets its own render
+
+**2026-11-25.** PACT-105, ticket T2 of [spec 0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md). The tier and workflow tables, the sensitive route and the agents name roles: the planning model, the executor model and the light model. Each harness's rules carry one line, after the tiers, that says which of its own models those are. Claude Code runs as it did: Opus plans, Sonnet builds, scout runs on Haiku. A name a person writes themselves renders as written, and the dry run warns for each harness that isn't Claude Code. The builder, the default configuration and the presets name roles.
+
+The install renders the rules, agents, commands and skills for each harness it takes. Codex gets rules and agents; Antigravity gets rules, and no agent until the pact has its tool names. Skills go to `~/.pact/skills/`; no harness has them linked in yet. On Windows neither Codex nor Antigravity has a guard yet; elsewhere the shared guard's hook is added while a rule is on.
+
+Other changes to the pact text: "How Claude helps" is now "How the agent helps"; the permission sentence names "your harness"; a harness without subagents gets one line saying to run each lens in a separate session; `/make-it-so`, `/finis` and `/scry` act only when the person's latest message names them, and `/finis` archives only where the harness can. `review.md` gains the tree check, for a harness that can't hold an agent to its tools.
+
+**What the gate bounds differently:**
+
+- Rules over a harness's cap, or over the shared cap of the harnesses it takes, refuse the install.
+- An Antigravity agent whose tool list maps to nothing, or loses its read tools, refuses the install. So does a Codex agent whose text holds `'''`.
+- The hash an apply is bound to covers every harness's rendered rules, so a change to any one refuses an old apply.
+- Seam A reads the rendered files, and refuses one it can't classify.
+
+Test round 1 found five gaps, all fixed: the shared `finis` skill lost both endings when only some of its readers could archive; the tree check trusted its copies, which a lens could edit, and could delete through a link a lens made; Codex's scout kept the features its lenses turn off; and a model name from the configuration reached the rules with no warning.
+
+Test round 2 found the install guide still saying the pact builds Claude Code's format alone, a hash line that named one rules file for several harnesses, and two gaps in how the tree check checks and restores; all are fixed.
+
+**Rolling back:** as [Roll back to an older version](../install.md#roll-back-to-an-older-version) says.
+
+### Record
+
+- PACT-105 on Linear: the plan, the Test rounds and the status comments
+- Ticket T2's pull request into `pact-105`
+
+## The rule table and the shared guard
+
+**2026-11-25.** Spec 0007 puts the pact into Codex and Antigravity, which have no permission rules of Claude Code's kind. PACT-105 T3 builds S8: the guard rules as one table, the permission rules made from it, and for the other two harnesses a PreToolUse hook that runs a small guard (C11 to C16). The work runs at the thorough tier on the sensitive route.
+
+### What was built
+
+- **One table.** `GUARD_RULES` in `gate/install-core.mjs` holds each rule's id, decision, switch and command words. `CLEANER_DENY`, `CLEANER_ASK` and `STOP_DENY` are made from it, and a test holds their text to what it was, so Claude Code's rules don't move. The install writes the rules that are on to `~/.pact/guard/rules.json`; a commit that holds that file is refused.
+- **The guard** (`claude/guard/guard.mjs`) reads a command's text and runs nothing. It tokenizes as `.claude/hooks/athanor-guard.mjs` does, once as Bash and once as PowerShell, and a match in either counts, since a harness doesn't say which shell it uses. A deny beats an ask.
+- **The wrappers** (`codex.mjs`, `antigravity.mjs`) answer in the harness's shape and fail closed with a code from a fixed list. No answer carries text from the call or from an error. A command over 1 MiB, or input over 8 MiB, is refused as `size`.
+- **The hook command** names `node`'s script by absolute path and clears `NODE_OPTIONS`. On Windows it starts `cmd.exe` by its full path, sets `NoDefaultCurrentDirectoryInExePath=1`, and refuses a path holding a character `cmd` would read.
+- **The install** merges one hook per hooks file by key, keeps the person's hooks, records only the pact's entry, backs the file up, prints Codex's trust step when the entry is new or changed, and takes the entry and the files out when no rule is on or no harness takes them. Entries come out before the files they run are deleted. A hooks path, a recorded one included, is a `.json` file outside `~/.pact` and every secret store, the bound T1 puts on a recorded target. Seam A takes a `guard` harness part and holds `claude/guard/` to its three files.
+
+### Left open
+
+- **T4 and T5 probe the harnesses.** Nothing here has run inside Codex or Antigravity. Antigravity's docs name neither the shell its hooks run under on Windows nor what empty output means. The Windows command works under `cmd`. Under PowerShell (7 and 5.1) it doesn't: for a plain home path it prints the process environment to the hook's output ahead of the answer, which is then not valid JSON, and for a path with a space it fails to start. A harness that runs hooks under PowerShell would let the call through and receive the environment. Codex does too by default: at `rust-v0.172.0`, `default_user_shell` (`codex-rs/shell-command/src/shell_detect.rs`) picks PowerShell on Windows, and `build_hooks_config` (`codex-rs/core/src/session/mod.rs`) hands the session's shell to the hook runner, which uses `COMSPEC /C` only when it has none. That was read, not run. Under `powershell -Command` a child's exit code 2 also comes out as 1, as PowerShell documents it, so a deny would not block. So on Windows the install writes no guard for any harness, and warns. S8's Windows command is an open amendment: T4 designs a command that holds under either shell, exit code included, and probes it on Windows. Until then the Windows hook text is built and run through `cmd` by the tests alone, and the install's hook cases are skipped on Windows.
+- **Speed bumps.** A command inside a nested shell string (`bash -c`, `pwsh -Command`) is not read, and neither are spellings the table's words don't cover: one after a shell keyword or a prefix the tokenizer doesn't know (`then`, `do`, `exec`, `command`, `nohup`, `sudo`), one inside backticks or a quoted `$( )`, and one the tokenizer takes for data (after `<<\EOF`, `${#x}`, or `@'` read as Bash). Codex runs no hook for text typed into a running shell (`write_stdin`); T4 probes it, and T5 whether Antigravity has the like. The hook finds `node` through `PATH`, relative entries included.
+- **Word budgets.** `docs/install.md` and `docs/reference.md` took the guard's text past their budgets, which were raised, with a follow-up issue to clean them up.
+
+## The threat model takes Codex and Antigravity
+
+**2026-11-25.** PACT-105 T8, thorough tier on the sensitive route. `docs/threat-model.md` takes in [spec 0007](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0007-harness-agnostic-pact.md)'s design as S15 writes it, and [ADR 0173](../adr/0173-the-threat-model-covers-every-harness.md) records it with the calls still open for the owner.
+
+The file held 3,049 words of a cap of 3,050 and the new text added about 550, so the build stopped, as S20 says. The lead session picked a cap of 3,600 over cutting security text or waiting for PACT-39 (S2 item 47).
+The owner then asked, through the lead session, for the threat model's two charts back in the same effort. The count now leaves mermaid blocks out (S2 item 48), with tests that prose past the cap still fails. Both changes to the gate are in `gate/tests/threat-model-cap.test.mjs`.
+
+The packaging ticket then moved release tagging to a GitHub App used for releases alone. The threat model names that app and its key where it named the workflow's tag token, and the cap rose again, to 3,750, rather than cut text (S2 item 47; PACT-109 cleans the file up).
+
+### Record
+
+- PACT-105, the comments titled "Test round" for ticket T8, and its status comment.
