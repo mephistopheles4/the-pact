@@ -4,7 +4,7 @@ Every install puts in place the `/pact:scriptorium` command and the builder kit 
 
 ## The command and the kit
 
-- **`/pact:scriptorium` always installs,** and no configuration turns it off. It has `disable-model-invocation: true`, so only the owner starts it.
+- **`/pact:scriptorium` always installs,** and no configuration turns it off. A session can start it too, when a person asks in their own words to see or change their pact setup: its file leaves `disable-model-invocation` off, and its description says when. It opens the page before any list, check or question.
 - **The kit** is what `builder/build.mts` reads, and the script that saves what the page sends, copied into `~/.pact/builder/` in the repo's own layout: the builder and its parts, the page and its script, the presets, the default configuration, the pact's agents, commands, workflows and procedures, the renderer and the harness code, the brand mark and the example builder file.
   - `BUILDER_KIT` and its patterns list the kit, in one place ([ADR 0238](0238-each-shared-list-has-one-home.md)). The install refuses half a kit, and seam A, the install's check of the files it stages, refuses a builder file the kit doesn't list.
   - The rules go in unrendered, as `pact/rules.source.md`, a copy the install makes before the render. A commit that holds one is refused.
@@ -32,10 +32,15 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 ## Why
 
 - **A builder only clone-holders could run excluded most people.** The skill once lived in this repo, so building a page meant cloning the pact. The owner's call: the builder is part of the pact, so it installs with it.
-- **Always on, because nothing is lost by having it.** The command only runs when the owner types it, and the kit sits in the pact's own folder. Making it opt-in would add a setting with no safety behind it.
+- **Always on, because nothing is lost by having it.** The command only runs when a person types it or asks to see or change their setup, and the kit sits in the pact's own folder. Making it opt-in would add a setting with no safety behind it.
 - **Starting from a full workflow teaches more than a blank one.** A new person sees the lenses and skills at work and trims, rather than building from nothing.
 
+- **The page leads, and the chat follows.** While only typing the command started it, a session asked about the setup answered in chat, and the person never saw the page. The owner thinks better with it in front of them.
+
 ## What was weighed
+
+- **Opening the last saved page first.** Not taken: it can hold old settings, and sending from it would put them back. A fresh render took about 2 seconds.
+- **Filling the open page live from the chat.** Not taken: it needs code in the page and in Grimoire. The agent changes the file the page is built from, and builds it again.
 
 - **The kit opt-in,** with `scriptorium` in the `commands` list. Planned in #203; reversed by the owner. A configuration that still lists it is accepted.
 - **The kit importing only what it lists, checked by the gate.** Dropped under [ADR 0069](0069-the-pact-is-vetted-like-a-skill.md): the gate checks what each file is and where it goes, not what code imports.
@@ -50,4 +55,5 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
 - **2026-12-24.** PACT-450: the list of the kit's files is in one place, not two copies a test held equal.
 - **2026-12-24.** PACT-409: the Node version is 24.15, as the install asks for.
+- **2026-12-27.** PACT-504: a session can start the command, and the page opens first.
 - **2026-12-24.** PACT-154: the kit holds the save script, and the page sends its setup instead of saving it ([ADR 0241](0241-the-scriptorium-page-sends-its-setup-to-the-agent.md)).

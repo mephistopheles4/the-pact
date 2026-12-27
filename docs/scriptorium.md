@@ -1,15 +1,16 @@
 # Scriptorium
 
 Scriptorium is an offline page that edits your pact configuration: the workflow
-with its lenses and skills, the tiers, the settings and the agents. Type
-`/pact:scriptorium` (`pact-scriptorium` in Codex and Antigravity) to build yours
-at `~/.pact/scriptorium.html`, and open it in a browser. Build it again after your
-skills, commands, agents or configuration change. What goes into it is in the
+with its lenses and skills, the tiers, the settings and the agents. Ask your agent,
+in your own words, to see or change your pact setup, or type `/pact:scriptorium`
+(`pact-scriptorium` in Codex and Antigravity). It builds yours at
+`~/.pact/scriptorium.html` and opens it first, then talks with you about it. What goes into it is in the
 **The builder page** entry of [the install notes for agents](agents/install.md), and
 where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md).
 
 <!-- toc -->
 
+- [Seeing and changing your setup](#seeing-and-changing-your-setup)
 - [Around the page](#around-the-page)
 - [Settings](#settings)
 - [Agents](#agents)
@@ -21,6 +22,22 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 - [What the page keeps and sends](#what-the-page-keeps-and-sends)
 
 <!-- /toc -->
+
+## Seeing and changing your setup
+
+- **To look,** ask. The page opens, and your agent says in one line what it may not
+  show yet: skills, commands and agents you added since your builder file was written,
+  and parts you edited by hand.
+- **To change something,** ask for the change or type the command. Your agent opens the page, then lists
+  your skills, commands and agents and checks your builder file. It builds the page again if
+  that changed anything, so wait with your own changes until it says the page is ready.
+- **An answer you give in chat or by voice** goes into `~/.pact/builder.json`, or into
+  `~/.pact/config.json` for a setting, a command, a tool, an app or an agent's model. Your
+  agent keeps the file it replaces as `.bak`, builds the page again and opens the new one.
+  Changes on the page that you have not sent are lost then, so it asks about them first.
+- **Where the page opens:** through [Grimoire](https://github.com/mephistopheles4/grimoire)
+  when you have it, else in your browser. Where neither works, such as a session on another
+  computer, your agent gives you the path and goes on in chat.
 
 ## Around the page
 
@@ -89,7 +106,7 @@ it can show one you have as Missing. A pact command's status follows your Comman
 
 ## Playbooks of your own
 
-Ask in chat for a new workflow or a change to one, or write it yourself:
+Ask your agent for a new workflow or a change to one, and talk about it with the page open. Or write it yourself:
 
 1. Put its text in `~/.pact/blocks/`, as `workflow-<id>.md`. Open it with the
    line that sends a session to `~/.pact/work.md`, copied from a shipped playbook.

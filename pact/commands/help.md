@@ -20,8 +20,8 @@ configurations. Cover these six sections:
    - *Wrap-up & opt-in:* `finis` (`/pact:finis` / `pact-finis`), and `make-it-so` (`/pact:make-it-so` / `pact-make-it-so` — off unless enabled in `commands`).
 2. **Workflows.** List every playbook in the routing table in the loaded rules
    file (name, when to use, and path under `~/.pact/workflows/<id>.md`), and
-   state clearly: *"You can ask me in chat to create a new workflow or edit an
-   existing one."* Workflow edits in chat write `~/.pact/blocks/workflow-<id>.md`
+   state clearly: *"Ask me to change a workflow or create one, and your Scriptorium
+   page opens first, so we can talk about it with the page in front of you."* Workflow edits in chat write `~/.pact/blocks/workflow-<id>.md`
    with the matching `{ "id": "<id>", "file": "workflow-<id>.md" }` entry under
    `workflows` in `~/.pact/config.json` (or legacy `~/.pact/blocks/workflow.md` /
    `~/.pact/builder.json` `playbooks` via Scriptorium — preserve the existing
@@ -36,9 +36,9 @@ configurations. Cover these six sections:
    `~/.pact/blocks/workflow.md`, add the row, and add
    `{ "mark": "workflow", "op": "replace", "file": "workflow.md" }` to `edits`
    in `~/.pact/config.json`.
-3. **Scriptorium.** Point to `~/.pact/scriptorium.html` to inspect or edit the
-   configuration visually in a browser, and name `/pact:scriptorium` (`pact-scriptorium`)
-   to rebuild it.
+3. **Scriptorium.** Say that asking, in the owner's own words, to see or change
+   the setup opens the page first, and that `/pact:scriptorium` (`pact-scriptorium`)
+   does the same and builds it again. The page is at `~/.pact/scriptorium.html`.
 4. **Where things live.** List `~/.pact/config.json`, `~/.pact/blocks/`,
    `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/work.md`, `~/.pact/review.md`, `~/.pact/posting.md`, `~/.pact/tree-check.md`, `~/.pact/install.json`,
    `~/.pact/backups/`, and the active harness's rules, commands, and skills

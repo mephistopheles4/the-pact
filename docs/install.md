@@ -1045,8 +1045,8 @@ that replaces or removes it is refused while the key is set, and never takes out
 the labels a project adds. With no key, a replacement keeps its text as you saved it:
 the dry run warns of that, and saving again from a rebuilt Scriptorium page
 moves your choices to the key. The old `blocks/sensitive.md` is then unused,
-and yours to delete. How the page works is in [Scriptorium](scriptorium.md). For a builder of your own, type `/pact:scriptorium` (`pact-scriptorium`) in any
-session.
+and yours to delete. How the page works is in [Scriptorium](scriptorium.md). For a builder of your own, ask to see or change your pact setup, or type
+`/pact:scriptorium` (`pact-scriptorium`), in any session.
 
 ## Install from a release
 
