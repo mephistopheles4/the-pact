@@ -80,6 +80,8 @@ offer I can take or leave in a second. Then carry on with what I chose.
 <!-- pact:end tool-agent-identity -->
 <!-- pact:begin tool-signet -->
 <!-- pact:end tool-signet -->
+<!-- pact:begin tool-athanor -->
+<!-- pact:end tool-athanor -->
 
 ## Where to go next
 

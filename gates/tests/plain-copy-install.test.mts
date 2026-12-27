@@ -10,7 +10,7 @@ import { plainFile } from '../plain-copy.mts';
 import { applyBoundInProcess, home, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, sharedRepoFor, total } from './install-harness.mts';
 
 const at = (root: string, rel: string) => join(root, ...rel.split('/'));
-const TOOLS = ['poster', 'cleaner', 'clef', 'signet', 'linear-app'];
+const TOOLS = ['poster', 'cleaner', 'clef', 'signet', 'linear-app', 'athanor'];
 
 /** A home holding Claude Code, Codex and Antigravity, with every tool that loads a shared script on. */
 function three(t) {

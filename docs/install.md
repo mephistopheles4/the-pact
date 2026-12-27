@@ -702,6 +702,7 @@ parts:
     WARN: the user configuration turns on the pact tool poster; it installs to .pact/tools/poster.mjs and posts and edits on GitHub as your gh account. Permission rules on gh commands don't see its calls, and its scan is a backstop, not a guarantee.
     WARN: the user configuration turns on the pact tool cleaner; it installs to .pact/tools/cleaner.mjs and removes worktrees and local branches in the repository it runs in, and stops a finished background session in a worktree it removes. Its deny rules on raw removal commands are a speed bump, not a gate.
     WARN: the user configuration turns on the pact tool signet; it installs to .pact/tools/signet.mjs and runs Proton Pass's CLI or 1Password's for each provider, as you set each one up, with that provider's token in the platform's secret store, or a file you chose on Linux; it fetches secrets into one command at a time. With Proton Pass, each use's reason and the items it used go there. With 1Password, the service-account token goes to each `op` call, where a command run through signet can read it, and the reason stays in signet's local log. Its deny rules on direct pass-cli and op use are a speed bump, not a gate.
+    WARN: the user configuration turns on the pact tool athanor; it installs to .pact/tools/athanor.mjs and starts athanor, from the pact's own packages, which runs a repo's tests in Docker. The containers come from the repo's own Dockerfile, with the network and whatever the repo's athanor settings give them, which can include folders of this machine, environment values and open ports. It needs Docker.
   ```
 
   The `password-manager` setting in `settings` is the manager signet's setup uses when you don't name one: `proton-pass`, the default, or `1password`. It is the machine's only: a project file that sets it is refused, and any other value refuses the dry run with `config-value`. signet's line is the same either way, since each provider uses the manager it was set up with.
@@ -718,6 +719,8 @@ parts:
   refuses prints its `REFUSED` and `NEXT:` lines, and the apply exits 1.
 
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
+
+  `athanor` runs the copy of athanor in [the pact's packages](#the-pacts-packages). It needs Docker, and each repo sets itself up once ([athanor.md](athanor.md)).
 
   The coverage hint is gone. A configuration that still lists `"coverage"` in `tools`, or sets `"decision-model": "jev"`, installs as if it didn't, and the dry run says so in one `NOTE:` line. The install removes `~/.pact/tools/coverage.mjs` if it put it there. It leaves the hint's log, `pact-coverage/` in your Claude home folder (`~/.claude/` unless `CLAUDE_CONFIG_DIR` is set), and the hosted model's list of repos, `~/.pact/coverage.json`: delete them if you have them. If you set `TYPESAFE_API_KEY` for it, unset it and revoke the key. Findings already sent to TypeSafe stay there; as its help pages read on 2026-11-27, its support can apply zero data retention to past data.
 

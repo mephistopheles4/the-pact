@@ -23,7 +23,7 @@ Where each doc is and when to read it.
 | [releasing.md](releasing.md) | You cut a release, or publish the launcher to npm. |
 | [scriptorium.md](scriptorium.md) | You edit your configuration on the Scriptorium page, or add a playbook of your own. |
 | [reference.md](reference.md) | You need to know what is in the repo and where each part installs. |
-| [agent-identity.md](agent-identity.md), [poster.md](poster.md), [poster-app.md](poster-app.md), [cleaner.md](cleaner.md), [clef.md](clef.md) | You use the agent identity switch, the poster, the cleaner or Clef. |
+| [agent-identity.md](agent-identity.md), [poster.md](poster.md), [poster-app.md](poster-app.md), [cleaner.md](cleaner.md), [clef.md](clef.md), [athanor.md](athanor.md) | You use the agent identity switch, the poster, the cleaner, Clef or athanor. |
 | [threat-model.md](threat-model.md) | You rule on a security finding. |
 | [rule-reasons.md](rule-reasons.md) | You add or change a rule in the rules file. |
 | [adr/README.md](adr/README.md), [log/](log/) | You look for a decision or a dated change log. A spec is a document on its Linear item. |

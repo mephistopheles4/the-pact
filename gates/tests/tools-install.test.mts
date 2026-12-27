@@ -6,13 +6,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK } from '../install-core.mts';
 import { guardRules, guardTableText } from '../install-guard.mts';
 import { plainFile } from '../plain-copy.mts';
 import { applyBound, applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mts';
+import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const LIVE = ['.pact', 'tools', 'poster.mjs'];
@@ -451,4 +452,63 @@ test('a configuration that still turns the coverage hint on installs in every ha
   const after = JSON.parse(readFileSync(recordFile, 'utf8'));
   assert.ok(!after.files.some(f => f.path === '.pact/tools/coverage.mjs'));
   assert.deepEqual([...new Set<any>(after.files.map(f => f.harness))].filter(x => ['claude', 'codex', 'antigravity'].includes(x)).sort(), ['antigravity', 'claude', 'codex'], 'all three harnesses installed');
+});
+
+// PACT-497 C1 to C4: one install without athanor, one with it, and one after unticking, in all three harnesses.
+test('athanor on: the apply adds its launcher and its rules line in every harness and nothing else; the launcher runs the locked copy; off takes both out and leaves the rest', async t => {
+  const repo = sharedRepo();
+  const RULES = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md'];
+  const LINE = /^- \*\*Test runs through athanor\.\*\* .*$/m;
+  const config = (h, tools) => writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools, harnesses: { install: ['claude', 'codex', 'antigravity'] } })}\n`);
+  const start = tools => {
+    const h = homeWith(t, tools);
+    for (const dir of ['.codex', '.gemini']) mkdirSync(join(h, dir));
+    config(h, tools);
+    return h;
+  };
+  const [off, on] = [start([]), start(['athanor'])];
+  const mine = join(on, '.athanor', 'config.json');
+  mkdirSync(join(on, '.athanor'));
+  writeFileSync(mine, '{ "maxRuns": 1 }\n');
+  const hook = { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-hook' }] };
+  writeFileSync(join(on, '.claude', 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [hook] } }));
+  const settings = () => readFileSync(join(on, '.claude', 'settings.json'), 'utf8');
+
+  const none = await installed(repo, off);
+  assert.match(none.stdout, /^ {2}athanor: off\r?$/m, none.out);
+  assert.ok(!Object.keys(filesOf(off)).some(f => f.includes('athanor') && !f.startsWith('.pact/deps/')), 'off, no file outside the packages names it');
+  for (const f of RULES) assert.doesNotMatch(readFileSync(join(off, f), 'utf8'), /athanor/, f);
+
+  const dry = await installed(repo, on);
+  assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool athanor; .*folders of this machine, environment values and open ports\. It needs Docker\.\r?$/m, dry.out);
+  assert.deepEqual(Object.keys(filesOf(on)).filter(f => !(f in filesOf(off))), ['.athanor/config.json', '.pact/tools/athanor.mjs']);
+  for (const f of RULES) {
+    const line = LINE.exec(readFileSync(join(on, f), 'utf8'))?.[0];
+    assert.ok(line, f);
+    assert.match(line, /Docker is off or athanor can't run them \(exit 125\), run them on the machine/, f);
+    assert.match(line, /exit 124\) or out of memory \(exit 137\), run a smaller part/, f);
+  }
+
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [join(on, '.pact', 'tools', 'athanor.mjs'), ...args], { cwd: tempDir(t, 'pact-athanor-run-'), encoding: 'utf8', timeout: 60_000 });
+    return { code: r.status, out: r.stdout, err: r.stderr };
+  };
+  // The harness installs a stand-in for each package, with no program in it: what a missing or broken package looks like.
+  const missing = run('--version');
+  assert.equal(missing.code, 125, missing.err);
+  assert.match(missing.err, /^REFUSED: athanor is not among the pact's installed packages\.\r?\nNEXT: /);
+  const at = ['deps', 'node_modules', '@mephistopheles4', 'athanor'];
+  cpSync(join(REPO, 'pact', ...at), join(on, '.pact', ...at), { recursive: true });
+  const locked = JSON.parse(readFileSync(join(REPO, 'pact', 'deps', 'package.json'), 'utf8')).dependencies['@mephistopheles4/athanor'];
+  assert.deepEqual(run('--version'), { code: 0, out: `${locked}\n`, err: '' });
+  const outside = run('run', 'test');
+  assert.equal(outside.code, 125, outside.err);
+  assert.match(outside.err, /not inside a git repository/, 'the arguments reach athanor, and its refusal and code come back');
+
+  config(on, []);
+  await installed(repo, on);
+  assert.ok(!existsSync(join(on, '.pact', 'tools', 'athanor.mjs')), 'off, the launcher goes');
+  for (const f of RULES) assert.doesNotMatch(readFileSync(join(on, f), 'utf8'), /athanor/, f);
+  assert.equal(readFileSync(mine, 'utf8'), '{ "maxRuns": 1 }\n', 'the person\'s own athanor settings stay');
+  assert.ok(settings().includes('my-own-hook'), 'the person\'s own hook stays');
 });

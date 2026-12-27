@@ -870,6 +870,7 @@ const OPT_TOOLS = Object.freeze([
   { name: 'clef', label: 'Install a decision-one model', what: 'A small model on this machine that answers yes-or-no questions for other tools. Its setup downloads it.' },
   { name: 'signet', what: 'Lets an agent use a secret from your password manager without seeing it.' },
   { name: 'linear-app', what: 'Sessions act on Linear as their own app. Needs signet.' },
+  { name: 'athanor', what: 'Runs a repo\'s tests in Docker, a few at a time, so sessions side by side don\'t crash the machine. Needs Docker, and athanor set up in the repo.' },
 ]);
 // The decision models the menu offers, the default first; a save writes the one chosen as decision-model.
 const DECISION_MODELS = Object.freeze([

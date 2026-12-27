@@ -334,6 +334,7 @@ function rulesText(src) {
     'tool-cleaner': ['[Only while the cleaner is on, under Settings:]', ...partLines('tool-cleaner')],
     'tool-agent-identity': ['[Only while agent-identity is on, under Settings:]', ...partLines('tool-agent-identity')],
     'tool-signet': ['[Only while signet is on, under Settings:]', ...partLines('tool-signet')],
+    'tool-athanor': ['[Only while athanor is on, under Settings:]', ...partLines('tool-athanor')],
     'usage-pause': ['[The percentage is yours to set or turn off, under Settings:]'],
     'usage-pause-session': ['[Only when you set this line, under Settings:]', ...SESSION_TEMPLATE('N')],
   };
@@ -386,7 +387,7 @@ function harnessData(root, src) {
     rules: src,
     open: [...OPEN_MARKS],
     aliases: { ...MARK_ALIASES },
-    templates: { 'usage-pause': USAGE_TEMPLATE(n), 'usage-pause-session': SESSION_TEMPLATE(n), 'tool-poster': partLines('tool-poster'), 'tool-cleaner': partLines('tool-cleaner'), 'tool-agent-identity': partLines('tool-agent-identity'), 'tool-signet': partLines('tool-signet') },
+    templates: { 'usage-pause': USAGE_TEMPLATE(n), 'usage-pause-session': SESSION_TEMPLATE(n), 'tool-poster': partLines('tool-poster'), 'tool-cleaner': partLines('tool-cleaner'), 'tool-agent-identity': partLines('tool-agent-identity'), 'tool-signet': partLines('tool-signet'), 'tool-athanor': partLines('tool-athanor') },
     commands: Object.fromEntries(readdirSync(join(root, 'pact', 'commands')).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), read(`pact/commands/${f}`)])),
   };
 }

@@ -234,7 +234,7 @@ import { GH_FORM } from '../pact/guard/github-commands.mts';
 // The open marks this version knows. Hard-coded, so no file can add one.
 // Adding a mark is a change to this list and to the pact source, a spec
 // change like any other change here.
-export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'tool-athanor', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // An open mark's older name, read as the mark it became (PACT-287 S3.D13): a saved rules file or a page that still
 // names the old mark renders the part as the new one does.
 export const MARK_ALIASES = Object.freeze({ 'tool-gh-app': 'tool-agent-identity' });
@@ -392,6 +392,10 @@ export const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: str
   ['signet', Object.freeze({
     mark: 'tool-signet',
     template: Object.freeze(['- **Secrets through signet.** When a task needs a secret I keep in my password manager, run `node ~/.pact/tools/signet.mjs help` (PowerShell: `node "$HOME/.pact/tools/signet.mjs" help`) and reach it only through signet\'s `run`. When it needs one I have not saved yet, ask me to save it in the password manager `signet.mjs status --provider <p>` names, in the vault kept for agents only, and reach it by its reference the same way. Never ask me to paste one, and never print, post or store a value.']),
+  })],
+  ['athanor', Object.freeze({
+    mark: 'tool-athanor',
+    template: Object.freeze(['- **Test runs through athanor.** In a repo that has athanor set up (an `athanor.json`, or an `athanor` key in `package.json`), run its tests with `node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node "$HOME/.pact/tools/athanor.mjs" run <command>`), not straight on this machine. If Docker is off or athanor can\'t run them (exit 125), run them on the machine and say so. If they ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo\'s athanor settings, and say so. In any other repo, run them as the repo says.']),
   })],
 ]));
 

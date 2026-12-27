@@ -34,7 +34,7 @@ const PACT_COMMANDS = Object.freeze([...DEFAULT_COMMANDS, 'make-it-so']);
 // names it: off by default.
 // Adding a name is a change to gate code, so it needs a bad case (AGENTS.md).
 // linear-app is on the list too, and the tools list turns it on.
-const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear-app']);
+const PACT_TOOLS = Object.freeze(['poster', 'cleaner', 'clef', 'signet', 'linear-app', 'athanor']);
 // The modules that pact tools load, each a file pact/tools/<name>.mjs
 // that is never a tools-list name: it installs to .pact/tools/<name>.mjs
 // whenever a tool named for it installs.
