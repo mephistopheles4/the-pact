@@ -515,7 +515,8 @@ owner process can; the tie stops only one that leaves them as written.
    gone (a failed read counts as held), else `left, the session stopped but
    still holds the folder; run show again`.
 5. It reads the folder once more; a difference is `left, it changed since the
-   read`. Then the removal.
+   read`. Then the removal. One change it can miss: an edit made meanwhile that
+   git is told not to check, in a folder whose commits are all pushed.
 
 The report line starts `session stopped, `.
 

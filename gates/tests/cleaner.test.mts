@@ -1910,7 +1910,7 @@ test('PACT-494 C1, C2: a clean worktree whose commits stay on its branch goes on
 });
 
 // PACT-494 C2, C6
-test('PACT-494 C2, C6: a finished session is stopped first, and the folder is read again: a commit it makes off the branch meanwhile keeps the worktree', t => {
+test('PACT-494 C2, C6: a finished session is stopped first, and the folder is read again: an ignored file it writes meanwhile keeps the worktree', t => {
   const f = makeRepo(t);
   const quiet = finished(f, 'quiet');
   f.git(quiet, 'commit', '-q', '--allow-empty', '-m', 'only here');
@@ -1921,13 +1921,10 @@ test('PACT-494 C2, C6: a finished session is stopped first, and the folder is re
   const g = makeRepo(t);
   const late = finished(g, 'late');
   g.git(late, 'commit', '-q', '--allow-empty', '-m', 'only here');
-  const io = stopIo(t, g, { during: () => {
-    g.git(late, 'checkout', '-q', '--detach');
-    g.git(late, 'commit', '-q', '--allow-empty', '-m', 'on no branch');
-  } });
+  const io = stopIo(t, g, { during: () => writeFileSync(join(late, '.env'), 'late\n') });
   const rm = g.run(['remove', '--yes', String(ytagOf(g.run(['show'], io.over).out, 'late'))], io.over);
   assert.match(rm.out, /^worktree late: session stopped, left, it changed since the read$/m, rm.out);
-  assert.equal(g.git(late, 'log', '-1', '--format=%s').trim(), 'on no branch');
+  assert.equal(readFileSync(join(late, '.env'), 'utf8'), 'late\n');
 });
 
 // PACT-494
