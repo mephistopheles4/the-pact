@@ -432,18 +432,32 @@ const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'Wi
 /** The shell the cases run each harness's hook under on Windows: Windows PowerShell for Codex, whose own pwsh the shells case covers, and cmd for Antigravity. */
 const SHELL = { claude: 'cmd', codex: POWERSHELL, antigravity: 'cmd' };
 
-/** The hook run as the harness runs it: the rendered command's exact text, through the platform's shell, the call on standard input. */
+// $0 is the call's file, $1 the hook's command, $2 where cat's own exit code goes.
+const PIPED = '{ /bin/cat "$0"; echo $? >"$2"; } | /bin/sh -c "$1"';
+
+/**
+ * The hook run as the harness runs it: the rendered command's exact text, through the platform's shell, the call on standard
+ * input. Outside Windows the call comes through a pipe. spawnSync's `input` is a Unix socket, and on macOS a program that
+ * reads a long call from one late sometimes never sees it end, so the test hung (PACT-505).
+ */
 function runHook(at, format, stdin, { env = {}, shell = SHELL[format], path, cwd = at.cwd }: { env?: Record<string, any>; shell?: any; path?: any; cwd?: any } = {}) {
   const command = core.guardCommand({ script: join(at.dir, `${format}.mjs`), platform: process.platform, systemRoot: process.env.SystemRoot });
   const base: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (!['path', 'node_options', 'nodefaultcurrentdirectoryinexepath'].includes(k.toLowerCase())) base[k] = v;
   base.PATH = path ?? [dirname(process.execPath), process.env.PATH ?? process.env.Path].join(delimiter);
-  const options = { cwd, input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin), encoding: 'utf8' as const, env: { ...base, ...env }, timeout: 60_000 };
-  const r = !WIN ? spawnSync('/bin/sh', ['-c', command], options)
-    : shell === 'cmd' ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], { ...options, windowsVerbatimArguments: true })
-      : spawnSync(shell, ['-NoProfile', '-Command', command], options);
-  // Outside Windows every hook reads the whole call, so the harness's write never fails.
-  if (!WIN) assert.ifError(r.error);
+  const input = typeof stdin === 'string' ? stdin : JSON.stringify(stdin);
+  const options = { cwd, encoding: 'utf8' as const, env: { ...base, ...env }, timeout: 60_000 };
+  if (!WIN) {
+    const [file, sent] = ['call.json', 'call.sent'].map(name => join(at.home, name));
+    writeFileSync(file, input);
+    const r = spawnSync('/bin/sh', ['-c', PIPED, file, command, sent], options);
+    assert.ifError(r.error);
+    // Every hook reads the whole call, so the harness's write never fails.
+    assert.equal(readFileSync(sent, 'utf8').trim(), '0', 'the hook read the whole call');
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  }
+  const r = shell === 'cmd' ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${command}"`], { ...options, input, windowsVerbatimArguments: true })
+    : spawnSync(shell, ['-NoProfile', '-Command', command], { ...options, input });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
