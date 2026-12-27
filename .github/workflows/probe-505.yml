@@ -1,0 +1,24 @@
+# Throwaway: PACT-505. Never merged.
+name: probe-505
+on:
+  push:
+    branches: [probe/pact-505-mac-hook-hang]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        load: [1, 4, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
+      - run: env -u NODE_OPTIONS bash probe-505/run.sh ${{ matrix.load }} 240
