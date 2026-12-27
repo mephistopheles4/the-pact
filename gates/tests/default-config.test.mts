@@ -26,7 +26,7 @@ const SCRIPT_RE = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
 const PIN = 'a'.repeat(40);
 const SKILLS = [{ repo: 'someone/skills', commit: PIN, paths: ['skills/one', 'skills/two'] }, { repo: 'other/more', commit: 'b'.repeat(40), paths: ['three'] }];
 // PACT-96: the default names its skills on the stages only; no skill sources.
-const STAGE_SKILLS = ['grill-with-docs', 'grimoire:eagle-eye', 'impeccable', 'diagnosing-bugs', 'arena', 'spec-driven-development', 'planning-and-task-breakdown', 'test-driven-development', 'incremental-implementation', 'browser-testing-with-devtools', 'pr', 'shipping-and-launch', 'documentation-and-adrs'];
+const STAGE_SKILLS = ['grilling', 'grimoire:eagle-eye', 'impeccable', 'diagnosing-bugs', 'arena', 'browser-testing-with-devtools', 'pr', 'shipping-and-launch', 'documentation-and-adrs'];
 
 /** A throwaway clone-shaped root holding what the builder and the generator read, with `mutate` applied. */
 function root(t, mutate: any = () => {}) {

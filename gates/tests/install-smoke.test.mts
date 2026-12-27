@@ -128,7 +128,7 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
   assert.ok(underRulesCap(rulesText, limit), `rules too large: ${Buffer.byteLength(rulesText, 'utf8')} of ${limit}`);
   assert.match(rulesText, /\| Software Delivery \(default\) \|/);
   for (const w of ['software-delivery', 'social-media-post', 'website']) assert.ok(rulesText.includes(`\`~/.pact/workflows/${w}.md\``), w);
-  assert.ok(readFileSync(join(h, '.pact', 'workflows', 'software-delivery.md'), 'utf8').includes('test-driven-development'), 'installed software-delivery carries level-3-full skills');
+  assert.ok(readFileSync(join(h, '.pact', 'workflows', 'software-delivery.md'), 'utf8').includes('diagnosing-bugs'), 'installed software-delivery carries level-3-full skills');
   for (const f of ['social-media-post.md', 'website.md']) assert.equal(readFileSync(join(h, '.pact', 'workflows', f), 'utf8'), readFileSync(join(repo, 'pact', 'workflows', f), 'utf8'));
   assert.equal(readFileSync(join(h, '.pact', 'builder', 'pact', 'workflows', 'software-delivery.md'), 'utf8'), readFileSync(join(repo, 'pact', 'workflows', 'software-delivery.md'), 'utf8'), 'kit copy remains unedited default source');
   const again = await installInProcess(repo, h);

@@ -1523,7 +1523,7 @@ test('stub page: a saved layout that collides opens with no overlaps, positions 
     return hits;
   };
   const byId = () => Object.fromEntries(boxes().map(b => [b.id, b]));
-  assert.ok(Object.keys(saved).length > 40);
+  assert.ok(Object.keys(saved).length > 30);
   P.flush();
   const opened = byId();
   assert.deepEqual(overlapping(), [], 'a layout that collided opens with no overlaps');
@@ -1532,15 +1532,15 @@ test('stub page: a saved layout that collides opens with no overlaps, positions 
     assert.ok(opened[id].y >= y, `${id}: a card moves down, never up`);
     if (id.startsWith('test-') || stages.includes(id)) assert.equal(opened[id].y, y, `${id}: nothing collides there, so it stays put`);
   }
-  assert.equal(opened['plan-grill-with-docs'].y, saved['plan-grill-with-docs'][1], 'the first card of a column stays where it was saved');
-  assert.ok(opened['plan-eagle-eye'].y >= opened['plan-grill-with-docs'].y + opened['plan-grill-with-docs'].h, 'a card is pushed below the one above it');
+  assert.equal(opened['plan-grilling'].y, saved['plan-grilling'][1], 'the first card of a column stays where it was saved');
+  assert.ok(opened['plan-eagle-eye'].y >= opened['plan-grilling'].y + opened['plan-grilling'].h, 'a card is pushed below the one above it');
   assert.ok(opened['plan-arena'].y > saved['plan-arena'][1], 'a card in a pile is pushed down');
   P.button(P.ids.wf, 'Arrange').click();
   P.flush();
   const arranged = byId();
   assert.deepEqual(overlapping(), [], 'after Arrange');
-  assert.deepEqual([arranged['plan-diagnose'].x, arranged['plan-grill-with-docs'].x], [40, 40], 'Arrange puts a card back in its column');
-  assert.equal(arranged['plan-grill-with-docs'].y, 200);
+  assert.deepEqual([arranged['plan-diagnose'].x, arranged['plan-grilling'].x], [40, 40], 'Arrange puts a card back in its column');
+  assert.equal(arranged['plan-grilling'].y, 200);
 });
 
 // PACT-96 C14: a card added to the builder file after its layout was saved opens in its stage's column, after the card before it, never above the stages.
@@ -1553,14 +1553,14 @@ test('stub page: a skill the saved layout does not hold yet opens in its column 
   const layout = {};
   for (const n of P0.find(P0.ids.wf, n => cardClasses(n).includes('wf-node'))) layout[n.dataset.id] = { x: parseFloat(n.style.left), y: parseFloat(n.style.top) };
   const g = structuredClone(preset);
-  const at = g.skills.findIndex(k => k.id === 'plan-grill-with-docs');
+  const at = g.skills.findIndex(k => k.id === 'plan-grilling');
   g.skills.splice(at + 1, 0, { id: 'plan-late', stage: 'plan', skill: 'domain-modeling', mode: 'used', when: 'tiers', words: '', tiers: ['standard', 'thorough'], on: true });
   g.layout = layout;
   const P = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, { ...GOOD, workflowGraph: g }, GOOD_BLOCKS)), measure: n => (cardSize(n) ? cardSize(n)[1][1] : 0) });
   P.flush();
   const b = Object.fromEntries(P.find(P.ids.wf, n => cardClasses(n).includes('wf-node')).map(n => [n.dataset.id, { x: parseFloat(n.style.left), y: parseFloat(n.style.top), h: cardSize(n)[1][1] }]));
-  assert.equal(b['plan-late'].x, b['plan-grill-with-docs'].x, 'the new card is in its stage column');
-  assert.ok(b['plan-late'].y >= b['plan-grill-with-docs'].y + b['plan-grill-with-docs'].h, 'it opens below the skill before it');
+  assert.equal(b['plan-late'].x, b['plan-grilling'].x, 'the new card is in its stage column');
+  assert.ok(b['plan-late'].y >= b['plan-grilling'].y + b['plan-grilling'].h, 'it opens below the skill before it');
   assert.ok(b['plan-late'].y > b.plan.y, 'never above its stage');
   assert.ok(b['plan-eagle-eye'].y >= b['plan-late'].y + b['plan-late'].h, 'the skill after it moves down to make room');
 });
@@ -1607,7 +1607,7 @@ test('stub page: focusing a card that is off the view pans it into view and leav
     canvas.scrollTop = 300;
     c.listeners.focus.forEach(f => f({ target: c }));
   };
-  const near = card('plan-grill-with-docs');
+  const near = card('plan-grilling');
   focus(near);
   assert.ok(onScreen(near));
   const kept = view();
@@ -1676,41 +1676,41 @@ test('stub page: ↓ moves a Plan skill one place later among Plan\'s skills onl
   // PACT-169: at the start the workflow is the default's, so no playbook is saved until a skill moves.
   assert.ok(!before.includes('workflow-software-delivery.md'), 'no playbook is saved at the start');
   const def = L.PACT.defaultConfig.workflows['software-delivery'];
-  assert.ok(def.indexOf('`grill-with-docs`') < def.indexOf('`grimoire:eagle-eye`'), 'grilling runs first in the default the page starts from');
-  openCard(P, card('plan-grill-with-docs'));
+  assert.ok(def.indexOf('`grilling`') < def.indexOf('`grimoire:eagle-eye`'), 'grilling runs first in the default the page starts from');
+  openCard(P, card('plan-grilling'));
   assert.equal(line(), 'Runs 1 of 5 at Plan');
-  assert.ok(disabled(arrow('Run grill-with-docs earlier')), 'the first skill has no earlier place');
-  assert.ok(!disabled(arrow('Run grill-with-docs later')));
-  arrow('Run grill-with-docs later').click();
+  assert.ok(disabled(arrow('Run grilling earlier')), 'the first skill has no earlier place');
+  assert.ok(!disabled(arrow('Run grilling later')));
+  arrow('Run grilling later').click();
   assert.equal(line(), 'Runs 2 of 5 at Plan');
-  assert.ok(parseFloat(card('plan-grill-with-docs').style.top) > parseFloat(card('plan-eagle-eye').style.top), 'reordering arranges canvas card position immediately');
-  assert.equal(focused, arrow('Run grill-with-docs later'), 'the focus stays on the button pressed');
+  assert.ok(parseFloat(card('plan-grilling').style.top) > parseFloat(card('plan-eagle-eye').style.top), 'reordering arranges canvas card position immediately');
+  assert.equal(focused, arrow('Run grilling later'), 'the focus stays on the button pressed');
   // Down to the last place: the pressed button is then disabled, so the focus goes to its partner.
-  for (let i = 0; i < 3; i++) arrow('Run grill-with-docs later').click();
+  for (let i = 0; i < 3; i++) arrow('Run grilling later').click();
   assert.equal(line(), 'Runs 5 of 5 at Plan');
-  assert.ok(disabled(arrow('Run grill-with-docs later')));
-  assert.equal(focused, arrow('Run grill-with-docs earlier'));
+  assert.ok(disabled(arrow('Run grilling later')));
+  assert.equal(focused, arrow('Run grilling earlier'));
   // ↑ moves it back one place, and the focus stays on ↑.
-  assert.ok(!disabled(arrow('Run grill-with-docs earlier')));
-  arrow('Run grill-with-docs earlier').click();
+  assert.ok(!disabled(arrow('Run grilling earlier')));
+  arrow('Run grilling earlier').click();
   assert.equal(line(), 'Runs 4 of 5 at Plan');
-  assert.equal(focused, arrow('Run grill-with-docs earlier'));
-  arrow('Run grill-with-docs later').click();
+  assert.equal(focused, arrow('Run grilling earlier'));
+  arrow('Run grilling later').click();
   const after = await save();
   const plan = after.split('\n').find(l => l.includes('| Plan |'));
-  assert.ok(plan.indexOf('`grimoire:eagle-eye`') < plan.indexOf('`grill-with-docs`'), `the rules list grilling last at Plan: ${plan}`);
-  // The off note counts only the skill's own stage: a Design skill switched off leaves Plan's line as it was.
+  assert.ok(plan.indexOf('`grimoire:eagle-eye`') < plan.indexOf('`grilling`'), `the rules list grilling last at Plan: ${plan}`);
+  // The off note counts only the skill's own stage: a Test skill switched off leaves Plan's line as it was.
   const switchOff = id => {
     openCard(P, card(id));
     P.find(P.ids.wf, n => /^Inspect: .* on or off$/.test(n.attrs['aria-label'])).at(-1).click();
   };
-  switchOff('design-spec-driven-development');
-  openCard(P, card('plan-grill-with-docs'));
+  switchOff('test-browser');
+  openCard(P, card('plan-grilling'));
   assert.equal(line(), 'Runs 5 of 5 at Plan');
   // A Plan skill switched off: its own line says it is off, and its stage's other skills say the count holds it.
   switchOff('plan-arena');
   assert.equal(line(), 'Switched off; its place: 4 of 5 at Plan');
-  openCard(P, card('plan-grill-with-docs'));
+  openCard(P, card('plan-grilling'));
   assert.equal(line(), 'Runs 5 of 5 at Plan, counting those switched off');
 });
 
@@ -1724,22 +1724,22 @@ test('moveSkill and wireSkill change only the stage\'s run order, and the builde
   // The page's state lives in its own realm: its arrays are copied into this one before they are compared.
   const ids = st => Array.from(g.skills.filter(k => k.stage === st), (k: any) => k.id);
   const find = id => g.skills.find(k => k.id === id);
-  const design = ids('design');
+  const build = ids('build');
   const at = id => g.skills.indexOf(find(id));
-  const was = at('design-spec-driven-development');
-  // The last Plan skill has no later place there: the next skill in the array is Design's, and nothing moves.
+  const was = at('build-impeccable');
+  // The last Plan skill has no later place there: the next skill in the array is Build's, and nothing moves.
   assert.equal(moveSkill(g, find('plan-arena'), 1), false);
-  assert.equal(at('design-spec-driven-development'), was);
+  assert.equal(at('build-impeccable'), was);
   assert.equal(moveSkill(g, find('plan-arena'), -1), true);
-  assert.deepEqual(ids('plan'), ['plan-grill-with-docs', 'plan-eagle-eye', 'plan-impeccable-shape', 'plan-arena', 'plan-diagnose']);
-  assert.deepEqual(ids('design'), design);
+  assert.deepEqual(ids('plan'), ['plan-grilling', 'plan-eagle-eye', 'plan-impeccable-shape', 'plan-arena', 'plan-diagnose']);
+  assert.deepEqual(ids('build'), build);
   const saved = JSON.parse(L.builderWith(null, s).text).workflowGraph.skills.filter(k => k.stage === 'plan').map(k => k.id);
   assert.deepEqual(saved, ids('plan'), 'the builder file holds the new order');
   const order = Array.from(g.skills, (k: any) => k.id);
   wireSkill(g, find('plan-eagle-eye'), 'plan');
   assert.deepEqual(Array.from(g.skills, (k: any) => k.id), order, 'wired to its own stage, it stays put');
-  wireSkill(g, find('plan-eagle-eye'), 'design');
-  assert.deepEqual(ids('design'), [...design, 'plan-eagle-eye'], 'wired to another stage, it runs last there');
+  wireSkill(g, find('plan-eagle-eye'), 'build');
+  assert.deepEqual(ids('build'), [...build, 'plan-eagle-eye'], 'wired to another stage, it runs last there');
   assert.ok(!ids('plan').includes('plan-eagle-eye'));
 });
 
@@ -1755,7 +1755,7 @@ test('stub page: a card carries its full words and its skill or command name as 
   assert.match(card('test-qa-pair').attrs['data-vl-help'], /behaviour-lens, integrity-lens/);
   // Every card is a group with a name, so the help on the focused card is announced with it.
   const everyCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-node'));
-  assert.ok(everyCard.length > 40);
+  assert.ok(everyCard.length > 30);
   for (const c of everyCard) {
     assert.equal(c.attrs.role, 'group', c.dataset.id);
     assert.ok(String(c.attrs['aria-label'] || '').length > 3, `${c.dataset.id} has a name`);
@@ -3458,14 +3458,14 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   const scannedDoc = {
     schema: 1,
     title: 'Scanned builder',
-    yours: { skills: [{ name: 'grill-with-docs', description: 'Grill' }], commands: [] },
+    yours: { skills: [{ name: 'grilling', description: 'Grill' }], commands: [] },
   };
   const scannedHtml = buildPage(REPO, PAGE, builderFile(t, scannedDoc));
   const L2 = pageLogic(scannedHtml);
   assert.equal(L2.inventoryKnown(), true);
   const P2 = bootPage({ page: scannedHtml });
   const skillsBtn = () => P2.find(P2.ids.actions, n => n.tag === 'button' && n.text.startsWith('Skills'))[0];
-  const totalNonInstalled = L2.startState().parts.workflowGraph.skills.filter(k => k.on !== false && k.skill !== 'grill-with-docs' && k.skill !== '/pact:banish').length;
+  const totalNonInstalled = L2.startState().parts.workflowGraph.skills.filter(k => k.on !== false && k.skill !== 'grilling' && k.skill !== '/pact:banish').length;
   const m1 = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.ok(m1 && Number(m1[1]) > 0 && Number(m1[1]) < totalNonInstalled, `expected deduplicated scanned missing count < ${totalNonInstalled}, got: ${skillsBtn().text}`);
   const sendBtn = P2.button(P2.ids.actions, 'Send to your agent');
@@ -3604,13 +3604,12 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   const presetGraph = JSON.parse(readFileSync(join(REPO, 'builder', 'presets', 'level-3-full.json'), 'utf8')).workflowGraph;
   const sPreset = { ...s, parts: { ...s.parts, workflowGraph: presetGraph, playbooks: s.parts.playbooks.map((pb, i) => (i === 0 ? { ...pb, graph: presetGraph } : pb)) } };
   const planSkills = presetGraph.skills.filter(k => k.stage === 'plan');
-  const designSkill = presetGraph.skills.find(k => k.stage === 'design');
-  const grillSkill = planSkills.find(k => k.id === 'plan-grill-with-docs');
+  const usedSkill = { ...planSkills.find(k => k.id === 'plan-grilling'), mode: 'used', when: 'tiers', tiers: ['standard', 'thorough'] };
   const eagleSkill = planSkills.find(k => k.id === 'plan-eagle-eye');
-  assert.equal(L.skillRunKind(sPreset, 'plan', grillSkill, 'standard', false), 'used');
-  assert.equal(L.skillRunKind(sPreset, 'plan', grillSkill, 'quick', false), null, 'quick excludes tiers without quick');
-  assert.equal(L.skillRunKind(sPreset, 'plan', grillSkill, 'quick', true), 'used', 'sensitive route escalates quick to thorough');
-  assert.equal(L.skillRunKind(sPreset, 'design', designSkill, 'quick', false), null, 'skipped stage yields null');
+  assert.equal(L.skillRunKind(sPreset, 'plan', usedSkill, 'standard', false), 'used');
+  assert.equal(L.skillRunKind(sPreset, 'plan', usedSkill, 'quick', false), null, 'quick excludes tiers without quick');
+  assert.equal(L.skillRunKind(sPreset, 'plan', usedSkill, 'quick', true), 'used', 'sensitive route escalates quick to thorough');
+  assert.equal(L.skillRunKind(sPreset, 'design', { ...usedSkill, stage: 'design', tiers: ['quick'] }, 'quick', false), null, 'skipped stage yields null');
   assert.equal(L.skillRunKind(sPreset, 'plan', eagleSkill, 'quick', false), 'offered', 'conditional words skill still pulses as offered during Run it through');
   assert.equal(L.skillRunKind(sPreset, 'plan', { ...eagleSkill, when: 'sensitive-declined' }, 'standard', false), 'offered');
   assert.equal(L.skillRunKind(sPreset, 'plan', { ...eagleSkill, when: 'sensitive-declined' }, 'standard', true), null);
@@ -3672,7 +3671,7 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   canvasPb.listeners.change.forEach(f => f({}));
   P.button(P.ids.wf, 'standard').click();
   const fired = [];
-  for (const id of ['plan-grill-with-docs', 'plan-eagle-eye']) {
+  for (const id of ['deploy-pr', 'deploy-launch']) {
     const card = P.find(P.ids.wf, n => cardClasses(n).includes('wf-skill') && n.dataset.id === id)[0];
     const origAdd = card.classList.add;
     card.classList.add = function (cls) {
@@ -3684,12 +3683,12 @@ test('PACT-143 C3: runPreview and skillRunKind resolve stageCell overrides, cond
   const firedOf = (id, cls) => fired.findIndex(x => x.id === id && x.cls === cls);
   await until(() => {
     t.mock.timers.tick(20);
-    return firedOf('plan-grill-with-docs', 'wf-fired') >= 0 && firedOf('plan-eagle-eye', 'wf-fired-offer') >= 0;
-  }, 'the run pulses both Plan skills');
-  const iGrill = fired.findIndex(x => x.id === 'plan-grill-with-docs' && x.cls === 'wf-fired');
-  const iEagle = fired.findIndex(x => x.id === 'plan-eagle-eye' && x.cls === 'wf-fired-offer');
-  assert.ok(iGrill >= 0, 'active used skill pulses with .wf-fired');
-  assert.ok(iEagle > iGrill, 'offered conditional skill pulses sequentially after earlier used skill with .wf-fired-offer');
+    return firedOf('deploy-pr', 'wf-fired') >= 0 && firedOf('deploy-launch', 'wf-fired-offer') >= 0;
+  }, 'the run pulses both Deploy skills');
+  const iPr = fired.findIndex(x => x.id === 'deploy-pr' && x.cls === 'wf-fired');
+  const iLaunch = fired.findIndex(x => x.id === 'deploy-launch' && x.cls === 'wf-fired-offer');
+  assert.ok(iPr >= 0, 'active used skill pulses with .wf-fired');
+  assert.ok(iLaunch > iPr, 'offered conditional skill pulses sequentially after earlier used skill with .wf-fired-offer');
   canvasPb.value = 'social-media-post';
   canvasPb.listeners.change.forEach(f => f({}));
 });
@@ -3714,9 +3713,9 @@ test('PACT-323: a stopped "Run it through" run leaves the new run going, so anot
   const clickRun = () => P.button(P.ids.wf, '▶ Run it through').click();
 
   const oldStage = watch('wf-stage', 'plan');
-  const firstSkill = watch('wf-skill', 'plan-grill-with-docs');
+  const firstSkill = watch('wf-skill', 'plan-grilling');
   clickRun();
-  await tickUntil(() => firstSkill.includes('add wf-fired'), 'the first run is under way');
+  await tickUntil(() => firstSkill.includes('add wf-fired-offer'), 'the first run is under way');
   assert.ok(!oldStage.includes('remove wf-active'), 'the first run is still on its first stage');
 
   const pbSelect = P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
@@ -3772,7 +3771,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   // #wf-table renders formatted <code> elements instead of literal raw backticks; stage nodes use non-heading .wf-stage-name; dismiss uses <button>.
   const wfTable = P.find(P.ids.wf, n => n.attrs.id === 'wf-table')[0];
   assert.doesNotMatch(wfTable.text, /`/, 'workflow table renders clean code tags without raw backticks');
-  assert.ok(P.find(wfTable, n => n.tag === 'code' && n.text === 'grill-with-docs').length >= 1);
+  assert.ok(P.find(wfTable, n => n.tag === 'code' && n.text === 'grilling').length >= 1);
   const stageCards = P.find(P.ids.wf, n => cardClasses(n).includes('wf-stage'));
   assert.ok(stageCards.length >= 1 && stageCards.every(st => P.find(st, x => x.tag === 'h3').length === 0 && P.find(st, x => cardClasses(x).includes('wf-stage-name')).length === 1), 'stage cards use .wf-stage-name instead of skipped <h3> headings');
   assert.ok(P.find(P.ids.wf, n => n.tag === 'button' && cardClasses(n).includes('wf-x')).length >= 1, 'card dismiss controls are native buttons');
@@ -3837,12 +3836,12 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.ok(P.find(legend, n => cardClasses(n).includes('wf-dot--unscanned')).length === 1);
 
   // Scanned canvas .wf-skill cards render status dots beside names + full details inside Inspect, without amber skill headings or left-gutter routing.
-  const scannedDoc = { schema: 1, title: 'Canvas dots', yours: { skills: [{ name: 'grill-with-docs', description: 'Grill' }], commands: [] } };
+  const scannedDoc = { schema: 1, title: 'Canvas dots', yours: { skills: [{ name: 'grilling', description: 'Grill' }], commands: [] } };
   const P2 = bootPage({ page: buildPage(REPO, PAGE, builderFile(t, scannedDoc)) });
   const skillCard = id => P2.find(P2.ids.wf, n => cardClasses(n).includes('wf-skill') && n.dataset.id === id)[0];
-  assert.ok(!cardClasses(skillCard('plan-grill-with-docs')).includes('wf-skill--missing'));
-  assert.ok(P2.find(skillCard('plan-grill-with-docs'), n => cardClasses(n).includes('wf-dot--installed')).length === 1);
-  assert.match(skillCard('plan-grill-with-docs').text, /1 · skill · used/);
+  assert.ok(!cardClasses(skillCard('plan-grilling')).includes('wf-skill--missing'));
+  assert.ok(P2.find(skillCard('plan-grilling'), n => cardClasses(n).includes('wf-dot--installed')).length === 1);
+  assert.match(skillCard('plan-grilling').text, /1 · skill · offered/);
   assert.ok(cardClasses(skillCard('plan-eagle-eye')).includes('wf-skill--missing'));
   assert.ok(P2.find(skillCard('plan-eagle-eye'), n => cardClasses(n).includes('wf-dot--missing')).length === 1);
   assert.doesNotMatch(skillCard('plan-eagle-eye').text, /Missing/, 'status details stay in Inspect instead of pill text on card');

@@ -55,7 +55,7 @@
       {
         "id": "build",
         "name": "Build",
-        "text": "Test-first; tests and gates decide.",
+        "text": "Test-first; tests and gates decide. Read ~/.pact/references/tests.md before writing a test.",
         "model": "build",
         "skipAt": []
       },
@@ -210,16 +210,12 @@
     "layout": {},
     "skills": [
       {
-        "id": "plan-grill-with-docs",
+        "id": "plan-grilling",
         "stage": "plan",
-        "skill": "grill-with-docs",
-        "mode": "used",
-        "when": "tiers",
-        "words": "",
-        "tiers": [
-          "standard",
-          "thorough"
-        ],
+        "skill": "grilling",
+        "mode": "offered",
+        "when": "words",
+        "words": "when the ask leaves choices that only I can make",
         "on": true
       },
       {
@@ -257,53 +253,6 @@
         "mode": "offered",
         "when": "words",
         "words": "when we need to compare solutions",
-        "on": true
-      },
-      {
-        "id": "design-spec-driven-development",
-        "stage": "design",
-        "skill": "spec-driven-development",
-        "mode": "used",
-        "when": "tiers",
-        "words": "",
-        "tiers": [
-          "standard",
-          "thorough"
-        ],
-        "on": true
-      },
-      {
-        "id": "design-planning-and-task-breakdown",
-        "stage": "design",
-        "skill": "planning-and-task-breakdown",
-        "mode": "used",
-        "when": "tiers",
-        "words": "",
-        "tiers": [
-          "thorough"
-        ],
-        "on": true
-      },
-      {
-        "id": "build-test-driven-development",
-        "stage": "build",
-        "skill": "test-driven-development",
-        "mode": "used",
-        "when": "words",
-        "words": "at every tier; read ~/.pact/references/tests.md before writing a test",
-        "on": true
-      },
-      {
-        "id": "build-incremental",
-        "stage": "build",
-        "skill": "incremental-implementation",
-        "mode": "used",
-        "when": "tiers",
-        "words": "",
-        "tiers": [
-          "standard",
-          "thorough"
-        ],
         "on": true
       },
       {
