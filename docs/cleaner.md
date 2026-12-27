@@ -10,6 +10,7 @@ why it works this way, and ADR 0198 how it deletes a branch.
 
 - [Use](#use)
 - [What it keeps](#what-it-keeps)
+- [Commits that stay on the branch](#commits-that-stay-on-the-branch)
 - [Overriding a keep](#overriding-a-keep)
 - [With `--recoverable`](#with---recoverable)
 - [The branch](#the-branch)
@@ -78,7 +79,7 @@ The ask rule on the override matches any text that holds `cleaner.mjs` or `clean
   When candidates exist, `show` opens with a `SUMMARY:` line giving counts by
   kind (removable, kept with reasons, needs override), prints every kept and
   override block in full, and prints a sample of at most 5 removable blocks
-  (`and <N> more removable` when capped). It writes the complete list of blocks,
+  (`and <N> more removable` when capped, with how many of those hold ignored files). It writes the complete list of blocks,
   override pairs and tags to a per-repo file under the home folder
   (`~/.pact-cleaner-show-<12-hex>.txt`, mode `0600`, refusing symlinks) and
   prints `LIST: ~/.pact-cleaner-show-<12-hex>.txt`. When more than 5 removable
@@ -139,14 +140,14 @@ a third line, a step kept for the owner, says who may pass it.
   another machine, container, sandbox or WSL start keeps the worktree; the next
   Claude Code start there clears the file. The macOS value names no machine, so
   with a home folder shared between two Macs, a session running on the other Mac
-  can read as gone here. Its uncommitted files and unpushed commits still stop a
-  yes, but a clean, pushed worktree can go from under it, with its ignored
+  can read as gone here. Its uncommitted files still stop a
+  yes, but a clean worktree can go from under it, with its ignored
   files, even when that session has locked it. Don't run the cleaner while the
   other Mac has sessions open.
 - **Commits found nowhere else, on a detached HEAD:** a worktree whose
   detached HEAD has commits on no branch and no remote. After the folder
-  goes, nothing would name them. On a branch the same commits are a soft risk
-  (see [Overriding a keep](#overriding-a-keep)).
+  goes, nothing would name them. On a branch the same commits don't keep the
+  worktree ([Commits that stay on the branch](#commits-that-stay-on-the-branch)).
 - **A branch name outside** letters and digits in any script, combining
   marks and `. _ / - + @`, starting with a letter, a digit, `.` or `_`: the
   cleaner can't read its commits safely, so it keeps the worktree and the
@@ -238,6 +239,33 @@ a third line, a step kept for the owner, says who may pass it.
   failed, so it is kept".
 A kept worktree has no tag, so `remove` can't take it.
 
+## Commits that stay on the branch
+
+A worktree whose branch holds commits found nowhere else, on no other branch
+and no remote, goes on a plain yes. `remove` deletes the folder, never with
+`--force`, and leaves the branch where it was. The block says `branch <b> stays
+with its <n> commits, found nowhere else`, and the report `removed; branch <b>
+kept with <n> commits`. Both print the [undo line](#overriding-a-keep), which
+adds the worktree again.
+
+- **With a soft risk beside the commits** (a changed or untracked file, or a
+  lock that is not a stopped session's), it has no yes tag and needs the
+  override.
+- **With a submodule, edits git is told not to check, or a failed override
+  read,** it is kept with no tag, and the block says why. For a submodule, push
+  the branch, then run `show` again.
+- **With `--recoverable`** it goes the same way: the flag keeps a worktree with
+  ignored files, so the undo line restores all but the worktree's own reflog,
+  refs and config.
+- **What the cleaner can't see:** a live Codex or Antigravity session in the
+  folder, a Claude Code session in WSL, a container or on another Mac, or any
+  session whose own folder is elsewhere. A yes takes a clean folder from under
+  it, ignored files included.
+
+The branch needs nothing more. When its name starts with `worktree-`, later
+runs list it as a [stranded branch](#the-branch), kept and with no tag, so there is
+nothing to answer.
+
 ## Overriding a keep
 
 `remove --override` removes a worktree git would refuse, after `show` named
@@ -247,7 +275,6 @@ override.
 **The soft risks.** Each gets a warning and an override tag:
 
 - changed or untracked files (every one, listed, no folder collapsed);
-- commits found nowhere else, on a branch (the branch stays);
 - a lock that is not a stopped session's (the override lifts it).
 
 **The hard keeps.** A worktree holding one gets no override tag:
@@ -264,15 +291,16 @@ override.
 - **Edits git is told not to check** (an assume-unchanged or skip-worktree
   entry): the cleaner can't list what they hold. The block says `no override:`
   and names the files, since a yes deletes those edits too. The worktree keeps
-  its yes tag but gets no override tag.
+  its yes tag but gets no override tag, unless its branch holds commits found
+  nowhere else: then it is kept with no tag.
 - **A folder or branch name the cleaner doesn't read, or a read that
   failed:** it can't say what it would delete. A failed override read
-  withholds the override tag and nothing else; a plain yes goes on as before.
+  withholds the override tag, and a plain yes goes on as before, unless the
+  branch holds commits found nowhere else.
 - **Commits found nowhere else on a detached head:** no branch would hold
   them after the folder goes.
 - **Every keep `--recoverable` adds.** The flag asks to keep what can't be
-  recovered, so those worktrees get no override tag. A lock or commits found
-  nowhere else on a branch still can.
+  recovered, so those worktrees get no override tag. A lock still can.
 
 **The block.** For an item with an override tag, `show` prints, after the
 branch line: a `WARNING:` line with the counts (`the override deletes <c>
@@ -280,8 +308,7 @@ changed and <u> untracked file(s) git holds no copy of`, and `the override
 removes the folder; branch <b> keeps its <n> commits`), the lock line, the two
 lists titled `lost if overridden (<n>)` with every changed and untracked name
 and no cut, an undo line, the yes tag line (`a yes alone leaves it, git
-refuses`; absent when commits on a branch are the only risk, since there is no
-yes tag) and the override tag line, which repeats the counts so that a cut
+refuses`; absent when the branch holds commits found nowhere else) and the override tag line, which repeats the counts so that a cut
 display still states the loss. Ignored files are named by folder as before,
 and are lost too. A lock the override does not lift prints `locked, git will
 refuse`; one it lifts prints `locked, its holder is not named: the override
@@ -424,7 +451,7 @@ says why:
 
 | Reason | What to do |
 | --- | --- |
-| `it holds commits on no remote`, with or without `and git does not count it as merged` | Push the branch, then run `show` again. If nobody wants the commits, the owner deletes it by hand. |
+| `it holds commits on no remote`, with or without `and git does not count it as merged` | Nothing: the branch is safe where it is. To have the cleaner delete it, push it, then run `show` again. If nobody wants the commits, the owner deletes it by hand. |
 | `it moved since the read` | Run `show` again. |
 | `another worktree, a rebase or a bisect uses it` | Finish that first, then run `show` again. It also prints when git's state couldn't be read: if you find none of these, run `show` again. |
 | `whether a remote holds its commits could not be read`, or `git refused it` | Run `show` again; git's line, when there is one, says more. |
@@ -487,7 +514,9 @@ owner process can; the tie stops only one that leaves them as written.
 4. It waits up to 15 s until no status file names the folder and the pid is
    gone (a failed read counts as held), else `left, the session stopped but
    still holds the folder; run show again`.
-5. The removal; an override's last read runs after the wait.
+5. It reads the folder once more; a difference is `left, it changed since the
+   read`. Then the removal. One change it can miss: an edit made meanwhile that
+   git is told not to check, in a folder whose commits are all pushed.
 
 The report line starts `session stopped, `.
 

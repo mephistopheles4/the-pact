@@ -40,7 +40,8 @@
 // when git would refuse (yes path), reads the session again, runs
 // `claude stop <jobId>` (claude by its absolute path, no shell, 30 s), waits up
 // to 15 s until no status file names the folder and the stopped pid is not
-// alive, and only then removes as it does for any worktree. With no claude
+// alive, reads the folder once more and leaves it if anything changed, and
+// only then removes as it does for any worktree. With no claude
 // found, the cleaner stops nothing and the worktree stays in use.
 //
 // The session (PACT-36). A worktree's background session is the one
@@ -52,10 +53,13 @@
 // whose worktree is already gone gets its own block and tag. Any doubt leaves
 // the session on the list, named with a fixed reason, and never sets the exit.
 //
+// Commits found nowhere else on a branch (PACT-494) stay on it: the branch is
+// never deleted. A yes takes the folder, unless a soft risk (below), a
+// submodule, an edit git is told not to check or a failed read is there too.
+//
 // The override (#523) is the one way past a refusal to remove a worktree, but
-// for settled submodules (below). A soft risk (changed or
-// untracked files, commits found nowhere else on a branch, a lock that is not
-// a stopped session's) gets a warning naming what is lost, an undo line with
+// for settled submodules (below). A soft risk (changed or untracked files, a
+// lock that is not a stopped session's) gets a warning naming what is lost, an undo line with
 // full hashes, and a 16-hex override tag, and remove --override
 // <folder>=<tag> takes only a pair whose folder and fresh tag match. It reads
 // the folder once more before lifting a lock, lifts any lock, and passes
@@ -1007,6 +1011,7 @@ const UNSEEN = 'a submodule folder holds files git does not see';
 const READ_FAILED = 'a read failed, so it is kept';
 const LINK_KEEP = 'holds a link: remove the link itself first, never with a recursive delete, then the folder by hand';
 const GIT_KEEP = 'holds a .git entry below its root, which git does not see';
+const SUBMODULE_COMMITS = 'holds a submodule, and its branch holds commits found nowhere else';
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
 // Why a worktree holding submodules is not settled (PACT-175): the first check that fails.
 const NS_LOCKED = 'it is locked, and not by a stopped session';
@@ -1455,11 +1460,11 @@ export function heldBack(git, path, platform = process.platform) {
   return null;
 }
 
-/** The yes tag a fresh read gives once a worktree's sessions are stopped: its facts without the stops (PACT-175). */
-function bareTag(facts) {
-  const { stops, ...rest } = facts;
-  return tagOf(rest);
-}
+/**
+ * Whether a read after the stop found the worktree as it was (PACT-175, PACT-494). The stops are gone from it by then,
+ * and which job matches the folder can turn on them, so that match is left out of both sides.
+ */
+const sameAfterStop = (fresh, facts) => Boolean(fresh.tag) && tagOf({ ...fresh.facts, session: undefined }) === tagOf({ ...facts, stops: undefined, session: undefined });
 
 /** The tag: the first `length` hex (10 for a yes tag, 16 for an override tag) of SHA-256 over the JSON of a candidate's full facts. */
 export const tagOf = (facts, length = 10) => createHash('sha256').update(JSON.stringify(facts)).digest('hex').slice(0, length);
@@ -1476,7 +1481,8 @@ const climbs = name => name.split('/').some(part => part === '' || part === '.' 
  * entries git is told not to check (`hidden`), every changed and untracked
  * file with no folder collapsed, and one lstat tuple per such name, which are
  * never followed and run no git. A read that fails sets `failed`, which
- * withholds the override tag and nothing else (F6).
+ * withholds the override tag, and the yes tag too when commits are only on
+ * the worktree's branch (F6, PACT-494).
  */
 function overrideRead(git, path, admin, recoverable, lstat, index) {
   const risk = { submodules: false, hidden: [], failed: false, changed: [], untracked: [], files: [] };
@@ -1532,7 +1538,7 @@ function overrideTagOf(item, bare = false) {
     delete f.stops;
   }
   if (!f || !r || r.submodules || r.failed || r.hidden.length) return null;
-  const soft = r.changed.length || r.untracked.length || (f.lock !== null && !isSessionLock(f.lock, f.folder)) || f.branchKept === COMMITS;
+  const soft = r.changed.length || r.untracked.length || (f.lock !== null && !isSessionLock(f.lock, f.folder));
   if (!soft) return null;
   return tagOf({ ...f, submodules: false, overrideChanged: r.changed, overrideUntracked: r.untracked, overrideFiles: r.files, override: true }, 16);
 }
@@ -1623,7 +1629,7 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         ? read(git, main, ['rev-list', '--not', '--remotes', '--branches', '--not', '--end-of-options', item.tip])
         : read(git, main, ['rev-list', '--not', '--remotes', `--exclude=${branch}`, '--branches', '--not', '--end-of-options', `refs/heads/${branch}`]);
       const unpushed = nowhere.trim() ? nowhere.trim().split('\n').length : 0;
-      // On a branch these commits stay on the branch after the folder goes: a soft risk, read on through every
+      // On a branch these commits stay on the branch after the folder goes, so the worktree is read on through every
       // later check. On a detached head nothing would name them: a hard keep.
       if (unpushed && branch === null) {
         item.keep = COMMITS;
@@ -1813,9 +1819,21 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
         // The flag joins the facts, so a tag from a run without it never passes a run with it.
         ...(recoverable ? { recoverable: true } : {}),
       };
-      // Commits found nowhere else have no yes tag: only an override removes the folder.
-      item.tag = unpushed ? null : tagOf(item.facts);
       item.overrideTag = overrideTagOf(item);
+      // With commits found nowhere else, a yes takes only a folder whose override read found nothing (PACT-494).
+      if (unpushed && !item.overrideTag) {
+        const { submodules, failed, hidden } = item.risk;
+        if (failed) item.keep = READ_FAILED;
+        else if (hidden.length) {
+          item.keep = HIDES;
+          item.keepLists = [['files git does not check for edits', hidden]];
+        } else if (submodules) {
+          item.keep = SUBMODULE_COMMITS;
+          item.note = 'push the branch, then run show again';
+          item.keepLists = [['submodules', index.filter(e => e.mode === '160000').map(e => e.path)]];
+        }
+      }
+      item.tag = item.keep || (unpushed && item.overrideTag) ? null : tagOf(item.facts);
     } catch (e) {
       // With the flag, or in a partial clone, where no call fetches a missing object (PACT-350), one worktree's failing
       // read keeps that worktree alone.
@@ -1844,8 +1862,13 @@ export function readAll(git, { repo, worktrees, home, cwd, platform, recoverable
   }
   // The branches left with no worktree come last (PACT-267).
   items.push(...strandedOf(git, { records, main, container, worktrees, defaults, recoverable, held: mainKeep, platform }));
-  // With no claude, a worktree's sure match stays too. A new object, so the facts' session, which the tag covers, is unchanged.
-  for (const i of items) if (claude === null && i.session?.job && !i.orphan) i.session = { ...i.session, stay: NO_CLAUDE };
+  // With no claude, or when its branch stays, a worktree's sure match stays too. A new object, so the facts' session,
+  // which the tag covers, is unchanged.
+  for (const i of items) {
+    if (!i.session?.job || i.orphan) continue;
+    if (claude === null) i.session = { ...i.session, stay: NO_CLAUDE };
+    else if (i.session.branch && i.facts.branchKept) i.session = { ...i.session, stay: BRANCH_THERE };
+  }
   return items;
 }
 
@@ -1896,6 +1919,7 @@ export function blockLines(item) {
   const changed = over ? item.risk.changed : f.changed;
   const untracked = over ? item.risk.untracked : f.untracked;
   const files = Boolean(over) && changed.length + untracked.length > 0;
+  const commitsStay = !over && f.branchKept === COMMITS;
   out.push(f.branch === null ? `  detached at ${short(f.tip)}` : `  branch ${esc(f.branch)} at ${short(f.tip)}`);
   // The session that ran here (PACT-36): it leaves the list after the removal, or the reason it stays.
   const s = item.session;
@@ -1904,6 +1928,7 @@ export function blockLines(item) {
   // The counts are printed so that a cut display still states the loss.
   if (files) out.push(`  WARNING: the override deletes ${changed.length} changed and ${untracked.length} untracked file(s) git holds no copy of`);
   if (over && f.branchKept === COMMITS) out.push(`  WARNING: the override removes the folder; branch ${esc(f.branch)} keeps its ${f.unpushed} commits`);
+  if (commitsStay) out.push(`  branch ${esc(f.branch)} stays with its ${f.unpushed} commits, found nowhere else`);
   if (f.gone) out.push("  folder gone, only git's record goes");
   // A finished session's lock is not a stopped session's yet: the stops line above covers it.
   if (f.lock !== null && !f.stops) out.push(isSessionLock(f.lock, f.folder) ? '  locked by a stopped session; remove unlocks it' : over ? '  locked, its holder is not named: the override lifts the lock' : '  locked, git will refuse');
@@ -1924,14 +1949,14 @@ export function blockLines(item) {
   }
   // Stash refs are git's own stash@{n}, never a name someone chose.
   out.push(...listLines('stash entries made on it, kept: the cleaner never touches stashes', f.stashes, esc));
-  // The commits are named by their own warning.
+  // The commits have a line of their own.
   if (f.branchKept && f.branchKept !== COMMITS) out.push(`  branch kept: ${f.branchKept}`);
   if (item.risk?.hidden.length) {
     const shown = listLines('no override: git is told not to check edits in these files, and a yes deletes those edits too', item.risk.hidden);
     shown[0] = shown[0].slice(0, -1);
     out.push(...shown);
   }
-  if (over) out.push(undoLine(f, { files, stays: Boolean(f.branchKept) }));
+  if (over || commitsStay) out.push(undoLine(f, { files, stays: Boolean(f.branchKept) }));
   if (item.tag) out.push(over ? `  tag ${item.tag}: a yes alone leaves it, git refuses` : `  tag ${item.tag}`);
   if (over) out.push(`  override tag ${over}${files ? ` (deletes ${changed.length} changed, ${untracked.length} untracked)` : ''}: pass it as --override ${f.folder}=${over}, a step kept for the owner, only on the owner's own words in chat`);
   return out;
@@ -2071,15 +2096,17 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     }
   }
   // A settled worktree's last read (PACT-175): --force will skip git's own check, so work written since remove's
-  // read, a stopping session's included, leaves the worktree. After a stop, the tag is the one built without the sessions.
-  if (f.submodules && !forced) {
+  // read, a stopping session's included, leaves the worktree.
+  // Any worktree is read again once its session has stopped: a commit the session made off the branch meanwhile would
+  // go with the folder (PACT-494).
+  if ((f.submodules || f.stops) && !forced) {
     let fresh = null;
     try {
       fresh = reread(item.name);
     } catch {
       // a failed read is a change
     }
-    if (!fresh || fresh.tag !== (f.stops ? bareTag(f) : item.tag)) return left('left, it changed since the read');
+    if (!fresh || !(f.stops ? sameAfterStop(fresh, f) : fresh.tag === item.tag)) return left('left, it changed since the read');
   }
   // The last read, before any lock is lifted: a hard keep that now holds, any fact that differs, or a read that throws leaves the worktree.
   if (again) {
@@ -2145,7 +2172,8 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     item.removedOk = true;
     return;
   }
-  lines.push(`${head}: removed${f.branchKept ? `; branch ${esc(f.branch)} kept: ${f.branchKept}` : tail}`, ...why);
+  if (f.branchKept === COMMITS) lines.push(`${head}: removed; branch ${esc(f.branch)} kept with ${f.unpushed} commits`, undoLine(f, { files: false, stays: true }));
+  else lines.push(`${head}: removed${f.branchKept ? `; branch ${esc(f.branch)} kept: ${f.branchKept}` : tail}`, ...why);
   counts.removed += 1;
   item.removedOk = true;
 }
@@ -2242,6 +2270,8 @@ export function formatShow(items, listFile, prior = null) {
   ];
   const sample = removable.slice(0, SHOWN_SAMPLE);
   const omitted = removable.length - sample.length;
+  // What the cut blocks would have said is lost for good (PACT-494).
+  const losing = removable.slice(SHOWN_SAMPLE).filter(i => i.facts?.ignored.length || i.facts?.submodules?.some(s => s.ignored.length)).length;
   const how = tags.length || over.length ? (over.length ? HOW_TO : HOW_TO.slice(0, 2)) : [];
   const resultLine = `RESULT: shown ${tags.length}${tags.length && omitted === 0 ? ` ${tags.join(',')}` : ''}`;
   if (!items.length) return { lines: [resultLine], fullLines };
@@ -2259,7 +2289,7 @@ export function formatShow(items, listFile, prior = null) {
     ...kept.flatMap(blockLines),
     ...over.flatMap(blockLines),
     ...sample.flatMap(blockLines),
-    ...(omitted > 0 ? [`and ${omitted} more removable`] : []),
+    ...(omitted > 0 ? [`and ${omitted} more removable${losing ? `, ${losing} with ignored files that go with the folder: the list names them` : ''}`] : []),
     `LIST: ~/${basename(listFile)}`,
     ...how,
     resultLine,

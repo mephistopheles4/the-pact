@@ -6,12 +6,13 @@ The cleaner passes `git worktree remove --force` at most once for a worktree: he
 
 ## What it covers
 
-- **Soft risks,** each with an override tag: changed or untracked files; commits found nowhere else, on a branch; a lock that is not a stopped session's.
+- **Soft risks,** each with an override tag: changed or untracked files; a lock that is not a stopped session's.
+- **Not a risk: commits found nowhere else, on a branch.** The removal takes only the folder, and the branch stays with every commit, so a yes is enough when nothing else is in the way. `show` and `remove` both print the undo command. With a soft risk beside them the worktree needs the override; with a submodule, edits git is told not to check or a failed read, it is kept with no tag. `--recoverable` allows this kind too, since the flag already keeps ignored files and the undo command restores the rest.
 - **Hard keeps,** which get no override tag, for the reason given:
   - **In use:** the folder would go from under a live process.
   - **A link other than a package link, a `.git` entry below the root, or a pointer that names elsewhere:** the warning can't say what a forced removal would delete or which host it would touch.
   - **Submodule data** (a gitlink in the index, or a `modules` folder in the admin folder): forcing deletes a submodule's repository, which no list names. ADR 0189 takes a settled one another way.
-  - **Edits git is told not to check** (assume-unchanged, skip-worktree): the cleaner can't list what those files hold. This one keeps its yes tag: in the default mode a plain yes removes the worktree and deletes those edits.
+  - **Edits git is told not to check** (assume-unchanged, skip-worktree): the cleaner can't list what those files hold. This one keeps its yes tag, unless its branch holds commits found nowhere else: in the default mode a plain yes removes the worktree and deletes those edits.
   - **A name the cleaner doesn't read, or a read that failed:** it can't safely say what it would delete.
   - **Commits found nowhere else on a detached head:** after the folder goes nothing names them.
   - **Every keep `--recoverable` adds:** the flag asks to keep whatever can't be recovered.
@@ -29,7 +30,7 @@ The refusals git gives (changed files, an untracked file, a lock) are right for 
 
 - **One flag per run, not one flag per risk.** Not taken: a pair per worktree names what goes, in the command and in its permission prompt.
 - **A backup before discarding.** Not taken: it would copy files the owner chose to lose, and be the new place the data lives.
-- **A detached head made soft.** Not taken: nothing would hold its commits afterwards. A branch makes them soft, since the branch stays and names them.
+- **A detached head made soft.** Not taken: nothing would hold its commits afterwards. On a branch they need no override, since the branch stays and names them.
 - **Text-only authorisation, with no ask rule.** Not taken: the rule is text a session can ignore; the ask rule is the one control outside the session's own judgment.
 - **A tag that expires.** Not taken: the facts bind it, and a clock would add a second way for a stale tag to look fresh.
 - **`disableBypassPermissionsMode`.** Not taken: it is the owner's own setting, not the pact's to set.
@@ -49,6 +50,15 @@ The list is not complete. The threat model counts an explicit ask rule as holdin
 
 It will also prompt on any command whose text names those three words in that order, a commit message for example. That is accepted: in an ask rule a match it shouldn't make only prompts.
 
+## What it costs
+
+Where commits stay on a branch, a clean folder goes as a clean, pushed one does. The commits stay, but its ignored files, such as `.env`, go for good, and:
+
+- **No ask rule stands before it.** The rules match `--override` alone, so what is left is the session's own checkpoint and the harness's own approvals. Codex, which refuses an override, treats it as any other command.
+- **It can go from under a session the cleaner can't see:** a live Codex or Antigravity session, a Claude Code session in WSL or a container, one on another Mac that shares the home folder, or any session whose own folder is elsewhere.
+- **A commit only the worktree's reflog names goes too,** such as one made on a detached head before a switch back to the branch. The undo line says that the reflog isn't restored.
+- **It can stop an idle background session.** One Claude Code marks as finished is stopped first, though it may only be waiting for an answer. `remove` then reads the folder again, and leaves it if anything changed.
+
 ## Left open
 
 - **No ask rule behind a `settings.json` that is not strict JSON.** The cleaner does not check at run time that the rules are installed.
@@ -65,3 +75,4 @@ An installer from before the override leaves the two rules in `settings.json`, w
 - **2026-11-26.** PACT-105 dropped the check, right before the forced call, that the folder was no link and was still the one read ([ADR 0175](0175-the-machine-is-trusted-and-guards-catch-mistakes.md)).
 - **2026-12-05.** PACT-175: a worktree whose submodules are settled is forced with no override.
 - **2026-12-23.** PACT-407 rewrote the page to say what holds. It still said the cleaner never forces but on an override, and counted `bypassPermissions` among the ask rule's misses, which the threat model doesn't. The file is renamed to match.
+- **2026-12-26.** PACT-494: commits found nowhere else on a branch were a soft risk until then. The owner had said yes to every such removal, and nothing was lost by them.
