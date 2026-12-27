@@ -5,7 +5,7 @@ PACT-497. The owner asked for athanor as a tool the pact installs like its other
 - **One more locked package.** Athanor 0.6.0 joins `pact/deps`, with the same lock, hash, 7-day wait and signature check as the rest. Everyone who installs the pact gets its files, about 330 KB with no dependencies, and the next install needs `--fetch` once. Unticked, nothing loads or names them. Fetching it only when ticked needs a second lock, which is kept for the first tool from someone else.
 - **The launcher starts it by path,** because the package exports its library and not its program. An athanor the person already has is left alone.
 - **Too slow or too big stays in athanor.** Only Docker off and exit 125 send a run to the machine. Repeating an oversized run there is the crash this prevents.
-- **It is no protection.** A repo's settings can give its container folders of the machine, environment values and open ports, and the container has the network. The dry run and the threat model say so, and no check follows from it.
+- **It is no protection.** A repo's settings can give its container anything `docker run` can, folders of the machine and full rights over it included, and the container has the network. The dry run and the threat model say so, and no check follows from it.
 
 **Rolling back:** untick it and install, then revert the merge.
 

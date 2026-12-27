@@ -473,21 +473,19 @@ test('athanor on: the apply adds its launcher and its rules line in every harnes
   const hook = { matcher: 'Bash', hooks: [{ type: 'command', command: 'my-own-hook' }] };
   writeFileSync(join(on, '.claude', 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [hook] } }));
   const settings = () => readFileSync(join(on, '.claude', 'settings.json'), 'utf8');
+  // Every file in the apps' own folders: a rules line, a hook entry or a permission would name it.
+  const naming = h => Object.keys(filesOf(h)).filter(f => /^\.(?:claude|codex|gemini)\//.test(f) && readFileSync(join(h, f), 'utf8').includes('athanor'));
 
   const none = await installed(repo, off);
   assert.match(none.stdout, /^ {2}athanor: off\r?$/m, none.out);
-  assert.ok(!Object.keys(filesOf(off)).some(f => f.includes('athanor') && !f.startsWith('.pact/deps/')), 'off, no file outside the packages names it');
-  for (const f of RULES) assert.doesNotMatch(readFileSync(join(off, f), 'utf8'), /athanor/, f);
+  assert.ok(!Object.keys(filesOf(off)).some(f => f.includes('athanor') && !f.startsWith('.pact/deps/')), 'off, no file outside the packages is named for it');
+  assert.deepEqual(naming(off), []);
 
   const dry = await installed(repo, on);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool athanor; .*folders of this machine, environment values and open ports\. It needs Docker\.\r?$/m, dry.out);
   assert.deepEqual(Object.keys(filesOf(on)).filter(f => !(f in filesOf(off))), ['.athanor/config.json', '.pact/tools/athanor.mjs']);
-  for (const f of RULES) {
-    const line = LINE.exec(readFileSync(join(on, f), 'utf8'))?.[0];
-    assert.ok(line, f);
-    assert.match(line, /Docker is off or athanor can't run them \(exit 125\), run them on the machine/, f);
-    assert.match(line, /exit 124\) or out of memory \(exit 137\), run a smaller part/, f);
-  }
+  assert.deepEqual(naming(on).sort(), RULES);
+  for (const f of RULES) assert.match(readFileSync(join(on, f), 'utf8'), LINE, f);
 
   const run = (...args) => {
     const r = spawnSync(process.execPath, [join(on, '.pact', 'tools', 'athanor.mjs'), ...args], { cwd: tempDir(t, 'pact-athanor-run-'), encoding: 'utf8', timeout: 60_000 });
@@ -501,14 +499,16 @@ test('athanor on: the apply adds its launcher and its rules line in every harnes
   cpSync(join(REPO, 'pact', ...at), join(on, '.pact', ...at), { recursive: true });
   const locked = JSON.parse(readFileSync(join(REPO, 'pact', 'deps', 'package.json'), 'utf8')).dependencies['@mephistopheles4/athanor'];
   assert.deepEqual(run('--version'), { code: 0, out: `${locked}\n`, err: '' });
-  const outside = run('run', 'test');
-  assert.equal(outside.code, 125, outside.err);
-  assert.match(outside.err, /not inside a git repository/, 'the arguments reach athanor, and its refusal and code come back');
+  // A stand-in program: a real run needs Docker, and reads the athanor folder of whoever runs this test.
+  writeFileSync(join(on, '.pact', ...at, 'bin', 'athanor.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));\nprocess.exitCode = 137;\n');
+  const args = ['run', 'fast', '--', '--list', 'two words'];
+  assert.deepEqual(run(...args), { code: 137, out: `${JSON.stringify(args)}\n`, err: '' });
 
   config(on, []);
   await installed(repo, on);
   assert.ok(!existsSync(join(on, '.pact', 'tools', 'athanor.mjs')), 'off, the launcher goes');
-  for (const f of RULES) assert.doesNotMatch(readFileSync(join(on, f), 'utf8'), /athanor/, f);
+  assert.deepEqual(naming(on), []);
+  assert.ok(existsSync(join(on, '.pact', ...at)), 'the package stays');
   assert.equal(readFileSync(mine, 'utf8'), '{ "maxRuns": 1 }\n', 'the person\'s own athanor settings stay');
   assert.ok(settings().includes('my-own-hook'), 'the person\'s own hook stays');
 });

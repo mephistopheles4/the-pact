@@ -2,9 +2,19 @@
 
 [Athanor](https://github.com/mephistopheles4/athanor) runs a repo's tests in
 Docker, a few at a time on the whole machine, so sessions side by side don't
-crash it. It gives you control over test runs. It is not protection: a repo's
-athanor settings can give its container folders of this machine, environment
-values and open ports, and the container has the network.
+crash it. It gives you control over test runs. It is not protection:
+
+- A repo's athanor settings can give its container anything `docker run` can,
+  such as folders of this machine, environment values, open ports and full
+  rights over the machine.
+- The container has the network. It always gets the repo's tracked files, your
+  unfinished edits included, and the proxy settings of your Docker client.
+  `serve` gives it the whole folder, ignored files too.
+- On Windows, a user on your network may be able to read what a run or server
+  reports, such as the repo folder's name and the start time.
+
+Athanor's guide has the rest:
+[What athanor doesn't protect you from](https://github.com/mephistopheles4/athanor#what-athanor-doesnt-protect-you-from).
 
 It is a pact tool, off by default. Turn it on by ticking it under Pact tools in
 Scriptorium, or by listing `athanor` in the `tools` key of
