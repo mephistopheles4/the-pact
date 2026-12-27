@@ -108,7 +108,7 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
 ## Athanor
 
 [athanor](https://github.com/mephistopheles4/athanor), the owner's Docker
-test runner, runs the suite in a fresh, offline Linux container on any
+test runner, runs the suite in a fresh Linux container on any
 Docker host, Windows included. A run waits for one of athanor's
 machine-wide slots (2 by default) before it starts. The slots count athanor
 runs only, never a host run of `gates/tests/run.mjs`.
@@ -232,7 +232,7 @@ runs it before every `run_command`, `manage_task` `send_input`, and
 
 - **Two runs.** The root `tsconfig.json` has Node's types. Scriptorium's page script, `builder/scriptorium.mjs`, needs the browser's too, so `gates/typecheck/tsconfig.page.json` checks it alone with both, and the check counts only that file's complaints from the second run. The Node scripts never see `document` or `window`.
 
-- **Run it** from the repo root, on the host, since athanor is offline:
+- **Run it** from the repo root, on the host. athanor 0.6.0 or later runs it too, both lines joined with `&&` in one `athanor run "--" sh -c '<lines>'`:
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund
@@ -271,7 +271,7 @@ CI's `gate` job runs `docs/toc.mjs --check` after the suite, then the site's uni
 
 CI's `gate` job runs [`gates/testlint/check.mts`](../../gates/testlint/check.mts) after the Markdown lint. It runs [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) over every script in `gates/tests/`, and never fixes a file. The rules are ESLint's own `no-restricted-globals`, `no-restricted-imports`, `no-restricted-properties` and `no-restricted-syntax`, from the `oxlint-plugin-eslint` package. [`gates/testlint/oxlint.config.mts`](../../gates/testlint/oxlint.config.mts) sets them. `gates/tests/wait.mts` may name a timer, and `gates/tests/source-pins.test.mts` may read shipped code.
 
-- **Run it** in CI; athanor has no network to fetch Oxlint. On the host, only with the lead's yes:
+- **Run it** in CI, or through athanor 0.6.0 or later, both lines joined with `&&` in one `athanor run "--" sh -c '<lines>'`. On the host, only with the lead's yes:
 
   ```sh
   npm ci --prefix gates --ignore-scripts --no-bin-links --no-audit --no-fund

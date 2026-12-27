@@ -1,6 +1,6 @@
 # The gate's tests run locally through athanor
 
-athanor, the owner's local Docker test runner in its own repo, runs the gate's tests in a fresh, offline Linux container on any Docker host. It holds its runs on the machine to a few shared slots. It is the default way to run them locally ([ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md)), and a hook holds sessions to it ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)). How to run it is in [gate tests](../agents/gate-tests.md#athanor).
+athanor, the owner's local Docker test runner in its own repo, runs the gate's tests in a fresh Linux container on any Docker host. It holds its runs on the machine to a few shared slots. It is the default way to run them locally ([ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md)), and a hook holds sessions to it ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)). How to run it is in [gate tests](../agents/gate-tests.md#athanor).
 
 - **The repo's `athanor.json`** names the image and three commands: `test`, athanor's default name, which runs `full`; `fast`; and `changed`, which carries its base with it ([ADR 0186](0186-the-changed-tier-runs-through-athanor-with-a-carried-base.md)). It needs athanor 0.2.0 or later.
 - **A file of its own, not a key in `package.json`.** The root `package.json` belongs to the package that `npx` runs, and says nothing about tests.
@@ -26,3 +26,4 @@ No gate test checks the image, beyond the two files `inputs` names, or the `test
 - **2026-12-05.** PACT-171 added `changed` and the 0.2.0 floor.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
 - **2026-12-25.** PACT-485 built the image from `pact/deps` itself. The copy it replaced failed every Dependabot update of those packages, since Dependabot changed `pact/deps` alone.
+- **2026-12-27.** ATH-54 took out that the container is offline: since athanor 0.6.0 a run has the network.
