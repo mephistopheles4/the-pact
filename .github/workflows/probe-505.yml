@@ -11,8 +11,9 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
-        load: [1, 4, 10]
+        what: ['py-pipe py-pipe', 'sync plain async py-sock']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -21,4 +22,4 @@ jobs:
         with:
           node-version: '24'
       - run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
-      - run: env -u NODE_OPTIONS bash probe-505/run.sh ${{ matrix.load }} 240
+      - run: env -u NODE_OPTIONS bash probe-505/run2.sh 360 ${{ matrix.what }}
