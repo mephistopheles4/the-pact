@@ -206,9 +206,9 @@ const SHIPPED = [...PACT_COMMANDS];
 const shipped = name => readFileSync(join(REPO, 'pact', 'commands', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
 
 // #PACT-141 C6
-// #PACT-332 C6, PACT-377 S4: banish and augur are the commands the model may start, so they have no switch.
-const UNLOCKED = new Set(['banish', 'augur']);
-test('C6: all shipped commands pass seam A, set disable-model-invocation but banish and augur, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
+// #PACT-332 C6, PACT-377 S4, PACT-504: banish, augur and scriptorium are the commands the model may start, so they have no switch.
+const UNLOCKED = new Set(['banish', 'augur', 'scriptorium']);
+test('C6: all shipped commands pass seam A, set disable-model-invocation but banish, augur and scriptorium, drop stale bare names, are listed in help, and are left out of scriptorium\'s material', t => {
   const root = stage(t, Object.fromEntries(SHIPPED.map(n => [`pact/commands/${n}.md`, shipped(n)])));
   const r = runSeamA(root, undefined, { commands: SHIPPED.join(',') });
   assert.equal(r.code, 0, r.out);
