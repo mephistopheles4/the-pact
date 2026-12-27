@@ -303,14 +303,16 @@ Holds for every session that can reach this repo's project on Linear. "That work
 - **A ticket is `Done` when its work merges.**
 - **A session sets its own Linear app as the delegate of each item it takes,**
   in the same `save_issue` call that assigns the owner: `delegate` is the user
-  id the connector's `whoami` gives. Linear then shows which agent holds the
-  item. Leave it set when the work finishes, so a done item shows who did it;
-  clear it (`null`) if work stops before that. It is no claim: claims go by
-  [parallel sessions](parallel-sessions.md). If Linear refuses the delegate,
+  id the connector's `whoami` gives. When the item is already assigned or
+  `In Progress`, and its delegate is empty or another app, the session sets the
+  delegate all the same, and the owner only if nobody is assigned. Linear then
+  shows which agent holds the item. Leave it set when the work finishes, so a
+  done item shows who did it; clear it (`null`) if work stops before that. It
+  is no claim: claims go by [parallel sessions](parallel-sessions.md). If Linear refuses the delegate,
   make the call again without it and tell the owner; when
   `node ~/.pact/tools/linear-app.mjs status` shows no `app:assignable` for your
   provider, say its token needs a new `mint` ([linear-app](../linear-app.md)).
-- **A session assigns the owner to each item it takes and moves its workflow state** across the team's workflow (when the team has that state; skip cleanly if not):
+- **A session assigns the owner to each item it takes, unless someone is already assigned, and moves its workflow state** across the team's workflow (when the team has that state; skip cleanly if not):
   - **`Todo`:** when queued for an active run or orchestration (optional; starting from `Backlog` is fine).
   - **`In Progress`:** as soon as a session claims or starts work on the item (alongside assigning the owner).
   - **`In Review`:** as soon as the PR is marked Ready for review (waiting on the owner's review and merge). A stacked PR's item moves with its stack: [Stacked pull requests](#stacked-pull-requests).
