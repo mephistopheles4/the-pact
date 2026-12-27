@@ -112,6 +112,10 @@ For work that changes or produces something, as the table in the rules file's
 - **Show your place.** At each workflow pick, stage change, skill or lens
   start, and checkpoint pick, print one short status line in chat before
   acting, such as `⚑ Checkpoint: picked Standard tier — <why>`.
+- **Show who is on it.** When the tracker can show which agent works on an
+  item, set yourself there as you start, even when the item is already assigned
+  or in progress, and leave the person's assignment alone. If you can't, say so
+  in one line and go on.
 - **The project's own settings.** Before you size the work, look for
   `.claude/rules/pact-project.md` in each folder from the one you work in up to
   the repository's root (outside a repository, that folder alone). Most
