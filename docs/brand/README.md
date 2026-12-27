@@ -1,8 +1,8 @@
 # Brand marks
 
 Two marks, one for the pact and one for its builder. They are drawn as members
-of the grimoire family: one 24-unit SVG box, ink ground, paper linework, and the
-Aviation deck's amber spent once, on the thing that asks to be looked at.
+of the grimoire family: one 24-unit SVG box, ink ground, paper linework, and one
+amber, spent once, on the thing that asks to be looked at.
 
 | Mark | Subject | Files |
 | --- | --- | --- |
@@ -39,5 +39,5 @@ variant.
 | `favicon.svg` | 16px, the browser tab. Heaviest strokes, fewest parts. |
 
 The files hold no script, external reference, image or font, so any of them
-can be inlined in a page. Colours are the Aviation deck tokens: ink `#22262B`,
-paper `#FAFAF7`, amber `#B45309`.
+can be inlined in a page. The colours: ink `#22262B`, paper `#FAFAF7`, amber
+`#B45309`.
