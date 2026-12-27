@@ -25,12 +25,12 @@ configurations. Cover these six sections:
    asked for that way goes through `/pact:scriptorium`, which writes `~/.pact/builder.json`.
    To write one by hand instead, write `~/.pact/blocks/workflow-<id>.md`
    with the matching `{ "id": "<id>", "file": "workflow-<id>.md" }` entry under
-   `workflows` in `~/.pact/config.json` (or legacy `~/.pact/blocks/workflow.md` /
-   `~/.pact/builder.json` `playbooks` via Scriptorium — preserve the existing
-   `~/.pact/config.json` baseline, or copy `builder/default-config/` first if none
-   exists, and never edit live installed rules or `~/.pact/workflows/` files directly), preserve `adversarial-lens` and
-   `data-lens` offers unless you decline them at a flagged checkpoint, and
-   take effect only after an install's dry run and apply. A new playbook opens
+   `workflows` in `~/.pact/config.json` (or legacy `~/.pact/blocks/workflow.md`).
+   Preserve the existing `~/.pact/config.json` baseline, or copy `builder/default-config/`
+   first if none exists, and never edit live installed rules or `~/.pact/workflows/` files
+   directly. Either way, keep the `adversarial-lens` and `data-lens` offers unless you
+   decline them at a flagged checkpoint, and the edit takes effect only after an install's
+   dry run and apply. A new playbook opens
    with the line that sends a session to `~/.pact/work.md`, copied from a shipped
    one.
    A new workflow also needs its row in the Workflow table, or no session finds

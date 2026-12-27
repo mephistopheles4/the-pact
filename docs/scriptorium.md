@@ -4,7 +4,7 @@ Scriptorium is an offline page that edits your pact configuration: the workflow
 with its lenses and skills, the tiers, the settings and the agents. Ask your agent,
 in your own words, to see or change your pact setup, or type `/pact:scriptorium`
 (`pact-scriptorium` in Codex and Antigravity). Your agent builds yours at
-`~/.pact/scriptorium.html`, opens it, then talks with you about it. What goes into it is in the
+`~/.pact/scriptorium.html`, opens it, then talks with you about it. What goes into the page is in the
 **The builder page** entry of [the install notes for agents](agents/install.md), and
 where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-harnesses-and-lives-in-the-pact-folder.md).
 
@@ -105,7 +105,8 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 Each skill is Installed, Missing or Unscanned. A browser can't look at your disk,
 so the page knows what you have only from the lists in your builder file, as they were
 when your agent last wrote them. With no builder file yet, as on the page the installer's
-first run builds or one opened just to look, it can show a skill you have as Missing. A pact command's status follows your Commands setting.
+first run builds or one opened just to look, it can show a skill you have as Missing.
+A pact command's status follows your Commands setting.
 
 ## Playbooks of your own
 
