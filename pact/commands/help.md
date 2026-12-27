@@ -21,7 +21,9 @@ configurations. Cover these six sections:
 2. **Workflows.** List every playbook in the routing table in the loaded rules
    file (name, when to use, and path under `~/.pact/workflows/<id>.md`), and
    state clearly: *"Ask me to change a workflow or create one, and your Scriptorium
-   page opens first, so we can talk about it with the page in front of you."* Workflow edits in chat write `~/.pact/blocks/workflow-<id>.md`
+   page opens first, so we can talk about it with the page in front of you."* An edit
+   asked for that way goes through `/pact:scriptorium`, which writes `~/.pact/builder.json`.
+   To write one by hand instead, write `~/.pact/blocks/workflow-<id>.md`
    with the matching `{ "id": "<id>", "file": "workflow-<id>.md" }` entry under
    `workflows` in `~/.pact/config.json` (or legacy `~/.pact/blocks/workflow.md` /
    `~/.pact/builder.json` `playbooks` via Scriptorium — preserve the existing
@@ -37,8 +39,9 @@ configurations. Cover these six sections:
    `{ "mark": "workflow", "op": "replace", "file": "workflow.md" }` to `edits`
    in `~/.pact/config.json`.
 3. **Scriptorium.** Say that asking, in the owner's own words, to see or change
-   the setup opens the page first, and that `/pact:scriptorium` (`pact-scriptorium`)
-   does the same and builds it again. The page is at `~/.pact/scriptorium.html`.
+   the setup opens the page first, and that typing `/pact:scriptorium` (`pact-scriptorium`)
+   does the same, then lists their skills, commands and agents and gets the page ready
+   to edit. The page is at `~/.pact/scriptorium.html`.
 4. **Where things live.** List `~/.pact/config.json`, `~/.pact/blocks/`,
    `~/.pact/workflows/`, `~/.pact/presets/`, `~/.pact/work.md`, `~/.pact/review.md`, `~/.pact/posting.md`, `~/.pact/tree-check.md`, `~/.pact/install.json`,
    `~/.pact/backups/`, and the active harness's rules, commands, and skills

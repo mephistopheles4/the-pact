@@ -34,14 +34,12 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **A builder only clone-holders could run excluded most people.** The skill once lived in this repo, so building a page meant cloning the pact. The owner's call: the builder is part of the pact, so it installs with it.
 - **Always on, because nothing is lost by having it.** The command only runs when a person types it or asks to see or change their setup, and the kit sits in the pact's own folder. Making it opt-in would add a setting with no safety behind it.
 - **Starting from a full workflow teaches more than a blank one.** A new person sees the lenses and skills at work and trims, rather than building from nothing.
-
 - **The page leads, and the chat follows.** While only typing the command started it, a session asked about the setup answered in chat, and the person never saw the page. The owner thinks better with it in front of them.
 
 ## What was weighed
 
 - **Opening the last saved page first.** Not taken: it can hold old settings, and sending from it would put them back. A fresh render took about 2 seconds.
 - **Filling the open page live from the chat.** Not taken: it needs code in the page and in Grimoire. The agent changes the file the page is built from, and builds it again.
-
 - **The kit opt-in,** with `scriptorium` in the `commands` list. Planned in #203; reversed by the owner. A configuration that still lists it is accepted.
 - **The kit importing only what it lists, checked by the gate.** Dropped under [ADR 0069](0069-the-pact-is-vetted-like-a-skill.md): the gate checks what each file is and where it goes, not what code imports.
 - **Presets as text added after a move,** the first preset model. Not kept: a move is a practice, and binding a skill to one told the person how to practise it.
@@ -55,5 +53,5 @@ The commands are listed in [the reference](../reference.md#pact-commands).
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
 - **2026-12-24.** PACT-450: the list of the kit's files is in one place, not two copies a test held equal.
 - **2026-12-24.** PACT-409: the Node version is 24.15, as the install asks for.
-- **2026-12-27.** PACT-504: a session can start the command, and the page opens first.
 - **2026-12-24.** PACT-154: the kit holds the save script, and the page sends its setup instead of saving it ([ADR 0241](0241-the-scriptorium-page-sends-its-setup-to-the-agent.md)).
+- **2026-12-27.** PACT-504: a session can start the command, and the page opens first.

@@ -62,7 +62,7 @@ Eleven commands install by default (`help`, `scriptorium`, `scry`, `finis`, `dec
 | Command | Default | What it stands for |
 | --- | --- | --- |
 | `/pact:help` (`pact-help`) | on | Orientation: enabled pact commands, active workflows, Scriptorium & config paths, missing workflow skills, how to ask chat to edit or create workflows, and which of the six setup items this project has. |
-| `/pact:scriptorium` (`pact-scriptorium`) | on (locked) | "Show me my setup": opens your page first, on the command or when you ask in your own words to see or change your setup, and talks with you about it. To change something, it writes the builder file from your own skills, commands, agents and configuration, checks it, renders your page with the installed kit, and saves the setup the page sends. |
+| `/pact:scriptorium` (`pact-scriptorium`) | on (always) | "Show me my setup": opens your page first, on the command or when you ask in your own words to see or change your setup, and talks with you about it. To change something, it writes the builder file from your own skills, commands, agents and configuration, checks it, renders your page with the installed kit, and saves the setup the page sends. |
 | `/pact:scry` (`pact-scry`) | on | "What needs me right now?": asks the agent two questions: what happened since we last spoke? What do you need from me? |
 | `/pact:finis` (`pact-finis`) | on | "We're done, archive this session": checks for anything outstanding, says what it is if there is, and archives the session if there isn't. |
 | `/pact:decipher` (`pact-decipher`) | on | "Explain that in plain language": restates the previous technical explanation, decision, or diff without jargon. |
