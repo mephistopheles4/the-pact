@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DEPS_NEXT } from '../deps-load.mts';
 
-/** The program's path in the installed package, or null when the package is missing or not whole. */
+/** The program's path in the installed package, or null when the package, or its program, is missing. */
 function programPath() {
   try {
     const main = createRequire(new URL('../deps/package.json', import.meta.url)).resolve('@mephistopheles4/athanor');
