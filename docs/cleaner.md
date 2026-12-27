@@ -254,8 +254,6 @@ adds the worktree again.
 - **With a submodule, edits git is told not to check, or a failed override
   read,** it is kept with no tag, and the block says why. For a submodule, push
   the branch, then run `show` again.
-- **With a finished session in it,** `remove` stops the session, then reads the
-  folder once more, and leaves it if anything changed.
 - **With `--recoverable`** it goes the same way: the flag keeps a worktree with
   ignored files, so the undo line restores all but the worktree's own reflog,
   refs and config.
@@ -516,7 +514,8 @@ owner process can; the tie stops only one that leaves them as written.
 4. It waits up to 15 s until no status file names the folder and the pid is
    gone (a failed read counts as held), else `left, the session stopped but
    still holds the folder; run show again`.
-5. The removal; an override's last read runs after the wait.
+5. It reads the folder once more; a difference is `left, it changed since the
+   read`. Then the removal.
 
 The report line starts `session stopped, `.
 

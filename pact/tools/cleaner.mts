@@ -40,7 +40,8 @@
 // when git would refuse (yes path), reads the session again, runs
 // `claude stop <jobId>` (claude by its absolute path, no shell, 30 s), waits up
 // to 15 s until no status file names the folder and the stopped pid is not
-// alive, and only then removes as it does for any worktree. With no claude
+// alive, reads the folder once more and leaves it if anything changed, and
+// only then removes as it does for any worktree. With no claude
 // found, the cleaner stops nothing and the worktree stays in use.
 //
 // The session (PACT-36). A worktree's background session is the one
@@ -55,7 +56,6 @@
 // Commits found nowhere else on a branch (PACT-494) stay on it: the branch is
 // never deleted. A yes takes the folder, unless a soft risk (below), a
 // submodule, an edit git is told not to check or a failed read is there too.
-// After it stops a session there, remove reads the folder once more.
 //
 // The override (#523) is the one way past a refusal to remove a worktree, but
 // for settled submodules (below). A soft risk (changed or untracked files, a
@@ -1460,11 +1460,11 @@ export function heldBack(git, path, platform = process.platform) {
   return null;
 }
 
-/** The yes tag a fresh read gives once a worktree's sessions are stopped: its facts without the stops (PACT-175). */
-function bareTag(facts) {
-  const { stops, ...rest } = facts;
-  return tagOf(rest);
-}
+/**
+ * Whether a read after the stop found the worktree as it was (PACT-175, PACT-494). The stops are gone from it by then,
+ * and which job matches the folder can turn on them, so that match is left out of both sides.
+ */
+const sameAfterStop = (fresh, facts) => Boolean(fresh.tag) && tagOf({ ...fresh.facts, session: undefined }) === tagOf({ ...facts, stops: undefined, session: undefined });
 
 /** The tag: the first `length` hex (10 for a yes tag, 16 for an override tag) of SHA-256 over the JSON of a candidate's full facts. */
 export const tagOf = (facts, length = 10) => createHash('sha256').update(JSON.stringify(facts)).digest('hex').slice(0, length);
@@ -2096,17 +2096,17 @@ function removeCore(git, item, main, platform, lines, counts, { again: reread, f
     }
   }
   // A settled worktree's last read (PACT-175): --force will skip git's own check, so work written since remove's
-  // read, a stopping session's included, leaves the worktree. After a stop, the tag is the one built without the sessions.
-  // A worktree whose commits are only on its branch is read again too, once its session has stopped: a commit the
-  // session made off the branch meanwhile would go with the folder (PACT-494).
-  if ((f.submodules || (f.unpushed && f.stops)) && !forced) {
+  // read, a stopping session's included, leaves the worktree.
+  // Any worktree is read again once its session has stopped: a commit the session made off the branch meanwhile would
+  // go with the folder (PACT-494).
+  if ((f.submodules || f.stops) && !forced) {
     let fresh = null;
     try {
       fresh = reread(item.name);
     } catch {
       // a failed read is a change
     }
-    if (!fresh || fresh.tag !== (f.stops ? bareTag(f) : item.tag)) return left('left, it changed since the read');
+    if (!fresh || !(f.stops ? sameAfterStop(fresh, f) : fresh.tag === item.tag)) return left('left, it changed since the read');
   }
   // The last read, before any lock is lifted: a hard keep that now holds, any fact that differs, or a read that throws leaves the worktree.
   if (again) {

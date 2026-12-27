@@ -1930,6 +1930,19 @@ test('PACT-494 C2, C6: a finished session is stopped first, and the folder is re
   assert.equal(g.git(late, 'log', '-1', '--format=%s').trim(), 'on no branch');
 });
 
+// PACT-494
+test('PACT-494: a folder with nothing unpushed is read again after its session stops too: a commit made off the branch meanwhile keeps it', t => {
+  const f = makeRepo(t);
+  const late = finished(f, 'late');
+  const io = stopIo(t, f, { during: () => {
+    f.git(late, 'checkout', '-q', '--detach');
+    f.git(late, 'commit', '-q', '--allow-empty', '-m', 'on no branch');
+  } });
+  const rm = f.run(['remove', '--yes', String(ytagOf(f.run(['show'], io.over).out, 'late'))], io.over);
+  assert.match(rm.out, /^worktree late: session stopped, left, it changed since the read$/m, rm.out);
+  assert.equal(f.git(late, 'log', '-1', '--format=%s').trim(), 'on no branch');
+});
+
 // PACT-494 C3
 test('PACT-494 C3: commits on a branch with a changed file, an untracked file or another lock get no yes tag and still need the override', t => {
   const f = makeRepo(t);
