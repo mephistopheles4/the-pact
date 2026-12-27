@@ -303,9 +303,12 @@ Holds for every session that can reach this repo's project on Linear. "That work
 - **A ticket is `Done` when its work merges.**
 - **A session sets its own Linear app as the delegate of each item it takes,**
   in the same `save_issue` call that assigns the owner: `delegate` is the user
-  id the connector's `whoami` gives. Linear then shows which agent holds the
-  item. Leave it set when the work finishes, so a done item shows who did it;
-  clear it (`null`) if work stops before that. It is no claim: claims go by
+  id the connector's `whoami` gives. When the item is already assigned or
+  `In Progress` and its delegate is not the session's app, it sets the delegate
+  all the same, and the owner only if nobody is assigned. Linear then shows
+  which agent holds the item. Leave it set when the work finishes, so a done
+  item shows who did it; clear it (`null`) if work stops before that. It is no
+  claim: claims go by
   [parallel sessions](parallel-sessions.md). If Linear refuses the delegate,
   make the call again without it and tell the owner; when
   `node ~/.pact/tools/linear-app.mjs status` shows no `app:assignable` for your
