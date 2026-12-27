@@ -6011,3 +6011,272 @@ The packaging ticket then moved release tagging to a GitHub App used for release
 ### Record
 
 - PACT-105, the comments titled "Test round" for ticket T8, and its status comment.
+
+## Antigravity names its models
+
+**2026-11-26.** The owner's pick, relayed by the lead session (PACT-105, spec 0007 S2 item 57).
+
+### What changed
+
+- **Models.** The rules line names Gemini 4 Neon for planning and Gemini 4 Hydrogen for building, each a slug holding `<effort>`, and says to take the effort from the tier table.
+- **Agents.** A harness description may name a model per agent (`agentModels`). Antigravity's puts every lens and `scout` on `flash` and the security pair on `pro`. Claude Code and Codex render as before.
+- A person's own `models` for Antigravity set its rules line alone. Their own `agentModels`, or a model an agent's file or setting names outright, changes an agent's.
+- **Scriptorium.** The page in the pact folder starts at the folder's agent settings, a save keeps each one not changed on it, the add form takes `defaultInstall`, and Antigravity's row says its agents carry no effort.
+
+### Left open
+
+- Which model a tier runs depends on the release and the sign-in; the research note holds what one release did.
+- The page can't set a model per agent for one harness yet; a ticket of its own takes it, with a per-harness tier effort.
+
+## Codex agents read through the shell
+
+**2026-11-26.** A gate change (PACT-105, spec 0007 S2 item 61), the lead session's pick, flagged for the owner.
+
+### What changed
+
+- **One line** now opens the instructions of every Codex agent file (`gate/harness-render.mjs`): it has no `Read`, `Glob` or `Grep` tool there, searches and reads with shell commands that only read files instead, and doesn't stop at reading that way. A security read kept `git` out: it can run programs a repo's config names.
+- In an end-to-end run the Codex `scout` had refused its job for lack of those tools. Its source also tells it to stop when a question needs a command.
+
+### Left open
+
+- A Codex agent is read-only by its instructions alone, as before.
+
+## Per-merge tags are betas
+
+**2026-11-26.** The owner asked about the release candidate tags made on every merge. The per-merge tags are renamed from `-rc` to `-beta` ([spec 0009](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0009-beta-tags.md), PACT-117). Both lanes stay: a tag on every green merge, and a stable release the owner promotes by hand.
+
+### What changed
+
+- **The release job** tags `v1.<n>.0-beta.<k>`. `-rc` tags don't count toward `<k>`.
+- **Promote, the bootstrap and the install** read `-beta` and the legacy `-rc`. Within a minor, every `-rc` ranks below every `-beta`, and every `-beta` below the stable release. This is not semver's order.
+- **The workflow allow-list** names the renamed job and step. No check or plant is added or dropped.
+- **The docs and the threat model** say beta. The accepted risk is the same.
+
+### The owner's step
+
+The tag creation ruleset's exclusion changes from `refs/tags/v1.*.0-rc.*` to `refs/tags/v1.*.0-beta.*`, and the ruleset is renamed "tags: only the owner creates (betas open)", just before the merge (spec 0009 S9).
+
+### Rolling back
+
+Revert the merge, and restore the `-rc` exclusion just before it. `-beta` tags already made stay, and old code ignores them.
+
+### Record
+
+- The ticket: PACT-117 on Linear. Its comments hold the spec (draft 4, with the final spec read), the two relayed decisions, the spec rounds, the drafts the rename replaced and the Test rounds.
+
+## Scriptorium sets each harness's agent models and tier efforts
+
+**2026-11-26.** PACT-111, ticket T2 of [spec 0008](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0008-per-harness-models-and-efforts.md).
+
+### What changed
+
+- **The page.** Harnesses gains three sections: a model per agent for each harness, a plan and build effort per tier for each harness, and a read-only table across harnesses.
+- **Writing a change.** It writes one key of the harness's own entry. A renamed tier moves its key and a dropped tier removes it, in the folder's entries too.
+- **The overview page.** `node builder/build.mjs --overview <file>` writes the table alone from the home configuration, to a new file outside any repo, and installs nothing.
+- **A role picked for one agent** is written as the model that role names in that harness, since `agentModels` renders as written.
+
+**What the gate bounds:** no check changes. For the page, the renderer exports `tierKey` and gains `tierRows`, which reads the tiers table, and the harness descriptions export `TIER_KEY_RE`.
+
+**Rolling back:** revert the change. A configuration the page saved stays readable by the installer of ticket T1.
+
+### Record
+
+- PACT-111 on Linear: ticket T2's checkpoints and Test round comments
+- Ticket T2's pull request into `pact-105-codex-sol`
+
+## The Claude workflow, on request only
+
+**2026-11-26.** V1 (PACT-101) let two Claude workflows in under an exact allow-list each. The review, `claude-code-review.yml`, then ran on every push to every pull request, cost money on each run, and posted nothing. At the owner's word ("Claude is already an app, shouldn't complicate this"), spec 0006 V2 keeps one workflow, `claude.yml`, run only when someone asks, with caps on each run. The work is on the sensitive route (authentication): the security pair reads the spec and the diff.
+
+### What was built (PACT-113)
+
+- **One workflow.** `claude-code-review.yml` is deleted, so nothing runs on a push or on opening a pull request. `claude.yml` answers `@claude` on an issue, a pull request's conversation, a review or a diff line, and on an issue opened or assigned with `@claude` in it. A run can answer, review (`@claude review`), commit, push and open a pull request. The guard, the triggers, the permissions, the federation IDs and `allowed_bots` are V1's, unchanged. Claude's own GitHub app stays the writer.
+- **Caps.** `claude_args` sets `--model claude-sonnet-5-5 --max-turns 60 --max-budget-usd 5`. The job keeps its 30-minute limit, now held exactly, and gains a `concurrency` group per issue or pull request number that never cancels a run in progress.
+- **What the action needs for the asks.** `fetch-depth: 0`, so a review's `git diff` finds a merge base. `--allowedTools` adds the inline comment tool and `Bash(gh pr create:*)`, which tag mode lacks.
+- **The allow-list** (`gate/tests/workflow.test.mjs`). `claudeProblems` now holds one file. It adds `concurrency` to the job's keys and holds it exactly, holds the time limit at 30, holds `fetch-depth` at `0` and `claude_args` exactly. `folderProblems` refuses a file named `claude-code-review.yml` or `.yaml`, in any case. V1's allow-list for the review file and its bad cases go. Each refusal added or tightened has a bad case: a raised time limit, five concurrency plants, a shallow checkout, nine `claude_args` plants (a wider tool, a merge tool, any `gh` command, a raised or dropped spend cap, a raised turn cap, a dropped model, an added argument, a dropped `claude_args`), and the review file under three names.
+- **The threat model.** "Code that runs" counts three workflows and names the Claude job's caps. Its residual line, a short form of spec W5 within the file's 3,050-word cap, says that text a run reads can steer it and the Claude app token it can read up to a merge on `main` (accepted), or leak that token or an Anthropic token publicly, past the run's caps; that a pull request's edited `claude.yml` runs on a review comment with its own steps, the repo's secrets and an Anthropic token, but no app token; and that until the owner pins and scopes the rule, any workflow of the owner's can mint an Anthropic token. V1's line on the unpinned review plugin goes with the review file.
+- **Test round 1** (the security pair and the QA pair) found no high. Its fixes: the threat model and W5 now say who a leaked credential reaches, what an edited review-event copy gets, that a pull request body passes no mask, and GitHub's fork rule; W2.8 names debug-off as a rule; C6 and C8 gain the concurrency and fork checks; the tests gain a lowered time limit and the flow-list `pull_request_target` case, and the review-name cases plant a file that passes the common lockdown.
+
+### For the owner
+
+- **The Console steps** are on PACT-113 as a checklist: the CI workspace with a monthly limit and the `workspace:inference` scope, and the rule's pins (the repository ID, the four event names, and `claude.yml` on `main` or, for the two review events, on a pull request's merge ref). The pins can go in before merge; they stop the old review's runs at once.
+- **One GitHub step.** Delete the unused `ANTHROPIC_API_KEY` Actions secret, which any workflow on a branch can read. The Claude GitHub app stays on all the owner's repositories; the action's security doc says a run's token is scoped to the one repository it runs in.
+- **Accepted after Test round 1:** a steered run can leak its tokens to anyone, past the identity gate and the caps (a pull request body passes no mask); `gh pr create` stays.
+- **Accepted after Test round 2:** a workflow a steered run plants on a branch with a review trigger, under any name, runs on anyone's review of that pull request after the run ends, with the repo's secrets and a write `GITHUB_TOKEN` if it asks; and a leaked app token can last up to an hour if the action's best-effort revoke fails.
+- **No `execution_file`.** The repo is public and the file holds a run's whole transcript, unredacted, so it is never uploaded. Each run's cost and turns print in its job log.
+- **The model:** Sonnet for every run, at the owner's word; the action takes it from the workflow, not from a comment.
+- **The session's pick:** the merge-ref arm of the workflow pin, which C8 confirms from the first review-event run.
+
+**Rolling back:** revert the merge. `gh workflow disable claude`, archiving the rule, or a low workspace limit each stops runs at once.
+
+### Record
+
+- The ticket: PACT-113 on Linear. The spec: `docs/spec/0006-claude-workflows-wif.md`, V2 revision 5.
+
+## The gate's tests keep what the pact does
+
+**2026-11-26.** A host run of the gate's fast tier deleted the owner's live `~/.claude/pact`. The cause was a test, `builder-page.test.mjs`'s `C1`. Since PACT-96 the builder's default page path is `<Claude home>/pact/scriptorium.html`, but the test helper `kitHome()` still unset `CLAUDE_CONFIG_DIR`. On the host the kit's page therefore went to the real Claude home, and `ownPage()`'s cleanup, written for the old temporary folder, removed that whole folder recursively. The test passed while it did this. The diagnosis ran in athanor only, with canary folders planted in the container's home.
+
+The owner then asked for an audit, saying that 3,000 tests is not very fast (decision 193), and took all three parts of the proposal (decision 197).
+
+### What changed (PACT-114)
+
+- **The fix.** `kitHome()` points `CLAUDE_CONFIG_DIR`, `HOME` and `USERPROFILE` at its temporary home. `ownPage()` asserts that the page is inside that home, then removes only that file. Before the fix, the assertion failed in four of the six kit tests, naming `/home/runner/.claude/pact/scriptorium.html`; after it, all six pass and the canary survives.
+- **Cut: guards against the owner's own agents and the test machinery.** 11 files and 303 tests went: the runner's tiers and picks, the athanor hook's matcher, the cores' split, the bootstrap's source rules, the import and fault-fixture guards, and parity. The two import-trap fixtures had no other user, so they went too. The harness's purity guard went as well, because it fails a test that reads a shared install.
+- **Cut: wording and word counts.** 13 files and 239 tests went: the word budgets, tables of contents, the wait label, the spec index, and the poster's text checks. `poster-doc` and `poster-edit` stay, because they also hold the poster's refusal of a live secret's value and its author and tracker-author checks.
+- **Cut: the real-home cases.** Four `install-project` dry runs at the real home or Claude folder went, along with `project-home.test.mjs`, 5 tests in all.
+- **Cut: `workflow.test.mjs`'s 489 planted rows.** Its nine checks on the real files stay.
+- **Shared installs.** The harness gains `sharedRepo()` and `sharedInstall()`, one per test file, made on first use. A test that only reads one of them, or dry-runs on it, takes it; a test that changes either keeps its own. A home can't be copied, because the installed `settings.json` holds the home's own path. `install-backup` C17's planted time limit is now 5 s instead of 20 s.
+- **The rules.** In AGENTS.md, each check *family* a change adds or tightens needs one bad case, not each check. The word-budget and table-of-contents tests are no longer named, and the agent-facing docs are listed where the budget test used to list them. `docs/agents/gate-tests.md` follows. The owner deleted two of its rules that the cuts break: "never cut a case that checks a refused install wrote nothing" and "the last bad case for a gate check" on the never-cut list. No new rule text replaces them. No rule in the rules file changed, so `docs/rule-reasons.md` gains no row.
+
+### Accepted (decision 202)
+
+- **Controls left with no bad case.** Four check families have no bad case: the workflow lockdown, the CodeQL and Claude allow-lists, and the premise test. The folder check keeps one, the review workflow's refusal, which #686 added after the cuts. The project check's rule that the real home comes from the OS has none either. Nor do the test runner, `gate/tests/run.mjs` (its pass line, exit code and skip lists), and the athanor hook that refuses a host run of the gate's tests, since their tests went with the machinery. The owner accepted all of these. The new rule asks for a bad case when a family is next tightened.
+
+### For the owner to confirm
+
+- **What was in `~/.pact`.** Nothing on `main` names that folder, and the fast tier left its canary in place, so its loss is unexplained.
+- **`docs/toc.mjs`'s header still cites the cut test.** It was left alone, since a change there makes every vendoring repo behind.
+
+**Rolling back:** revert the merge. The fix stands on its own, so keep its commit if only the cuts go back.
+
+### Record
+
+- The ticket: PACT-114 on Linear. The diagnosis, the audit table and the Test record are its comments.
+
+## The poster slims
+
+**2026-11-26.** PACT-115. The owner asked for an audit of what the threat model and an agent app already cover, and for the rest to leave the poster, with no app pinned still working. The poster loses the Lens dispositions table check, the fence, wrap and link checks, the review-record and item-leak checks on edits, and the `reason` field with its `Edited:` lines. Its content scan goes back to the floor it had before #394, with copies that also strip control characters and with the hidden-character names added, and its decision-mark and owned-line readings read plain text and its NFKC form. The file goes from 3,046 lines to about 2,060. [ADR 0177](../adr/0177-the-poster-keeps-its-controls-and-drops-accident-checks.md) records the audit, each cut and its costs.
+
+The pact text changes in `review.md`: a status comment is rebuilt with no `Edited:` lines and needs no `reason`, and the rules on a refused table or prose go. The threat model says how the scan reads a secret and a hidden character.
+
+The scan's floor narrows what the secret-value refusal reads. The owner accepted that, relayed by the lead: "I agree with dropping it." The spec claimed encoded hidden characters are refused; they never were, and they stay accepted and documented.
+
+**Compatibility:** a session started before the install still holds the older `review.md`. Its edits carry `reason`, which the new poster refuses `post/unknown`, until the session restarts.
+
+**Deploy:** install the poster and `review.md` from one dry run, then paste the cloud wrapper into the cloud environment again. After the install, one note and one status edit on the pull request must each end `RESULT: verified`.
+
+**Rolling back:** run the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version), then the dry run and apply of the previous release; revert the merge commit on a branch if the repo must follow.
+
+### Record
+
+- PACT-115 "Scope from the owner", "Spec: what the poster keeps, slims and cuts" and "Decision (relayed, not a decision mark)" (Linear comments)
+- PACT-115 "Spec: slim the poster (PACT-115), V3", spec round 1 and spec round 2, final, with the reports (Linear comments)
+- PACT-115 "Build prompt for a fresh session" and the build and Test comments signed build-115 (Linear comments)
+
+## The stop switch goes
+
+**2026-11-26.** The owner had the `session-stop-deny` setting removed: it came in by drift and was never asked for (PACT-116, [ADR 0176](../adr/0176-the-stop-switch-is-removed.md)). It loosens a control.
+
+### What changed
+
+- **Gone:** the setting, its eight deny rules on raw `claude stop`, `kill`, `daemon stop` and `respawn`, the guard's four rows for them, the builder's checkbox and fold, the record's field for them, and the cleaner's read of `settings.json` before a stop.
+- **Old records:** an install drops each of the eight rules that is both recorded and live, and records none.
+- **The cleaner** stops a finished session before removing its worktree whenever `claude` is found.
+- **The threat model** loses the line on the eight rules.
+- **A configuration that names the key** is refused as an unknown setting.
+
+### Reviews
+
+No security lens ran, on the spec or the diff, by the owner's decision.
+
+### Rolling back
+
+Revert the merge. Rules an install already dropped from a live `settings.json` don't come back by that; the apply's backup holds them.
+
+### Record
+
+- The ticket: PACT-116 on Linear. The spec (revision 3), the owner's relayed decision, both spec rounds and the Test record are its comments.
+
+## The tree check only detects
+
+**2026-11-26.** The owner picked a simpler check (PACT-105, spec 0007 S2 item 56), relayed by the lead session. It loosens a control.
+
+### What changed
+
+- **One command** (`claude/review.md`, Running a lens) records the work tree and git's own files before each lens and `scout` pass, and again after it, in a harness that can't hold an agent to its tools. Any difference, or a failed run, stops the session, which reports it.
+- **Gone:** the copies of git's folders, putting them back, resetting moved refs and restoring paths. Uncommitted work a lens changed can't be put back automatically.
+- **Now seen:** every ignored file, which the old check could miss inside a folder too big to hash.
+- A real run had found that under Codex's Windows sandbox, which runs commands as another account, the copy couldn't be kept readable only by the owner. With no copy, that ends.
+
+### Test round 2
+
+The security lens and the check of the claims found ways past the first command, all closed: a program or version pin in the tree could pick the `node` that ran it, so it now starts from the home folder; a linked worktree's own refs, a hooks folder set elsewhere, half-done merges and rebases, and a file name that isn't text went unrecorded. The record now ends in one hash of itself.
+
+### A further security read
+
+The command's own git listing could fetch a missing object in a partial clone, which runs programs the repo's config names; it now fetches nothing. No fingerprint is cut short, and only the record's last line is compared. The index is recorded as its entries, so its cached trees are left out: wording narrowed here and in the threat model, for the owner to rule with the detect-only change.
+
+### Run as printed
+
+In the next end-to-end runs both Codex sessions cut the script out of `review.md` and piped it to `node`. One run failed, stopping safely; the other edited the script to make it run. The rule now says to run the command exactly as printed, and the command reads the folder from its last argument, so either form runs the same check (spec 0007 S2 item 60). A security read then closed a gap: the second run is the command as the session ran it before, never read again from a file a lens could have rewritten, and a session that lost the command stops. The threat model now says what stays open: a lens writing as the owner can still forge the second run through a program found by name.
+
+### Left open
+
+- The command reads every file, so it takes longer in a large tree.
+- It doesn't see git's objects, a submodule's git folder, another worktree, or anything outside the tree.
+
+## The trusted machine
+
+**2026-11-26.** The owner, by voice, relayed by the lead session: "I would like to make an audit for the over-engineered things that we built in order to protect against the machine and the processes and agents running on them. So we could cut them all." PACT-105, spec 0007 S2 items 63 to 76, [ADR 0175](../adr/0175-the-machine-is-trusted-and-guards-catch-mistakes.md). It loosens controls.
+
+### What changed
+
+- **The audit.** Every guard in the gate, the tools, the hooks, the review procedure, the agents and the threat model was sorted by what it defends against: outside input, an honest mistake, or the owner's own machine turning hostile. The last kind went, or shrank to the plain check that catches a mistake.
+- **The tree check** catches a lens's mistakes. Its output no longer has to stay out of files a lens can write, and its second run may be read again; a lens that forges it is accepted under Review rests on rules, which closes the open medium in the lead's decision 152.
+- **The install** keeps its temp-then-replace write and its checks on the clone, and loses its race, swap, re-hash, self-differs, hard-link, file-mode and preload checks; of the project folder's link checks, the first look stays.
+- **Clef** takes no caller token: any program on the machine may call it. `Host` and `Origin` still keep web pages out.
+- **The cleaner** loses its folder-identity re-check before a forced removal, its hooks-folder re-check and its refusal of a linked sessions folder. **The poster** loses its read re-check, and **the hand-off hook** its owner-only folder mode.
+- **No rule keeps the owner's user name, home path or live settings' names out of a post or a commit.** The home-path test, the install docs' masking lines and that half of the post-read eval went, with no replacement.
+- **Codex's agent files** say to read with shell commands that only read files, with no word on `git`.
+- **`tierEfforts`** (spec 0008) is deleted (decision 163).
+- **Codex's shell policy is the owner's** (decision 168): the install writes none, and removes the line an earlier install recorded, once, backed up.
+- **Releases start as candidates** (decisions 167, 177 and 186): a green push to `main` tags `v1.<n>.0-rc.<k>` with the release job's own token, with no app, key or environment; the owner promotes one to `v1.<n>.0` with `node gate/release-promote.mjs`, under their own account; two tag rulesets, the owner's, let only the owner create a tag but a candidate and stop any tag moving; and the bootstrap takes stable by default, the newest with `--channel beta`, or exactly the tag `--release` names.
+- **Promotion refuses a candidate off `main`** (decision 194): any writer can name a candidate, so the owner's command checks its commit is on `main` first.
+- **The Antigravity guard asks nothing before a read** (decision 176): the skill-read ask and its rule went.
+- **Accepted by the owner** (decision 181): a session holding the owner's credentials can make a stable tag, and a Codex lens may read with `git`.
+- **A Codex lens that can read and send keys** (PR 676's high) is accepted under the trusted machine (decision 166).
+- **The threat model** names the owner's programs and agents as the machine's, trusted unless outside text steered them, and drops the hostile-agent lines and the open gaps that start and end on the machine.
+
+### Kept
+
+Whose words count, the deny and ask rules, the pin checks, the poster's quote and edit checks, lenses as plain subagents, and `gh-app`'s refusals of `auth`, `extension`, `alias`, `config` and a leading flag (decision 165).
+
+### Left open
+
+- The Codex end-to-end run reads the real `~/.agents`: a known test limit, with no fix.
+
+### Record
+
+- PACT-105: the audit table (comment signed cut-105).
+- PACT-105: Test round 1 on c31fb2b, the security pair, and the decision accepting its two Hardening candidates (decision 173).
+
+## Each harness sets its own tier efforts
+
+**2026-11-26.** PACT-111, ticket T1 of [spec 0008](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0008-per-harness-models-and-efforts.md).
+
+### What changed
+
+- **Descriptions.** A harness description may name an effort per tier cell (`tierEfforts`) and the efforts it takes (`efforts`). An own entry's tier keys go over the known ones one by one, and `null` drops one.
+- **Codex.** Its Standard tier builds at medium, in the tiers table and the workflow's Build row. Test stays as the tables say. Claude Code renders as before.
+- **Antigravity.** It takes low, medium, high and xhigh.
+- **Agents.** A model holding `<effort>`, reached through a role, now takes the agent file's effort.
+
+**What the gate bounds differently:**
+
+- A field outside its shape refuses (`harness-shape`): the two new ones, an `agentModels` value holding `<effort>`, and a model holding it twice.
+- An own tier key that finds no cell refuses (`tier-effort`). A known one warns, and the rules render without it.
+- An agent whose effort a `<effort>` model can't take, or that sets none, refuses (`agent-effort`).
+- The dry run warns on an `agentModels` key naming no pact agent, and on a table cell at an effort the harness doesn't take.
+
+**Rolling back:** an installer from before this change refuses `tierEfforts` and `efforts` (`harness-field`). Remove both from every own entry first, as [spec 0008](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0008-per-harness-models-and-efforts.md) D8 says.
+
+### Left open
+
+- The page can't set a model per agent or an effort per tier yet: ticket T2.
+
+### Record
+
+- PACT-111 on Linear: the spec's rounds and decision
+- PACT-111 on Linear: ticket T1's Test round comments
+- Ticket T1's pull request into `pact-105-codex-sol`

@@ -28,6 +28,6 @@ The owner, by voice: "Whatever I start running on my machine, whether it's a pro
 
 ## How this was decided
 
-- **2026-11-26.** PACT-105 (spec 0007, S2 items 63 to 76), on the owner's words above. [The log](../log/2026-11-26-the-trusted-machine.md) lists each check that went.
+- **2026-11-26.** PACT-105 (spec 0007, S2 items 63 to 76), on the owner's words above. [The log](../log/older.md#the-trusted-machine) lists each check that went.
 - **2026-12-18.** PACT-287: the pact's own `gh` helper went, and its refusals with it. The guard's identity rows stand in their place.
 - **2026-12-23.** PACT-407 rewrote the page to say what holds. It no longer counts Clef's run files among what other accounts can read, since Clef sets owner-only modes.
