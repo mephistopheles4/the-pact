@@ -1755,7 +1755,7 @@ test('stub page: a card carries its full words and its skill or command name as 
   assert.match(card('test-qa-pair').attrs['data-vl-help'], /behaviour-lens, integrity-lens/);
   // Every card is a group with a name, so the help on the focused card is announced with it.
   const everyCard = P.find(P.ids.wf, n => cardClasses(n).includes('wf-node'));
-  assert.ok(everyCard.length > 30);
+  assert.ok(everyCard.length >= 40);
   for (const c of everyCard) {
     assert.equal(c.attrs.role, 'group', c.dataset.id);
     assert.ok(String(c.attrs['aria-label'] || '').length > 3, `${c.dataset.id} has a name`);
@@ -3465,7 +3465,7 @@ test('PACT-143 C1: Everyday vs Advanced grouping, Inspect-only panel, Skills dia
   assert.equal(L2.inventoryKnown(), true);
   const P2 = bootPage({ page: scannedHtml });
   const skillsBtn = () => P2.find(P2.ids.actions, n => n.tag === 'button' && n.text.startsWith('Skills'))[0];
-  const totalNonInstalled = L2.startState().parts.workflowGraph.skills.filter(k => k.on !== false && k.skill !== 'grilling' && k.skill !== '/pact:banish').length;
+  const totalNonInstalled = L2.startState().parts.workflowGraph.skills.filter(k => k.on !== false && k.skill !== 'grilling' && !['/pact:banish', '/pact:augur'].includes(k.skill)).length;
   const m1 = /^Skills \((\d+) missing\)$/.exec(skillsBtn().text);
   assert.ok(m1 && Number(m1[1]) > 0 && Number(m1[1]) < totalNonInstalled, `expected deduplicated scanned missing count < ${totalNonInstalled}, got: ${skillsBtn().text}`);
   const sendBtn = P2.button(P2.ids.actions, 'Send to your agent');
@@ -3842,6 +3842,7 @@ test('PACT-143 C4: playbook switcher keeps untouched layout clean, skillStatus n
   assert.ok(!cardClasses(skillCard('plan-grilling')).includes('wf-skill--missing'));
   assert.ok(P2.find(skillCard('plan-grilling'), n => cardClasses(n).includes('wf-dot--installed')).length === 1);
   assert.match(skillCard('plan-grilling').text, /1 · skill · offered/);
+  assert.match(skillCard('deploy-pr').text, /1 · skill · used/);
   assert.ok(cardClasses(skillCard('plan-eagle-eye')).includes('wf-skill--missing'));
   assert.ok(P2.find(skillCard('plan-eagle-eye'), n => cardClasses(n).includes('wf-dot--missing')).length === 1);
   assert.doesNotMatch(skillCard('plan-eagle-eye').text, /Missing/, 'status details stay in Inspect instead of pill text on card');
