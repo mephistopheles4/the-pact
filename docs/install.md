@@ -224,9 +224,10 @@ The install leaves `shell_environment_policy` in `~/.codex/config.toml` to
 you, so the shells Codex starts get every variable Codex was started with, as
 agents working in a project need, with one exception: with `agent-identity`
 on, Codex taken and its gh-app-auth config in place, it writes the agent
-identity's ten keys into the `[shell_environment_policy.set]` table, as
+identity's twelve keys into the `[shell_environment_policy.set]` table, as
 [agent identity](agent-identity.md) says: `GIT_CONFIG_GLOBAL`,
-`GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_ASKPASS` (empty),
+`GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_ASKPASS`,
+`GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS` (all three empty),
 `GH_CONFIG_DIR`, the four token keys (empty) and `GH_APP_AUTH_CONFIG`. It
 also writes `allow_login_shell =
 false` at the top of the file, before its first table, so Codex starts no
@@ -249,7 +250,7 @@ entry or variable you set only there is gone from them.
   `PACT_GH_PROVIDER` keys go the same way on the next apply. Your own `allow_login_shell =
   false` stays yours: not recorded, and left on off.
 - **It refuses** with a `NEXT:` line, naming the key and never its value: when
-  you already set one of the ten keys there, or another `GH_APP_*` key, when your
+  you already set one of the twelve keys there, or another `GH_APP_*` key, when your
   `include_only`, or an `"include"` entry in your
   `[shell_environment_policy.filters]`, would drop one, when
   `allow_login_shell` is set to anything but `false`, when you set that table some other way
@@ -1595,6 +1596,16 @@ To go back to a release, 1.1.0 or later, you need no checkout and none of the
 four commit checks below: [run that release](#roll-back-to-a-release). The
 rest of this section is for rolling back to a commit.
 
+**To a release or commit before the two empty git keys (PACT-507), with `agent-identity`
+on.** Set `agent-identity` to `false` and apply at the newer version first,
+then roll back and turn it on there. An older installer doesn't know
+`GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`: it leaves them, empty, and the
+next upgrade takes them for yours and refuses. If you already rolled back,
+delete the two empty keys by hand from `env` in `~/.claude/settings.json` and
+from `[shell_environment_policy.set]` in `~/.codex/config.toml`. Run the
+rollback from your own terminal: an older installer refuses to start in a
+session that still holds the keys.
+
 **To a commit before the tier table's Light column (PACT-429).** An older
 pact refuses a tier with `light` in `~/.pact/builder.json`, and a stage set to
 run on the light model. In Scriptorium, set each such stage to another model and
@@ -1815,7 +1826,8 @@ also repeat the removal by hand in step 5.
 
 ### Roll back to a release
 
-Take out of your configuration what the older pact doesn't know, as above. For
+Take out of your configuration what the older pact doesn't know, as above. With
+`agent-identity` on, first do the step above for the two empty git keys. For
 1.2.0 or older with `agent-identity` on, also run the one command in
 [Rolling back](agent-identity.md#rolling-back). Then run `npx @mephistopheles4/the-pact@latest --release vX.Y.Z` from your home folder. It is behind
 your last install, so it asks nothing: read its dry run, then type the apply

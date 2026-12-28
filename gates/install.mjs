@@ -23,8 +23,10 @@ const WIN = process.platform === 'win32';
 const FOLD = WIN || process.platform === 'darwin';
 // Git variables that redirect the repository or its config. Their presence
 // refuses, to show the shell is set up oddly; the real control is that no git
-// call inherits them (KEEP below).
+// call inherits them (KEEP below). The two agent identity sets empty in its
+// sessions, where git reads nothing from them, count only with a value.
 const GIT_REDIRECTS = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'];
+const EMPTY_PASSES = ['GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT'];
 // The only variables git and the runner get from the owner's environment.
 const KEEP = ['PATH', 'SystemRoot', 'windir', 'HOME', 'USERPROFILE', 'TEMP', 'TMP', 'TMPDIR'];
 // PACT-290: what the runner's npm needs beyond KEEP: its cache, config and proxy. The runner gets them; git never does. gates/deps.mts's NPM_ENV_KEYS, which a test holds equal.
@@ -129,7 +131,7 @@ function main() {
   const [major, minor] = process.versions.node.split('.').map(Number);
   const [least, leastMinor] = FLOOR.split('.').map(Number);
   if (major < least || (major === least && minor < leastMinor)) refuse(`the install needs Node ${FLOOR} or later; this is Node ${process.versions.node}.`, `NEXT: update Node to ${FLOOR} or later and run the install again.`);
-  for (const k of GIT_REDIRECTS) if (process.env[k] !== undefined) refuse(`${k} is set; it redirects git.`, 'NEXT: unset it in this shell and run the install again.');
+  for (const k of GIT_REDIRECTS) if (process.env[k] !== undefined && !(process.env[k] === '' && EMPTY_PASSES.includes(k))) refuse(`${k} is set; it redirects git.`, 'NEXT: unset it in this shell and run the install again.');
 
   const self = fileURLToPath(import.meta.url);
   const repo = dirname(dirname(self));

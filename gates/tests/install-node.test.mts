@@ -125,6 +125,11 @@ test('node: a git redirect refuses before anything is staged', t => {
   const repo = sharedRepo();
   const h = home(t);
   refused(install(repo, h, { env: { GIT_DIR: join(repo, '.git') } }), /^REFUSED: GIT_DIR is set/m);
+  // PACT-507 C7: the two keys agent identity sets empty pass while empty, and only those two.
+  refused(install(repo, h, { env: { GIT_DIR: '' } }), /^REFUSED: GIT_DIR is set/m);
+  refused(install(repo, h, { env: { GIT_CONFIG_COUNT: '1' } }), /^REFUSED: GIT_CONFIG_COUNT is set/m);
+  refused(install(repo, h, { env: { GIT_CONFIG_PARAMETERS: "'a.b=c'" } }), /^REFUSED: GIT_CONFIG_PARAMETERS is set/m);
+  passed(install(repo, h, { env: { GIT_CONFIG_COUNT: '', GIT_CONFIG_PARAMETERS: '' } }));
 });
 
 test('node: a partial clone refuses, and a credential in a remote address is never read or printed', t => {

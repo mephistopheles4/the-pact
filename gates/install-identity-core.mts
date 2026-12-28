@@ -70,7 +70,8 @@ export const ghAppAuthConfigPath = (home, provider = 'claude') => (provider === 
 export const ghAppAuthConfigRel = (provider = 'claude') => (provider === 'antigravity' ? `${GH_APP_AUTH_DATA_REL}/config.yml` : `.pact/gh-app-auth/${provider}.yml`);
 /**
  * The value the install gives each switch-owned key for a provider, a Map in key order (PACT-287 S3.D7): the agent
- * gitconfig, no prompts, no askpass program (an empty GIT_ASKPASS also skips core.askPass and SSH_ASKPASS), the
+ * gitconfig, no prompts, no askpass program (an empty GIT_ASKPASS also skips core.askPass and SSH_ASKPASS), none
+ * of the git settings another program put in the environment (git reads an empty GIT_CONFIG_COUNT as 0, PACT-507), the
  * placeholder gh config folder, the four token keys empty, and the provider's config.
  */
 export const identityEnvWanted = (home: string, provider: string = 'claude') => new Map([
@@ -78,6 +79,8 @@ export const identityEnvWanted = (home: string, provider: string = 'claude') => 
   ['GIT_TERMINAL_PROMPT', '0'],
   ['GCM_INTERACTIVE', 'never'],
   ['GIT_ASKPASS', ''],
+  ['GIT_CONFIG_COUNT', ''],
+  ['GIT_CONFIG_PARAMETERS', ''],
   ['GH_CONFIG_DIR', ghConfigDir(home)],
   ['GH_TOKEN', ''],
   ['GITHUB_TOKEN', ''],

@@ -24,6 +24,7 @@ credential helper.
 - [How a session reaches GitHub](#how-a-session-reaches-github)
 - [What it does](#what-it-does)
 - [What it doesn't stop](#what-it-doesnt-stop)
+- [Publishing to a Codex site](#publishing-to-a-codex-site)
 - [Turning it off](#turning-it-off)
 - [Rolling back](#rolling-back)
 - [Retiring the old gh-app keys](#retiring-the-old-gh-app-keys)
@@ -286,7 +287,9 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   `~/.codex/config.toml`'s `[shell_environment_policy.set]` table
   ([Codex's shell environment policy](install.md#codexs-shell-environment-policy)),
   get `GIT_CONFIG_GLOBAL` (the agent gitconfig), `GIT_TERMINAL_PROMPT=0`,
-  `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`, `GH_CONFIG_DIR` (the
+  `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`, `GIT_CONFIG_COUNT` and
+  `GIT_CONFIG_PARAMETERS` (empty, so git reads no setting another program put
+  in the environment), `GH_CONFIG_DIR` (the
   pact's gh config folder, `~/.pact/gh-config`, whose `hosts.yml` holds a
   placeholder login), `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
   `GITHUB_ENTERPRISE_TOKEN` (empty), and `GH_APP_AUTH_CONFIG` (the provider's
@@ -337,14 +340,15 @@ what failed, then a `NEXT:` line; none prints a token, a key or a file's content
   own lines pass the rule above, the provider's gh-app-auth config byte for
   byte as recorded, and no other `GH_APP_*` key. In Claude Code, on its own
   environment, and in Codex, on `~/.codex/config.toml`: the keys as written,
-  `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_SYSTEM` unset,
-  the gh config folder holding the placeholder alone; in Codex also
+  `GIT_CONFIG_SYSTEM` unset, the gh config folder holding the placeholder alone; in Codex also
   `allow_login_shell = false`, no `include_only` or filter dropping a key, and
   no project `.codex/config.toml` between the call's folder and its
   repository's root that sets the shell's environment. In Antigravity,
   `GH_APP_AUTH_CONFIG` unset. A difference denies every call, naming the key
   or file, never a value, until you run the dry run and apply in your own
-  terminal and restart the session. In Antigravity the hook also denies a gh
+  terminal and restart the session. `GIT_CONFIG_SYSTEM` alone is one no
+  install clears: take it out of whatever sets it and start a new session. In
+  Antigravity the hook also denies a gh
   or git call not in its form, and a chained call holding `poster.mjs`, the gh
   form, or `git fetch`, `pull` or `push` in the git form (with a `NEXT:` line),
   while leaving local git (`status`, `add`, `commit`) in a chain alone.
@@ -392,6 +396,16 @@ Your own login and credentials stay on the machine, and these routes stay open:
   script file or a program before it starts gh or git, a command inside another
   shell's string, and another spelling of a program. In Codex, a `-c` override
   or a profile on its own command line, read after `~/.codex/config.toml`.
+- **Git settings a Codex session inherits** in `GIT_CONFIG_COUNT` or
+  `GIT_CONFIG_PARAMETERS` aren't refused: with the empty keys from Codex's
+  table, git in its shells reads none of them. That rests on Codex laying the
+  table over what it inherited, and on a restart after the apply: the guard
+  passes a session left open during it, which may still hold them. The numbered
+  `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` variables stay in the shell,
+  where a command can print them, and the poster's scan doesn't check the values.
+- **Protective git settings another program adds** go too. Claude Desktop's
+  built-in terminal sets some, such as `safe.bareRepository=explicit`, and git
+  in the shells of a `claude` started there doesn't read them.
 - **`wsl gh` and `wsl git`** run with WSL's own login and git config.
 - **A proxy or an extra certificate authority** in the environment can read
   gh-app-auth's, gh's and git's traffic, tokens included.
@@ -405,6 +419,13 @@ Your own login and credentials stay on the machine, and these routes stay open:
 
 [The threat model](threat-model.md#what-leaves-the-machine) lists them in full
 under `Who counts as you`.
+
+## Publishing to a Codex site
+
+The ChatGPT app gives Codex git settings that sign in to your Codex sites.
+With `agent-identity` on, git in a chat's shell reads none of them, so
+`git push` to a Codex site from a chat finds no sign-in and fails. Publish from the app itself,
+whose own git runs keep the settings.
 
 ## Turning it off
 

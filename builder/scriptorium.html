@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-A+0I71YrUgHZtmIAjdWQ/JmjuFpJ4KLsLNr69ZDMQbY='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-vA6C70Z4qkT9TPUr+n6ZfXgcMOHxp/pm2COfQwBvfJI='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4859,7 +4859,7 @@ function builtParts(h, tables = TOOL_TABLES) {
   return { rules: true, agents, commands: Boolean(h.commands), skills: Boolean(h.skills), settings: h.id === "claude" && h.hooks?.format === "claude", guard: GUARD_FORMATS.includes(h.hooks?.format), search: agents && h.agents.format === "antigravity-md" };
 }
 var GH_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GH_CONFIG_DIR", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"]);
-var IDENTITY_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "GIT_ASKPASS", ...GH_ENV_KEYS, "GH_APP_AUTH_CONFIG"]);
+var IDENTITY_ENV_KEYS = /* @__PURE__ */ Object.freeze(["GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE", "GIT_ASKPASS", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", ...GH_ENV_KEYS, "GH_APP_AUTH_CONFIG"]);
 var IDENTITY_ENV_RETIRED = /* @__PURE__ */ Object.freeze(["PACT_GH_PROVIDER", "PATH"]);
 var IDENTITY_ENV_KNOWN = /* @__PURE__ */ Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);
 var windowsName = (rel) => rel.replace(/\\/g, "/").split("/").map((s) => s.replace(/:.*$/, "").replace(/[. ]+$/, "")).filter(Boolean).join("/").toLowerCase();
