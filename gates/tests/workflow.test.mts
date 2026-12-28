@@ -850,9 +850,9 @@ test('bad case: pr-title.yml checking out head.sha is refused', () => {
   assert.ok(folderProblems(new Map([...files, ['pr-title.yml', broken]])).includes(`pr-title.yml ${PR_TITLE_ALLOW}`));
 });
 
-/** Each update entry in dependabot.yml that is not weekly, or does not hold every release back exactly 7 days. readYaml reads the 7 as text. */
+/** Each update entry in dependabot.yml that is not weekly, or does not hold every release back exactly 7 days, athanor's in the pact's packages excepted (ADR 0166). readYaml reads the 7 as text. */
 const uncooled = (src: string): string[] => readYaml(src).updates
-  .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== '{"default-days":"7"}').map((u: any) => u['package-ecosystem']);
+  .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== JSON.stringify({ 'default-days': '7', ...(u.directory === '/pact/deps' ? { exclude: ['@mephistopheles4/athanor'] } : {}) })).map((u: any) => u['package-ecosystem']);
 const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
 
 // PACT-479 C5, PACT-290 and PACT-489: the pact's own packages and the site's too, each set in one weekly pull request.
@@ -877,6 +877,9 @@ test('dependabot: an entry with another wait, or none, is seen', () => {
     ['github-actions', 'npm', 'npm'].forEach((ecosystem, i) =>
       assert.deepEqual(uncooled(parts.slice(1).reduce((src, part, j) => src + (i === j ? bad : cooldown) + part, parts[0])), [ecosystem]));
   }
+  const second = dependabot().replace('        - "@mephistopheles4/athanor"\n', '$&        - "yaml"\n');
+  assert.notEqual(second, dependabot(), 'the plant changed the file');
+  assert.deepEqual(uncooled(second), ['npm'], 'a second package let through early');
 });
 
 // #311 C4: on Linux under CI a wrong environment fails the test; anywhere else it skips.

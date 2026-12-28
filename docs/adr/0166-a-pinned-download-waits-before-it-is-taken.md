@@ -20,3 +20,4 @@ The tool downloads a program and a model and runs them with the owner's rights, 
 ## How this was decided
 
 - **2026-12-25.** PACT-479: the wait is 7 days, down from 14, at the owner's word. The updates Dependabot proposes and the packages of the checks and the site wait as long. It gives up seven days in which someone could have spotted a bad file.
+- **2026-12-27.** PACT-497: Athanor's own releases (`@mephistopheles4/athanor`) go in without the wait, at the owner's word, since the owner writes and publishes them. `dependabot.yml` leaves out that one package by name. It gives up a week to notice a bad release if the owner's npm account were taken over. The exact version and its hash stay pinned, and every other package still waits 7 days.
