@@ -26,7 +26,7 @@ test('#482 C1: with no configuration, or one that leaves the key unset, the inst
     assert.deepEqual(Object.keys(s.hooks), EVENTS);
     // The usage hook is on by default too: one entry an event runs both, by the installing Node's full path (PACT-361 C1).
     for (const e of EVENTS) assert.deepEqual(s.hooks[e], [pactGroup(h, 400000, e, ['75', 'off'])], e);
-    const { command } = s.hooks.PostToolUse[0].hooks[0];
+    const { command } = s.hooks.PostToolBatch[0].hooks[0];
     assert.ok(isAbsolute(command), command);
     assert.equal(realpathSync(command), realpathSync(process.execPath));
     assert.deepEqual(readFileSync(script(h)), installedBytes('pact/hooks/compact-handoff.mts'));
@@ -45,7 +45,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   const ownerNode = { hooks: [{ type: 'command', command: 'node', args: [join(h, 'elsewhere', 'compact-handoff.mjs'), '400000'], timeout: 15 }] };
   assert.equal(applyBound(repo, h).code, 0);
   const first = live(h);
-  first.hooks.PostToolUse = [ownerBefore, ...first.hooks.PostToolUse, ownerAfter];
+  first.hooks.PostToolBatch = [ownerBefore, ...first.hooks.PostToolBatch, ownerAfter];
   first.hooks.Stop = [ownerNode, ...first.hooks.Stop];
   first.hooks.Notification = [ownerOther];
   // An owner's command in the same group as the pact's; a second pact group that also holds an owner command; an event with a long name and an escape.
@@ -77,8 +77,8 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   const dry = install(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^auto-compact-window: on, 600000 tokens$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}hook PostToolUse: updated$/m, dry.out);
-  for (const e of ['PostToolUse', 'Notification', 'Stop', 'Elsewhere', 'PreCompact', 'UserPromptSubmit']) assert.match(dry.stdout, new RegExp(`^WARN: settings\\.json holds a hook the pact did not install: ${e}$`, 'm'), `${e}\n${dry.out}`);
+  assert.match(dry.stdout, /^ {2}hook PostToolBatch: updated$/m, dry.out);
+  for (const e of ['PostToolBatch', 'Notification', 'Stop', 'Elsewhere', 'PreCompact', 'UserPromptSubmit']) assert.match(dry.stdout, new RegExp(`^WARN: settings\\.json holds a hook the pact did not install: ${e}$`, 'm'), `${e}\n${dry.out}`);
   assert.equal(dry.stdout.split('\n').filter(l => l === 'WARN: settings.json holds a hook the pact did not install: Elsewhere').length, 1, 'once per event');
   assert.match(dry.stdout, /did not install: Wx{39}\.\.\.\r?$/m, 'a live event name is cut at 40 characters');
   assert.doesNotMatch(dry.stdout, /\u001b/, 'and cleaned');
@@ -86,7 +86,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   assert.equal(applyBound(repo, h).code, 0);
   const s = live(h);
   assert.equal(s.autoCompactWindow, 600000);
-  assert.deepEqual(s.hooks.PostToolUse, [ownerBefore, pactGroup(h, 600000, 'PostToolUse'), ownerAfter]);
+  assert.deepEqual(s.hooks.PostToolBatch, [ownerBefore, pactGroup(h, 600000, 'PostToolBatch'), ownerAfter]);
   assert.deepEqual(s.hooks.Notification, [ownerOther]);
   assert.deepEqual(s.hooks.Stop, [ownerNode, pactGroup(h, 600000, 'Stop')]);
   // Inside the pact's group only the pact's hook is replaced; a second pact hook is taken out of its group, which keeps the owner's command; the look-alikes stay.
@@ -94,7 +94,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   assert.deepEqual(s.hooks.UserPromptSubmit, [pactGroup(h, 600000, 'UserPromptSubmit'), { hooks: [ownerInner2] }]);
   assert.deepEqual(s.hooks.Elsewhere, lookalikes);
   assert.deepEqual(s.hooks[weird], [ownerOther]);
-  for (const e of EVENTS.filter(x => !['PostToolUse', 'Stop', 'PreCompact', 'UserPromptSubmit'].includes(x))) assert.deepEqual(s.hooks[e], [pactGroup(h, 600000, e)], e);
+  for (const e of EVENTS.filter(x => !['PostToolBatch', 'Stop', 'PreCompact', 'UserPromptSubmit'].includes(x))) assert.deepEqual(s.hooks[e], [pactGroup(h, 600000, e)], e);
   // A second install changes nothing.
   const again = install(repo, h);
   assert.match(again.stdout, /^settings\.json: unchanged$/m, again.out);
@@ -103,7 +103,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   assert.equal(applyBound(repo, h).code, 0);
   const off = live(h);
   assert.equal(Object.hasOwn(off, 'autoCompactWindow'), false);
-  assert.deepEqual(off.hooks, { PostToolUse: [ownerBefore, ownerAfter], Stop: [ownerNode], PreCompact: [{ hooks: [ownerInner] }], UserPromptSubmit: [{ hooks: [ownerInner2] }], Notification: [ownerOther], Elsewhere: lookalikes, [weird]: [ownerOther] });
+  assert.deepEqual(off.hooks, { PostToolBatch: [ownerBefore, ownerAfter], Stop: [ownerNode], PreCompact: [{ hooks: [ownerInner] }], UserPromptSubmit: [{ hooks: [ownerInner2] }], Notification: [ownerOther], Elsewhere: lookalikes, [weird]: [ownerOther] });
 });
 
 // PACT-361 C3 and C2
@@ -124,6 +124,7 @@ test('PACT-361: an install over the two old entries leaves one, in place, beside
   passed(dry);
   assert.match(dry.stdout, /^Drift: 0$/m);
   for (const e of EVENTS) assert.match(dry.stdout, new RegExp(`^ {2}hook ${e}: updated$`, 'm'), dry.out);
+  assert.doesNotMatch(dry.stdout, /PostToolBatch hook needs/, 'the entry was there already');
   passed(await applyBoundInProcess(repo, h));
   for (const e of EVENTS) assert.deepEqual(live(h).hooks[e], [pactGroup(h, 400000, e, ['75', 'off']), mine], e);
   // Each combination of the two switches: its entries, its scripts.
@@ -137,6 +138,29 @@ test('PACT-361: an install over the two old entries leaves one, in place, beside
     }
     assert.deepEqual([script, usageScript, runScript].map(f => existsSync(f(h))), [window > 0, lines !== null, window > 0 || lines !== null], `${window} ${lines}`);
   }
+});
+
+// PACT-509: the entry that ran after each tool call moves to the event that runs once per group of them.
+test('PACT-509: an install over a PostToolUse entry moves it to PostToolBatch, leaves the owner\'s PostToolUse hook, and names the Claude Code it needs', async t => {
+  const repo = sharedRepo();
+  const h = home(t);
+  passed(applyBound(repo, h));
+  const mine = { hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] };
+  const doc = live(h);
+  const { PostToolBatch: [entry], ...rest } = doc.hooks;
+  doc.hooks = { ...rest, PostToolUse: [entry, mine] };
+  writeLive(h, doc);
+  const recPath = join(h, '.pact', 'install.json');
+  writeFileSync(recPath, readFileSync(recPath, 'utf8').replaceAll('"hooks.PostToolBatch"', '"hooks.PostToolUse"'));
+  const dry = await installInProcess(repo, h);
+  passed(dry);
+  assert.match(dry.stdout, /^Drift: 0$/m);
+  assert.match(dry.stdout, /^ {2}hook PostToolBatch: added$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}hook PostToolUse: removed$/m, dry.out);
+  assert.match(dry.stdout, /^ {2}NOTE: the PostToolBatch hook needs Claude Code 2\.1\.318 or later; an older one skips it and says nothing\./m, dry.out);
+  passed(await applyBoundInProcess(repo, h));
+  assert.deepEqual(live(h).hooks.PostToolBatch, [entry]);
+  assert.deepEqual(live(h).hooks.PostToolUse, [mine]);
 });
 
 // PACT-361 C6

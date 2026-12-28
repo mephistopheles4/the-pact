@@ -4,7 +4,8 @@
 // auto-compact window as its one argument (node compact-handoff.mjs <window>),
 // it does the same: a session still holding an older install's entry calls it so.
 //
-//   PostToolUse, UserPromptSubmit  (Claude Code, Codex) past the line
+//   PostToolBatch (Claude Code), PostToolUse (Codex), UserPromptSubmit (both)
+//                                  past the line
 //                                  (effectiveWindow minus 80000 tokens), while
 //                                  the hand-off file is out of date (PACT-491),
 //                                  once per turn, ask the session to update it:
@@ -405,7 +406,7 @@ export async function hook(input: any, windowArg: string | undefined): Promise<{
     const text = existsSync(handoff) ? await buildRestoreText(handoff) : null;
     return { out: text === null ? null : say('SessionStart', text), done };
   }
-  if (event !== 'PostToolUse' && event !== 'UserPromptSubmit') return null;
+  if (!['PostToolBatch', 'PostToolUse', 'UserPromptSubmit'].includes(event)) return null;
 
   const window = harness === 'claude'
     ? (tokenCount(process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) ?? tokenCount(windowArg))

@@ -362,7 +362,7 @@ test("the install's retired ask rules are the pact's old rules, exactly", () => 
     { id: 'changed-command', plant: o => (o.hooks.Stop[0].hooks[0].command = 'bash'), fails: ['settings-value'], why: 'the command is the allow-list\'s, exactly' },
     { id: 'extra-event', plant: o => (o.hooks.Notification = o.hooks.Stop), fails: ['settings-value'], why: 'the block lists five events and no more' },
     { id: 'missing-token', plant: o => (o.hooks.PreCompact[0].hooks[0].args[1] = '400000'), fails: ['settings-value'], why: 'the window is a token the install fills, never a literal' },
-    { id: 'extra-inner-hook', plant: o => o.hooks.PostToolUse[0].hooks.push({ type: 'command', command: 'node', args: ['x.mjs'], timeout: 15 }), fails: ['settings-value'], why: 'one inner hook per group' },
+    { id: 'extra-inner-hook', plant: o => o.hooks.PostToolBatch[0].hooks.push({ type: 'command', command: 'node', args: ['x.mjs'], timeout: 15 }), fails: ['settings-value'], why: 'one inner hook per group' },
     { id: 'changed-timeout', plant: o => (o.hooks.Stop[0].hooks[0].timeout = 600), fails: ['settings-value'], why: 'a stuck hook is bounded by the allow-list\'s timeout' },
     { id: 'shell-string', plant: o => (o.hooks.Stop[0].hooks[0] = { type: 'command', command: 'node x.mjs' }), fails: ['settings-value'], why: 'exec form only, never a shell string' },
     { id: 'emptied-block', plant: o => (o.hooks = {}), fails: ['settings-value'], why: 'the block lists five events and no fewer' },

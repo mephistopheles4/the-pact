@@ -35,12 +35,12 @@ function node(args, input) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 const payload = (ctx, event) => JSON.stringify({ session_id: SID, transcript_path: ctx.transcript, hook_event_name: event });
-const start = (ctx, script, args, event = 'PostToolUse') => node([join(ctx.hooks, script), ...args], payload(ctx, event));
+const start = (ctx, script, args, event = 'PostToolBatch') => node([join(ctx.hooks, script), ...args], payload(ctx, event));
 const context = r => JSON.parse(r.out).hookSpecificOutput;
 const QUIET = { code: 0, out: '', err: '' };
 
 test('PACT-361 C4: with both hooks past their lines, one JSON object holds both of today\'s texts, the hand-off\'s first', t => {
-  for (const event of ['PostToolUse', 'UserPromptSubmit']) {
+  for (const event of ['PostToolBatch', 'UserPromptSubmit']) {
     const ctx = setup(t);
     const both = start(ctx, 'run.mjs', [...HANDOFF, ...USAGE], event);
     assert.equal(both.code, 0, both.err);
@@ -100,7 +100,7 @@ test('PACT-361 C4: importing a hook prints nothing and leaves stdin unread', t =
   for (const [name, args] of [['compact-handoff.mjs', ['400000']], ['usage-pause.mjs', ['hook', ...USAGE]]] as [string, string[]][]) {
     const probe = join(ctx.h, 'probe.mjs');
     writeFileSync(probe, `import { readFileSync } from 'node:fs';\nawait import(${JSON.stringify(pathToFileURL(join(ctx.hooks, name)).href)});\nprocess.stdout.write(readFileSync(0, 'utf8'));\n`);
-    assert.deepEqual(node([probe, ...args], payload(ctx, 'PostToolUse')), { code: 0, out: payload(ctx, 'PostToolUse'), err: '' }, name);
+    assert.deepEqual(node([probe, ...args], payload(ctx, 'PostToolBatch')), { code: 0, out: payload(ctx, 'PostToolBatch'), err: '' }, name);
   }
   assert.equal(existsSync(ctx.turn) || existsSync(ctx.heard), false);
 });

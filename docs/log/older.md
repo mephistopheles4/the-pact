@@ -6280,3 +6280,107 @@ Whose words count, the deny and ask rules, the pin checks, the poster's quote an
 - PACT-111 on Linear: the spec's rounds and decision
 - PACT-111 on Linear: ticket T1's Test round comments
 - Ticket T1's pull request into `pact-105-codex-sol`
+
+## Cross-harness agent identity guard
+
+**2026-11-27.** PACT-119 (sub-issues T1 PACT-120, T2 PACT-121, T3 PACT-122, T4 PACT-123, T5 PACT-124), thorough tier on the sensitive route (auth). Spec `0010-agent-identity-guard.md` extends `agent-identity` guarding across Claude Code, Codex, and Antigravity under one configuration setting, closing plain `gh` writes across all three harnesses and plain `git` writes in Codex and Antigravity.
+
+### What was built
+
+- **T1 (`PACT-120`, shared guard core):** `claude/guard/guard.mjs` adds `parseTableDoc` for optional `"identity": { "enabled": true, "posterOn": <boolean> }` in `rules.json`, closed `git`/`gh` subcommand and option tables (`GIT_WRITE_SUBCOMMANDS`, `GIT_GLOBAL_OPTS`, `GIT_PUSH_VALUE_FLAGS`, `GH_READ_VERBS`, `GH_ACCOUNT_SCOPED_GROUPS`, shared `parseGhApi`), hardened `segmentsOf` tokenization (arithmetic depth, `--%` stop-parsing, inline continuations, unquoted escapes, nested `"$(...)"`, no-space `{` scriptblocks), lazy 64 KiB `github.json` reading (`pin` fail-closed on symlinks/malformed shapes), regular-file `.gitconfig` checks (`identity-gitconfig`), plain-text `.git/config` / `gitdir:` / `commondir` / `config.worktree` repo-owner scoping via `resolveNoSymlinks` (zero `git` subprocesses, rejecting UNC/device/drive-relative paths and symlinks, 1 MiB read cap), `claude` `git` override/unset guarding, optional `shell` hint on `answerCall`, and zero-leak denial templates (`C1`–`C6`, `C11`).
+- **T2 (`PACT-121`, wrappers and launchers):** adds `claude/guard/claude.mjs` (`PreToolUse` `hookSpecificOutput` `deny` output), updates `claude/guard/antigravity.mjs` and `claude/guard/codex.mjs` to pass `shell`, strict `cwd`, and `canOverwrite`, updates `GUARD_SCRIPTS` in `gate/install-core.mjs` and `gate/seam-a-core.mjs`, and adds `LAUNCH_ANSWERS.claude` / `guardLauncherText('claude')`. Antigravity emits `overwrite` + `decision: "force_ask"` (never `"allow"`) only on unambiguous single simple `git` `run_command` calls (`deny` fallback on compound/shadowed commands, `manage_task`, and `send_command_input`).
+- **T3 (`PACT-122`, installer, Seam A, rendered rules, and Scriptorium):** wires `switches` (`cleaner` + `agent-identity`), `expectedCopySet`, and per-active-harness Windows `.cmd` launchers in `gate/install-core.mjs`, `gate/install-run.mjs`, and `gate/seam-a-core.mjs`; merges Claude's `PreToolUse` (`Bash|PowerShell`) hook independently of `auto-compact-window` with `entryDrift` matcher checks and updated `TOOL_WARNS['gh-app']`; adds `settings-env` in `gate/harnesses.mjs` and `harnesses/known.json`; renders `tool-gh-app` (`Use your pinned GitHub App`) into Codex and Antigravity `AGENTS.md` without changing Claude `CLAUDE.md` (`claude/CLAUDE.md`, `gate/render-core.mjs`, `gate/harness-render.mjs`); updates `builder/build.mjs`, `builder/default-config/`, and `builder/scriptorium.html`; and adds bad-case gate tests plus automated `--home` end-to-end launcher invocations (`C7`–`C9`, `C12`).
+- **T4 (`PACT-123`, docs, threat model, and regenerated outputs):** updates `claude/review.md`, `AGENTS.md`, `docs/agents/agent-apps.md`, `docs/agents/work-records.md`, `docs/agent-identity.md`, `docs/install.md`, `docs/rule-reasons.md`, and `docs/reference.md` with `--provider <provider>`, explicit-login `--add-assignee <owner>` / `--remove-assignee <owner>` via `gh-app.mjs gh`, cross-harness guarding, and rollback order; updates `docs/threat-model.md` (`Text into a session`, `Code that runs`, `What leaves the machine`, and the ADR 0175 speed-bump boundary); folds `2026-10-26-poster-scan-copies.md` into `older.md`; and regenerates `builder/` defaults/page, `cloud-sessions/`, and doc TOCs (`C10`).
+
+### Post-T2 early Windows live probe (redacted)
+
+Executed at `fdb4ef17` in isolated temporary directories (`<TMP>` only); live `~/.claude/`, `~/.pact/`, and `~/.gemini/` stayed untouched and temporary fixtures were removed afterward:
+
+1. **Windows `cmd.exe` launchers (`claude.cmd`, `antigravity.cmd`, `codex.cmd`):**
+   - `claude.cmd` (`Bash`, Windows `cwd`): `gh pr create` exited `0` with `PreToolUse` `permissionDecision: "deny"` pointing to `poster.mjs`/`gh-app.mjs --provider claude`. Shell hint verified (`Bash` denies `$env:GH_REPO = "Stranger/repo"; gh pr create ...`; `PowerShell` allows it).
+   - `claude.cmd` (`Bash`, `/c/...`-style `cwd`): `gh pr create` and `git -c user.email=... commit` denied; `git commit` with valid `GIT_CONFIG_GLOBAL` + `GIT_TERMINAL_PROMPT=0` exited `0` silently; unconfigured `/c/...` `cwd` fails closed safely.
+   - Missing `node` / crashing wrapper (`process.exit(1)`): `claude.cmd` emitted `PreToolUse` `deny` (`exit=0`), `antigravity.cmd` emitted `{"decision":"deny",...}` (`exit=0`), and `codex.cmd` exited `2` on stderr.
+2. **Claude Code CLI (`claude -p`, `2.1.332`):** Under isolated temp `HOME`/`USERPROFILE`, `init` reported Windows `cwd` and exited `1` (`Not logged in · Please run /login`), so unauthenticated `--home` isolation cannot fire authenticated hooks; `cmd.exe` launcher behavior holds.
+3. **Antigravity headless CLI (`agy -p`, `1.5.18`):** Under isolated `HOME`/`USERPROFILE` (`<TMP>/home/.gemini/config/hooks.json`), on `run_command` (`git commit -m test`), `agy` invoked `antigravity.cmd` (`hasCwd: true`, `workspacePathsLen: 1`), `antigravity.mjs` returned `decision: "force_ask"` + `overwrite.CommandLine`, and `agy` both applied `overwrite.CommandLine` (`GIT_CONFIG_GLOBAL` + `GIT_TERMINAL_PROMPT=0`) and honored `force_ask` by refusing headless auto-execution (`request-review` `TOOL_ERROR`). No fallback to `"deny"` was needed.
+
+### Live dogfooding confirmation (T5, redacted)
+
+Executed interactively against a live `--apply` install at `3c6ca78b` on the owner's machine (no bot login, app ID, bot ID, slug, owner ID, or local paths logged):
+
+- **Antigravity UI:** interactive `run_command` triggered `antigravity.cmd`, returned `decision: "force_ask"` paired with `overwrite.CommandLine`, and prompted the owner in the UI with the rewritten `GIT_CONFIG_GLOBAL` + `GIT_TERMINAL_PROMPT=0` command.
+- **Claude Code & Codex:** owner-verified live in both harnesses across plain `git`/`gh` write checks and identity routing.
+
+### Left open
+
+- **Owner-accepted security residuals (`S2` items 6–7, 9, 11; `ADR 0175`):** unpinned non-Claude provider pass-through, `gh run`/`gh workflow` write exemption while `CLAIM_PERMISSIONS` holds `actions: read` only (`PACT-95`), `git pull` exclusion, `~/.gitconfig` `author.*` inheritance, and the speed-bump parser/harness boundary.
+
+### Record
+
+- `PACT-119`: spec approval decision (`8b2a56bc`), T1–T4 execution records (`3ea051ef`), push rollup (`457bfbd8`), Round 1 (`f8833487`), Round 2 final (`1fb6139f`), reopened Round 1 (`defe665d`), reopened Round 2 final (`5c2a07be`), reopened Round 1 on `65fedf20` (`0764d20a`), reopened Round 2 final on `f971f235` (`5d795923`); `Test further read` and CI links live on `PACT-119` / `PACT-124`
+- `PACT-120` (T1): `7d646286`, handoff (`63abdf42`)
+- `PACT-121` (T2): `56da6fe1`, early Windows probe (`a420117b`), handoff (`45680204`)
+- `PACT-122` (T3): `99e821f6`, `dadf9079`, handoff (`43454f45`)
+- `PACT-123` (T4): `eb6080fc`, Round 2 final (`69c68054`), status (`b6a8a385`)
+- `PACT-124` (T5): handoff (`fb4c24ef`); final probe and CI completion record on `PACT-124`
+
+## The cloud Node pin moves to 24.22.3
+
+**2026-11-27.** PACT-12. Node's November 2026 security release (24.22.3, dated 2026-11-10 in Node's `index.json`) reached the cloud setup's Node pin. ADR 0088 sets a 7-day limit on a security bump, so it was due by 2026-11-17 and is late. It is the third ticket of athanor's spec for testing on Node 26 beside Node 24, which moves the cloud pin along line 24. Sensitive route, as that spec and the lead set it. No spec round of its own: the ticket is cut from that spec.
+
+### What was built
+
+- **`CLOUD_PINS`** in `cloud-sessions/gen.mjs`: `NODE_VERSION` 24.22.3, with its archive and `bin/node` hashes. The mise pins stay as they were.
+- **The cloud copies,** `cloud-setup.sh` and `cloud-setup-wrapper.sh`, regenerated: in each, the three pin lines and the marker change, and nothing else.
+- **Tests: +0 −0.** Run after the pin edit and before regenerating, `gate/tests/cloud-sessions.test.mjs` failed.
+
+### The pin bump, by ADR 0088
+
+Run in a throwaway `ubuntu:24.04` container, with the image's own `gpgv` (2.4.4) and only the script and a copy of the committed keyring mounted, read-only. The copy's SHA-256 matched the one `cloud-sessions/keys/README.md` records.
+
+- **The release:** 24.22.3 was the newest 24.x in `index.json`, marked as a security release.
+- **The signature:** `SHASUMS256.txt.sig` for v24.22.3, checked with `gpgv` against `cloud-sessions/keys/node-release-keys.kbx`: a good signature from `5BE8A3F6C8A5C01D106C0AD820B1A390B168D356`. That key is in the primary releaser keys of nodejs/node's README at commit `c58ccfa61777629023ceb1402b9892158dbe52b1`, and it also signed 24.22.1. The keyring is unchanged. A copy of `SHASUMS256.txt` with one byte changed was refused.
+- **The archive:** `node-v24.22.3-linux-x64.tar.gz` hashes to `061ec3e3062115705b56b51fa9cc330ab50d34b6969387d4e4b1a50c6809acc2`, as its line in the checked file says.
+- **`bin/node`:** unpacked, it hashes to `a7ec1b37e6ff9d187e4198c5b6df9a4eb1c74dd31804fb3bac55cc4ceca1ac01`, prints `v24.22.3` and bundles npm `11.19.1`.
+
+### The test drivers
+
+`cloud-sessions/test-driver.sh` and `test-driver-wrapper.sh` each ran the regenerated setup in a throwaway `ubuntu:24.04` container, with only a scratch folder mounted, read-only. No credential was passed in.
+
+- **Both passes,** in both drivers, printed `ok: node, npm and npx run Node 24.22.3`. The wrappers ran Node `v24.22.3`, npm and npx `11.19.1`.
+- **Pass against pass:** neither driver's snapshot comparison came out empty. Its only changed lines are the file times in the headers of the stale agent comparison below, one per agent file.
+- **The Node block's hand checks,** in both drivers: a wrong mise, archive or binary pin each printed its mismatch `WARN` and `INCOMPLETE (… node: hash)`. A missing mise release gave `node: download`, `paranoid` off gave `node: config`, and a `uname` stub printing `aarch64` gave `node: arch`.
+- **The Node block alone** took 8 s in one driver and 7 s in the other. An untrusted `mise.toml` asking for Node 22 was refused as untrusted, and the wrapper still printed `v24.22.3`. `mise exec node@22` printed `v22.23.5`.
+- **Two stale checks** of the drivers' own, which this change doesn't touch. Each driver exited 1 at its last section, the settings merge's unit tests, which stop at `COMPACT_SCRIPT: unbound variable` and so didn't run: the lines the driver lifts from the setup don't define it. And the agent comparison reports each of the nine agent files as differing: the only difference is the `model:` line, which the cloud copy writes as a model name where the source names a role.
+
+### Rolling back
+
+By ADR 0088: paste the previous wrapper into the setup field, then revert the merge.
+
+### The owner's step
+
+After the merge, paste `cloud-sessions/cloud-setup-wrapper.sh` into the cloud environment's setup field again.
+
+### Record
+
+- The ticket: PACT-12 on Linear. Its comments hold the Test review.
+
+## The coverage hint
+
+**2026-11-27.** PACT-34. The owner asked for an advisory hint, because sessions keep proposing fixes for findings an accepted class already covers. [Spec 0011](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0011-coverage-hint.md) says what is built, and [ADR 0178](https://github.com/mephistopheles4/the-pact/blob/1436bedc/docs/adr/0178-the-coverage-hint-is-advisory-and-local-by-default.md) records the decision. It went in as three tickets: full Clef in `clef`; the `coverage` tool, its install and Scriptorium's decision-model menu; and the pact's side.
+
+The pact text changes in `review.md`: a session with `coverage` on, outside a cloud session, puts the tool's one hint line under each security finding in a round comment, at most ten a round, or the `REFUSED` line of a refused run. The line changes nothing else. A round that sends findings to Jev logs one checkpoint line naming the repo and the count sent, which counts every run with Jev chosen except one refused with a word other than `coverage/internal`.
+
+The threat model takes the Jev path (what leaves the machine, its controls, TypeSafe as out of scope while zero data retention is confirmed in writing, and until then a Jev send as one that comes to the owner, and what stays accepted), the tool's answer as text into a session, one accepted line for any backend's hint, which is open for the owner, and the pin table's second model. `docs/threat-entries.json` is this repo's entries file, and a gate test holds it to the threat model.
+
+While the tool was built, TypeSafe's terms were read and found to state no retention limit, which stops the work under the spec. The build went on past that stop on the owner's decision 43, as relayed through the lead session, with Jev off unless the user lists a repo and sets a key. The terms stay open for the owner, and [coverage.md](https://github.com/mephistopheles4/the-pact/blob/1436bedc/docs/coverage.md#typesafes-terms) records them.
+
+**Deploy:** install from one dry run with `coverage` on, then paste the cloud wrapper into the cloud environment again.
+
+**Rolling back:** an older installer refuses both the tool and the key, so take `coverage` off the tools list and apply, then remove `decision-model` from `~/.pact/config.json`; run the four checks in [Roll back to an older version](../install.md#roll-back-to-an-older-version), then the dry run and apply of the previous release; revert the merge commit on a branch if the repo must follow. Findings already sent to TypeSafe can't be taken back.
+
+### Record
+
+- PACT-34 "Spec: the coverage hint, advisory V1 (spec ready)", with the spec rounds' dispositions (Linear comment)
+- PACT-128 "stopped before the build, on TypeSafe's terms (S12)" and "spec delta, the decision-model choice" (Linear comments)
+- PACT-34 "Test round 1 on 613bea96", "Test round 2 on 88efe67c" and "Test further read on 21effe07", with their lens replies (Linear comments)
+- PACT-129 the build comments signed build-pact-129 (Linear comments)
