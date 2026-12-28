@@ -479,6 +479,8 @@ async function onOwnKeyring(t, steps: (() => void)[]) {
     const child = spawn(file, args, { env: { ...env, ...own }, stdio: ['pipe', 'pipe', 'ignore'] });
     // How it ended: a signal, an exit code, or the error of a program that couldn't start.
     const ended = once(child, 'exit').then(([code, signal]) => signal ?? `exit ${code}`, e => e.code);
+    // A program that dies before it reads its input is named by how it ended, not by the broken pipe.
+    child.stdin.on('error', () => {});
     started.push({ child, ended });
     return { child, ended };
   };
