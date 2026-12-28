@@ -66,7 +66,7 @@ where it may be written in [ADR 0174](adr/0174-the-scriptorium-page-shows-the-ha
 - **Pact commands and Pact tools:** one switch each. A tool that is on adds its rule to the
   rules file; the dry run with `--review-folder` shows it. Each tool's guide has the rest:
   [poster](poster.md), [cleaner](cleaner.md), [clef](clef.md), [signet](signet.md),
-  [linear-app](linear-app.md) and [agent identity](agent-identity.md). Under signet you pick
+  [linear-app](linear-app.md), [athanor](athanor.md) and [agent identity](agent-identity.md). Under signet you pick
   the password manager its setup uses.
 - **Moves, Tiers and Sensitive work:** their words, and the tiers' names, order and
   number. The efforts are under Agents. Undo, above the tiers, puts back one you removed, in every playbook.

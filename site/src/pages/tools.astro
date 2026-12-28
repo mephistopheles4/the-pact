@@ -11,7 +11,7 @@ const sections = [
   ['poster', 'The poster'],
   ['signet', 'Signet'],
   ['signet-setup', 'Set signet up'],
-  ['others', 'Two more'],
+  ['others', 'Three more'],
   ['undo', 'Turn one off'],
 ];
 const tools = [
@@ -134,11 +134,12 @@ RESULT: shown 1 3f9a1c07be`;
 
   <section class="step one" id="others">
     <div>
-      <h2>Two more</h2>
+      <h2>Three more</h2>
       <p>These are off too, and fit fewer people:</p>
       <ul class="look">
         <li><a href={`${DOCS}linear-app.md`}><code>linear-app</code></a> lets the agent write to Linear as its own app. It needs signet. What the agent writes goes to Linear, with the app’s sign-in details.</li>
         <li><a href={`${DOCS}clef.md`}><code>clef</code></a> runs a small decision model on your machine. Its setup downloads the model.</li>
+        <li><a href={`${DOCS}athanor.md`}><code>athanor</code></a> runs a repo’s tests in Docker, a few at a time, so sessions side by side don’t crash your machine. It needs Docker, and athanor set up in the repo.</li>
       </ul>
     </div>
   </section>

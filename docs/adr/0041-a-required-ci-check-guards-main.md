@@ -9,7 +9,7 @@ A GitHub Actions workflow, `.github/workflows/gate.yml`, runs the gate on every 
   - each action pinned by its full commit SHA, to a release at least 7 days old. The test checks the pin, not its age;
   - the checkout keeps no credentials (`persist-credentials: false`);
   - nothing uploaded or cached.
-- **Dependabot** proposes updates to the actions and to the packages in `pact/deps` and `site`, each held back 7 days after its release.
+- **Dependabot** proposes updates to the actions and to the packages in `pact/deps` and `site`, each held back 7 days after its release, but Athanor's own ([ADR 0166](0166-a-pinned-download-waits-before-it-is-taken.md)).
 - **The ruleset on `main`:**
   - `gate`, `gate-windows` and `pr-title` are required, with GitHub Actions as their expected source, so a status posted through the API under the same name doesn't count. `pr-title` comes from `pr-title.yml`. `gate-macos` is not required yet;
   - a branch need not be up to date with `main` to merge;

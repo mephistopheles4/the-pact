@@ -13,7 +13,7 @@ export const RENDER = join(GATE, 'render.mts');
 
 // The open marks the pact source carries (#53), written out here rather than
 // read from gates/render.mts, so the tests' expected render is their own.
-export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
+export const OPEN_MARKS = Object.freeze(['config-notice', 'usage-pause', 'usage-pause-session', 'tool-poster', 'tool-cleaner', 'tool-agent-identity', 'tool-signet', 'tool-athanor', 'moves', 'tiers', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 const OPEN_MARK_LINE_RE = new RegExp(`^ *<!-- pact:(?:begin|end) (?:${OPEN_MARKS.join('|')}) -->$`);
 
 /**
