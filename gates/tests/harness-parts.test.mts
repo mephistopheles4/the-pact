@@ -171,6 +171,6 @@ test('an entry that is incomplete, not from a probe, or wrong about what is writ
     [{ status: 'missing', claim: 'c', issue: 'PACT-1' }, /says it is missing, and it is written/],
   ];
   for (const [entry, says] of bad) assert.match(named(failures(found, withGuard(entry)), [['guard', 'codex']])[0], says);
-  edit(found, '.codex/hooks.json', d => { delete d.hooks.PreToolUse; });
+  edit(found, '.codex/hooks.json', d => { d.hooks.PreToolUse = d.hooks.PreToolUse.filter(g => g.hooks[0].statusMessage !== 'pact-guard'); });
   assert.match(named(failures(found, withGuard(good)), [['guard', 'codex']])[0], /it is no longer written/);
 });

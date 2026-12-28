@@ -394,7 +394,7 @@ async function runChecks({ work, commit, stage, opts, home, project, staged, rea
   const hookScripts = { run: join(home, ...core.RUN_SCRIPT_REL.split('/')), handoff: join(home, ...core.HANDOFF_SCRIPT_REL.split('/')), usage: join(home, ...hooksPart.USAGE_SCRIPT_REL.split('/')) };
   const usageScript = hookScripts.usage;
   const lines = hooksPart.usageLines(parsed);
-  const overlay = hooksPart.fillHooks(checkedOverlay, home, { script: hookScripts.run, node: node.stable, window, lines: usage ? lines : null }, process.platform);
+  const overlay = hooksPart.fillHooks(checkedOverlay, home, { script: hookScripts.run, node: node.stable, window, lines: usage ? lines : null, athanor: toolsOn.includes('athanor') }, process.platform);
   say(`Check: passed on commit ${commit}`);
   say("Not checked: what the pact's files say. The gate checks install mechanics only; vet the pact as you would any skill.");
   // Before every other warning (#262, S8). A project install never edits a part.
@@ -924,7 +924,7 @@ function planCodex({
 
 /** Every hooks file, and whether anything is left to do. */
 function planHooks({
-  commit, opts, home, record, depsWill, parsed, taken, node, window, usage, wired, hookScripts, usageScript, lines,
+  commit, opts, home, record, depsWill, parsed, taken, toolsOn, node, window, usage, wired, hookScripts, usageScript, lines,
   recorded, guardRecorded, linkIn, links, p, settingsRel, placeholderFor, cleanerWill, removals, agConfigWill,
   agCliWill, agAclPending, settingsWill, policyMarked, codexRecorded, codexHandoffsRecorded,
   codexHandoffsCreatedTable, codexPlan, handoffsPlan, policyWill, settingsDrift,
@@ -936,9 +936,12 @@ function planHooks({
   const sessionWired = (window > 0 || usage) && sessionCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
   const usageWired = usage && sessionCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
   const commandForKey = key => (key.endsWith('.Stop') || key.endsWith('.SessionStart') ? handoffOnlyCommand : sessionCommand);
+  const athanorCommand = guardPart.hooksFileCommand(hookScripts.run, { athanor: true }, process.platform, node.stable);
+  const athanorWired = toolsOn.includes('athanor') && athanorCommand !== null ? taken.filter(h => core.builtParts(h).guard) : [];
   const hooks = guardPart.guardPlans(guardRecorded, [
     ...wired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, command: guardPart.guardCommand({ script: join(home, ...core.guardScriptRel(h.hooks.format).split('/')), platform: process.platform, systemRoot: ctx.env.SystemRoot }) })),
     ...sessionWired.flatMap(h => guardPart.sessionHookKeys(h.hooks.format, { window, usage }).map(key => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key, command: commandForKey(key) }))),
+    ...athanorWired.map(h => ({ harness: h.id, path: h.hooks.file, format: h.hooks.format, key: `athanor.${h.hooks.format}`, command: athanorCommand })),
     // The Antigravity CLI's status line, where the CLI is: the hook gets its figures only from there.
     ...usageWired.filter(h => h.hooks.format === 'antigravity' && io.liveState(live(home, hooksPart.AG_CLI_SETTINGS.split('/').slice(0, -1).join('/'))).exists).map(h => ({ harness: h.id, path: hooksPart.AG_CLI_SETTINGS, format: 'antigravity', key: hooksPart.AG_STATUS_KEY, script: usageScript, command: '' })),
   ]);
@@ -957,6 +960,7 @@ function planHooks({
     // The trust step goes to each harness whose entry is new or changed.
     f.trust = f.addedKeys.includes('guard.codex');
     f.sessionTrust = f.addedKeys.some(k => k.startsWith('session.codex.'));
+    f.athanorTrust = f.addedKeys.includes('athanor.codex');
   }
   filesPart.checkLinks(links);
   const hooksWill = hooks.filter(f => f.changed);
@@ -1339,6 +1343,7 @@ function applyHome({
   }
   for (const f of hooks.filter(f => f.trust)) say(guardPart.CODEX_TRUST_LINE);
   for (const f of hooks.filter(f => f.sessionTrust)) say(guardPart.CODEX_HOOKS_TRUST_LINE);
+  for (const f of hooks.filter(f => f.athanorTrust)) say(guardPart.CODEX_ATHANOR_TRUST_LINE);
   if (policyWill && !configEarly) writeConfig();
   else if (!policyWill) {
     if (codexHandoffsOn) mkdirSync(handoffsDir, { recursive: true });

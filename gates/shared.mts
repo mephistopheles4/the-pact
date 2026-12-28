@@ -42,13 +42,14 @@ const PACT_MODULES = Object.freeze({ keystore: Object.freeze(['signet', 'linear-
 // The files of Antigravity's search server (PACT-368): they install to .pact/tools/ while a harness takes the search part.
 const SEARCH_FILES = Object.freeze(['search-mcp', 'program']);
 // The pact's hook scripts (#482): exactly pact/hooks/<name>.mjs, which installs to .pact/hooks/<name>.mjs only while a
-// switch of its own is on: compact-handoff with the auto-compact window, usage-pause with a usage line, and run, the one
-// script the entries start (PACT-361), with either.
-const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'run']);
-const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], run: ['compact', 'usage'] });
+// switch of its own is on: compact-handoff with the auto-compact window, usage-pause with a usage line, athanor with the
+// athanor tool, and run, the one script the entries start (PACT-361), with any of them.
+const PACT_HOOKS = Object.freeze(['compact-handoff', 'usage-pause', 'athanor', 'run']);
+const HOOK_SWITCH = Object.freeze({ 'compact-handoff': ['compact'], 'usage-pause': ['usage'], athanor: ['athanor'], run: ['compact', 'usage', 'athanor'] });
 // The shared guard's files: exactly pact/guard/<name>.mjs, which installs to .pact/guard/<name>.mjs only when a harness
-// takes the guard part.
+// takes the guard part. Those the athanor hook reads commands with install with the athanor tool too.
 const GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands', 'claude', 'codex', 'antigravity']);
+const ATHANOR_GUARD_SCRIPTS = Object.freeze(['guard', 'env-glob', 'github-commands']);
 // The files that install by exact path, each to one fixed live path: the review procedure (#261), the diagram format it
 // points to, the posting procedure and the tree check (PACT-335), and the work file (PACT-382), which the install
 // renders from the rules source below its pact:work line, one for every harness.
@@ -380,6 +381,7 @@ export {
   PACT_HOOKS,
   HOOK_SWITCH,
   GUARD_SCRIPTS,
+  ATHANOR_GUARD_SCRIPTS,
   REVIEW_REL,
   REVIEW_DEST,
   REVIEW_DIAGRAMS_REL,

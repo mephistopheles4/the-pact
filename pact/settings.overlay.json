@@ -5,6 +5,14 @@
   "skipAutoPermissionPrompt": true,
   "statusLine": { "type": "command", "command": "node __PACT_USAGE_SCRIPT__ snapshot claude" },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "__PACT_NODE__", "args": ["__PACT_RUN_SCRIPT__", "--athanor"], "timeout": 15 }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [

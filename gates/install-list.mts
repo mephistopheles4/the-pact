@@ -54,8 +54,8 @@ export function identityStepFiles(provider: string): { path: string, harness: st
 
 /** What the look at settings.json reads: today's mode and rules, the guard's hook, then every other entry of the pact's. */
 export function settingsLooks({ claude, guardOn, entries, recorded, merged }: { claude: boolean, guardOn: boolean, entries: any[], recorded: any[], merged: Map<string, any> | null }): Look[] {
-  const hook = entries.filter(e => e.key === 'hooks.PreToolUse');
-  const rest = entries.filter(e => e.key !== 'hooks.PreToolUse');
+  const hook = guardOn ? entries.filter(e => e.key === 'hooks.PreToolUse') : [];
+  const rest = entries.filter(e => !hook.includes(e));
   // An entry the last install recorded and the merge took out.
   const gone = merged === null ? [] : recorded.filter(e => entryDrift([e], merged).length > 0);
   return [

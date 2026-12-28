@@ -3,7 +3,7 @@
 // Decisions only, with no I/O, as gates/install-core.mts says. Nothing here runs on import.
 import { CLAUDE_SKILLS_REL, CONFIG_REL, DEPS_DEST, DEPS_LOADER_DEST, DEPS_LOADER_REL, GUARD_DEST, HOOKS_DEST, KIT_COMMAND, KIT_DEST, KIT_EXTRA, KIT_RULES_REL, NEUTRAL_REL, OVERLAY_REL, PACT_ID, REFERENCES_DEST, RENDERED_REL, RETIRED, RULES_REL, SEARCH_DEST, SKILLS_DEST, TOOLS_DEST, TOOL_WARNS, WINDOWS_RESERVED_RE, WORKFLOWS_DEST, builtParts, formatPlain, isCanonical, isSecretStore, refuse, windowsName } from './install-core.mts';
 import { readSettings } from './install-json.mts';
-import { BUILDER_KIT, DEFAULT_COMMANDS, GUARD_SCRIPTS, HOOK_SWITCH, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, RETIRED_AGENTS, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, TREE_CHECK_DEST, TREE_CHECK_REL, WORK_DEST, WORK_RENDER, inKit } from './shared.mts';
+import { ATHANOR_GUARD_SCRIPTS, BUILDER_KIT, DEFAULT_COMMANDS, GUARD_SCRIPTS, HOOK_SWITCH, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, RETIRED_AGENTS, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, TREE_CHECK_DEST, TREE_CHECK_REL, WORK_DEST, WORK_RENDER, inKit } from './shared.mts';
 
 // ------------------------------------------------------------ seam A's copy set and overlay
 
@@ -93,13 +93,13 @@ export function expectedCopySet(stagedRels, commands = [], tools = [], compact =
     } else if ((m = /^pact\/hooks\/(.*)$/.exec(rel))) {
       // The pact's hooks (#482): pact/hooks/<name>.mjs to .pact/hooks/<name>.mjs, only while a switch of its own is on.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
-      const switchOn = { compact, usage };
+      const switchOn = { compact, usage, athanor: tools.includes('athanor') };
       if (PACT_HOOKS.includes(name) && HOOK_SWITCH[name].some(s => switchOn[s])) pact(rel, `${HOOKS_DEST}${name}.mjs`);
       else if (!PACT_HOOKS.includes(name)) out.push([rel, null]);
     } else if ((m = /^pact\/guard\/(.*)$/.exec(rel))) {
-      // The shared guard: pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs.
+      // The shared guard: pact/guard/<name>.mjs to .pact/guard/<name>.mjs, only while a guard hook installs, or the athanor hook reads commands with it.
       const name = /^([^/]+)\.mjs$/.exec(m[1])?.[1];
-      if (guarded && GUARD_SCRIPTS.includes(name)) pact(rel, `${GUARD_DEST}${name}.mjs`);
+      if ((guarded && GUARD_SCRIPTS.includes(name)) || (tools.includes('athanor') && ATHANOR_GUARD_SCRIPTS.includes(name))) pact(rel, `${GUARD_DEST}${name}.mjs`);
       else if (!GUARD_SCRIPTS.includes(name)) out.push([rel, null]);
     } else if (rel === REVIEW_REL) pact(rel, REVIEW_DEST);
     else if (rel === REVIEW_DIAGRAMS_REL) pact(rel, REVIEW_DIAGRAMS_DEST);

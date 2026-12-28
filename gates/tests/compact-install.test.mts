@@ -154,7 +154,7 @@ test('PACT-361 C6: a recorded Node that is gone draws a WARN and a NEXT line, an
   writeFileSync(recPath, swap(readFileSync(recPath, 'utf8')));
   const dry = await installInProcess(repo, h);
   passed(dry);
-  assert.equal(dry.stdout.split(/\r?\n/).filter(l => l === `WARN: the pact's hooks start ${gone}, which is gone, so no usage warning and no hand-off reminder shows.`).length, 1, dry.out);
+  assert.equal(dry.stdout.split(/\r?\n/).filter(l => l === `WARN: the pact's hooks start ${gone}, which is gone, so none of their warnings or reminders shows.`).length, 1, dry.out);
   assert.match(dry.stdout, /which is gone,[^\n]*\nNEXT: run this install's --apply with the Node you use now;/, dry.out);
   passed(await applyBoundInProcess(repo, h));
   assert.deepEqual(live(h).hooks, good.hooks);

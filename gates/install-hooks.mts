@@ -26,15 +26,15 @@ export const pathKey = (p, platform) => {
  * The overlay with its hook entries filled, after its hash check (PACT-361):
  * the Node, run.mjs's path, the window and the two usage lines take the
  * tokens' places. A hook that is off (`window` 0, or `lines` null) loses its
- * arguments, and an entry left with none goes, with its event. The script must
+ * arguments, `--athanor` going unless the athanor tool is on, and an entry left with none goes, with its event. The script must
  * sit under the home folder.
  */
-export function fillHooks(overlay: Map<string, any>, home: string, { script, node, window, lines }: { script: string, node: string, window: number, lines: { weekly: string, session: string } | null }, platform: NodeJS.Platform = 'linux') {
+export function fillHooks(overlay: Map<string, any>, home: string, { script, node, window, lines, athanor = false }: { script: string, node: string, window: number, lines: { weekly: string, session: string } | null, athanor?: boolean }, platform: NodeJS.Platform = 'linux') {
   const root = pathKey(home, platform).replace(/\/$/, '');
   if (!pathKey(script, platform).startsWith(`${root}/`)) refuse('hook-script-path', "the hook script's install path is not under the home folder.");
   const values = new Map([[RUN_SCRIPT_TOKEN, script], [HOOK_WINDOW_TOKEN, window > 0 ? String(window) : null], [USAGE_WEEKLY_TOKEN, lines?.weekly ?? null], [USAGE_SESSION_TOKEN, lines?.session ?? null]]);
   // The script, then flag and value pairs: a pair whose value is off goes whole.
-  const argsOf = ([first, ...pairs]: string[]) => [values.get(first) ?? first, ...pairs.flatMap((flag, i) => (i % 2 ? [] : values.get(pairs[i + 1]) === null ? [] : [flag, values.get(pairs[i + 1]) ?? pairs[i + 1]]))];
+  const argsOf = ([first, ...pairs]: string[]) => (pairs[0] === '--athanor' ? [values.get(first) ?? first, ...(athanor ? pairs : [])] : [values.get(first) ?? first, ...pairs.flatMap((flag, i) => (i % 2 ? [] : values.get(pairs[i + 1]) === null ? [] : [flag, values.get(pairs[i + 1]) ?? pairs[i + 1]]))]);
   const out = new Map(overlay);
   if (!overlay.has('hooks')) return out;
   const hooks = new Map();
@@ -69,6 +69,7 @@ export function isPactHook(h: any, scripts: HookScripts, platform: NodeJS.Platfo
   const linesAt = (i: number) => a.length === i + 4 && a[i] === '--weekly' && USAGE_LINE_RE.test(a[i + 1]) && a[i + 2] === '--session' && USAGE_LINE_RE.test(a[i + 3]);
   if (key === pathKey(scripts.run, platform)) {
     if (!isHookNode(h.get('command'), platform)) return false;
+    if (a[1] === '--athanor') return a.length === 2;
     return a[1] === '--handoff' ? WINDOW_ARG_RE.test(a[2] ?? '') && (a.length === 3 || linesAt(3)) : linesAt(1);
   }
   if (h.get('command') !== 'node') return false;
@@ -371,8 +372,10 @@ export function installNode({ path, execPath, version, platform, realpath, isFil
  */
 export function missingHookNodes(entries: { key: string, value: any }[], isFile: (p: string) => boolean) {
   const named = entries.flatMap(({ key, value }) => {
-    if (key.startsWith('hooks.')) return /[\\/]run\.mjs$/.test(String(value?.args?.[0])) ? [value.command] : [];
-    if (!(key.startsWith('usage.') || key.startsWith('session.')) || key === AG_STATUS_KEY) return [];
+    // The record keeps a PreToolUse entry with its group.
+    const hook = value?.hooks?.[0] ?? value;
+    if (key.startsWith('hooks.')) return /[\\/]run\.mjs$/.test(String(hook?.args?.[0])) ? [hook.command] : [];
+    if (!(key.startsWith('usage.') || key.startsWith('session.') || key.startsWith('athanor.')) || key === AG_STATUS_KEY) return [];
     const command = String(value?.command ?? value?.hooks?.[0]?.command);
     return /[\\/]run\.mjs" /.test(command) ? [command.split(' ')[0]] : [];
   });
@@ -381,7 +384,7 @@ export function missingHookNodes(entries: { key: string, value: any }[], isFile:
 
 /** The dry run's two lines for a Node the last install recorded that is gone. */
 export const hookNodeGoneLines = (path: string) => [
-  `WARN: the pact's hooks start ${formatPlain(path)}, which is gone, so no usage warning and no hand-off reminder shows.`,
+  `WARN: the pact's hooks start ${formatPlain(path)}, which is gone, so none of their warnings or reminders shows.`,
   "NEXT: run this install's --apply with the Node you use now; it writes that Node's path into the hooks.",
 ];
 /** Said for Codex and Antigravity when the Node's path can't go bare in a shell line. */

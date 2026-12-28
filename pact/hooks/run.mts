@@ -2,9 +2,10 @@
 // so an event costs one Node start, not one for each hook.
 //
 //   node run.mjs [--handoff <window>] [--weekly <line> --session <line>]
+//   node run.mjs --athanor
 //
-// `--handoff` runs compact-handoff.mjs with that window, and any other argument
-// goes to usage-pause.mjs. The install leaves out the arguments of a hook that
+// `--handoff` runs compact-handoff.mjs with that window, `--athanor`, always
+// alone, runs athanor.mjs, and any other argument goes to usage-pause.mjs. The install leaves out the arguments of a hook that
 // is off, and a hook with none here is never loaded.
 //
 // Each hook runs on the one parsed stdin and answers { out, done }: `out` is
@@ -27,8 +28,10 @@ const at = args.indexOf('--handoff');
 const usageArgs = at < 0 ? args : args.toSpliced(at, 2);
 const jobs: (() => Promise<Answer | null>)[] = [];
 let input: any;
+const athanor = args[0] === '--athanor';
+if (athanor) jobs.push(async () => (await import('./athanor.mts')).hook(input));
 if (at >= 0) jobs.push(async () => (await import('./compact-handoff.mts')).hook(input, args[at + 1]));
-if (usageArgs.length) jobs.push(async () => (await import('./usage-pause.mts')).hook(input, usageArgs));
+if (usageArgs.length && !athanor) jobs.push(async () => (await import('./usage-pause.mts')).hook(input, usageArgs));
 
 const answers: Answer[] = [];
 try {

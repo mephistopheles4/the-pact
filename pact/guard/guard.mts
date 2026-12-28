@@ -2153,7 +2153,7 @@ const GH_APP_AUTH_DATA_REL = '.config/gh/extensions/gh-app-auth';
 const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
 
 /** A regular file's bytes, at most `max`; null for one that is missing, a link, not a file, too big or unreadable. */
-function readRegular(path, max) {
+export function readRegular(path, max) {
   try {
     const st = lstatSync(path);
     if (st.isSymbolicLink() || !st.isFile() || st.size > max) return null;

@@ -720,7 +720,7 @@ parts:
 
   To turn Clef on, list `"clef"` in `tools`; after the apply, run `node ~/.pact/tools/clef.mjs setup`, then the same with `--yes` ([clef.md](clef.md)). With `"decision-model": "clef-full"`, the first command is `setup --variant full`.
 
-  `athanor` runs the copy of athanor in [the pact's packages](#the-pacts-packages). It needs Docker, and each repo sets itself up once ([athanor.md](athanor.md)).
+  `athanor` runs the copy of athanor in [the pact's packages](#the-pacts-packages). It needs Docker, and each repo sets itself up once ([athanor.md](athanor.md)). It also adds a hook before shell calls, `~/.pact/hooks/run.mjs --athanor`: a `PreToolUse` group on `Bash|PowerShell` in `~/.claude/settings.json`, and `pact-athanor` in `~/.codex/hooks.json` and `~/.gemini/config/hooks.json`. With it come `~/.pact/hooks/athanor.mjs` and the guard files it reads commands with, but not the guard's own hook.
 
   The coverage hint is gone. A configuration that still lists `"coverage"` in `tools`, or sets `"decision-model": "jev"`, installs as if it didn't, and the dry run says so in one `NOTE:` line. The install removes `~/.pact/tools/coverage.mjs` if it put it there. It leaves the hint's log, `pact-coverage/` in your Claude home folder (`~/.claude/` unless `CLAUDE_CONFIG_DIR` is set), and the hosted model's list of repos, `~/.pact/coverage.json`: delete them if you have them. If you set `TYPESAFE_API_KEY` for it, unset it and revoke the key. Findings already sent to TypeSafe stay there; as its help pages read on 2026-11-27, its support can apply zero data retention to past data.
 
@@ -1270,13 +1270,13 @@ floor).
   beside the version folder (`global`, `current`, `latest` or the major
   version). With none it records the path with the version number.
 - **After you upgrade or move Node, run a dry run once.** If the recorded Node is
-  gone, this hook and the usage hook stop, and nothing else tells you: the dry run prints a
+  gone, this hook, the usage hook and the athanor hook stop, and nothing else tells you: the dry run prints a
   `WARN:` with the path, and an `--apply` with the Node you use now records that
   one.
 - **Off.** `0` takes this hook's arguments out of the pact's entries. An entry
   left with no arguments goes, then an event or `hooks` left empty.
   `compact-handoff.mjs` and an `autoCompactWindow` the pact set go too, and
-  `run.mjs` goes when the usage hook is also off. A value you set by hand
+  `run.mjs` goes when the usage hook and the `athanor` tool are also off. A value you set by hand
   stays, with a note.
 - **Hand-offs stay.** The pact never deletes a hand-off, archive or `.turn`
   file in `~/.pact/handoffs/`, and nothing limits an archive's size; clear

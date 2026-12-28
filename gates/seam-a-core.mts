@@ -39,7 +39,7 @@
 // --compact (#482) and --usage are each on or off, also exactly
 // once. A pact hook script is exactly pact/hooks/<name>.mjs for a name on
 // PACT_HOOKS, and HOOK_SWITCH names the flags it follows: compact-handoff
-// --compact, usage-pause --usage, and run, which starts whichever is on, either. With a flag of its own on it is listed for install at
+// --compact, usage-pause --usage, athanor its name in --tools, and run, which starts whichever is on, any. With a flag of its own on it is listed for install at
 // .pact/hooks/<name>.mjs and must be in the stage; with it off it is not
 // listed.
 // A lens reference is exactly pact/references/<topic>.md (PACT-330), listed
@@ -63,7 +63,7 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { depsRequire } from '../pact/deps-load.mts';
-import { BANNED_SETTINGS, BUILDER_KIT, GUARD_SCRIPTS, HARNESS_ID_RE, HOOK_SWITCH, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, TREE_CHECK_DEST, TREE_CHECK_REL, WORK_DEST, WORK_RENDER, Refused, Report, inKit, safePath, scanText, shown } from './shared.mts';
+import { ATHANOR_GUARD_SCRIPTS, BANNED_SETTINGS, BUILDER_KIT, GUARD_SCRIPTS, HARNESS_ID_RE, HOOK_SWITCH, PACT_COMMANDS, PACT_HOOKS, PACT_MODULES, PACT_TOOLS, POSTING_DEST, POSTING_REL, REVIEW_DEST, REVIEW_DIAGRAMS_DEST, REVIEW_DIAGRAMS_REL, REVIEW_REL, SEARCH_FILES, TREE_CHECK_DEST, TREE_CHECK_REL, WORK_DEST, WORK_RENDER, Refused, Report, inKit, safePath, scanText, shown } from './shared.mts';
 import { readStrictJson } from './strict-json.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -774,13 +774,13 @@ function run(root, listed, listedTools, switches, harnesses, report) {
     if (flag === undefined) continue;
     const h = hooks.find(x => x.stem === name);
     if (h) installs.push(h);
-    else report.fail('hooks-not-in-pact', null, null, `--${flag} on, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
+    else report.fail('hooks-not-in-pact', null, null, `${flag === 'athanor' ? '--tools athanor' : `--${flag} on`}, but the stage holds no pact/hooks/${name}.mjs: it is not in this pact`);
   }
-  // The guard installs only when a harness takes it, and then whole.
+  // The guard installs whole when a harness takes it; without that, the athanor hook takes the files it reads commands with.
   if (harnesses.some(h => h.parts.includes('guard'))) {
     for (const name of GUARD_SCRIPTS) if (!guards.some(g => g.stem === name)) report.fail('guard-not-in-pact', null, null, `--harness takes the guard, but the stage holds no pact/guard/${name}.mjs: it is not in this pact`);
     installs.push(...guards);
-  }
+  } else if (switches.athanor) installs.push(...guards.filter(g => ATHANOR_GUARD_SCRIPTS.includes(g.stem)));
   // Every other installed text file passes the text scanner: valid UTF-8, no
   // hidden or control characters, so what a reader sees is what the model reads.
   for (const file of new Set([...installs, ...commands, ...tools, ...modules, ...hooks, ...guards, ...kit, ...skills].map(i => i.file))) if (!agents.some(a => a.file === file)) scanText(readFileSync(join(root, ...file.split('/'))), file, report);
@@ -889,7 +889,7 @@ export function check(argv) {
   const report = new Report();
   try {
     const args = parseArgs(argv, report);
-    if (args) run(args.root, args.commands, args.tools, { compact: args.compact, usage: args.usage }, args.harnesses, report);
+    if (args) run(args.root, args.commands, args.tools, { compact: args.compact, usage: args.usage, athanor: args.tools.includes('athanor') }, args.harnesses, report);
   } catch {
     // Never a pass, and never the error's text: it can quote a file.
     report.fail('internal', null, null, 'the check itself failed');
