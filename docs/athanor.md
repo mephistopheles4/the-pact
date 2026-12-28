@@ -67,6 +67,8 @@ and the last step unless it is a helper such as `echo`. It says nothing about an
 - **It doesn't look inside scripts.** A test run started by a script or by
   `bash -c` goes ahead, and so does `node --test` on a file named from a folder
   the same command changed to.
+- **It matches a command as the settings write it,** arguments included. The same
+  script with fewer or other arguments goes ahead.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
   in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
   repo has the same command.
