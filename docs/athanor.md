@@ -61,10 +61,11 @@ says nothing about any other call.
 - **Not a test run, or athanor can't run it:** the session adds
   ` # host-fallback: <why>` to the end of the command, and it goes ahead. Any
   reason will do.
-- **Anything wrong with the hook or the settings:** it says nothing, and the
-  call goes ahead.
+- **Anything wrong with the hook or the settings, or no athanor package:** it
+  says nothing, and the call goes ahead.
 - **It doesn't look inside scripts.** A test run started by a script or by
-  `bash -c` goes ahead.
+  `bash -c` goes ahead, and so does `node --test` on a file named from a folder
+  the same command changed to.
 - **Codex** runs it only after you trust `pact-athanor` in `/hooks`.
 
 It adds one start of Node to each shell call, about a tenth of a second on

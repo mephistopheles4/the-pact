@@ -488,18 +488,14 @@ test('athanor on: the apply adds its launcher, its hook and its rules line in ev
   assert.deepEqual(naming(on).sort(), [...RULES, ...HOOKS].sort());
   for (const f of RULES) assert.match(readFileSync(join(on, f), 'utf8'), LINE, f);
 
-  // The installed entry, with no Docker to find: the installed copies load each other, and the call goes ahead.
   const json = f => JSON.parse(readFileSync(join(on, f), 'utf8'));
   const [, entry] = json(HOOKS[0]).hooks.PreToolUse;
   assert.equal(entry.matcher, 'Bash|PowerShell');
   assert.deepEqual(entry.hooks[0].args, [join(on, '.pact', 'hooks', 'run.mjs'), '--athanor']);
+  assert.equal(json(HOOKS[1]).hooks.PreToolUse[0].matcher, '^Bash$');
   assert.match(json(HOOKS[1]).hooks.PreToolUse[0].hooks[0].command, /\/run\.mjs" --athanor$/);
+  assert.equal(json(HOOKS[2])['pact-athanor'].PreToolUse[0].matcher, 'run_command');
   assert.match(json(HOOKS[2])['pact-athanor'].PreToolUse[0].hooks[0].command, /\/run\.mjs" --athanor$/);
-  const work = tempDir(t, 'pact-athanor-work-');
-  mkdirSync(join(work, '.git'));
-  writeFileSync(join(work, 'athanor.json'), '{"commands": {"test": ["npm", "test"]}}');
-  const said = spawnSync(process.execPath, entry.hooks[0].args, { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: work }), encoding: 'utf8', env: { PATH: work, SystemRoot: process.env.SystemRoot ?? '' }, timeout: 60_000 });
-  assert.match(JSON.parse(said.stdout).hookSpecificOutput.additionalContext, /^athanor: Docker isn't answering here/, said.stderr);
 
   const run = (...args) => {
     const r = spawnSync(process.execPath, [join(on, '.pact', 'tools', 'athanor.mjs'), ...args], { cwd: tempDir(t, 'pact-athanor-run-'), encoding: 'utf8', timeout: 60_000 });
@@ -509,10 +505,19 @@ test('athanor on: the apply adds its launcher, its hook and its rules line in ev
   const missing = run('--version');
   assert.equal(missing.code, 125, missing.err);
   assert.match(missing.err, /^REFUSED: athanor is not among the pact's installed packages\.\r?\nNEXT: /);
+  const work = tempDir(t, 'pact-athanor-work-');
+  mkdirSync(join(work, '.git'));
+  writeFileSync(join(work, 'athanor.json'), '{"commands": {"test": ["npm", "test"]}}');
+  const call = () => spawnSync(process.execPath, entry.hooks[0].args, { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: work }), encoding: 'utf8', env: { PATH: work, SystemRoot: process.env.SystemRoot ?? '' }, timeout: 60_000 });
+  const quiet = call();
+  assert.deepEqual([quiet.status, quiet.stdout], [0, ''], 'without the package, the hook says nothing');
   const at = ['deps', 'node_modules', '@mephistopheles4', 'athanor'];
   cpSync(join(REPO, 'pact', ...at), join(on, '.pact', ...at), { recursive: true });
   const locked = JSON.parse(readFileSync(join(REPO, 'pact', 'deps', 'package.json'), 'utf8')).dependencies['@mephistopheles4/athanor'];
   assert.deepEqual(run('--version'), { code: 0, out: `${locked}\n`, err: '' });
+  // With no Docker to find: the installed copies load each other, and the call goes ahead.
+  const said = call();
+  assert.match(JSON.parse(said.stdout).hookSpecificOutput.additionalContext, /^athanor: Docker isn't answering here/, said.stderr);
   // A stand-in program: a real run needs Docker, and reads the athanor folder of whoever runs this test.
   writeFileSync(join(on, '.pact', ...at, 'bin', 'athanor.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));\nprocess.exitCode = 137;\n');
   const args = ['run', 'fast', '--', '--list', 'two words'];

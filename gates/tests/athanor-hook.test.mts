@@ -19,7 +19,8 @@ const COMMANDS = {
   all: ['sh', '-c', 'git add -A && node scripts/check.mjs'],
   web: ['pnpm', '--filter', 'web', 'test'],
   py: ['uv', 'run', 'python', '-m', 'pytest'],
-  vite: ['npx', 'vitest'],
+  vite: ['bash', '/usr/local/bin/with-deps', 'npx', 'vitest'],
+  lint: ['env', 'CI=1', 'bash', '-lc', 'npm run lint'],
 };
 const SETTINGS = JSON.stringify({ commands: COMMANDS });
 
@@ -29,7 +30,7 @@ function docker(t, does: 'answers' | 'fails' | 'hangs' | 'missing'): Record<stri
   const env = { SystemRoot: process.env.SystemRoot ?? '', PATH: bin };
   if (does === 'missing') return env;
   if (!WIN) {
-    writeFileSync(join(bin, 'docker'), `#!/bin/sh\n${{ answers: 'exit 0', fails: 'exit 1', hangs: 'exec /bin/sleep 30' }[does]}\n`, { mode: 0o755 });
+    writeFileSync(join(bin, 'docker'), `#!/bin/sh\n${{ answers: '[ "$*" = version ]', fails: 'exit 1', hangs: 'exec /bin/sleep 30' }[does]}\n`, { mode: 0o755 });
     return env;
   }
   // Windows starts only an .exe by its bare name: Node under docker's name, steered by a module it loads first.
@@ -51,7 +52,7 @@ function repo(t, files: Record<string, string> = { 'athanor.json': SETTINGS }) {
   return dir;
 }
 const claude = (command, cwd, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd });
-const agy = (command, cwd) => ({ toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: cwd } }, workspacePaths: [cwd] });
+const agy = (command, cwd) => ({ toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: cwd } }, workspacePaths: [REPO] });
 const refused = a => a?.out.hookSpecificOutput?.permissionDecision === 'deny';
 
 /** Runs `body` with this process's own environment beside the stand-in, for the hook called in it. */
@@ -73,11 +74,11 @@ test("a call that starts one of the repo's test commands is held, any other is n
   const dir = repo(t);
   const held = [
     'node tools/run.mjs fast', 'env -u NODE_OPTIONS node tools/run.mjs fast --list', 'mise x -- node tools/run.mjs fast', 'cd sub; node tools/run.mjs changed',
-    'node tools\\run.mjs fast', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
+    'npm run lint', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
     'node --test tests/a.test.mjs', 'node --test tests', 'node --test "tests/*.mjs"', 'node --import ./x.mjs --test tests/a.test.mjs', 'timeout 60 node --test tests',
   ];
   const free = [
-    'git status', 'git add -A', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
+    'git status', 'git add -A', 'test -f package.json', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
     'node --test', 'node --test --test-name-pattern "a*"', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
     'node ~/.pact/tools/athanor.mjs run fast', 'node ~/.pact/tools/athanor.mjs run "--" node --test tests', 'echo "node tools/run.mjs fast"',
     'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
@@ -85,6 +86,9 @@ test("a call that starts one of the repo's test commands is held, any other is n
   beside(docker(t, 'answers'), () => {
     for (const c of held) assert.ok(refused(hook(claude(c, dir))), c);
     for (const c of free) assert.equal(hook(claude(c, dir)), null, c);
+    assert.ok(refused(hook(claude('node tools\\run.mjs fast', dir, 'PowerShell'))));
+    const message = "git commit -m @'\nfix: don't loop\n\nnpx vitest\n'@";
+    assert.equal(hook(claude(message, dir, 'PowerShell')), null, 'a test command inside a commit message');
     assert.ok(refused(hook(claude('node tools/run.mjs fast # host-fallback:', dir))), 'a way out with no reason frees nothing');
     assert.ok(refused(hook(claude('npx vitest', join(dir, 'sub'), 'PowerShell'))), 'the settings are found from a folder below');
     assert.equal(hook({ ...claude('npx vitest', dir), tool_name: 'Read' }), null);
@@ -101,6 +105,8 @@ test('settings that are missing, broken, linked or too big hold nothing, and the
   } catch {
     link = false; // Windows without the right to make links; the other systems cover it.
   }
+  const dangling = repo(t, { 'package.json': JSON.stringify({ athanor: { commands: COMMANDS } }) });
+  if (link) symlinkSync(join(dangling, 'gone.json'), join(dangling, 'athanor.json'));
   const outer = repo(t);
   mkdirSync(join(outer, 'inner', '.git'), { recursive: true });
   const silent = {
@@ -110,7 +116,7 @@ test('settings that are missing, broken, linked or too big hold nothing, and the
     'no commands': repo(t, { 'athanor.json': '{"commands": 1}' }),
     'odd commands': repo(t, { 'athanor.json': '{"commands": {"a": null, "b": [1], "c": {"argv": "npx vitest"}, "d": []}}' }),
     'too big': repo(t, { 'athanor.json': SETTINGS.padEnd(64 * 1024 + 1) }),
-    ...(link ? { linked } : {}),
+    ...(link ? { linked, 'a link to nothing beside a package.json key': dangling } : {}),
   };
   beside(docker(t, 'answers'), () => {
     for (const [why, dir] of Object.entries(silent)) {

@@ -8,13 +8,15 @@
 // Node 24.15 or later, ESM.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { programAt, readRegular, segmentsOf } from '../guard/guard.mts';
 
 const SETTINGS_MAX = 64 * 1024;
 const DOCKER_MS = 5000;
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PROGRAM = join(HERE, '..', 'deps', 'node_modules', '@mephistopheles4', 'athanor', 'bin', 'athanor.mjs');
 
 const REFUSAL = [
   'Run this through athanor, so test runs queue instead of crashing the machine: `node ~/.pact/tools/athanor.mjs run <command>`, with its name in the repo\'s athanor settings, or `run "--" <the same command>` for a single file.',
@@ -32,7 +34,8 @@ const isObject = (v: any) => typeof v === 'object' && v !== null && !Array.isArr
 /** The nearest athanor settings from `from` up to the folder that holds `.git`, with that folder; null for none. */
 function settingsFrom(from: string): { root: string, commands: any } | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
-    const own = existsSync(join(dir, 'athanor.json'));
+    // Asked without following a link: a clone's could lead to a network share.
+    const own = lstatSync(join(dir, 'athanor.json'), { throwIfNoEntry: false }) !== undefined;
     const bytes = readRegular(join(dir, own ? 'athanor.json' : 'package.json'), SETTINGS_MAX);
     const doc = bytes === null ? null : JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
     const settings = own ? doc : doc?.athanor;
@@ -49,10 +52,10 @@ function heldStarts(commands: any): string[][] {
   return Object.values<any>(commands).flatMap(v => {
     let argv = Array.isArray(v) ? v : v?.argv;
     if (!Array.isArray(argv) || !argv.every(w => typeof w === 'string')) return [];
-    if (/^(?:.*\/)?(?:ba|z|da)?sh$/.test(argv[0]) && argv[1] === '-c') argv = segmentsOf(argv[2] ?? '', true).at(-1) ?? [];
+    argv = argv.slice(programAt(argv));
+    if (/^(?:.*\/)?(?:ba|z|da)?sh$/.test(argv[0]) && /^-[a-z]*c$/.test(argv[1])) argv = segmentsOf(argv[2] ?? '', true).at(-1) ?? [];
     if (argv.at(-2) === '--base') argv = argv.slice(0, -2);
-    const words = wordsOf(argv);
-    return words.map((_, i) => words.slice(i)).filter((tail, i) => i === 0 || tail.length > 1);
+    return argv.map((_, i) => argv.slice(i)).filter((tail, i) => i === 0 || tail.length > 1).map(wordsOf).filter(words => words.length > 0);
   });
 }
 
@@ -83,11 +86,11 @@ function callOf(input: any) {
   const agy = isObject(input?.toolCall);
   const command = agy ? input.toolCall.name === 'run_command' && input.toolCall.args?.CommandLine : /^(?:Bash|PowerShell)$/.test(input?.tool_name) && input.tool_input?.command;
   const folder = agy ? input.toolCall.args?.Cwd ?? input.workspacePaths?.[0] : input?.cwd;
-  return typeof command === 'string' ? { agy, command, cwd: typeof folder === 'string' ? folder : process.cwd() } : null;
+  return typeof command === 'string' ? { agy, command, powershell: input.tool_name === 'PowerShell', cwd: typeof folder === 'string' ? folder : process.cwd() } : null;
 }
 
 /** Whether Docker's engine answers. Started from this script's own folder, since Windows looks for a program in the current one first. */
-const dockerAnswers = () => spawnSync('docker', ['version'], { cwd: dirname(fileURLToPath(import.meta.url)), stdio: 'ignore', timeout: DOCKER_MS, killSignal: 'SIGKILL', windowsHide: true }).status === 0;
+const dockerAnswers = () => spawnSync('docker', ['version'], { cwd: HERE, stdio: 'ignore', timeout: DOCKER_MS, killSignal: 'SIGKILL', windowsHide: true }).status === 0;
 
 /** The hook's answer to one shell call, or null to say nothing. */
 export function hook(input: any): { out: any } | null {
@@ -96,12 +99,13 @@ export function hook(input: any): { out: any } | null {
   const found = settingsFrom(call.cwd);
   if (found === null) return null;
   const starts = heldStarts(found.commands);
-  // Read as Bash and as PowerShell: Codex names both Bash.
-  const held = [true, false].some(bash => segmentsOf(call.command, bash).some((tokens: string[]) => {
+  // On Windows a call may be either shell's, since Codex names both Bash: read as both there.
+  const readings = call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true];
+  const held = readings.some(bash => segmentsOf(call.command, bash).some((tokens: string[]) => {
     const words = wordsOf(tokens);
     return starts.some(s => s.every((w, i) => words[i] === w)) || runsNodeTest(words, call.cwd, found.root);
   }));
-  if (!held) return null;
+  if (!held || !existsSync(PROGRAM)) return null;
   const up = dockerAnswers();
   if (call.agy) return { out: up ? { decision: 'deny', reason: REFUSAL } : { decision: 'allow', reason: DOCKER_OFF } };
   return { out: { hookSpecificOutput: { hookEventName: 'PreToolUse', ...(up ? { permissionDecision: 'deny', permissionDecisionReason: REFUSAL } : { additionalContext: DOCKER_OFF }) } } };
