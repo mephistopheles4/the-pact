@@ -96,6 +96,28 @@ test("a call that starts one of the repo's test commands is held, any other is n
   });
 });
 
+// C6: the settings grimoire and athanor have, as they stood on 2026-12-27; this repo's own are in the next test.
+// Their scripts sit between a `git add` or another script and a closing `echo`.
+test('each step of an sh -c command that runs a script is held, and the helpers around it are not', t => {
+  const grimoire = repo(t, { 'athanor.json': JSON.stringify({ commands: {
+    check: { argv: ['sh', '-c', 'git add -A -f && node scripts/check.mjs && (cp -a . /tmp/plugin && rm -r /tmp/plugin/tests && cd /tmp/plugin || exit 1; failed=0; for t in . .claude-plugin/plugin.json skills; do claude plugin validate --strict "$t" || failed=1; done; exit $failed) && find brigade -name \'*.test.ts*\' ! -name warning.test.tsx -delete && claude plugin test && echo \'ok: the manifests and skills validate, and the mod loads. NOT RUN: the rest of the mod tests. After a change to brigade/, run athanor run plugin-test.\''], base: 'origin/main' },
+    typecheck: ['sh', '-c', 'node scripts/engine-types.mts && node scripts/typecheck.mts --tsc /opt/grimoire-typecheck/node_modules/@typescript/typescript-linux-x64/lib/tsc --types /opt/grimoire-typecheck/node_modules/@types --deps /opt/grimoire-deps'],
+    'plugin-test': ['sh', '-c', 'claude plugin test .'],
+    scan: { argv: ['node', 'scripts/skillspector-scan.mts'], args: true },
+  } }) });
+  const athanor = repo(t, { 'athanor.json': JSON.stringify({ commands: {
+    test: ['node', 'test/run.mjs', 'fast'],
+    types: ['sh', '-c', 'node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit && node node_modules/typescript/bin/tsc -p test/tsconfig.json'],
+    check: ['node', 'scripts/check-source.mjs'],
+  } }) });
+  beside(docker(t, 'answers'), () => {
+    for (const c of ['node scripts/check.mjs', 'git add -A -f && node scripts/check.mjs', 'node scripts/engine-types.mts', 'claude plugin test .', 'node scripts/skillspector-scan.mts skills']) assert.ok(refused(hook(claude(c, grimoire))), c);
+    for (const c of ['git add -A -f', 'cp -a . /tmp/plugin', 'rm -r /tmp/plugin/tests', 'cd /tmp/plugin', 'claude plugin validate --strict .', 'claude plugin test', "echo 'ok: the manifests'", 'node scripts/release.mjs']) assert.equal(hook(claude(c, grimoire)), null, c);
+    for (const c of ['node test/run.mjs fast', 'node node_modules/typescript/bin/tsc -p tsconfig.json --noEmit', 'node node_modules/typescript/bin/tsc -p test/tsconfig.json', 'node scripts/check-source.mjs']) assert.ok(refused(hook(claude(c, athanor))), c);
+    for (const c of ['node bin/athanor.mjs status', 'node test/run.mjs --list']) assert.equal(hook(claude(c, athanor)), null, c);
+  });
+});
+
 // C9: this repo has no hook of its own, so its athanor.json is what holds its runs. `changed` is built on a base athanor carries, with arguments on.
 test("this repo's own athanor settings hold its test runs", t => {
   beside(docker(t, 'answers'), () => {

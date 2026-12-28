@@ -47,15 +47,28 @@ function settingsFrom(from: string): { root: string, commands: any } | null {
 /** A command's words from its program on: wrappers off, forward slashes, and Node by its bare name. */
 const wordsOf = (tokens: string[]): string[] => tokens.slice(programAt(tokens)).map(w => w.replaceAll('\\', '/').replace(/^(?:.*\/)?node(?:\.exe)?$/i, 'node'));
 
-/** What a held call begins with: each athanor command of the repo, whole or its last two or more words. */
+// Steps that only move files or report, in an `sh -c` around the test run.
+const HELPER = /^(?:cd|cp|echo|exit|find|git|mkdir|mv|printf|rm|true)$/;
+
+/** Whether a step runs a script file: a runtime with a word that is no option, or a program named by its path in the repo. */
+const runsScript = (words: string[]): boolean => /^(?:node|bun|deno|tsx|python3?|ruby|perl|php|(?:ba|z|da)?sh)$/.test(words[0]) ? words.slice(1).some(w => !w.startsWith('-')) : /^(?!\/).+\//.test(words[0] ?? '');
+
+/**
+ * What a held call begins with: each athanor command of the repo, whole or its last two or more words. Of an `sh -c`
+ * it is each step that runs a script, and the last one unless it is a helper, such as a closing `echo`.
+ */
 function heldStarts(commands: any): string[][] {
   return Object.values<any>(commands).flatMap(v => {
     let argv = Array.isArray(v) ? v : v?.argv;
     if (!Array.isArray(argv) || !argv.every(w => typeof w === 'string')) return [];
     argv = argv.slice(programAt(argv));
-    if (/^(?:.*\/)?(?:ba|z|da)?sh$/.test(argv[0]) && /^-[a-z]*c$/.test(argv[1])) argv = segmentsOf(argv[2] ?? '', true).at(-1) ?? [];
-    if (argv.at(-2) === '--base') argv = argv.slice(0, -2);
-    return argv.map((_, i) => argv.slice(i)).filter((tail, i) => i === 0 || tail.length > 1).map(wordsOf).filter(words => words.length > 0);
+    const steps: string[][] = /^(?:.*\/)?(?:ba|z|da)?sh$/.test(argv[0]) && /^-[a-z]*c$/.test(argv[1])
+      ? segmentsOf(argv[2] ?? '', true).filter((step, i, all) => runsScript(wordsOf(step)) || (i === all.length - 1 && !HELPER.test(wordsOf(step)[0] ?? '')))
+      : [argv];
+    return steps.flatMap(step => {
+      const words = step.at(-2) === '--base' ? step.slice(0, -2) : step;
+      return words.map((_, i) => words.slice(i)).filter((tail, i) => i === 0 || tail.length > 1).map(wordsOf).filter(w => w.length > 0);
+    });
   });
 }
 

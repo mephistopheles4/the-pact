@@ -54,8 +54,9 @@ bare machine is the crash this prevents.
 A session can still forget. While the tool is on, a hook reads each shell call
 before it runs, in Claude Code, Codex and Antigravity. In a repo with athanor
 set up, it refuses a call that starts one of the repo's athanor commands, or
-`node --test` on files of the repo, and says how to run it through athanor. It
-says nothing about any other call.
+`node --test` on files of the repo, and says how to run it through athanor. When one
+of those commands is an `sh -c`, that means each step in it that runs a script,
+and the last step unless it is a helper such as `echo`. It says nothing about any other call.
 
 - **Docker off:** the call goes ahead, with one line that says so.
 - **Not a test run, or athanor can't run it:** the session adds
@@ -66,6 +67,9 @@ says nothing about any other call.
 - **It doesn't look inside scripts.** A test run started by a script or by
   `bash -c` goes ahead, and so does `node --test` on a file named from a folder
   the same command changed to.
+- **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
+  in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
+  repo has the same command.
 - **Codex** runs it only after you trust `pact-athanor` in `/hooks`.
 
 It adds one start of Node to each shell call, about a tenth of a second on
