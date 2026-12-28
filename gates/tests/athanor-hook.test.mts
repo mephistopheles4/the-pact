@@ -3,7 +3,7 @@
 // what an app reads back runs through run.mts, as the installed entries do.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, linkSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -94,6 +94,17 @@ test("a call that starts one of the repo's test commands is held, any other is n
     assert.equal(hook({ ...claude('npx vitest', dir), tool_name: 'Read' }), null);
     assert.equal(hook({ toolCall: { name: 'manage_task', args: { CommandLine: 'npx vitest', Cwd: dir } } }), null);
   });
+});
+
+// C9: this repo has no hook of its own, so its athanor.json is what holds its runs. `changed` is built on a base athanor carries, with arguments on.
+test("this repo's own athanor settings hold its test runs", t => {
+  beside(docker(t, 'answers'), () => {
+    for (const tier of ['fast', 'full', 'changed']) assert.ok(refused(hook(claude(`node gates/tests/run.mjs ${tier}`, REPO))), tier);
+  });
+  const { changed } = JSON.parse(readFileSync(join(REPO, 'athanor.json'), 'utf8')).commands;
+  assert.match(changed.base, /^(?:origin\/|refs\/(?:remotes|tags)\/)\S+$/, 'a remote-tracking branch or a tag');
+  assert.deepEqual(changed.argv.slice(-3), ['changed', '--base', changed.base]);
+  assert.equal(changed.args, true);
 });
 
 // C8: what the hook can't read never holds a call.

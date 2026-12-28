@@ -7,7 +7,7 @@
 // harness's `refused` checks the NEXT line of every install a test refuses;
 // poster-app.test.mts drives the poster into `as/not-app`, the refusal
 // that started this. The hooks' texts are held by guard.test.mts (PACT-202 C1)
-// and athanor-guard.test.mts.
+// and athanor-hook.test.mts.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';

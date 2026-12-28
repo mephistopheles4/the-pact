@@ -163,68 +163,36 @@ runs only, never a host run of `gates/tests/run.mjs`.
 
 ### The hook
 
-A PreToolUse hook holds sessions to athanor. `.claude/settings.json` runs
-[`.claude/hooks/athanor-guard.mjs`](../../.claude/hooks/athanor-guard.mjs)
-before every Bash and PowerShell call in Claude Code, and `.agents/hooks.json`
-runs it before every `run_command`, `manage_task` `send_input`, and
-`send_command_input` call in Antigravity, each with a 15 s timeout.
+The pact's own hook reminds sessions here, on a machine where the `athanor` tool
+is ticked and installed: [The reminder](../athanor.md#the-reminder). This repo
+has none of its own.
 
-- **What it refuses:** a host `fast`, `full` or `changed` run of the runner, and
-  a direct `node --test` that names `gates/tests` (a file, a glob or the folder),
-  bare or behind `env`, `mise x|exec --` or `npx`. Its refusal is fixed text that
-  names `athanor run fast`, `athanor run`, `athanor run changed` and the fallback. Commands it doesn't
-  match pass silently: it is a nudge, not a control.
-- **How it reads a call.** In Antigravity, `run_command` is read as PowerShell on Windows and as Bash elsewhere. Text typed into a running program is read both ways, since its shell isn't known, and is refused if either reading matches.
-- **What it passes, silently:** `--list`, which runs nothing; a `fast` or
-  `full` run with `--host-fallback=<reason>` (`changed` has no fallback: the
-  runner rejects the flag there), and a `node --test` run with it as a word
-  after the files; any `athanor run`, one file included; every other
-  command; non-typing `manage_task` actions (`list`, `status`, `kill`); and
-  everything while athanor is missing, a shim dangles, or the probe fails or
-  hangs. A bare `node --test` is out of its reach, as it is out of the runner's
-  cap, and so is a run wrapped in `bash -c`, `pwsh -Command`, `nohup` or
-  `exec`, a script run directly without `--test`, or started from inside
-  `gates/tests/`.
-- **The fallback:** `--host-fallback='<reason>'`, in the `=` form only, on
-  `fast` and `full`. Use it when athanor can't run: no Docker, a copy older than
-  0.2.0, or a run that ends 124, 125 or 137. The probe can't tell those from a working athanor,
-  since it checks only that `athanor --version` answers. Quote the reason, in either shell:
+- **What it refuses here:** a run on the host of a command in
+  [`athanor.json`](../../athanor.json), which is `fast`, `full` or `changed`,
+  with any flags after it, and a `node --test` that names a file, a folder or a
+  glob in the repo. `node gates/tests/run.mjs changed --list` is refused too:
+  use `athanor run changed "--" --list`.
+- **What gets past it:** it matches a command as `athanor.json` writes it, so
+  another spelling of the path, or a flag before the tier, goes ahead. So does a
+  run inside a script or `bash -c`.
+- **Without it,** where the box isn't ticked, in CI and in cloud sessions,
+  nothing reminds you. The commands above hold all the same.
+- **The fallback:** ` # host-fallback: <why>` at the end of the command, or
+  `--host-fallback='<reason>'` on `fast` and `full`, which the runner also prints
+  and `--record` keeps. Never use it on `changed`: run
+  `fast` instead. Use it when athanor can't run: no Docker, a copy older than
+  0.2.0, or a run that ends 125. Give a short reason in your own plain
+  words, with no path, token or pasted error text, and say in your report that
+  you used it.
+- **The runner checks the reason in its flag.** Quote it, in either shell:
   unquoted, PowerShell splits it into separate arguments and the runner
-  refuses them. Give a short reason in your own plain words: at most 80
-  letters, digits, spaces and `. , ; : ( ) -`, no word over 24, so no path,
-  token or pasted error text; anything else exits 2, echoing none of it, and
-  so does an unquoted reason split into more arguments, with a word to quote
-  it. Say in your report that you used the fallback. The runner prints
-  `host fallback: <reason>` as given, before the run, and `--record` keeps
-  it. An empty reason, the space form, or the flag on `changed` exits 2 too.
-- **Where it runs:** on the host, in Claude Code and Antigravity; in WSL where
-  athanor answers there; and silently in cloud sessions and CI, which have no
-  athanor (cloud sessions load `.claude/` only). Codex discovers workspace
-  hooks from `.codex/hooks.json` in trusted projects (requiring manual `/hooks`
-  trust per hook hash), not `.agents/hooks.json`, so `.agents/hooks.json`
-  covers Antigravity only. It adds a Node start to every guarded call, about a
-  tenth of a second on the Windows host.
-- **It is a nudge, not a control.** It makes a skip visible; it fails open on
-  any error (`||exit 0` in `.agents/hooks.json` covers missing `node` or
-  failing `NODE_OPTIONS` before JavaScript starts), gives no explicit allow, so
-  your permission rules still apply, and reads the command as data.
-- **It is code that runs on load.** A checkout, pull, merge or rebase that
-  changes `.claude/hooks/`, `.claude/settings.json`, or `.agents/` takes effect
-  on the next guarded call of every session open in that folder, before the
-  permission check. So every change to `.agents/`, `.claude/settings.json`, or
-  `.claude/hooks/` is read closely.
-- **Why the command in `.agents/hooks.json` looks as it does.** JSON can't hold a comment, so the reason is here. Antigravity runs the command under `cmd /c` on Windows, from `.agents/`, and elsewhere perhaps under `sh -c` from the repo root. So the command finds the script from wherever it starts, and its `-e` text holds no whitespace and no `$`, backtick, backslash, `%`, `!`, `<` or `|`, which one of those shells could change. Keep both when you edit it, and change the copy in [`athanor-guard.test.mts`](../../gates/tests/athanor-guard.test.mts) too.
-- **Keys stay out.** `.gitignore` ignores every `settings.json` and
-  `settings.local.json` but `.claude/settings.json` (held to `hooks` alone by a
-  gate test), and every `hooks.json` and `hooks.local.json` but
-  `.agents/hooks.json` (held to `athanor-guard` -> `PreToolUse` alone, with
-  `.agents/` held to `hooks.json` alone). Settings you save from Claude Code
-  for this repo go to local scope, `.claude/settings.local.json`, which stays
-  ignored, never to project scope.
-- **Rolling it back:** revert its commit; open Claude Code sessions pick the
-  change up on their next shell call, and restart any open Antigravity session
-  that caches `.agents/hooks.json` across turns. The flag is the way through
-  meanwhile.
+  refuses them. It takes at most 80
+  letters, digits, spaces and `. , ; : ( ) -`, no word over 24; anything else
+  exits 2, echoing none of it. An empty reason, the space form, or the flag on
+  `changed` exits 2 too.
+- **Keys stay out.** `.gitignore` ignores every `settings.json`,
+  `settings.local.json`, `hooks.json` and `hooks.local.json`. Settings you save
+  from Claude Code for this repo go to local scope, `.claude/settings.local.json`.
 
 ## The type check
 

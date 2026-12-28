@@ -32,7 +32,8 @@ This section covers installing the pact itself, not other packages or tools.
   `athanor run "--" bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>`,
   with `MSYS_NO_PATHCONV=1` before it in Git Bash.
 - **When athanor can't run,** run `fast` or `full`, never `changed`, on the host
-  from the repo root, with the fallback reason its hook asks for:
+  from the repo root, with ` # host-fallback: <why>` at the end, which the pact's
+  athanor hook asks for:
   `$env:NODE_OPTIONS = $null; node gates/tests/run.mjs <tier>` in PowerShell,
   or `env -u NODE_OPTIONS node gates/tests/run.mjs <tier>` in a POSIX shell.
 - **The full suite runs** at Test, by CI's three jobs on the reviewed head; and
@@ -128,14 +129,12 @@ This section covers installing the pact itself, not other packages or tools.
   says both in it. A new refusal comes with its next step, or the refusal test
   fails. `gates/tests/refusal-next.test.mts` holds the tools', the install's,
   the bootstrap's, the builder's, the test runner's and `docs/toc.mjs`'s refusals to their
-  `NEXT` tables; `guard.test.mts` and `athanor-guard.test.mts` hold the
+  `NEXT` tables; `guard.test.mts` and `athanor-hook.test.mts` hold the
   hooks'.
-- **`.claude/settings.json` and `.claude/hooks/` run in every Claude Code
-  session** opened here, cloud sessions included, before the permission check: a
-  change to either takes effect on the next shell call. `.agents/` runs
-  `.claude/hooks/athanor-guard.mjs` in Antigravity workspace sessions opened
-  here before shell and typed-input calls (cloud sessions load `.claude/` only).
-  Read every change to them closely, as for the gate's code. Settings you save
+- **This repo has no session hooks of its own.** One added in `.claude/`,
+  `.agents/` or `.codex/` would run in every session opened here, before the
+  permission check, from the next shell call.
+  Read a change that adds one closely, as for the gate's code. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
 - **`pact/review.md` keeps to the purpose its opening sentence states.** A
@@ -147,7 +146,7 @@ This section covers installing the pact itself, not other packages or tools.
   `gates/tests/old-scripts.txt`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (the rest of `gates/` but its tests),
-  `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
+  `.agents/`, `.claude/`, `.codex/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gates/tests/workflow.test.mts`, `.github/`,
   `tsconfig.json`.

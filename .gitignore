@@ -3,9 +3,6 @@ settings.json
 settings.local.json
 hooks.json
 hooks.local.json
-# but for the repo's own hook files, which hold only their pinned hook keys (a gate test pins them)
-!/.claude/settings.json
-!/.agents/hooks.json
 .claude.json
 *.key
 .env
