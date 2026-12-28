@@ -30,7 +30,7 @@ const KEYS = Object.freeze([
 /** Maps whose keys are names a person or a tool picks, not the harness's own keys. */
 const NAME_MAPS = Object.freeze(['env', 'shell_environment_policy.set']);
 /** run.mjs runs each hook whose arguments it is given. */
-const RUN_ARGS = Object.freeze({ '--handoff': 'hand-off', '--weekly': 'usage', '--session': 'usage' });
+const RUN_ARGS = Object.freeze({ '--handoff': 'hand-off', '--weekly': 'usage', '--session': 'usage', '--athanor': 'athanor' });
 
 type File = { text: string; link?: boolean };
 /** Harness, then part, then its lines. */

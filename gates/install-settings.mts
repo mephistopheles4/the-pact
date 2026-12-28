@@ -213,7 +213,7 @@ export function settingsEntries({ harness, path, merged, deny, keyedDeny = {}, a
   if (window > 0) {
     add('autoCompactWindow', new Num(String(window)));
   }
-  for (const [event, groups] of hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, h);
+  for (const [event, groups] of hooks ?? []) for (const g of groups) for (const h of innerHooks(g)) add(`hooks.${event}`, event === 'PreToolUse' ? g : h);
   if (claudeGuard !== null) add('hooks.PreToolUse', claudeGuard);
   // The statusLine the pact left, while the usage hook is on.
   if (usage !== null) {

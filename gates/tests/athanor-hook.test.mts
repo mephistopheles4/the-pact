@@ -1,0 +1,156 @@
+// PACT-497 C6 to C8: the athanor hook, called with each app's input beside a
+// stand-in `docker`. What it matches and what frees a call run in this process;
+// what an app reads back runs through run.mts, as the installed entries do.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, linkSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { hook } from '../../pact/hooks/athanor.mts';
+import { REPO } from './text.mts';
+import { tempDir, writeTree } from './tree.mts';
+
+const WIN = process.platform === 'win32';
+const RUN = join(REPO, 'pact', 'hooks', 'run.mts');
+const COMMANDS = {
+  fast: ['bash', '/usr/local/bin/with-deps', 'env', '-u', 'NODE_OPTIONS', 'node', 'tools/run.mjs', 'fast'],
+  changed: { argv: ['node', 'tools/run.mjs', 'changed', '--base', 'origin/main'], base: 'origin/main' },
+  all: ['sh', '-c', 'git add -A && node scripts/check.mjs'],
+  web: ['pnpm', '--filter', 'web', 'test'],
+  py: ['uv', 'run', 'python', '-m', 'pytest'],
+  vite: ['bash', '/usr/local/bin/with-deps', 'npx', 'vitest'],
+  lint: ['env', 'CI=1', 'bash', '-lc', 'npm run lint'],
+};
+const SETTINGS = JSON.stringify({ commands: COMMANDS });
+
+/** The environment beside a `docker` that answers, fails or hangs, or with none. */
+function docker(t, does: 'answers' | 'fails' | 'hangs' | 'missing'): Record<string, string> {
+  const bin = tempDir(t, 'pact-docker-');
+  const env = { SystemRoot: process.env.SystemRoot ?? '', PATH: bin };
+  if (does === 'missing') return env;
+  if (!WIN) {
+    writeFileSync(join(bin, 'docker'), `#!/bin/sh\n${{ answers: '[ "$*" = version ]', fails: 'exit 1', hangs: 'exec /bin/sleep 30' }[does]}\n`, { mode: 0o755 });
+    return env;
+  }
+  // Windows starts only an .exe by its bare name: Node under docker's name, steered by a module it loads first.
+  try {
+    linkSync(process.execPath, join(bin, 'docker.exe'));
+  } catch {
+    copyFileSync(process.execPath, join(bin, 'docker.exe'));
+  }
+  const steer = join(bin, 'steer.mjs');
+  writeFileSync(steer, `if (/docker\\.exe$/i.test(process.execPath)) ${{ answers: 'process.exit(0)', fails: 'process.exit(1)', hangs: 'await new Promise(r => setTimeout(r, 30000))' }[does]};\n`);
+  return { ...env, NODE_OPTIONS: `--import=${pathToFileURL(steer).href}` };
+}
+
+/** A made-up repo holding `files`, by default athanor.json with the commands above. */
+function repo(t, files: Record<string, string> = { 'athanor.json': SETTINGS }) {
+  const dir = tempDir(t, 'pact-athanor-repo-');
+  mkdirSync(join(dir, '.git'));
+  writeTree(dir, { 'tests/a.test.mjs': '', 'sub/b.txt': '', ...files });
+  return dir;
+}
+const claude = (command, cwd, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command }, cwd });
+const agy = (command, cwd) => ({ toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: cwd } }, workspacePaths: [REPO] });
+const refused = a => a?.out.hookSpecificOutput?.permissionDecision === 'deny';
+
+/** Runs `body` with this process's own environment beside the stand-in, for the hook called in it. */
+function beside(env, body) {
+  const kept = { PATH: process.env.PATH, NODE_OPTIONS: process.env.NODE_OPTIONS };
+  Object.assign(process.env, env);
+  try {
+    body();
+  } finally {
+    for (const [k, v] of Object.entries(kept)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+// C6, C8: the matching rules, and each way out.
+test("a call that starts one of the repo's test commands is held, any other is not, and a stated reason frees it", t => {
+  const dir = repo(t);
+  const held = [
+    'node tools/run.mjs fast', 'env -u NODE_OPTIONS node tools/run.mjs fast --list', 'mise x -- node tools/run.mjs fast', 'cd sub; node tools/run.mjs changed',
+    'npm run lint', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
+    'node --test tests/a.test.mjs', 'node --test tests', 'node --test "tests/*.mjs"', 'node --import ./x.mjs --test tests/a.test.mjs', 'timeout 60 node --test tests',
+  ];
+  const free = [
+    'git status', 'git add -A', 'test -f package.json', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
+    'node --test', 'node --test --test-name-pattern "a*"', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
+    'node ~/.pact/tools/athanor.mjs run fast', 'node ~/.pact/tools/athanor.mjs run "--" node --test tests', 'echo "node tools/run.mjs fast"',
+    'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
+  ];
+  beside(docker(t, 'answers'), () => {
+    for (const c of held) assert.ok(refused(hook(claude(c, dir))), c);
+    for (const c of free) assert.equal(hook(claude(c, dir)), null, c);
+    assert.ok(refused(hook(claude('node tools\\run.mjs fast', dir, 'PowerShell'))));
+    const message = "git commit -m @'\nfix: don't loop\n\nnpx vitest\n'@";
+    assert.equal(hook(claude(message, dir, 'PowerShell')), null, 'a test command inside a commit message');
+    assert.ok(refused(hook(claude('node tools/run.mjs fast # host-fallback:', dir))), 'a way out with no reason frees nothing');
+    assert.ok(refused(hook(claude('npx vitest', join(dir, 'sub'), 'PowerShell'))), 'the settings are found from a folder below');
+    assert.equal(hook({ ...claude('npx vitest', dir), tool_name: 'Read' }), null);
+    assert.equal(hook({ toolCall: { name: 'manage_task', args: { CommandLine: 'npx vitest', Cwd: dir } } }), null);
+  });
+});
+
+// C8: what the hook can't read never holds a call.
+test('settings that are missing, broken, linked or too big hold nothing, and the package.json key counts', t => {
+  const linked = repo(t, { 'real.json': SETTINGS });
+  let link = true;
+  try {
+    symlinkSync(join(linked, 'real.json'), join(linked, 'athanor.json'));
+  } catch {
+    link = false; // Windows without the right to make links; the other systems cover it.
+  }
+  const dangling = repo(t, { 'package.json': JSON.stringify({ athanor: { commands: COMMANDS } }) });
+  if (link) symlinkSync(join(dangling, 'gone.json'), join(dangling, 'athanor.json'));
+  const outer = repo(t);
+  mkdirSync(join(outer, 'inner', '.git'), { recursive: true });
+  const silent = {
+    none: repo(t, {}),
+    'a repo inside one that has settings': join(outer, 'inner'),
+    'not JSON': repo(t, { 'athanor.json': '{' }),
+    'no commands': repo(t, { 'athanor.json': '{"commands": 1}' }),
+    'odd commands': repo(t, { 'athanor.json': '{"commands": {"a": null, "b": [1], "c": {"argv": "npx vitest"}, "d": []}}' }),
+    'too big': repo(t, { 'athanor.json': SETTINGS.padEnd(64 * 1024 + 1) }),
+    ...(link ? { linked, 'a link to nothing beside a package.json key': dangling } : {}),
+  };
+  beside(docker(t, 'answers'), () => {
+    for (const [why, dir] of Object.entries(silent)) {
+      let a = null;
+      try {
+        a = hook(claude('npx vitest', dir));
+      } catch {
+        // run.mjs turns a throw into silence, which the next test runs.
+      }
+      assert.equal(a, null, why);
+    }
+    assert.ok(refused(hook(claude('npx vitest', repo(t, { 'athanor.json': SETTINGS.padEnd(64 * 1024) })))), 'at the size limit');
+    assert.ok(refused(hook(claude('npx vitest', repo(t, { 'package.json': JSON.stringify({ athanor: { commands: COMMANDS } }) })))), 'the package.json key');
+  });
+});
+
+// C6, C7: what each app reads back.
+test('through run.mjs, each app gets a refusal with Docker answering, and one line and no refusal with it missing, failing or hanging', t => {
+  const dir = repo(t);
+  const run = (input, env) => {
+    const r = spawnSync(process.execPath, [RUN, '--athanor'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, timeout: 60_000 });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout === '' ? null : JSON.parse(r.stdout);
+  };
+  const up = docker(t, 'answers');
+  const said = run(claude('npx vitest', dir), up).hookSpecificOutput;
+  assert.deepEqual({ ...said, permissionDecisionReason: '' }, { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: '' });
+  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', '# host-fallback: <why']) assert.ok(said.permissionDecisionReason.includes(part), part);
+  assert.deepEqual(run(agy('npx vitest', dir), up), { decision: 'deny', reason: said.permissionDecisionReason });
+  for (const input of [claude('git status', dir), agy('git status', dir), claude('npx vitest', repo(t, { 'athanor.json': '{' })), 'not json', 'null', '']) assert.equal(run(input, up), null, JSON.stringify(input));
+  const line = "athanor: Docker isn't answering here, so this test run goes ahead on the machine itself.";
+  for (const does of ['missing', 'fails', 'hangs'] as const) {
+    const env = docker(t, does);
+    assert.deepEqual(run(claude('npx vitest', dir), env), { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: line } }, does);
+    if (does === 'missing') assert.deepEqual(run(agy('npx vitest', dir), env), { decision: 'allow', reason: line });
+  }
+});

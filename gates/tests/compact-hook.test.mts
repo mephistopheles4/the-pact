@@ -545,9 +545,9 @@ test('#482: the auto-compact window and the hook names are the fixed ones', asyn
   assert.deepEqual([min, max, step, off, def], [100000, 1000000, 10000, 0, 400000]);
   assert.equal(core.compactWindowOk(min) && core.compactWindowOk(max) && core.compactWindowOk(off), true);
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
-  assert.deepEqual([...PACT_HOOKS], ['compact-handoff', 'usage-pause', 'run']);
+  assert.deepEqual([...PACT_HOOKS], ['compact-handoff', 'usage-pause', 'athanor', 'run']);
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
-  assert.deepEqual(Object.keys(overlay.hooks), ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
+  assert.deepEqual(Object.keys(overlay.hooks), ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
   assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });
 

@@ -74,6 +74,8 @@ test('C3: the rules, commands and settings written for Claude Code are the sourc
   // The settings are the overlay, key for key, with each placeholder filled: nothing added, dropped or changed.
   const settings = JSON.parse(read(h, '.claude/settings.json'));
   const overlay = JSON.parse(source('settings.overlay.json'));
+  // The athanor tool is off here, and its hook is the only one on this event.
+  delete overlay.hooks.PreToolUse;
   const filled = (want, got, at) => {
     if (typeof want === 'string' && want.includes('__PACT_')) return assert.equal(typeof got, 'string', at);
     if (want === null || typeof want !== 'object') return assert.deepEqual(got, want, at);

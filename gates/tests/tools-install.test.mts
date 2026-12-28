@@ -455,7 +455,7 @@ test('a configuration that still turns the coverage hint on installs in every ha
 });
 
 // PACT-497 C1 to C4: one install without athanor, one with it, and one after unticking, in all three harnesses.
-test('athanor on: the apply adds its launcher and its rules line in every harness and nothing else; the launcher runs the locked copy; off takes both out and leaves the rest', async t => {
+test('athanor on: the apply adds its launcher, its hook and its rules line in every harness and nothing else; the launcher runs the locked copy; off takes them out and leaves the rest', async t => {
   const repo = sharedRepo();
   const RULES = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md'];
   const LINE = /^- \*\*Test runs through athanor\.\*\* .*$/m;
@@ -483,9 +483,19 @@ test('athanor on: the apply adds its launcher and its rules line in every harnes
 
   const dry = await installed(repo, on);
   assert.match(dry.stdout, /^ {2}WARN: the user configuration turns on the pact tool athanor; .*folders of this machine, environment values and open ports\. It needs Docker\.\r?$/m, dry.out);
-  assert.deepEqual(Object.keys(filesOf(on)).filter(f => !(f in filesOf(off))), ['.athanor/config.json', '.pact/tools/athanor.mjs']);
-  assert.deepEqual(naming(on).sort(), RULES);
+  assert.deepEqual(Object.keys(filesOf(on)).filter(f => !(f in filesOf(off))), ['.athanor/config.json', '.pact/guard/env-glob.mjs', '.pact/guard/github-commands.mjs', '.pact/guard/guard.mjs', '.pact/hooks/athanor.mjs', '.pact/tools/athanor.mjs']);
+  const HOOKS = ['.claude/settings.json', '.codex/hooks.json', '.gemini/config/hooks.json'];
+  assert.deepEqual(naming(on).sort(), [...RULES, ...HOOKS].sort());
   for (const f of RULES) assert.match(readFileSync(join(on, f), 'utf8'), LINE, f);
+
+  const json = f => JSON.parse(readFileSync(join(on, f), 'utf8'));
+  const [, entry] = json(HOOKS[0]).hooks.PreToolUse;
+  assert.equal(entry.matcher, 'Bash|PowerShell');
+  assert.deepEqual(entry.hooks[0].args, [join(on, '.pact', 'hooks', 'run.mjs'), '--athanor']);
+  assert.equal(json(HOOKS[1]).hooks.PreToolUse[0].matcher, '^Bash$');
+  assert.match(json(HOOKS[1]).hooks.PreToolUse[0].hooks[0].command, /\/run\.mjs" --athanor$/);
+  assert.equal(json(HOOKS[2])['pact-athanor'].PreToolUse[0].matcher, 'run_command');
+  assert.match(json(HOOKS[2])['pact-athanor'].PreToolUse[0].hooks[0].command, /\/run\.mjs" --athanor$/);
 
   const run = (...args) => {
     const r = spawnSync(process.execPath, [join(on, '.pact', 'tools', 'athanor.mjs'), ...args], { cwd: tempDir(t, 'pact-athanor-run-'), encoding: 'utf8', timeout: 60_000 });
@@ -495,10 +505,19 @@ test('athanor on: the apply adds its launcher and its rules line in every harnes
   const missing = run('--version');
   assert.equal(missing.code, 125, missing.err);
   assert.match(missing.err, /^REFUSED: athanor is not among the pact's installed packages\.\r?\nNEXT: /);
+  const work = tempDir(t, 'pact-athanor-work-');
+  mkdirSync(join(work, '.git'));
+  writeFileSync(join(work, 'athanor.json'), '{"commands": {"test": ["npm", "test"]}}');
+  const call = () => spawnSync(process.execPath, entry.hooks[0].args, { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: work }), encoding: 'utf8', env: { PATH: work, SystemRoot: process.env.SystemRoot ?? '' }, timeout: 60_000 });
+  const quiet = call();
+  assert.deepEqual([quiet.status, quiet.stdout], [0, ''], 'without the package, the hook says nothing');
   const at = ['deps', 'node_modules', '@mephistopheles4', 'athanor'];
   cpSync(join(REPO, 'pact', ...at), join(on, '.pact', ...at), { recursive: true });
   const locked = JSON.parse(readFileSync(join(REPO, 'pact', 'deps', 'package.json'), 'utf8')).dependencies['@mephistopheles4/athanor'];
   assert.deepEqual(run('--version'), { code: 0, out: `${locked}\n`, err: '' });
+  // With no Docker to find: the installed copies load each other, and the call goes ahead.
+  const said = call();
+  assert.match(JSON.parse(said.stdout).hookSpecificOutput.additionalContext, /^athanor: Docker isn't answering here/, said.stderr);
   // A stand-in program: a real run needs Docker, and reads the athanor folder of whoever runs this test.
   writeFileSync(join(on, '.pact', ...at, 'bin', 'athanor.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));\nprocess.exitCode = 137;\n');
   const args = ['run', 'fast', '--', '--list', 'two words'];
@@ -506,7 +525,7 @@ test('athanor on: the apply adds its launcher and its rules line in every harnes
 
   config(on, []);
   await installed(repo, on);
-  assert.ok(!existsSync(join(on, '.pact', 'tools', 'athanor.mjs')), 'off, the launcher goes');
+  assert.deepEqual(Object.keys(filesOf(on)).filter(f => /athanor|\.pact\/guard/.test(f) && !f.startsWith('.pact/deps/')), ['.athanor/config.json'], 'off, the launcher and the hook go');
   assert.deepEqual(naming(on), []);
   assert.ok(existsSync(join(on, '.pact', ...at)), 'the package stays');
   assert.equal(readFileSync(mine, 'utf8'), '{ "maxRuns": 1 }\n', 'the person\'s own athanor settings stay');

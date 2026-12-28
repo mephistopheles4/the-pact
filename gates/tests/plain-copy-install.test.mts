@@ -57,7 +57,7 @@ test('the same paths and the same code land in all three harnesses whichever end
   assert.ok(tools.length > 5, 'the control: the tools are in');
   const wrappers = ['claude', 'codex', 'antigravity'].map(name => `.pact/guard/${name}.mjs`);
   const beside = now.files.filter(f => /^\.pact\/(?:hooks|guard)\/.*\.mjs$/.test(f) && !wrappers.includes(f));
-  assert.deepEqual(beside.length, 6, 'the control: the three hooks, and the guard with its two shared scripts, are in');
+  assert.deepEqual(beside.length, 7, 'the control: the four hooks, and the guard with its two shared scripts, are in');
   // Loaded in a process of its own, from the installed files alone.
   const loads = spawnSync(process.execPath, ['--input-type=module', '-e', "import { pathToFileURL } from 'node:url'; for (const f of process.argv.slice(1)) await import(pathToFileURL(f).href);", ...[...tools, ...beside].map(f => at(typed, f))], { encoding: 'utf8', input: '' });
   assert.equal(loads.status, 0, loads.stderr);

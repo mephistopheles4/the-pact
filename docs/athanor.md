@@ -49,6 +49,28 @@ same way, and the output and exit codes are athanor's own:
 A run that was too slow or too big stays in athanor, because repeating it on the
 bare machine is the crash this prevents.
 
+## The reminder
+
+A session can still forget. While the tool is on, a hook reads each shell call
+before it runs, in Claude Code, Codex and Antigravity. In a repo with athanor
+set up, it refuses a call that starts one of the repo's athanor commands, or
+`node --test` on files of the repo, and says how to run it through athanor. It
+says nothing about any other call.
+
+- **Docker off:** the call goes ahead, with one line that says so.
+- **Not a test run, or athanor can't run it:** the session adds
+  ` # host-fallback: <why>` to the end of the command, and it goes ahead. Any
+  reason will do.
+- **Anything wrong with the hook or the settings, or no athanor package:** it
+  says nothing, and the call goes ahead.
+- **It doesn't look inside scripts.** A test run started by a script or by
+  `bash -c` goes ahead, and so does `node --test` on a file named from a folder
+  the same command changed to.
+- **Codex** runs it only after you trust `pact-athanor` in `/hooks`.
+
+It adds one start of Node to each shell call, about a tenth of a second on
+Windows.
+
 ## An athanor you already have
 
 The pact calls its own copy by its path. It never looks for yours, changes it or
@@ -58,6 +80,6 @@ about as new. `node ~/.pact/tools/athanor.mjs --version` prints the pact's.
 ## Turning it off
 
 Run `node ~/.pact/tools/athanor.mjs prune --days 1` first: it removes the Docker
-images athanor has not used for a day. Then untick it and install. That removes the launcher and the line
-in the rules file. It leaves the package in `~/.pact/deps`, which every install
+images athanor has not used for a day. Then untick it and install. That removes the launcher, the hook and
+the line in the rules file. It leaves the package in `~/.pact/deps`, which every install
 has, `~/.athanor`, any Docker images left, and any other athanor.

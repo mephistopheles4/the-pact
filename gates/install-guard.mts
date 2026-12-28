@@ -49,6 +49,7 @@ export function guardRulesLine(rules, { identity = false } = {}) {
 export const CODEX_TRUST_LINE = 'Codex: open /hooks and trust pact-guard; until then Codex runs unguarded.';
 /** The trust step for the session hooks' Codex entries, which Codex runs only once trusted too. */
 export const CODEX_HOOKS_TRUST_LINE = "Codex: open /hooks and trust pact-hooks and pact-handoff; until then Codex doesn't run the pact's session hooks.";
+export const CODEX_ATHANOR_TRUST_LINE = "Codex: open /hooks and trust pact-athanor; until then Codex doesn't run the hook that sends test runs through athanor.";
 
 /**
  * Refuses a guard hook a node that is not Windows's would write into a Windows
@@ -263,6 +264,8 @@ const shape = (o: HookShape) => Object.freeze({ ...o, path: Object.freeze(o.path
 const HOOK_SHAPES: Readonly<Record<string, HookShape>> = Object.freeze({
   'guard.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-guard'], BLOCK_ON_FAILURE], name: 'pact-guard', script: 'codex.mjs' }),
   'guard.antigravity': shape({ format: 'antigravity', path: ['pact-guard', 'PreToolUse'], matcher: 'run_command|manage_task|send_command_input', more: [], name: 'pact-guard', script: 'antigravity.mjs' }),
+  'athanor.codex': shape({ format: 'codex', path: ['hooks', 'PreToolUse'], matcher: '^Bash$', more: [['statusMessage', 'pact-athanor']], name: 'pact-athanor', script: 'run.mjs' }),
+  'athanor.antigravity': shape({ format: 'antigravity', path: ['pact-athanor', 'PreToolUse'], matcher: 'run_command', more: [], name: 'pact-athanor', script: 'run.mjs' }),
   // Legacy drop-only usage.* entries MUST stay ahead of session.* so guardMerge drops them before checking `others`.
   'usage.codex.UserPromptSubmit': shape({ format: 'codex', path: ['hooks', 'UserPromptSubmit'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),
   'usage.codex.PostToolUse': shape({ format: 'codex', path: ['hooks', 'PostToolUse'], matcher: null, more: [['statusMessage', 'pact-usage']], name: 'pact-usage', script: 'run.mjs' }),
@@ -303,16 +306,17 @@ export const guardGroup = (format: string, command: string) => hookGroup(guardKe
 /**
  * The session hooks' command in a hooks file the harness runs through a shell:
  * the Node, run.mjs in double quotes, `--handoff <window>` when window > 0, and
- * `--weekly <w> --session <s>` when lines is non-null; null when the script's
+ * `--weekly <w> --session <s>` when lines is non-null, or `--athanor` alone; null when the script's
  * path holds a character a shell reads inside the quotes. The Node goes bare,
  * with forward slashes, since PowerShell takes a quoted first word as text;
  * where its path holds a character a shell could misread, plain `node` stands
  * in (PACT-361).
  */
-export function hooksFileCommand(script: string, { window = 0, lines = null }: { window?: number, lines?: { weekly: string, session: string } | null }, platform: NodeJS.Platform, node: string) {
+export function hooksFileCommand(script: string, { window = 0, lines = null, athanor = false }: { window?: number, lines?: { weekly: string, session: string } | null, athanor?: boolean }, platform: NodeJS.Platform, node: string) {
   const quoted = shellPath(script, platform);
   if (quoted === null) return null;
   const parts = [bareNode(node, platform), quoted];
+  if (athanor) parts.push('--athanor');
   if (window > 0) parts.push('--handoff', String(window));
   if (lines !== null) parts.push('--weekly', lines.weekly, '--session', lines.session);
   return parts.join(' ');
@@ -346,7 +350,7 @@ export function guardMerge(live, { drop = [], want = [] }, platform = ('linux' a
   const statusOps = [];
   for (const key of Object.keys(HOOK_SHAPES)) {
     const { format, path, script, kind, flat } = HOOK_SHAPES[key];
-    const isSession = key.startsWith('session.') || key.startsWith('usage.');
+    const isSession = !key.startsWith('guard.');
     const keyOf = (d: { key?: string, format: string }) => d.key ?? guardKey(d.format);
     const wanted = want.find(w => keyOf(w) === key) ?? null;
     if (kind === 'statusLine') {
@@ -483,10 +487,14 @@ export function guardLines(plan, id) {
   const sessionMoved = sessionWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('session.')) : sessionRec.length > 0;
   if (plan.changed && sessionMoved) out.push(`  pact-hooks: ${!sessionWant.length ? 'removed' : sessionRec.length || legacyRec.length ? 'updated' : 'added'}`);
   else if (plan.changed && !sessionWant.length && legacyRec.length > 0) out.push('  pact-usage hook: removed');
+  const isAthanor = (x: { key?: string }) => x.key !== undefined && x.key.startsWith('athanor.');
+  const [athanorWant, athanorRec] = [plan.want.filter(isAthanor), plan.recorded.filter(isAthanor)];
+  if (plan.changed && (athanorWant.length ? (plan.addedKeys ?? []).some(k => k.startsWith('athanor.')) : athanorRec.length)) out.push(`  pact-athanor hook: ${!athanorWant.length ? 'removed' : athanorRec.length ? 'updated' : 'added'}`);
   for (const op of plan.statusOps ?? []) out.push(...(STATUS_LINES[op] ?? []));
   for (const w of plan.warnings) out.push(`WARN: ${file}: ${w}`);
   if (plan.trust && wants) out.push(CODEX_TRUST_LINE);
   if (plan.sessionTrust && sessionWant.some(w => w.harness === id)) out.push(CODEX_HOOKS_TRUST_LINE);
+  if (plan.athanorTrust && athanorWant.some(w => w.harness === id)) out.push(CODEX_ATHANOR_TRUST_LINE);
   return out;
 }
 
