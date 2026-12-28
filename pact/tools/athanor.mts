@@ -10,25 +10,12 @@
 // the code athanor itself uses when it can't run a test.
 
 import { existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { DEPS_NEXT } from '../deps-load.mts';
 
-/** The program's path in the installed package, or null when the package, or its program, is missing. */
-function programPath() {
-  try {
-    const main = createRequire(new URL('../deps/package.json', import.meta.url)).resolve('@mephistopheles4/athanor');
-    const program = join(dirname(main), '..', 'bin', 'athanor.mjs');
-    return existsSync(program) ? program : null;
-  } catch {
-    return null;
-  }
-}
-
-const program = programPath();
-if (program) await import(pathToFileURL(program).href);
-else {
+if (existsSync(new URL('../deps/node_modules/@mephistopheles4/athanor/bin/athanor.mjs', import.meta.url))) {
+  // @ts-expect-error: the package has no types for its program.
+  await import('../deps/node_modules/@mephistopheles4/athanor/bin/athanor.mjs');
+} else {
   console.error(`REFUSED: athanor is not among the pact's installed packages.\n${DEPS_NEXT}`);
   process.exitCode = 125;
 }
