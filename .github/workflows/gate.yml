@@ -31,9 +31,8 @@
 # gate-windows, where PACT_KEYRING_TESTS=1 is set on the suite step: they write
 # and delete only probe items under the-pact/signet/probe-<random>. On Linux the
 # suite step installs gnome-keyring and secret-tool from the runner's Ubuntu
-# mirror, and runs the suite under dbus-run-session with a throwaway keyring
-# made and unlocked by gnome-keyring-daemon, since the runner has no desktop
-# session; its password, pact-ci, guards nothing but probe items.
+# mirror, and each of these tests starts a D-Bus and a throwaway keyring of its
+# own, since the runner has no desktop session.
 #
 # After the suite, the gate job runs docs/toc.mjs --check, which fails on a
 # missing or stale table of contents. Then it runs the site's unit tests
@@ -143,7 +142,7 @@ jobs:
           fetch update
           fetch install -y --no-install-recommends --download-only gnome-keyring libsecret-tools
           sudo apt-get install -y -qq --no-install-recommends --no-download gnome-keyring libsecret-tools
-          dbus-run-session -- bash -c 'printf pact-ci | gnome-keyring-daemon --replace --daemonize --unlock > /dev/null && env -u NODE_OPTIONS node gates/tests/run.mjs full'
+          env -u NODE_OPTIONS node gates/tests/run.mjs full
       - name: Table-of-contents check
         run: env -u NODE_OPTIONS node docs/toc.mjs --check
       - name: Site unit tests

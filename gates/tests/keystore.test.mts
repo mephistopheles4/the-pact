@@ -4,10 +4,11 @@
 // module does nothing on import or when run. A Map-backed fake stands in for
 // the package; the real stores run only in CI, with PACT_KEYRING_TESTS=1.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import * as fsMod from 'node:fs';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +17,7 @@ import { NAMESPACES, Refusal, deletePassCliKey, keyFolder, makeStore } from '../
 import { SECRET, fakeKeyring, fakeSecretTool } from './secret-service.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
+import { alive, until } from './wait.mts';
 
 const isStore = e => e instanceof Refusal && e.id === 'store' && e.message === 'store';
 const isMigrate = e => e instanceof Refusal && e.id === 'store-migrate' && e.message === 'store-migrate';
@@ -446,14 +448,70 @@ function baseWrite(target, data) {
   assert.equal(r.status, 0, 'the base writer ran');
 }
 
+/** Runs each step in order, whatever the one before did, and gives their errors. */
+const errorsOf = (steps: (() => void)[]) =>
+  steps.flatMap(fn => {
+    try {
+      fn();
+      return [];
+    } catch (e) {
+      return [e];
+    }
+  });
+/** Throws what `errors` holds: one as it is, more under a message that names each. */
+function report(errors) {
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, errors.map(e => e.message).join('; then '));
+}
+
+/**
+ * Gives the errors of `steps`, run on a real gnome-keyring of this test's own (PACT-506), with a keyring program that
+ * ended by itself named first. Its bus starts no program, so a dead keyring is never replaced by a locked one. It stops
+ * the two programs it started, and no other.
+ */
+async function onOwnKeyring(t, steps: (() => void)[]) {
+  const dir = tempDir(t, 'pact-keyring-');
+  const conf = join(dir, 'bus.conf');
+  writeFileSync(conf, `<busconfig><type>session</type><listen>unix:dir=${dir}</listen><auth>EXTERNAL</auth><policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy></busconfig>`);
+  const { DBUS_SESSION_BUS_ADDRESS: shared, ...env } = process.env;
+  const started = [];
+  const start = (file, args, own) => {
+    const child = spawn(file, args, { env: { ...env, ...own }, stdio: ['pipe', 'pipe', 'ignore'] });
+    // How it ended: a signal, an exit code, or the error of a program that couldn't start.
+    const ended = once(child, 'exit').then(([code, signal]) => signal ?? `exit ${code}`, e => e.code);
+    // A program that dies before it reads its input is named by how it ended, not by the broken pipe.
+    child.stdin.on('error', () => {});
+    started.push({ child, ended });
+    return { child, ended };
+  };
+  try {
+    let address = '';
+    start('dbus-daemon', [`--config-file=${conf}`, '--nofork', '--print-address'], {}).child.stdout.on('data', d => (address += d));
+    await until(() => address.includes('\n'), "the test's own bus gave its address");
+    process.env.DBUS_SESSION_BUS_ADDRESS = address.trim();
+    const keyring = start('gnome-keyring-daemon', ['--foreground', '--unlock', '--components=secrets'], { DBUS_SESSION_BUS_ADDRESS: address.trim(), HOME: dir, XDG_RUNTIME_DIR: dir, XDG_DATA_HOME: join(dir, 'data') });
+    keyring.child.stdin.end('made-up');
+    const dead = () => !alive(keyring.child.pid);
+    const answers = () => spawnSync('dbus-send', ['--session', '--print-reply', '--dest=org.freedesktop.DBus', '/', 'org.freedesktop.DBus.NameHasOwner', 'string:org.freedesktop.secrets'], { encoding: 'utf8', timeout: 60_000 }).stdout.includes('true');
+    await until(() => dead() || answers(), "the test's own keyring answers");
+    const errors = errorsOf(steps);
+    return dead() ? [new Error(`the keyring program this test started ended by itself: ${await keyring.ended}`), ...errors] : errors;
+  } finally {
+    if (shared === undefined) delete process.env.DBUS_SESSION_BUS_ADDRESS;
+    else process.env.DBUS_SESSION_BUS_ADDRESS = shared;
+    for (const { child } of started) child.kill('SIGKILL');
+    await Promise.all(started.map(p => p.ended));
+  }
+}
+
 // C10: an item the base stored reads back unchanged; on macOS in a child under 60 s, so an access prompt fails rather than hangs
 // (S9: the package's own read of it timed out there). C11's Linux case: after a write, the legacy attributes hold the new value.
-test('real store: an item stored at the base reads back unchanged, migrates, and a write keeps the old name current', { skip: !REAL && 'CI and PACT_KEYRING_TESTS=1 only' }, () => {
+test('real store: an item stored at the base reads back unchanged, migrates, and a write keeps the old name current', { skip: !REAL && 'CI and PACT_KEYRING_TESTS=1 only' }, async ctx => {
   const t = probe();
   const data = randomBytes(31);
   const next = randomBytes(17);
   const store = makeStore(realIo(), { namespace: 'signet' });
-  try {
+  const body = () => {
     baseWrite(t, data);
     if (process.platform === 'darwin') {
       const ks = pathToFileURL(join(REPO, 'pact', 'tools', 'keystore.mts')).href;
@@ -471,10 +529,10 @@ test('real store: an item stored at the base reads back unchanged, migrates, and
       const r = spawnSync('/usr/bin/secret-tool', ['lookup', 'pact-store', 'the-pact-signet', 'pact-target', t], { encoding: 'utf8', timeout: 60_000 });
       assert.equal(r.stdout.trim(), next.toString('base64'), 'the legacy attributes hold the new value');
     }
-  } finally {
-    store.delete(t);
-  }
-  assert.equal(store.read(t), null, 'delete removed both names');
+  };
+  // The clean-up runs whatever the body did, and hides none of its errors.
+  const steps = [body, () => store.delete(t), () => assert.equal(store.read(t), null, 'delete removed both names')];
+  report(process.platform === 'linux' ? await onOwnKeyring(ctx, steps) : errorsOf(steps));
 });
 
 // PACT-480, on a real gnome-keyring: its own D-Bus session, home and made-up password, so it is never the machine's keyring.
