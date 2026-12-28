@@ -19,7 +19,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PROGRAM = join(HERE, '..', 'deps', 'node_modules', '@mephistopheles4', 'athanor', 'bin', 'athanor.mjs');
 
 const REFUSAL = [
-  'Run this through athanor, so test runs queue instead of crashing the machine: `node ~/.pact/tools/athanor.mjs run <command>`, with its name in the repo\'s athanor settings, or `run "--" <the same command>` for a single file.',
+  'Run this through athanor, so test runs queue instead of crashing the machine: `node ~/.pact/tools/athanor.mjs run <command>`, with its name in the repo\'s athanor settings, or `run "--" <the same command>` for a single file. For `npm test` or another package.json script, that is the name of the athanor command the script runs.',
   'In Codex, ask to run it outside the sandbox.',
   "If it ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo's athanor settings, and say so.",
   "If this isn't a test run, or athanor can't run it (exit 125), run your command again with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end, and say so in your report.",
@@ -42,6 +42,32 @@ function settingsFrom(from: string): { root: string, commands: any } | null {
     if (own || settings !== undefined) return isObject(settings?.commands) ? { root: dir, commands: settings.commands } : null;
     if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return null;
   }
+}
+
+/** A package.json's scripts, from the nearest one at `from` or above it, up to the folder that holds `.git`; null for none, or one it can't read. */
+function scriptsFrom(from: string): any {
+  for (let dir = resolve(from); ; dir = dirname(dir)) {
+    const file = join(dir, 'package.json');
+    if (lstatSync(file, { throwIfNoEntry: false }) !== undefined) {
+      try {
+        return JSON.parse(readRegular(file, SETTINGS_MAX)?.toString('utf8').replace(/^\uFEFF/, '') ?? 'null')?.scripts;
+      } catch {
+        return null;
+      }
+    }
+    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return null;
+  }
+}
+
+/** The package.json script a package manager's call runs, such as `npm test` or `yarn run lint`; null for any other call. A flag with a value before the script isn't read. */
+function scriptName(words: string[]): string | null {
+  const manager = /^(?:.*\/)?(npm|pnpm|yarn|bun)(?:\.(?:cmd|exe|ps1))?$/i.exec(words[0] ?? '')?.[1].toLowerCase();
+  if (manager === undefined) return null;
+  const [verb, name] = words.slice(1).filter(w => !/^-[^=]*$/.test(w));
+  if (/^run(?:-script)?$/.test(verb)) return name ?? null;
+  if (/npm$/.test(manager) && /^te?st$|^t$/.test(verb)) return 'test';
+  // pnpm and yarn run a script by its bare name; `bun test` is Bun's own runner.
+  return /^(?:pnpm|yarn)$/.test(manager) ? verb ?? null : null;
 }
 
 /** A command's words from its program on: wrappers off, forward slashes, and Node by its bare name. */
@@ -114,9 +140,14 @@ export function hook(input: any): { out: any } | null {
   const starts = heldStarts(found.commands);
   // On Windows a call may be either shell's, since Codex names both Bash: read as both there.
   const readings = call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true];
+  const startsHeld = (words: string[]) => starts.some(s => s.every((w, i) => words[i] === w));
   const held = readings.some(bash => segmentsOf(call.command, bash).some((tokens: string[]) => {
     const words = wordsOf(tokens);
-    return starts.some(s => s.every((w, i) => words[i] === w)) || runsNodeTest(words, call.cwd, found.root);
+    if (startsHeld(words) || runsNodeTest(words, call.cwd, found.root)) return true;
+    // One lookup: a script that calls another script isn't followed.
+    const name = scriptName(words);
+    const script = name === null ? null : scriptsFrom(call.cwd)?.[name];
+    return typeof script === 'string' && segmentsOf(script, true).some((step: string[]) => startsHeld(wordsOf(step)));
   }));
   if (!held || !existsSync(PROGRAM)) return null;
   const up = dockerAnswers();
