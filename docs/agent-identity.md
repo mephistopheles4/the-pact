@@ -397,9 +397,15 @@ Your own login and credentials stay on the machine, and these routes stay open:
   shell's string, and another spelling of a program. In Codex, a `-c` override
   or a profile on its own command line, read after `~/.codex/config.toml`.
 - **Git settings a Codex session inherits** in `GIT_CONFIG_COUNT` or
-  `GIT_CONFIG_PARAMETERS` aren't refused: the empty keys in Codex's table
-  replace them in its shells. That rests on Codex laying the table over what it
-  inherited, and on a restart after the apply.
+  `GIT_CONFIG_PARAMETERS` aren't refused: with the empty keys from Codex's
+  table, git in its shells reads none of them. That rests on Codex laying the
+  table over what it inherited, and on a restart after the apply: the guard
+  passes a session left open during it, which may still hold them. The numbered
+  `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>` variables stay in the shell,
+  where a command can print them, and the poster's scan doesn't check the values.
+- **Protective git settings another program adds** go too. Claude Desktop's
+  built-in terminal sets some, such as `safe.bareRepository=explicit`, and git
+  in the shells of a `claude` started there doesn't read them.
 - **`wsl gh` and `wsl git`** run with WSL's own login and git config.
 - **A proxy or an extra certificate authority** in the environment can read
   gh-app-auth's, gh's and git's traffic, tokens included.
@@ -417,8 +423,8 @@ under `Who counts as you`.
 ## Publishing to a Codex site
 
 The ChatGPT app gives Codex git settings that sign in to your Codex sites.
-With `agent-identity` on, a chat's shell doesn't get them, so `git push` to a
-Codex site from a chat finds no sign-in and fails. Publish from the app itself,
+With `agent-identity` on, git in a chat's shell reads none of them, so
+`git push` to a Codex site from a chat finds no sign-in and fails. Publish from the app itself,
 whose own git runs keep the settings.
 
 ## Turning it off

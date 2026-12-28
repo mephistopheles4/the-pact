@@ -1231,9 +1231,11 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   refused(at, 'claude', 'GIT_CONFIG_COUNT', { ...env, GIT_CONFIG_COUNT: '1' });
   refused(at, 'claude', 'GIT_CONFIG_PARAMETERS', { ...env, GIT_CONFIG_PARAMETERS: `'${DUMMY}'` });
   // PACT-507 C6: alone, GIT_CONFIG_SYSTEM is one no install clears; with more wrong, the install's step stays.
-  const SYSTEM_NEXT = /NEXT: GIT_CONFIG_SYSTEM came from the program that started this session or from the harness's own settings, and an install does not clear it\./;
+  const SYSTEM_NEXT = /NEXT: GIT_CONFIG_SYSTEM came from the program that started this session or from the harness's own settings, and an install does not clear it\. Stop and tell the owner; they take it out there and start a new session\./;
   for (const provider of ['claude', 'codex']) refused(at, provider, 'GIT_CONFIG_SYSTEM', { ...at.envOf(provider), GIT_CONFIG_SYSTEM: DUMMY }, SYSTEM_NEXT);
   refused(at, 'claude', 'GIT_CONFIG_SYSTEM', { ...env, GIT_CONFIG_SYSTEM: DUMMY, GH_TOKEN: DUMMY });
+  // Windows reads a variable's name in any letter case.
+  checkDeny(at.ask('ls', 'claude', { env: { ...env, git_config_system: DUMMY }, platform: 'win32' }), 'identity-state', 'GIT_CONFIG_SYSTEM in lower case on Windows');
   // The empty keys may be absent, as Windows drops an empty variable.
   const { GH_TOKEN: _t, GIT_ASKPASS: _a, GIT_CONFIG_COUNT: _c, GIT_CONFIG_PARAMETERS: _p, ...absent } = env;
   assert.equal(at.ask('ls', 'claude', { env: absent }), null);
