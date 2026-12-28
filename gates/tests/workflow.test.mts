@@ -855,13 +855,13 @@ const uncooled = (src: string): string[] => readYaml(src).updates
   .filter((u: any) => u.schedule?.interval !== 'weekly' || JSON.stringify(u.cooldown) !== JSON.stringify({ 'default-days': '7', ...(u.directory === '/pact/deps' ? { exclude: ['@mephistopheles4/athanor'] } : {}) })).map((u: any) => u['package-ecosystem']);
 const dependabot = () => readFileSync(join(REPO, '.github', 'dependabot.yml'), 'utf8');
 
-// PACT-479 C5, PACT-290 and PACT-489: the pact's own packages and the site's too, each set in one weekly pull request.
+// PACT-479 C5, PACT-290 and PACT-489: the pact's own packages and the site's too, each set in one weekly pull request, and athanor in one of its own.
 test("dependabot keeps the actions, the pact's packages and the site's current, holding a release back a week", () => {
   assert.deepEqual(uncooled(dependabot()), []);
   const { updates } = readYaml(dependabot());
   assert.deepEqual(updates.map((u: any) => [u['package-ecosystem'], u.directory, u['commit-message'].prefix, u.groups]), [
     ['github-actions', '/', 'chore(deps)', { 'codeql-action': { patterns: ['github/codeql-action/*'] } }],
-    ['npm', '/pact/deps', 'chore(deps)', { 'pact-deps': { patterns: ['*'] } }],
+    ['npm', '/pact/deps', 'chore(deps)', { 'pact-deps': { patterns: ['*'], 'exclude-patterns': ['@mephistopheles4/athanor'] } }],
     ['npm', '/site', 'chore(deps)', { site: { patterns: ['*'] } }],
   ]);
   // No other setting, such as an ignore rule or a limit of no pull requests, can quietly stop an entry.
