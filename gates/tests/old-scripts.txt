@@ -2,7 +2,6 @@
 # tracked .mjs, .cjs and .js outside site/. old-scripts.test.mts fails on one
 # that is not here and on a line whose script is gone, so the list shrinks as
 # scripts move to TypeScript. A new line needs its reason in the pull request.
-.claude/hooks/athanor-guard.mjs
 .github/scripts/check-pr-title.mjs
 bin/pact.mjs
 builder/parts.mjs

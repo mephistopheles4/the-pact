@@ -13,6 +13,6 @@
     "typeRoots": ["./gates/node_modules/@types"],
     "types": ["node"]
   },
-  "include": ["**/*.mjs", "**/*.ts", "**/*.mts", ".claude/hooks/*", ".github/scripts/*"],
+  "include": ["**/*.mjs", "**/*.ts", "**/*.mts", ".github/scripts/*"],
   "exclude": ["**/node_modules", "gates/tests/**/*.mjs", "gates/testlint/canary", "**/private", "site", "builder/scriptorium.mjs"]
 }

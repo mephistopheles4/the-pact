@@ -1,5 +1,7 @@
 # A hook holds local gate runs to athanor
 
+**Replaced on 2026-12-27 by the pact's own athanor hook** ([athanor.md](../athanor.md#the-reminder)). What follows is how this repo's copy worked.
+
 A PreToolUse hook refuses a host run of the gate's tests while `athanor --version` works, and says how to run them through athanor instead. It enforces [ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md).
 
 - **What it refuses:** `gates/tests/run.mjs` at `fast`, `full` or `changed`, and a `node --test` that names files under `gates/tests`.
@@ -33,3 +35,4 @@ A PreToolUse hook refuses a host run of the gate's tests while `athanor --versio
 - **2026-10-24.** #383, with the limits on the reason and the close read coming from the security pair's read at Test.
 - **PACT-146** wired Antigravity to the same script.
 - **2026-12-23.** PACT-403: the page adds `changed` and `node --test` to what is refused. It drops the host `full` run before an install, which [ADR 0141](0141-an-install-relies-on-ci-not-a-host-full-run.md) ended, and a push's wait for the security pair.
+- **2026-12-27.** PACT-497: this repo's copy is deleted, since the pact now installs a hook for every repo with athanor settings, Codex included. Two things go with it: the check on text typed into a running program in Antigravity, and any reminder on a machine without the athanor tool. `changed --list` on the host is now refused.
