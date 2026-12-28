@@ -175,8 +175,8 @@ export function compactLines(live, compact) {
   return out;
 }
 
-/** An older Claude Code ignores an event it doesn't know, so the dry run that adds the entry says which one it needs. */
-const BATCH_NOTE = "  NOTE: the PostToolBatch hook needs Claude Code 2.1.318 or later; an older one skips it and says nothing. `claude --version` shows yours. On an older one, update it, or the pact's hand-off and usage reminders come only with your prompts.";
+/** A Claude Code without the event never runs the entry, so the dry run that adds it says which one the pact needs. */
+const BATCH_NOTE = "  NOTE: the PostToolBatch hook needs Claude Code 2.1.318 or later, as the pact does; one before 2.1.118 never runs it. `claude --version` shows yours; update an older one.";
 
 /**
  * The dry run's lines for the hook entries: each pact hook event added, updated

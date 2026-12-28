@@ -124,6 +124,7 @@ test('PACT-361: an install over the two old entries leaves one, in place, beside
   passed(dry);
   assert.match(dry.stdout, /^Drift: 0$/m);
   for (const e of EVENTS) assert.match(dry.stdout, new RegExp(`^ {2}hook ${e}: updated$`, 'm'), dry.out);
+  // PACT-509 C5
   assert.doesNotMatch(dry.stdout, /PostToolBatch hook needs/, 'the entry was there already');
   passed(await applyBoundInProcess(repo, h));
   for (const e of EVENTS) assert.deepEqual(live(h).hooks[e], [pactGroup(h, 400000, e, ['75', 'off']), mine], e);
@@ -140,7 +141,7 @@ test('PACT-361: an install over the two old entries leaves one, in place, beside
   }
 });
 
-// PACT-509: the entry that ran after each tool call moves to the event that runs once per group of them.
+// PACT-509 C2, C5
 test('PACT-509: an install over a PostToolUse entry moves it to PostToolBatch, leaves the owner\'s PostToolUse hook, and names the Claude Code it needs', async t => {
   const repo = sharedRepo();
   const h = home(t);
@@ -148,7 +149,7 @@ test('PACT-509: an install over a PostToolUse entry moves it to PostToolBatch, l
   const mine = { hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] };
   const doc = live(h);
   const { PostToolBatch: [entry], ...rest } = doc.hooks;
-  doc.hooks = { ...rest, PostToolUse: [entry, mine] };
+  doc.hooks = { ...rest, PostToolUse: [entry, ...oldGroups(h, 400000, 'UserPromptSubmit'), mine] };
   writeLive(h, doc);
   const recPath = join(h, '.pact', 'install.json');
   writeFileSync(recPath, readFileSync(recPath, 'utf8').replaceAll('"hooks.PostToolBatch"', '"hooks.PostToolUse"'));
@@ -157,7 +158,7 @@ test('PACT-509: an install over a PostToolUse entry moves it to PostToolBatch, l
   assert.match(dry.stdout, /^Drift: 0$/m);
   assert.match(dry.stdout, /^ {2}hook PostToolBatch: added$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PostToolUse: removed$/m, dry.out);
-  assert.match(dry.stdout, /^ {2}NOTE: the PostToolBatch hook needs Claude Code 2\.1\.318 or later; an older one skips it and says nothing\./m, dry.out);
+  assert.match(dry.stdout, /^ {2}NOTE: the PostToolBatch hook needs Claude Code 2\.1\.318/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
   assert.deepEqual(live(h).hooks.PostToolBatch, [entry]);
   assert.deepEqual(live(h).hooks.PostToolUse, [mine]);

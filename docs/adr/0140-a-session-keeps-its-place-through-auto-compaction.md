@@ -7,7 +7,7 @@ What the file holds is in ADRs [0193](0193-the-hand-off-keeps-the-owners-standin
 ## The decision
 
 - **The settings overlay carries a hooks block.** `hooks` is not a banned key in seam A or the install. The allow-list holds the pact's block exactly, tokens included, and nothing checks a hook command's shape beyond that.
-- **The nudge comes only while the file is out of date:** missing, over 8 KB, or unchanged while the context grew by 20,000 tokens. The hook runs before the model's next request, once after each group of tool calls in Claude Code and after each tool call in Codex, so it sees a write at once and notes the context's size then. The whole text comes once per context, then a short one.
+- **The nudge comes only while the file is out of date:** missing, over 8 KB, or unchanged while the context grew by 20,000 tokens. The hook runs before the model's next request, so it sees a write at once and notes the context's size then. The whole text comes once per context, then a short one.
 - **Claude Code gets one early nudge per context,** near the size from which it compacts an idle session, when the file is out of date. The hook reads that size from Claude Code's variable, and from its variables and settings whether idle compaction is on. Codex documents no idle compaction and none is known in Antigravity.
 - **The pact's hooks merge by entry, and leave every other hook alone.** The pact's own entry is updated in place, a missing one is added after the event's others, and a second copy is taken out. Off removes only what the pact added. The dry run warns of a hook the pact did not install, and lists each pact event it adds, updates or removes.
 - **In Claude Code the hook runs once per group of tool calls,** on `PostToolBatch`, which Claude Code has had since 2.1.118; the pact needs 2.1.318. Codex has no such event: its `PreModelRequest` can't add context, so it keeps `PostToolUse`.
@@ -24,7 +24,7 @@ The nudge first came on every prompt past the line, so a session that had just u
 
 Claude Code compacts a session left idle for about an hour once it holds 200,000 tokens, under the default line of 320,000, so a session could lose its place without ever being asked.
 
-On `PostToolUse`, calls made together each started the hook at the same moment, before any had written that it had asked. A group of four calls past the line put the whole text into context four times. One run per group asks once.
+On `PostToolUse`, calls made together each started the hook at the same moment, before any had written that it had asked. In one run, a group of four calls past the line put the whole text into context four times. One run per group asks once.
 
 ## What it costs
 

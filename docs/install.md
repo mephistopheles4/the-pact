@@ -1181,10 +1181,11 @@ floor).
   - *Claude Code (`~/.claude/settings.json`):* five hook entries on
     `PostToolBatch`, `UserPromptSubmit`, `Stop`, `PreCompact` and `SessionStart`
     (matcher `compact`). `PostToolBatch` runs once after each group of tool calls
-    the model makes together, before its next request. A Claude Code without that
-    event ignores the entry and says nothing, so the dry run that adds it names
-    the version it needs. Each starts `~/.pact/hooks/run.mjs`, which runs this
-    hook and [the usage hook](#the-usage-hook) in one process; the entry carries
+    the model makes together, before its next request. A Claude Code from
+    before 2.1.118 has no such event and never runs the entry, so the dry run
+    that adds it names the version the pact needs. Each entry starts
+    `~/.pact/hooks/run.mjs`, which runs this hook and
+    [the usage hook](#the-usage-hook) in one process; the entry carries
     the arguments of the hooks that are on, `--handoff` and the window for this
     one. When both have something to say, the session gets one message with both
     texts. They share the entry's 15-second limit.

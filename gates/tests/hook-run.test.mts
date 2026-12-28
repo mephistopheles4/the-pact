@@ -40,7 +40,7 @@ const context = r => JSON.parse(r.out).hookSpecificOutput;
 const QUIET = { code: 0, out: '', err: '' };
 
 test('PACT-361 C4: with both hooks past their lines, one JSON object holds both of today\'s texts, the hand-off\'s first', t => {
-  for (const event of ['PostToolBatch', 'UserPromptSubmit']) {
+  for (const event of ['PostToolBatch', 'PostToolUse', 'UserPromptSubmit']) {
     const ctx = setup(t);
     const both = start(ctx, 'run.mjs', [...HANDOFF, ...USAGE], event);
     assert.equal(both.code, 0, both.err);

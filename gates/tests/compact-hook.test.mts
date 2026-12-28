@@ -98,7 +98,7 @@ test('#482 C6: the env var\'s window is read first, then the argument', t => {
   assert.equal(run(setup(t, 340000), BATCH, { window: 'x' }).out, '', 'no window at all does nothing, past any default line');
 });
 
-test('#482 C6: past the line a turn with a prompt and two tool calls gets exactly one nudge; a turn with no prompt gets one on its first tool call; after Stop the next turn gets one again', t => {
+test('#482 C6: past the line a turn with a prompt and two groups of tool calls gets exactly one nudge; a turn with no prompt gets one on its first group; after Stop the next turn gets one again', t => {
   const ctx = setup(t, 340000);
   const seq = [UPS, BATCH, BATCH, STOP, BATCH, BATCH, STOP, UPS, BATCH, UPS];
   const nudges = seq.map(e => (run(ctx, e).out ? 1 : 0));
