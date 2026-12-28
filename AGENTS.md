@@ -132,9 +132,9 @@ This section covers installing the pact itself, not other packages or tools.
   `NEXT` tables; `guard.test.mts` and `athanor-hook.test.mts` hold the
   hooks'.
 - **This repo has no session hooks of its own,** and
-  `gates/tests/repo-hooks.test.mts` fails if git tracks one. A file at
-  `.claude/settings.json`, `.claude/hooks/` or `.agents/` would run in every
-  session opened here, before the permission check, from the next shell call.
+  `gates/tests/repo-hooks.test.mts` fails if git tracks anything in `.claude/`,
+  `.agents/` or `.codex/`. A hook there would run in every session opened here,
+  before the permission check, from the next shell call.
   Read a change that adds one closely, as for the gate's code. Settings you save
   from Claude Code for this repo go to local scope, `.claude/settings.local.json`,
   never to `.claude/settings.json`.
@@ -147,7 +147,7 @@ This section covers installing the pact itself, not other packages or tools.
   `gates/tests/old-scripts.txt`,
   `.markdownlint-cli2.jsonc`,
   the gate's code (the rest of `gates/` but its tests),
-  `.agents/`, `.claude/settings.json`, `.claude/hooks/`,
+  `.agents/`, `.claude/`, `.codex/`,
   `docs/agents/issue-tracker.md` (whose text counts),
   `docs/agents/agent-apps.md`, `gates/tests/workflow.test.mts`, `.github/`,
   `tsconfig.json`.

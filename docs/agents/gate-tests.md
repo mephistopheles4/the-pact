@@ -166,18 +166,22 @@ runs only, never a host run of `gates/tests/run.mjs`.
 The pact's own hook reminds sessions here, on a machine where the `athanor` tool
 is ticked and installed: [The reminder](../athanor.md#the-reminder). This repo
 has none of its own, and `gates/tests/repo-hooks.test.mts` fails if git tracks
-one.
+anything in `.claude/`, `.agents/` or `.codex/`.
 
 - **What it refuses here:** a run on the host of a command in
   [`athanor.json`](../../athanor.json), which is `fast`, `full` or `changed`,
   with any flags after it, and a `node --test` that names a file, a folder or a
   glob in the repo. `node gates/tests/run.mjs changed --list` is refused too:
   use `athanor run changed "--" --list`.
+- **What gets past it:** it matches a command as `athanor.json` writes it, so
+  another spelling of the path, or a flag before the tier, goes ahead. So does a
+  run inside a script or `bash -c`.
 - **Without it,** where the box isn't ticked, in CI and in cloud sessions,
   nothing reminds you. The commands above hold all the same.
 - **The fallback:** ` # host-fallback: <why>` at the end of the command, or
   `--host-fallback='<reason>'` on `fast` and `full`, which the runner also prints
-  and `--record` keeps. Use it when athanor can't run: no Docker, a copy older than
+  and `--record` keeps. Never use it on `changed`: run
+  `fast` instead. Use it when athanor can't run: no Docker, a copy older than
   0.2.0, or a run that ends 125. Give a short reason in your own plain
   words, with no path, token or pasted error text, and say in your report that
   you used it.

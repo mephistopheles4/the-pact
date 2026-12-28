@@ -81,8 +81,8 @@ or runs a PR:
 - **Checking out a PR counts as running it.** A checked-out folder can carry
   `.claude/settings.json` hooks, `.agents/` workspace hooks, a `CLAUDE.md` and
   an `.mcp.json`, which a session started there loads. This repo
-  tracks no hooks of its own, and one that a pull request adds at
-  `.claude/settings.json`, `.claude/hooks/` or `.agents/` needs no new session:
+  tracks no hooks of its own, and one that a pull request adds in
+  `.claude/`, `.agents/` or `.codex/` needs no new session:
   a checkout, pull, merge or rebase that brings it in takes effect on the next
   shell or tool call of every session open in that folder. Read outsiders' code as text only (`gh pr diff`).
 - **The one exception needs all five of these:**
