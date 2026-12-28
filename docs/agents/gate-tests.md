@@ -165,8 +165,7 @@ runs only, never a host run of `gates/tests/run.mjs`.
 
 The pact's own hook reminds sessions here, on a machine where the `athanor` tool
 is ticked and installed: [The reminder](../athanor.md#the-reminder). This repo
-has none of its own, and `gates/tests/repo-hooks.test.mts` fails if git tracks
-anything in `.claude/`, `.agents/` or `.codex/`.
+has none of its own.
 
 - **What it refuses here:** a run on the host of a command in
   [`athanor.json`](../../athanor.json), which is `fast`, `full` or `changed`,
