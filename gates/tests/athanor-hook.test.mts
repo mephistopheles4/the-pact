@@ -121,7 +121,7 @@ test('each step of an sh -c command that runs a script is held, and the helpers 
 // PACT-508: a package manager's call is read as the script it runs, looked up once in the nearest package.json.
 test('a package.json script that starts an athanor command is held however it is called, and any other goes ahead', t => {
   const scripts = {
-    test: 'node tools/run.mjs fast', types: 'tsc && node tools/run.mjs fast', list: 'node tools/run.mjs --list', again: 'npm test', toString: 1,
+    test: 'node tools/run.mjs fast', types: 'tsc && CI=1 node tools/run.mjs fast', list: 'node tools/run.mjs --list', again: 'npm test', toString: 1,
   };
   const pkg = (s: any) => JSON.stringify({ scripts: s });
   const dir = repo(t, {
@@ -129,12 +129,12 @@ test('a package.json script that starts an athanor command is held however it is
     'bare/package.json': '{}', 'odd/package.json': pkg('node tools/run.mjs fast'), 'big/package.json': pkg(scripts).padEnd(64 * 1024 + 1),
   });
   const held = [
-    'npm test', 'npm t', 'npm tst', 'npm run test', 'npm run-script test', 'npm run types', 'npm -s test', 'npm run --silent test', 'npm test -- --list', 'npm.cmd test',
+    'npm test', 'npm t', 'npm tst', 'npm run test', 'npm run-script test', 'npm run types', 'npm -s test', 'npm run --silent test', 'npm test -- --list', 'npm test -- -w', 'npm.cmd test',
     'pnpm test', 'pnpm t', 'pnpm run test', 'pnpm types', 'yarn test', 'yarn run test', 'yarn types', 'bun run test', 'CI=1 npm test', 'git status && npm test',
   ];
   const free = [
-    'npm run list', 'npm run again', 'npm run none', 'npm run toString', 'npm run valueOf', 'npm run', 'npm', 'npm install', 'npm types', 'npm --prefix web test', 'npm --prefix=web test',
-    'yarn t', 'yarn install', 'pnpm install', 'bun test', 'echo npm test', 'npm test # host-fallback: athanor ends 125',
+    'npm run list', 'npm run again', 'npm run none', 'npm run toString', 'npm run valueOf', 'npm run', 'npm', 'npm types', 'npm --prefix web test', 'npm test --prefix=web', 'npm test -w web', 'npm run test --workspaces', 'pnpm -r test',
+    'yarn t', 'bun test', 'echo npm test', 'npm test # host-fallback: athanor ends 125',
   ];
   beside(docker(t, 'answers'), () => {
     for (const c of held) assert.ok(refused(hook(claude(c, dir))), c);
@@ -146,7 +146,9 @@ test('a package.json script that starts an athanor command is held however it is
     const broken = repo(t, { 'athanor.json': SETTINGS, 'package.json': '{' });
     assert.equal(hook(claude('npm test', broken)), null, 'a package.json that is not JSON');
     assert.ok(refused(hook(claude('npm test; node tools/run.mjs fast', broken))), 'and it hides no other step');
-    assert.equal(hook(claude('npm test', repo(t))), null, 'no package.json');
+    mkdirSync(join(dir, 'inner', '.git'), { recursive: true });
+    writeFileSync(join(dir, 'inner', 'athanor.json'), SETTINGS);
+    assert.equal(hook(claude('npm test', join(dir, 'inner'))), null, 'a repo with no package.json, inside one that has it');
     assert.ok(refused(hook(claude('npm test', repo(t, { 'package.json': JSON.stringify({ athanor: { commands: COMMANDS }, scripts }) })))), 'settings and scripts in one package.json');
   });
 });

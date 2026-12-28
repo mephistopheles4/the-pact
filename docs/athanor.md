@@ -72,6 +72,8 @@ It says nothing about any other call.
   does `node --test` on a file named from a folder the same command changed to.
 - **It matches a command as the settings write it,** arguments included. The same
   script with fewer or other arguments goes ahead.
+- **A flag that names another package,** such as `npm test -w web`, lets the call
+  go ahead.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
   in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
   repo has the same command.

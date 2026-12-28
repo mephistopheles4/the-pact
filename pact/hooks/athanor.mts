@@ -59,10 +59,14 @@ function scriptsFrom(from: string): any {
   }
 }
 
-/** The package.json script a package manager's call runs, such as `npm test` or `yarn run lint`; null for any other call. A flag with a value before the script isn't read. */
+// A flag that runs the script of another package.
+const ELSEWHERE = /^(?:-[CFrw]|-ws|--(?:cwd|dir|filter|prefix|recursive|workspaces?)(?:=.*)?)$/;
+
+/** The package.json script a package manager's call runs, such as `npm test` or `yarn run lint`; null for any other call, or one aimed at another package. A flag with a value before the script isn't read. */
 function scriptName(words: string[]): string | null {
   const manager = /^(?:.*\/)?(npm|pnpm|yarn|bun)(?:\.(?:cmd|exe|ps1))?$/i.exec(words[0] ?? '')?.[1].toLowerCase();
-  if (manager === undefined) return null;
+  const own = words.includes('--') ? words.slice(0, words.indexOf('--')) : words;
+  if (manager === undefined || own.some(w => ELSEWHERE.test(w))) return null;
   const [verb, name] = words.slice(1).filter(w => !/^-[^=]*$/.test(w));
   if (/^run(?:-script)?$/.test(verb)) return name ?? null;
   if (/npm$/.test(manager) && /^te?st$|^t$/.test(verb)) return 'test';
