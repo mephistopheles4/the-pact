@@ -77,7 +77,7 @@
         ".claude/settings.json: statusLine.type: string"
       ] },
       "allow-rules": { "status": "missing", "claim": "Not needed: the pact turns on no sandbox in Claude Code for a rule to let a command out of, and auto mode decides the rest.", "issue": "PACT-421" },
-      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, in the default permission mode. No live GitHub call was made.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
+      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, in the default permission mode: the ten keys the install wrote then: GIT_CONFIG_GLOBAL, GIT_TERMINAL_PROMPT, GCM_INTERACTIVE, GIT_ASKPASS, GH_CONFIG_DIR, the four token keys and GH_APP_AUTH_CONFIG. GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS came later and wait for the try in the real app (PACT-507, S8). No live GitHub call was made.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
         ".claude/settings.json: env.<name>: string"
       ] },
       "auto-mode": { "status": "checked", "claim": "A session started in auto mode with no question about it, the other first-start questions being answered beforehand. What skipAutoPermissionPrompt changes was not seen. Auto mode's safety check needs a real sign-in and did not run.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
@@ -171,7 +171,7 @@
         ".codex/rules/pact-identity.rules: host_executable(name, paths)",
         ".codex/rules/pact-identity.rules: prefix_rule(decision, justification, match, not_match, pattern)"
       ] },
-      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, and the shell loaded no profile. A live GitHub call was not made.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
+      "github-app": { "status": "checked", "claim": "Every variable reached the shell as written, over tokens the parent held, and the shell loaded no profile: the ten keys the install wrote then: GIT_CONFIG_GLOBAL, GIT_TERMINAL_PROMPT, GCM_INTERACTIVE, GIT_ASKPASS, GH_CONFIG_DIR, the four token keys and GH_APP_AUTH_CONFIG. GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS came later: on 2026-12-28 codex-cli 0.180.0-alpha.5.1 on Linux laid both, empty, over values the parent held (docs/log/2026-12-28-the-install-blanks-other-programs-git-settings.md), and the desktop app waits for its try (PACT-507, S8). A live GitHub call was not made.", "date": "2026-12-24", "version": "codex-cli 0.173.0", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-codex-takes-the-pacts-parts.md", "form": [
         ".codex/config.toml: allow_login_shell: boolean",
         ".codex/config.toml: shell_environment_policy.set.<name>: string"
       ] },

@@ -1229,8 +1229,13 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   refused(at, 'claude', 'GCM_INTERACTIVE', { ...env, GCM_INTERACTIVE: DUMMY });
   refused(at, 'claude', 'a GH_APP_ key besides GH_APP_AUTH_CONFIG', { ...env, GH_APP_OTHER_KEY: DUMMY });
   refused(at, 'claude', 'GIT_CONFIG_COUNT', { ...env, GIT_CONFIG_COUNT: '1' });
+  refused(at, 'claude', 'GIT_CONFIG_PARAMETERS', { ...env, GIT_CONFIG_PARAMETERS: `'${DUMMY}'` });
+  // PACT-507 C6: alone, GIT_CONFIG_SYSTEM is one no install clears; with more wrong, the install's step stays.
+  const SYSTEM_NEXT = /NEXT: GIT_CONFIG_SYSTEM came from the program that started this session or from the harness's own settings, and an install does not clear it\./;
+  for (const provider of ['claude', 'codex']) refused(at, provider, 'GIT_CONFIG_SYSTEM', { ...at.envOf(provider), GIT_CONFIG_SYSTEM: DUMMY }, SYSTEM_NEXT);
+  refused(at, 'claude', 'GIT_CONFIG_SYSTEM', { ...env, GIT_CONFIG_SYSTEM: DUMMY, GH_TOKEN: DUMMY });
   // The empty keys may be absent, as Windows drops an empty variable.
-  const { GH_TOKEN: _t, GIT_ASKPASS: _a, ...absent } = env;
+  const { GH_TOKEN: _t, GIT_ASKPASS: _a, GIT_CONFIG_COUNT: _c, GIT_CONFIG_PARAMETERS: _p, ...absent } = env;
   assert.equal(at.ask('ls', 'claude', { env: absent }), null);
   // The files, each family once: the gitconfig missing, a link, its pact part changed, a section below its marker the
   // install refuses; the config one byte off; the record and the placeholder login.
@@ -1276,7 +1281,7 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   // Codex: its config file's table, not its hook's environment, which holds none of the keys.
   const toml = set => writeFileSync(at.codexConfig, at.toml(set));
   const without = k => new Map([...at.codexSet].filter(([key]) => key !== k));
-  for (const [set, name] of [[without('GIT_CONFIG_GLOBAL'), 'GIT_CONFIG_GLOBAL'], [new Map([...at.codexSet, ['GH_APP_AUTH_CONFIG', DUMMY]]), 'GH_APP_AUTH_CONFIG'], [new Map([...at.codexSet, ['GH_TOKEN', DUMMY]]), 'GH_TOKEN'], [new Map([...at.codexSet, ['GIT_CONFIG_COUNT', '1']]), 'GIT_CONFIG_COUNT'], [new Map([...at.codexSet, ['GH_APP_OTHER_KEY', DUMMY]]), 'a GH_APP_ key besides GH_APP_AUTH_CONFIG']]) {
+  for (const [set, name] of [[without('GIT_CONFIG_GLOBAL'), 'GIT_CONFIG_GLOBAL'], [new Map([...at.codexSet, ['GH_APP_AUTH_CONFIG', DUMMY]]), 'GH_APP_AUTH_CONFIG'], [new Map([...at.codexSet, ['GH_TOKEN', DUMMY]]), 'GH_TOKEN'], [new Map([...at.codexSet, ['GIT_CONFIG_COUNT', '1']]), 'GIT_CONFIG_COUNT'], [new Map([...at.codexSet, ['GIT_CONFIG_PARAMETERS', `'${DUMMY}'`]]), 'GIT_CONFIG_PARAMETERS'], [without('GIT_CONFIG_COUNT'), 'GIT_CONFIG_COUNT'], [without('GIT_CONFIG_PARAMETERS'), 'GIT_CONFIG_PARAMETERS'], [new Map([...at.codexSet, ['GH_APP_OTHER_KEY', DUMMY]]), 'a GH_APP_ key besides GH_APP_AUTH_CONFIG']]) {
     toml(set);
     refused(at, 'codex', name);
   }
@@ -1288,7 +1293,9 @@ test('PACT-287 claim 18: before any call in Claude Code and Codex, a lost key or
   refused(at, 'codex', 'config.toml');
   toml(at.codexSet);
   assert.equal(at.ask('ls', 'codex'), null);
-  refused(at, 'codex', 'GIT_CONFIG_PARAMETERS', { ...at.envOf('codex'), GIT_CONFIG_PARAMETERS: `'${DUMMY}'` });
+  // PACT-507 C1: git settings Codex was started with pass, since its table lays the empty keys over them in the shell.
+  const appSettings = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.https://sites.example/backend-api/codex/sites/git/.helper', GIT_CONFIG_VALUE_0: DUMMY };
+  for (const inherited of [appSettings, { GIT_CONFIG_PARAMETERS: `'${DUMMY}'` }]) assert.equal(at.ask('ls', 'codex', { env: { ...at.envOf('codex'), ...inherited } }), null, Object.keys(inherited)[0]);
   swap('gh-app-auth/codex.yml', `${keep('gh-app-auth/codex.yml')}x`, 'gh-app-auth/codex.yml', 'codex');
   // A project config file between the call's folder and its repository's root that names the shell's environment or
   // the login shell, or one that can't be read; and a call with no folder.
@@ -1344,8 +1351,8 @@ test('PACT-315 claims 2, 6, 7, 19: the guard reads escaped keys, multi-line stri
   writeFileSync(at.codexConfig, `﻿${body}`);
   assert.equal(at.ask('ls', 'codex'), null, 'a byte-order mark');
   // Claim 2: an escaped key is the key it spells, so a key the guard refuses only when present is read under it.
-  writeFileSync(at.codexConfig, body.replace('GH_TOKEN = ""', 'GH_TOKEN = ""\n"GIT_CONFIG\\u005FCOUNT" = "1"'));
-  lost('GIT_CONFIG_COUNT', 'an escaped key');
+  writeFileSync(at.codexConfig, body.replace('GH_TOKEN = ""', 'GH_TOKEN = ""\n"GIT_CONFIG\\u005FSYSTEM" = "x"'));
+  lost('GIT_CONFIG_SYSTEM', 'an escaped key');
   // A """ string holding a fake table is a string: the file is read, and its real table holds.
   writeFileSync(at.codexConfig, `${body}notes = """\n[shell_environment_policy.set]\nGH_TOKEN = "${DUMMY}"\n"""\n`);
   assert.equal(at.ask('ls', 'codex'), null, 'a multi-line string holding a fake table');

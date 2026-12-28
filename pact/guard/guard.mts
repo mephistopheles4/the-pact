@@ -2179,8 +2179,8 @@ function recordedFor(pactDir, provider) {
 
 /** The token keys, each of which the install sets empty. */
 const TOKEN_KEYS = Object.freeze(['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
-/** The keys the install leaves unset, which would bring in config git reads. */
-const UNSET_GIT_KEYS = Object.freeze(['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM']);
+/** The key the install leaves unset, which would bring in config git reads. */
+const UNSET_GIT_KEY = 'GIT_CONFIG_SYSTEM';
 const OTHER_APP_KEYS = 'a GH_APP_ key besides GH_APP_AUTH_CONFIG';
 const isOtherAppKey = (k: string) => /^GH_APP_/i.test(k) && k.toUpperCase() !== 'GH_APP_AUTH_CONFIG';
 
@@ -2197,6 +2197,8 @@ function wantedEnv(pactDir: string, provider: string, isWin: boolean): [string, 
     ['GIT_TERMINAL_PROMPT', exact('0')],
     ['GCM_INTERACTIVE', exact('never')],
     ['GIT_ASKPASS', empty],
+    ['GIT_CONFIG_COUNT', empty],
+    ['GIT_CONFIG_PARAMETERS', empty],
     ['GH_CONFIG_DIR', path(`${pactDir}/gh-config`)],
     ...TOKEN_KEYS.map(k => ([k, empty] as [string, (v: string | undefined) => boolean])),
     ['GH_APP_AUTH_CONFIG', path(`${pactDir}/gh-app-auth/${provider}.yml`)],
@@ -2317,7 +2319,7 @@ function codexPolicy(home: string) {
 /**
  * What differs from the agent identity the install wrote for a provider (PACT-287 S3.D11), by name, never a value: []
  * when nothing does. Claude Code's environment is the hook's own; Codex's is its config file's, which its shells get.
- * In both: the env keys as written, no other GH_APP_ key, none of the keys that bring in config, the placeholder
+ * In both: the env keys as written, no other GH_APP_ key, no GIT_CONFIG_SYSTEM, the placeholder
  * login alone in the gh config folder, the agent gitconfig a regular file whose pact part has the recorded sha256 and
  * whose owner lines pass the install's rule, and the provider's gh-app-auth config as recorded. Codex's also: no
  * project config file between the call's folder and its repository's root that sets the shell's environment. In
@@ -2346,7 +2348,7 @@ function identityStateLost({ provider, pactDir, env, isWin, cwd }: { provider: s
     if (getEnvVar(env, 'GH_APP_AUTH_CONFIG', isWin)) lost.push('GH_APP_AUTH_CONFIG');
     return lost;
   }
-  for (const k of UNSET_GIT_KEYS) if (keys.some(e => (isWin ? e.toUpperCase() === k : e === k))) lost.push(k);
+  if (keys.some(e => (isWin ? e.toUpperCase() : e) === UNSET_GIT_KEY)) lost.push(UNSET_GIT_KEY);
   const ghConfig = `${pactDir}/gh-config`;
   if (!ghConfigHoldsHostsOnly(ghConfig) || !ghHostsIntact(ghConfig)) lost.push('gh-config/hosts.yml');
   const wanted = wantedEnv(pactDir, provider, isWin);
@@ -2361,7 +2363,7 @@ function identityStateLost({ provider, pactDir, env, isWin, cwd }: { provider: s
     const v = policy.set.get(k);
     if (typeof v !== 'string' || !ok(v)) lost.push(k);
   }
-  for (const [k, v] of policy.set) if ((UNSET_GIT_KEYS.includes(k) || isOtherAppKey(k)) && v !== '') lost.push(isOtherAppKey(k) ? OTHER_APP_KEYS : k);
+  for (const [k, v] of policy.set) if ((k === UNSET_GIT_KEY || isOtherAppKey(k)) && v !== '') lost.push(isOtherAppKey(k) ? OTHER_APP_KEYS : k);
   if (policy.login !== false) lost.push('allow_login_shell');
   if (policy.includesUnread || (policy.includes.length > 0 && wanted.some(([k]) => !policy.includes.some(p => envGlob(p, k))))) lost.push('include_only');
   if (projectPolicySet(cwd, home)) lost.push(PROJECT_CODEX_CONFIG);
@@ -2410,6 +2412,10 @@ function projectPolicySet(cwd: string | undefined, home: string) {
 const STATE_NEXT = "NEXT: stop and tell the owner; they run the install's dry run and then its apply in their own terminal, and restart this session.";
 /** For Antigravity's one lost name an install can't mend: it sets no GH_APP_AUTH_CONFIG there, so another app's session passed it on. */
 const INHERITED_NEXT = 'NEXT: GH_APP_AUTH_CONFIG came from the program that started this session, and an install cannot clear it. Stop and tell the owner; they start Antigravity on its own, not from another app, or that app starts it with the variable cleared, in a Bash shell: env -u GH_APP_AUTH_CONFIG agy <args>.';
+/** For GIT_CONFIG_SYSTEM alone, which no install writes or clears (PACT-507). */
+const SYSTEM_NEXT = "NEXT: GIT_CONFIG_SYSTEM came from the program that started this session or from the harness's own settings, and an install does not clear it. Stop and tell the owner; they take it out there and start a new session.";
+/** The NEXT: line for what is lost: a key lost alone that no install can mend has its own. */
+const stateNext = (lost: string[], provider: string) => (provider === 'antigravity' && lost.join() === 'GH_APP_AUTH_CONFIG' ? INHERITED_NEXT : lost.join() === UNSET_GIT_KEY ? SYSTEM_NEXT : STATE_NEXT);
 const stateReason = (lost: string[], provider: string, next = STATE_NEXT) => `The pact's guard blocks this call: ${HARNESS_NAMES[provider as 'claude']}'s agent identity is not as the install wrote it (${lost.join(', ')}). ${next}`;
 
 // ------------------------------------------------------------ rule table parsing
@@ -2829,7 +2835,7 @@ export function answerCall({ command, provider, env = process.env, tableFile = T
       if (!(e instanceof TomlMissing)) throw e;
       return { decision: 'deny', id: 'identity-state', reason: stateReason(['config.toml'], provider, e.next) };
     }
-    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider, provider === 'antigravity' && lost.join() === 'GH_APP_AUTH_CONFIG' ? INHERITED_NEXT : STATE_NEXT) };
+    if (lost.length > 0) return { decision: 'deny', id: 'identity-state', reason: stateReason(lost, provider, stateNext(lost, provider)) };
   }
   if (identityDeny) return identityDeny;
   if (sawChainedTool && agModes.some(m => m.hasAnySeparator || m.hasRawNewline || m.hasEnclosingOrPipeOrBg || m.segments.length > 1)) {

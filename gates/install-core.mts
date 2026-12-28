@@ -726,7 +726,7 @@ export function builtParts(h, tables = TOOL_TABLES) {
 /** The gh environment's env keys (PACT-186 S2.5): the placeholder gh config folder and the four token keys, set empty. */
 export const GH_ENV_KEYS = Object.freeze(['GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']);
 /** The env keys the switch owns in settings.json and Codex's set table: set while it is on, recorded, and removed only while still as recorded. */
-export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
+export const IDENTITY_ENV_KEYS = Object.freeze(['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', ...GH_ENV_KEYS, 'GH_APP_AUTH_CONFIG']);
 /** The keys an older install set and the switch no longer does: read from the record, and dropped on the next apply while still as recorded. */
 export const IDENTITY_ENV_RETIRED = Object.freeze(['PACT_GH_PROVIDER', 'PATH']);
 export const IDENTITY_ENV_KNOWN = Object.freeze([...IDENTITY_ENV_KEYS, ...IDENTITY_ENV_RETIRED]);

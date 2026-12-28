@@ -124,7 +124,7 @@ test('PACT-287 claim 4: a rewrite of a github.com address in a file the global c
 });
 
 test('PACT-287 claim 5: each harness environment holds exactly the switch\'s keys, with no PATH and no provider key; a stray gh-app-auth key in Codex\'s refuses by name', () => {
-  const want = ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_APP_AUTH_CONFIG'];
+  const want = ['GIT_CONFIG_GLOBAL', 'GIT_TERMINAL_PROMPT', 'GCM_INTERACTIVE', 'GIT_ASKPASS', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GH_CONFIG_DIR', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GH_APP_AUTH_CONFIG'];
   for (const p of ['claude', 'codex']) {
     const env = core.identityEnvWanted('/h', p);
     assert.deepEqual([...env.keys()], want);
@@ -132,7 +132,7 @@ test('PACT-287 claim 5: each harness environment holds exactly the switch\'s key
     assert.equal(env.get('GH_APP_AUTH_CONFIG'), `/h/.pact/gh-app-auth/${p}.yml`);
     assert.equal(env.get('GCM_INTERACTIVE'), 'never');
     assert.equal(env.get('GIT_ASKPASS'), '');
-    for (const k of ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(env.get(k), '');
+    for (const k of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']) assert.equal(env.get(k), '');
   }
   assert.equal(core.ghAppAuthConfigPath('/h', 'antigravity'), '/h/.config/gh/extensions/gh-app-auth/config.yml');
   assert.deepEqual(core.strayAppKeys(['GH_APP_AUTH_CONFIG', 'GH_APP_TEST_KEY', 'gh_app_auth_config', 'GH_TOKEN']), ['GH_APP_TEST_KEY', 'gh_app_auth_config']);
@@ -162,6 +162,34 @@ test('PACT-287 claim 5: under the agent environment, an askpass program the owne
   // Bad case: without the key, the owner's program runs.
   fill({});
   assert.equal(existsSync(join(home, 'ran')), true);
+});
+
+test('PACT-507 C4: git settings another program put in the environment, through either variable, reach git no more once the install\'s keys are laid over them', { skip: realGit === null && 'no git on PATH' }, t => {
+  const home = tempDir(t, 'pact-id-foreign-');
+  const binary = join(home, 'bin', WIN ? 'gh-app-auth.exe' : 'gh-app-auth');
+  const wanted = core.identityEnvWanted(home, 'codex');
+  const cfg = String(wanted.get('GIT_CONFIG_GLOBAL'));
+  mkdirSync(dirname(cfg), { recursive: true });
+  writeFileSync(cfg, core.identityGitconfigText({ userHome: home, binary, app: APP, xdg: false }));
+  const HELPER = 'credential.https://github.com.helper';
+  const foreign = {
+    GIT_CONFIG_COUNT: { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: HELPER, GIT_CONFIG_VALUE_0: 'foreign', GIT_CONFIG_KEY_1: 'user.email', GIT_CONFIG_VALUE_1: 'foreign@example.invalid' },
+    GIT_CONFIG_PARAMETERS: { GIT_CONFIG_PARAMETERS: `'${HELPER}=foreign' 'user.email=foreign@example.invalid'` },
+  };
+  const reads = env => {
+    const run = (...args) => spawnSync(realGit ?? 'git', args, { cwd: home, encoding: 'utf8', timeout: 60000, env });
+    const helpers = run('config', '-z', '--get-regexp', '^credential\\..*helper$');
+    assert.equal(helpers.status, 0, helpers.stderr);
+    return { helpers: core.identityReadBack(helpers.stdout, core.identityHelper(binary)), email: run('config', 'user.email').stdout.trim() };
+  };
+  for (const [name, inherited] of Object.entries(foreign)) {
+    const laid = keys => ({ ...gitBase(), HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: '1', ...inherited, ...Object.fromEntries(keys) });
+    assert.deepEqual(reads(laid(wanted)), { helpers: null, email: '9001+pact-agent[bot]@users.noreply.github.com' }, name);
+    // Bad case: with the key that blanks it left out, git reads the foreign helper and email.
+    const without = reads(laid([...wanted].filter(([k]) => k !== name)));
+    assert.match(String(without.helpers), /2 helper\(s\)/, name);
+    assert.equal(without.email, 'foreign@example.invalid', name);
+  }
 });
 
 test('PACT-287: the setup command fills the pinned owner\'s pattern, and Antigravity\'s names no variable', () => {
