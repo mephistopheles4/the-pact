@@ -26,8 +26,9 @@
 //
 //   node usage-pause.mjs hook [--weekly <line>] [--session <line>]
 //       Run as a hook, through run.mjs (PACT-361), which imports `hook` below,
-//       or directly, as an older install's entry does: Claude Code's and Codex's UserPromptSubmit and
-//       PostToolUse, the Antigravity CLI's PreInvocation. The harness is told
+//       or directly, as an older install's entry does: UserPromptSubmit in Claude Code
+//       and Codex, PostToolBatch in Claude Code, PostToolUse in Codex and
+//       PreInvocation in the Antigravity CLI. The harness is told
 //       by the input's shape: Antigravity's camelCase fields, Codex's own
 //       turn_id. On Codex the hook first reads the last 256 KB of the
 //       input's transcript_path for the newest token_count event and writes
@@ -413,7 +414,7 @@ export function hook(input: any, args: string[]): { out: any, done: () => void }
     const codex = typeof input.turn_id === 'string';
     [harness, sid, event] = [codex ? 'codex' : 'claude', input.session_id, input.hook_event_name];
     if (input.agent_id !== undefined && input.agent_id !== null) return null;
-    if (event !== 'UserPromptSubmit' && event !== 'PostToolUse') return null;
+    if (!['PostToolBatch', 'PostToolUse', 'UserPromptSubmit'].includes(event)) return null;
   }
   if (typeof sid !== 'string' || !SESSION_RE.test(sid)) return null;
   if (lines.weekly === null && lines.five_hour === null) return null;
@@ -453,7 +454,7 @@ export function hook(input: any, args: string[]): { out: any, done: () => void }
   const recent = at !== null && t - at <= MAX_AGE;
   const seen = recent && ((lines.weekly !== null && snap.weekly) || (lines.five_hour !== null && snap.five_hour));
   if (!seen) {
-    const afterReply = harness === 'antigravity' ? input.invocationNum > 1 : event === 'PostToolUse';
+    const afterReply = harness === 'antigravity' ? input.invocationNum > 1 : event !== 'UserPromptSubmit';
     if (!afterReply || heard.unseen_told) return null;
     // Recent figures without the window are still none, however often they are written.
     if (heard.unseen_since === undefined || (!recent && heard.unseen_at !== (at ?? 0))) return { out: null, done: () => write({ ...heard, unseen_since: t, unseen_at: at ?? 0 }) };

@@ -175,6 +175,9 @@ export function compactLines(live, compact) {
   return out;
 }
 
+/** A Claude Code without the event never runs the entry, so the dry run that adds it says which one the pact needs. */
+const BATCH_NOTE = "  NOTE: the PostToolBatch hook needs Claude Code 2.1.318 or later, as the pact does; one before 2.1.118 never runs it. `claude --version` shows yours; update an older one.";
+
 /**
  * The dry run's lines for the hook entries: each pact hook event added, updated
  * or removed, the live event cleaned and cut by eventShown.
@@ -183,6 +186,7 @@ export function hookLines(live, overlay, compact) {
   const hp = hooksPlan(live, overlay.get('hooks') ?? null, compact);
   return [
     ...hp.events.map(([event, op]) => `  hook ${eventShown(event)}: ${op}`),
+    ...(hp.events.some(([event, op]) => event === 'PostToolBatch' && op === 'added') ? [BATCH_NOTE] : []),
     ...hp.skipped.map(event => `  WARN: settings.json hooks.${eventShown(event)} is not a list; the pact's hook was not added there.`),
   ];
 }

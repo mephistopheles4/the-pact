@@ -50,7 +50,7 @@ const context = r => JSON.parse(r.out).hookSpecificOutput;
 const turnFile = ctx => join(ctx.dir, `${SID}.turn`);
 const handoff = ctx => join(ctx.dir, `${SID}.md`);
 const UPS = { hook_event_name: 'UserPromptSubmit', prompt: 'go' };
-const PTU = { hook_event_name: 'PostToolUse', tool_name: 'Bash' };
+const BATCH = { hook_event_name: 'PostToolBatch', tool_calls: [{ tool_name: 'Bash' }, { tool_name: 'Read' }] };
 /** The turn word in the hook's state file. */
 const turnWord = ctx => JSON.parse(readFileSync(turnFile(ctx), 'utf8')).turn;
 const STOP = { hook_event_name: 'Stop' };
@@ -67,7 +67,7 @@ const shortText = (ctx, kb?) => `The hand-off file at ${shownPath(handoff(ctx))}
 test('#482 C6: the hook nudges past the line (window minus 80000) and not under it, and a session under it with no hand-off file leaves no file', t => {
   const under = setup(t, 319999);
   // PACT-491: the idle size is out of reach, so this is the window's line alone.
-  for (const e of [UPS, PTU]) assert.deepEqual(run(under, e, { env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '1000000' } }), { code: 0, out: '', err: '' }, e.hook_event_name);
+  for (const e of [UPS, BATCH]) assert.deepEqual(run(under, e, { env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '1000000' } }), { code: 0, out: '', err: '' }, e.hook_event_name);
   assert.equal(existsSync(under.dir), false, 'a session under the line leaves no file');
   const past = setup(t, 320000);
   const r = run(past, UPS);
@@ -89,18 +89,18 @@ test('#482 C6: the hook nudges past the line (window minus 80000) and not under 
 
 test('#482 C6: the env var\'s window is read first, then the argument', t => {
   const ctx = setup(t, 150000);
-  assert.equal(run(ctx, PTU).out, '', '150k is under 320k');
-  assert.match(run(ctx, PTU, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' } }).out, /additionalContext/, '150k is past 120k');
+  assert.equal(run(ctx, BATCH).out, '', '150k is under 320k');
+  assert.match(run(ctx, BATCH, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' } }).out, /additionalContext/, '150k is past 120k');
   const again = setup(t, 150000);
-  assert.match(run(again, PTU, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200k' } }).out, /additionalContext/, 'a k suffix counts');
+  assert.match(run(again, BATCH, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200k' } }).out, /additionalContext/, 'a k suffix counts');
   const bad = setup(t, 150000);
-  assert.equal(run(bad, PTU, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: 'lots' } }).out, '', 'an env var that is no token count falls back to the argument');
-  assert.equal(run(setup(t, 340000), PTU, { window: 'x' }).out, '', 'no window at all does nothing, past any default line');
+  assert.equal(run(bad, BATCH, { env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: 'lots' } }).out, '', 'an env var that is no token count falls back to the argument');
+  assert.equal(run(setup(t, 340000), BATCH, { window: 'x' }).out, '', 'no window at all does nothing, past any default line');
 });
 
-test('#482 C6: past the line a turn with a prompt and two tool calls gets exactly one nudge; a turn with no prompt gets one on its first tool call; after Stop the next turn gets one again', t => {
+test('#482 C6: past the line a turn with a prompt and two groups of tool calls gets exactly one nudge; a turn with no prompt gets one on its first group; after Stop the next turn gets one again', t => {
   const ctx = setup(t, 340000);
-  const seq = [UPS, PTU, PTU, STOP, PTU, PTU, STOP, UPS, PTU, UPS];
+  const seq = [UPS, BATCH, BATCH, STOP, BATCH, BATCH, STOP, UPS, BATCH, UPS];
   const nudges = seq.map(e => (run(ctx, e).out ? 1 : 0));
   assert.deepEqual(nudges, [1, 0, 0, 0, 1, 0, 0, 1, 0, 1], 'a prompt opens the turn even with no Stop before it');
   assert.equal(turnWord(ctx), 'nudged');
@@ -110,7 +110,7 @@ test('#482 C6: past the line a turn with a prompt and two tool calls gets exactl
 
 test('#482 C6: a subagent\'s input (with agent_id) gets no nudge and leaves no file', t => {
   const ctx = setup(t, 340000);
-  for (const e of [UPS, PTU, STOP, { hook_event_name: 'PreCompact' }, { hook_event_name: 'SessionStart', source: 'compact' }]) {
+  for (const e of [UPS, BATCH, STOP, { hook_event_name: 'PreCompact' }, { hook_event_name: 'SessionStart', source: 'compact' }]) {
     assert.deepEqual(run(ctx, { ...e, agent_id: 'agent-1' }), { code: 0, out: '', err: '' }, e.hook_event_name);
   }
   assert.equal(existsSync(ctx.dir), false);
@@ -137,11 +137,11 @@ test('#482 C7: PreCompact names the hand-off file only when it exists', t => {
 const HARNESSES = {
   claude: {
     line: used => ({ type: 'assistant', message: { usage: { input_tokens: used } } }),
-    prompt: UPS, tool: PTU, stop: STOP, text: out => out.hookSpecificOutput.additionalContext,
+    prompt: UPS, tool: BATCH, stop: STOP, text: out => out.hookSpecificOutput.additionalContext,
   },
   codex: {
     line: used => ({ payload: { type: 'token_count', info: { last_token_usage: { input_tokens: used } } } }),
-    prompt: { ...UPS, turn_id: 't1' }, tool: { ...PTU, turn_id: 't1' }, stop: { ...STOP, turn_id: 't1' }, text: out => out.hookSpecificOutput.additionalContext,
+    prompt: { ...UPS, turn_id: 't1' }, tool: { hook_event_name: 'PostToolUse', tool_name: 'Bash', turn_id: 't1' }, stop: { ...STOP, turn_id: 't1' }, text: out => out.hookSpecificOutput.additionalContext,
   },
   antigravity: {
     line: used => ({ type: 'PLANNER_RESPONSE', input_tokens: used }),
@@ -200,7 +200,7 @@ test('PACT-491 C1: a tool result that fills the tail, so no usage is found, does
   const { ctx, at } = session(t, 'claude');
   assert.equal(at(330000, 'prompt'), nudgeText(ctx));
   appendFileSync(ctx.transcript, `${JSON.stringify({ type: 'user', message: 'x'.repeat(300 * 1024) })}\n`);
-  assert.deepEqual(run(ctx, PTU), { code: 0, out: '', err: '' });
+  assert.deepEqual(run(ctx, BATCH), { code: 0, out: '', err: '' });
   assert.equal(at(331000, 'tool'), '');
 });
 
@@ -312,8 +312,8 @@ test('PACT-14 C2: at a nudge, a hand-off over 8 KB adds its size in KB, rounded 
       mkdirSync(ctx.dir, { recursive: true });
       writeFileSync(handoff(ctx), 'a'.repeat(bytes));
     }
-    for (const e of [UPS, PTU]) {
-      if (e === PTU) run(ctx, STOP);
+    for (const e of [UPS, BATCH]) {
+      if (e === BATCH) run(ctx, STOP);
       const r = run(ctx, e);
       assert.equal(r.code, 0);
       const want = kb === null ? '' : e === UPS ? nudgeText(ctx, kb) : shortText(ctx, kb);
@@ -420,7 +420,7 @@ test("PACT-297, lead's decision 360: only SessionStart with a hand-off file impo
   const SS = { hook_event_name: 'SessionStart', source: 'compact' };
   assert.deepEqual(run(past, SS), { code: 0, out: '', err: '' }, 'SessionStart with no hand-off file');
   assert.equal(context(run(past, UPS)).additionalContext, nudgeText(past));
-  for (const e of [PTU, STOP, { hook_event_name: 'PreCompact', trigger: 'auto' }]) assert.equal(run(past, e).code, 0, e.hook_event_name);
+  for (const e of [BATCH, STOP, { hook_event_name: 'PreCompact', trigger: 'auto' }]) assert.equal(run(past, e).code, 0, e.hook_event_name);
   assert.equal(existsSync(mark), false, 'no event but SessionStart with a hand-off file imports the loader');
   // The check can fail: SessionStart with a hand-off file imports it, and with nothing exported the hook stays silent.
   writeFileSync(handoff(past), '## Standing yeses\n- "Go."\n');
@@ -480,7 +480,7 @@ test('PACT-241 C2: SessionStart (compact) brings the owner\'s skills back inside
 test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad JSON each give exit 0, no output and no file', t => {
   for (const sid of ['../x', 'a/b', 'a\\b', 'a.b', '', 'x'.repeat(65), 'sp ace', 'ü']) {
     const ctx = setup(t, 340000);
-    for (const e of [UPS, PTU, STOP, { hook_event_name: 'PreCompact' }, { hook_event_name: 'SessionStart' }]) {
+    for (const e of [UPS, BATCH, STOP, { hook_event_name: 'PreCompact' }, { hook_event_name: 'SessionStart' }]) {
       assert.deepEqual(run(ctx, { ...e, session_id: sid }), { code: 0, out: '', err: '' }, `${JSON.stringify(sid)} ${e.hook_event_name}`);
     }
     assert.equal(existsSync(ctx.dir), false, JSON.stringify(sid));
@@ -488,7 +488,7 @@ test('#482 C8: a session_id outside [A-Za-z0-9-], a missing transcript and bad J
   }
   const ctx = setup(t, 340000);
   assert.deepEqual(run(ctx, { ...UPS, transcript_path: join(ctx.h, 'missing.jsonl') }), { code: 0, out: '', err: '' });
-  assert.deepEqual(run(ctx, { ...PTU, transcript_path: undefined }), { code: 0, out: '', err: '' });
+  assert.deepEqual(run(ctx, { ...BATCH, transcript_path: undefined }), { code: 0, out: '', err: '' });
   for (const bad of ['', 'not json', '{"hook_event_name":', 'null', '[]']) assert.deepEqual(run(ctx, bad), { code: 0, out: '', err: '' }, JSON.stringify(bad));
   assert.equal(existsSync(ctx.dir), false);
 });
@@ -547,7 +547,7 @@ test('#482: the auto-compact window and the hook names are the fixed ones', asyn
   assert.equal(core.compactWindowOk(min - step) || core.compactWindowOk(max + step) || core.compactWindowOk(min + 1), false);
   assert.deepEqual([...PACT_HOOKS], ['compact-handoff', 'usage-pause', 'athanor', 'run']);
   const overlay = JSON.parse(readFileSync(join(REPO, 'pact', 'settings.overlay.json'), 'utf8'));
-  assert.deepEqual(Object.keys(overlay.hooks), ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
+  assert.deepEqual(Object.keys(overlay.hooks), ['PreToolUse', 'PostToolBatch', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']);
   assert.equal(core.HANDOFF_SCRIPT_REL, '.pact/hooks/compact-handoff.mjs');
 });
 

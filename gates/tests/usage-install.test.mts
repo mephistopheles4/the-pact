@@ -34,7 +34,7 @@ test('PACT-152 C12: usage-pause.mjs installs while a usage line is set, with the
   passed(applyBound(repo, h));
   assert.equal(existsSync(usageScript(h)), true, 'the default weekly line is on');
   assert.equal(existsSync(compactScript(h)), false, 'the window is off');
-  assert.deepEqual(Object.keys(usageHooks(h)).sort(), ['PostToolUse', 'UserPromptSubmit'], "the window off leaves the usage hook's groups in place");
+  assert.deepEqual(Object.keys(usageHooks(h)).sort(), ['PostToolBatch', 'UserPromptSubmit'], "the window off leaves the usage hook's groups in place");
   config(h, settings({ 'auto-compact-window': 0, 'usage-pause': false, 'usage-pause-session': 80 }));
   passed(await applyBoundInProcess(repo, h));
   assert.equal(existsSync(usageScript(h)), true, 'the session line alone keeps it');
@@ -54,13 +54,13 @@ test("the hook groups carry the configuration's lines, the pact's status line is
   assert.match(dry.stdout, /^usage-pause: on, weekly 90, session 80$/m, dry.out);
   assert.match(dry.stdout, /^ {2}set statusLine \(the pact's snapshot command\)$/m, dry.out);
   passed(await applyBoundInProcess(repo, h));
-  assert.deepEqual(usageHooks(h), Object.fromEntries(['PostToolUse', 'UserPromptSubmit'].map(e => [e, pactGroup(h, 400000, e, ['90', '80']).hooks])));
+  assert.deepEqual(usageHooks(h), Object.fromEntries(['PostToolBatch', 'UserPromptSubmit'].map(e => [e, pactGroup(h, 400000, e, ['90', '80']).hooks])));
   const quoted = process.platform === 'win32' ? usageScript(h).replaceAll('\\', '/') : usageScript(h);
   assert.deepEqual(live(h).statusLine, { type: 'command', command: `node "${quoted}" snapshot claude` });
   // A second install changes nothing.
   const again = await installInProcess(repo, h);
   passed(again);
-  assert.doesNotMatch(again.stdout, /statusLine|hook (PostToolUse|UserPromptSubmit): /, again.out);
+  assert.doesNotMatch(again.stdout, /statusLine|hook (PostToolBatch|UserPromptSubmit): /, again.out);
   config(h, usageOff);
   const offDry = await installInProcess(repo, h);
   passed(offDry);
@@ -239,7 +239,7 @@ test("PACT-361: Claude Code's entry takes the PATH's link, Codex's rules file th
   const r = applyBound(repo, h, { path: [dir, ...nodeEnv().PATH.split(delimiter)] });
   passed(r);
   const stable = win ? hookNode() : join(realpathSync(dir), 'node');
-  assert.equal(live(h).hooks.PostToolUse[0].hooks[0].command, stable);
+  assert.equal(live(h).hooks.PostToolBatch[0].hooks[0].command, stable);
   const rules = readFileSync(join(h, '.codex', 'rules', 'pact-cleaner.rules'), 'utf8');
   assert.deepEqual([...rules.matchAll(/^host_executable\(name = "node", paths = (.+)\)$/gm)].map(m => JSON.parse(m[1])), [[realpathSync(process.execPath)]]);
   const bare = bareNode(stable, process.platform);

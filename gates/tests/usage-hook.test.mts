@@ -109,7 +109,7 @@ test('PACT-152 C3: a payload with no quota, bad JSON or an unknown harness write
 // ---------------------------------------------------------------- hook
 
 const UPS = sid => ({ hook_event_name: 'UserPromptSubmit', session_id: sid, prompt: 'go' });
-const PTU = sid => ({ hook_event_name: 'PostToolUse', session_id: sid, tool_name: 'Bash' });
+const BATCH = sid => ({ hook_event_name: 'PostToolBatch', session_id: sid, tool_calls: [{ tool_name: 'Bash' }] });
 const PRE = cid => ({ hookEventName: 'PreInvocation', conversationId: cid, invocationNum: 1 });
 const fresh = (used, extra = {}) => ({ at: NOW(), five_hour: null, weekly: { used_pct: used, resets_at: NOW() + 86400 }, unknown: [], ...extra });
 
@@ -123,8 +123,8 @@ test('PACT-152 C4: past the weekly line on Claude Code, the session hears it onc
   assert.match(c.additionalContext, /weekly usage is at 96% used, past the pact's pause line of 95%/);
   assert.match(c.additionalContext, /resets at \d{4}-\d\d-\d\dT/);
   assert.match(c.additionalContext, /the owner hears the figure/);
-  assert.deepEqual(run(ctx, ['hook', '--weekly', '95'], PTU('s-1')), QUIET, 'once per window and session');
-  assert.match(run(ctx, ['hook', '--weekly', '95'], PTU('s-2')).out, /"hookEventName":"PostToolUse"/, 'another session hears it too');
+  assert.deepEqual(run(ctx, ['hook', '--weekly', '95'], BATCH('s-1')), QUIET, 'once per window and session');
+  assert.match(run(ctx, ['hook', '--weekly', '95'], BATCH('s-2')).out, /"hookEventName":"PostToolBatch"/, 'another session hears it too');
   assert.deepEqual(readdirSync(ctx.cwd), []);
 });
 
@@ -170,7 +170,7 @@ test('PACT-442: a reset time that moves by two seconds is the same window, and i
   const [five, week] = [NOW() + 3600, NOW() + 86400];
   const after = by => {
     writeSnap(ctx, 'codex', { at: NOW(), five_hour: { used_pct: 92, resets_at: five + by }, weekly: { used_pct: 96, resets_at: week + by }, unknown: [] });
-    return run(ctx, ['hook', '--weekly', '95', '--session', '90'], { ...PTU('s'), turn_id: 't', transcript_path: null });
+    return run(ctx, ['hook', '--weekly', '95', '--session', '90'], CODEX('s', null, 'PostToolUse'));
   };
   assert.match(after(0).out, /5-hour usage is at 92%.*weekly usage is at 96%/);
   for (const by of [2, 0, -2, 5, -5]) assert.deepEqual(after(by), QUIET, `moved by ${by}`);
@@ -256,7 +256,7 @@ test('PACT-152 C10: a null, relative or missing transcript, or one with no known
 
 // ---------------------------------------------------------------- figures the hook can't see (PACT-364)
 
-const AFTER_REPLY = { claude: () => PTU('u'), codex: () => CODEX('u', null, 'PostToolUse'), antigravity: () => ({ ...PRE('u'), invocationNum: 2 }) };
+const AFTER_REPLY = { claude: () => BATCH('u'), codex: () => CODEX('u', null, 'PostToolUse'), antigravity: () => ({ ...PRE('u'), invocationNum: 2 }) };
 const BEFORE_REPLY = { claude: () => UPS('u'), codex: () => CODEX('u', null), antigravity: () => PRE('u') };
 const WEEKLY = ['hook', '--weekly', '95'];
 const textOf = r => {
@@ -304,20 +304,20 @@ for (const harness of ['claude', 'codex', 'antigravity']) {
 
 test('PACT-364 C2: figures written since the wait started, even if old by now, start it again', t => {
   const ctx = setup(t);
-  run(ctx, WEEKLY, PTU('u'));
+  run(ctx, WEEKLY, BATCH('u'));
   ageWait(ctx, 'claude', 60);
   writeSnap(ctx, 'claude', fresh(10, { at: NOW() - 3700 }));
-  assert.deepEqual(run(ctx, WEEKLY, PTU('u')), QUIET);
+  assert.deepEqual(run(ctx, WEEKLY, BATCH('u')), QUIET);
   ageWait(ctx, 'claude', 60);
-  assert.match(textOf(run(ctx, WEEKLY, PTU('u'))), /can't see your usage/);
+  assert.match(textOf(run(ctx, WEEKLY, BATCH('u'))), /can't see your usage/);
 });
 
 test('PACT-364 C3: a subagent, a session with no line set, or one with figures for one of its two lines, starts no wait', t => {
   const ctx = setup(t);
-  assert.deepEqual(run(ctx, WEEKLY, { ...PTU('u'), agent_id: 'a' }), QUIET);
-  assert.deepEqual(run(ctx, ['hook', '--weekly', 'off', '--session', 'off'], PTU('u')), QUIET);
+  assert.deepEqual(run(ctx, WEEKLY, { ...BATCH('u'), agent_id: 'a' }), QUIET);
+  assert.deepEqual(run(ctx, ['hook', '--weekly', 'off', '--session', 'off'], BATCH('u')), QUIET);
   writeSnap(ctx, 'claude', fresh(10));
-  assert.deepEqual(run(ctx, ['hook', '--weekly', '95', '--session', '90'], PTU('u')), QUIET);
+  assert.deepEqual(run(ctx, ['hook', '--weekly', '95', '--session', '90'], BATCH('u')), QUIET);
   assert.deepEqual(readdirSync(ctx.dir), ['claude.json']);
 });
 
@@ -378,7 +378,7 @@ const APPS = {
   },
   claude: {
     file: 'claude',
-    input: PTU,
+    input: BATCH,
     version: '2.1.273 (Claude Code)',
     old: ['2.1.272 (Claude Code)', '2.0.300 (Claude Code)', '1.9.300 (Claude Code)', '2.1.273'],
     newer: '2.2.0 (Claude Code)',
@@ -556,7 +556,7 @@ test("PACT-364 C10: with claude in no usual place, the running session's own pro
   const session = spawn(join(at, `claude${EXE}`), ['session'], { stdio: 'ignore' });
   await until(() => calls().length === 1, 'the running session');
   ctx.env = { CLAUDE_PID: String(session.pid) };
-  run(ctx, WEEKLY, PTU('u'));
+  run(ctx, WEEKLY, BATCH('u'));
   await until(() => calls().length === 2, 'the background check');
   rmSync(join(at, 'hold'));
   await until(() => written(ctx, 'claude'), "the background check's figures");
@@ -570,7 +570,7 @@ if (!EXE && process.getuid() !== 0) {
     plant(ctx, 'claude');
     ctx.path = join(ctx.h, 'closed');
     mkdirSync(ctx.path, { mode: 0 });
-    run(ctx, WEEKLY, PTU('u'));
+    run(ctx, WEEKLY, BATCH('u'));
     rmdirSync(ctx.path);
     await until(() => written(ctx, 'claude'), "the background check's figures");
   });

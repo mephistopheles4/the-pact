@@ -2442,7 +2442,7 @@ test('PACT-361 C7: a Codex or Antigravity command names the Node bare with forwa
 // PACT-361 C6, PACT-360 C6: the recorded Node is read out of each harness's own entry shape, and one path spelled two ways is named once.
 test('PACT-361 C6: a Node that is gone is found in the Claude Code, Codex and Antigravity entries', () => {
   const command = 'C:/m/node.exe "C:/h/.pact/hooks/run.mjs" --handoff 400000 --weekly 75 --session off';
-  const claude = { key: 'hooks.PostToolUse', value: { command: 'C:\\m\\node.exe', args: ['C:\\h\\.pact\\hooks\\run.mjs', '--weekly', '75', '--session', 'off'] } };
+  const claude = { key: 'hooks.PostToolBatch', value: { command: 'C:\\m\\node.exe', args: ['C:\\h\\.pact\\hooks\\run.mjs', '--weekly', '75', '--session', 'off'] } };
   const codex = { key: 'session.codex.PostToolUse', value: { hooks: [{ command }] } };
   const antigravity = { key: 'session.antigravity.PreInvocation', value: { command } };
   const gone = (...entries) => core.missingHookNodes(entries, () => false);

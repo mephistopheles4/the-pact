@@ -1179,9 +1179,13 @@ floor).
 - **What installs when it is on.** `~/.pact/hooks/compact-handoff.mjs` and
   `~/.pact/hooks/run.mjs`, plus:
   - *Claude Code (`~/.claude/settings.json`):* five hook entries on
-    `PostToolUse`, `UserPromptSubmit`, `Stop`, `PreCompact` and `SessionStart`
-    (matcher `compact`). Each starts `~/.pact/hooks/run.mjs`, which runs this
-    hook and [the usage hook](#the-usage-hook) in one process; the entry carries
+    `PostToolBatch`, `UserPromptSubmit`, `Stop`, `PreCompact` and `SessionStart`
+    (matcher `compact`). `PostToolBatch` runs once after each group of tool calls
+    the model makes together, before its next request. A Claude Code from
+    before 2.1.118 has no such event and never runs the entry, so the dry run
+    that adds it names the version the pact needs. Each entry starts
+    `~/.pact/hooks/run.mjs`, which runs this hook and
+    [the usage hook](#the-usage-hook) in one process; the entry carries
     the arguments of the hooks that are on, `--handoff` and the window for this
     one. When both have something to say, the session gets one message with both
     texts. They share the entry's 15-second limit.
@@ -1299,7 +1303,7 @@ share used, the line and the reset. It never stops a turn
   (the weekly line is on at 75 by default), apart from `auto-compact-window`.
   The script is `~/.pact/hooks/usage-pause.mjs`; its figures and the windows
   it has told a session about go in `~/.pact/usage/`.
-- **In Claude Code.** The pact's entries in `settings.json` on `PostToolUse`
+- **In Claude Code.** The pact's entries in `settings.json` on `PostToolBatch`
   and `UserPromptSubmit`, the ones [the window's
   hook](#the-auto-compact-window-and-its-hooks) shares, carry your two lines
   as `--weekly` and `--session`. They start your Node by its full path, so

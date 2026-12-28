@@ -12,7 +12,7 @@ import { applyBound, applyBoundInProcess, home, installInProcess, makeRepo, shar
 // The base commit itself is not in a shallow CI checkout, so the feature-less payload stands for it.
 for (const [name, ownerLive] of [
   ['a live file with no hooks', { permissions: { allow: ['Read'] }, theme: 'dark' }],
-  ['a live file with owner hooks, one on an event of its own and an empty list', { hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] }, { hooks: [{ type: 'command', command: 'node', args: ['/elsewhere/compact-handoff.mjs', '400000'], timeout: 15 }] }], Notification: [] } }],
+  ['a live file with owner hooks, one on an event of its own and an empty list', { hooks: { PostToolBatch: [{ hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] }, { hooks: [{ type: 'command', command: 'node', args: ['/elsewhere/compact-handoff.mjs', '400000'], timeout: 15 }] }], Notification: [] } }],
 ] as [string, Record<string, any>][]) {
   test(`#482 C3: Off installs what the pact installed without the feature, and on then off restores it (${name})`, async t => {
     const repo = sharedRepo();
@@ -36,7 +36,7 @@ for (const [name, ownerLive] of [
     // The Off dry run names what it removes.
     const dry = await installInProcess(repo, a);
     assert.match(dry.stdout, /^ {2}- autoCompactWindow$/m, dry.out);
-    for (const e of ['PostToolUse', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']) assert.match(dry.stdout, new RegExp(`^ {2}hook ${e}: removed$`, 'm'), dry.out);
+    for (const e of ['PostToolBatch', 'UserPromptSubmit', 'Stop', 'PreCompact', 'SessionStart']) assert.match(dry.stdout, new RegExp(`^ {2}hook ${e}: removed$`, 'm'), dry.out);
     assert.doesNotMatch(dry.stdout, /yours, not checked\): [^\n]*autoCompactWindow/, dry.out);
     const off = await applyBoundInProcess(repo, a);
     assert.equal(off.code, 0, off.out);

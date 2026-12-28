@@ -13,7 +13,7 @@
         ]
       }
     ],
-    "PostToolUse": [
+    "PostToolBatch": [
       {
         "hooks": [
           { "type": "command", "command": "__PACT_NODE__", "args": ["__PACT_RUN_SCRIPT__", "--handoff", "__PACT_WINDOW__", "--weekly", "__PACT_USAGE_WEEKLY__", "--session", "__PACT_USAGE_SESSION__"], "timeout": 15 }

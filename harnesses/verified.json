@@ -38,22 +38,22 @@
         ".claude/settings.json: permissions.ask[]: string",
         ".claude/settings.json: permissions.deny[]: string"
       ] },
-      "usage": { "status": "checked", "claim": "The installed hook put its note into context from the figures the status line had written, with a made-up token and a stand-in server.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].args[]: string",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].command: string",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].timeout: number",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].type: string",
+      "usage": { "status": "checked", "claim": "Run once after a group of three calls, the hook put its note into context from a written usage file, with a stand-in server. On 2.1.354 the installed hook took its figures from the file the status line had written.", "date": "2026-12-28", "version": "Claude Code 2.1.358", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-28-the-hooks-run-once-per-group-of-calls.md", "form": [
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].command: string",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].type: string",
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].args[]: string",
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].command: string",
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].timeout: number",
         ".claude/settings.json: hooks.UserPromptSubmit[].hooks[].type: string"
       ] },
-      "hand-off": { "status": "checked", "claim": "The nudge came, Claude Code compacted at the installed window, the summary request held the PreCompact text, and the hand-off file came back into context.", "date": "2026-12-24", "version": "Claude Code 2.1.354", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-24-claude-code-takes-the-pacts-parts.md", "form": [
+      "hand-off": { "status": "checked", "claim": "The nudge came once after a group of calls, a write to the file in a group was seen after that group, and a subagent's groups stayed quiet. On 2.1.354 Claude Code compacted at the installed window, the summary request held the PreCompact text, and the hand-off file came back into context.", "date": "2026-12-28", "version": "Claude Code 2.1.358", "os": "windows", "how": "probe", "evidence": "docs/log/2026-12-28-the-hooks-run-once-per-group-of-calls.md", "form": [
         ".claude/settings.json: autoCompactWindow: number",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].args[]: string",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].command: string",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].timeout: number",
-        ".claude/settings.json: hooks.PostToolUse[].hooks[].type: string",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].args[]: string",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].command: string",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].timeout: number",
+        ".claude/settings.json: hooks.PostToolBatch[].hooks[].type: string",
         ".claude/settings.json: hooks.PreCompact[].hooks[].args[]: string",
         ".claude/settings.json: hooks.PreCompact[].hooks[].command: string",
         ".claude/settings.json: hooks.PreCompact[].hooks[].timeout: number",
