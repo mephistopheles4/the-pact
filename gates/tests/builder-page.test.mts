@@ -3294,7 +3294,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     'Draft & Visual',
     'Polish & Check',
     'Publish',
-    'social-content',
+    '`social`: used',
     'seo-audit',
     'copywriting',
     'impeccable',

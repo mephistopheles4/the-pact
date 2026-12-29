@@ -195,10 +195,10 @@ const SOCIAL_MEDIA_GRAPH = {
     { from: 'publish', to: 'brief-and-angle', when: 'starting the next post', on: true },
   ],
   skills: [
-    { id: 'brief-social', stage: 'brief-and-angle', skill: 'social-content', mode: 'used', when: 'words', words: 'platform formats, hooks & distribution', on: true },
+    { id: 'brief-social', stage: 'brief-and-angle', skill: 'social', mode: 'used', when: 'words', words: 'platform formats, hooks & distribution', on: true },
     { id: 'brief-seo', stage: 'brief-and-angle', skill: 'seo-audit', mode: 'offered', when: 'words', words: 'keyword alignment & discoverability', on: true },
     { id: 'draft-copywriting', stage: 'draft-and-visual', skill: 'copywriting', mode: 'used', when: 'words', words: 'conversion framing, hooks & CTA', on: true },
-    { id: 'draft-social', stage: 'draft-and-visual', skill: 'social-content', mode: 'used', when: 'words', words: 'platform fit', on: true },
+    { id: 'draft-social', stage: 'draft-and-visual', skill: 'social', mode: 'used', when: 'words', words: 'platform fit', on: true },
     { id: 'draft-impeccable', stage: 'draft-and-visual', skill: 'impeccable', mode: 'offered', when: 'words', words: 'typography & layout craft for social cards', on: true },
     { id: 'polish-humanizer', stage: 'polish-and-check', skill: 'humanizer', mode: 'used', when: 'words', words: 'strip AI prose tells from copy (pair with /pact:banish on drafted files)', on: true },
     { id: 'polish-banish', stage: 'polish-and-check', skill: '/pact:banish', mode: 'offered', when: 'words', words: 'trim padded copy in drafted post files (commands/pact/banish.md or pact-banish)', on: true },
@@ -306,7 +306,7 @@ export const DEFAULT_PARTS = Object.freeze({
       default: false,
       kind: 'general',
       skillPacks: [
-        'coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)',
+        'coreyhaines31/marketingskills (`social`, `copywriting`, `seo-audit`)',
         'pbakaus/impeccable (`impeccable`)',
         '`humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)',
       ],

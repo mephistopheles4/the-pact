@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-SayikjWxNEvyQ8GMqFySvO8cU1orZ7cC4rwidf8qHAs='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-zV0uTLgWQkSNXl8V1jIyhRf/bbLx4dhKJle+9zmOfq0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -3562,10 +3562,10 @@ var SOCIAL_MEDIA_GRAPH = {
     { from: "publish", to: "brief-and-angle", when: "starting the next post", on: true }
   ],
   skills: [
-    { id: "brief-social", stage: "brief-and-angle", skill: "social-content", mode: "used", when: "words", words: "platform formats, hooks & distribution", on: true },
+    { id: "brief-social", stage: "brief-and-angle", skill: "social", mode: "used", when: "words", words: "platform formats, hooks & distribution", on: true },
     { id: "brief-seo", stage: "brief-and-angle", skill: "seo-audit", mode: "offered", when: "words", words: "keyword alignment & discoverability", on: true },
     { id: "draft-copywriting", stage: "draft-and-visual", skill: "copywriting", mode: "used", when: "words", words: "conversion framing, hooks & CTA", on: true },
-    { id: "draft-social", stage: "draft-and-visual", skill: "social-content", mode: "used", when: "words", words: "platform fit", on: true },
+    { id: "draft-social", stage: "draft-and-visual", skill: "social", mode: "used", when: "words", words: "platform fit", on: true },
     { id: "draft-impeccable", stage: "draft-and-visual", skill: "impeccable", mode: "offered", when: "words", words: "typography & layout craft for social cards", on: true },
     { id: "polish-humanizer", stage: "polish-and-check", skill: "humanizer", mode: "used", when: "words", words: "strip AI prose tells from copy (pair with /pact:banish on drafted files)", on: true },
     { id: "polish-banish", stage: "polish-and-check", skill: "/pact:banish", mode: "offered", when: "words", words: "trim padded copy in drafted post files (commands/pact/banish.md or pact-banish)", on: true }
@@ -3671,7 +3671,7 @@ var DEFAULT_PARTS = /* @__PURE__ */ Object.freeze({
       default: false,
       kind: "general",
       skillPacks: [
-        "coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)",
+        "coreyhaines31/marketingskills (`social`, `copywriting`, `seo-audit`)",
         "pbakaus/impeccable (`impeccable`)",
         "`humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)"
       ],
@@ -5470,7 +5470,7 @@ var PACT = (
   "setup-offer"
  ],
  "workflows": {
-  "social-media-post": "# Social Media Post\n\nWhen to use: Social posts, threads, carousels, and visual copy.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Brief & Angle**: Define audience, platform (LinkedIn/X/Instagram), goal, hook, and target keywords.\n- **Draft & Visual**: Write copy variants and create an HTML/SVG visual card or carousel.\n- **Polish & Check**: Strip AI prose tells and verify claims, links, alt-text, and hashtags.\n- **Publish**: The final copy, the visual and a time to post. It goes out through a posting tool, or is handed over ready to paste.\n\n**Sensitive work:** auth, crypto and data migrations, and any label under \"Sensitive work\" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Brief & Angle | inline in session | short brief + target keywords | structured brief, platform variants & keyword plan | verify claims, disclosures & privacy before drafting | none | `social-content`: used, platform formats, hooks & distribution; `seo-audit`: offered, keyword alignment & discoverability | |\n| Draft & Visual | copy draft + visual direction inline | copy variants + HTML/SVG visual card or carousel | copy variants + responsive visual card/carousel | check copy and visuals hold no private data or unverified claims | none | `copywriting`: used, conversion framing, hooks & CTA; `social-content`: used, platform fit; `impeccable`: offered, typography & layout craft for social cards | back to Brief & Angle when the angle changes |\n| Polish & Check | tighten copy, strip AI tells, check links & alt-text | full prose polish + verify claims, links, alt-text & hashtags | full prose polish, verification & clear-read check | verify disclosures, claims & private details removed | `reader-lens`: every post, when prose, hooks, or captions need a clear read; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `humanizer`: used, strip AI prose tells from copy (pair with /pact:banish on drafted files); `/pact:banish`: offered, trim padded copy in drafted post files (commands/pact/banish.md or pact-banish) | back to Draft & Visual when copy or visual needs rework |\n| Publish | final copy, visual and time to post | final copy, visual and time to post | final copy, visual and time to post, with follow-up metrics checklist | final copy, visual and time to post, with final disclosure & privacy check | none | none | back to Brief & Angle when starting the next post |\n\n## Optional skill packs\n\n- coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)\n- pbakaus/impeccable (`impeccable`)\n- `humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)\n",
+  "social-media-post": "# Social Media Post\n\nWhen to use: Social posts, threads, carousels, and visual copy.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Brief & Angle**: Define audience, platform (LinkedIn/X/Instagram), goal, hook, and target keywords.\n- **Draft & Visual**: Write copy variants and create an HTML/SVG visual card or carousel.\n- **Polish & Check**: Strip AI prose tells and verify claims, links, alt-text, and hashtags.\n- **Publish**: The final copy, the visual and a time to post. It goes out through a posting tool, or is handed over ready to paste.\n\n**Sensitive work:** auth, crypto and data migrations, and any label under \"Sensitive work\" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Brief & Angle | inline in session | short brief + target keywords | structured brief, platform variants & keyword plan | verify claims, disclosures & privacy before drafting | none | `social`: used, platform formats, hooks & distribution; `seo-audit`: offered, keyword alignment & discoverability | |\n| Draft & Visual | copy draft + visual direction inline | copy variants + HTML/SVG visual card or carousel | copy variants + responsive visual card/carousel | check copy and visuals hold no private data or unverified claims | none | `copywriting`: used, conversion framing, hooks & CTA; `social`: used, platform fit; `impeccable`: offered, typography & layout craft for social cards | back to Brief & Angle when the angle changes |\n| Polish & Check | tighten copy, strip AI tells, check links & alt-text | full prose polish + verify claims, links, alt-text & hashtags | full prose polish, verification & clear-read check | verify disclosures, claims & private details removed | `reader-lens`: every post, when prose, hooks, or captions need a clear read; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `humanizer`: used, strip AI prose tells from copy (pair with /pact:banish on drafted files); `/pact:banish`: offered, trim padded copy in drafted post files (commands/pact/banish.md or pact-banish) | back to Draft & Visual when copy or visual needs rework |\n| Publish | final copy, visual and time to post | final copy, visual and time to post | final copy, visual and time to post, with follow-up metrics checklist | final copy, visual and time to post, with final disclosure & privacy check | none | none | back to Brief & Angle when starting the next post |\n\n## Optional skill packs\n\n- coreyhaines31/marketingskills (`social`, `copywriting`, `seo-audit`)\n- pbakaus/impeccable (`impeccable`)\n- `humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)\n",
   "software-delivery": "# Software Delivery\n\nWhen to use: Code changes, specs, fixes, refactors, docs, or tests.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Plan**: Kind, size and risk; a tier proposed.\n- **Design**: The spec: intent, unhappy paths, decisions.\n- **Build**: Test-first; tests and gates decide.\n- **Test**: Each claim checked against the ask.\n- **Deploy**: Get it ready: checks green, what changed, and how to undo it. Then you ship it, as far as the project lets a session, and check that it landed.\n- **Maintain**: What escaped, and what to change.\n\n**Sensitive work:** auth, crypto and data migrations, and any label under \"Sensitive work\" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- |\n| Plan | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | |\n| Design | skipped | planning model, medium | planning model, high | planning model, high | `executability-lens`, `unstated-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route | |\n| Build | planning model, low | executor model, medium | executor model, medium | executor model, medium | none | |\n| Test | planning model, low | executor model, medium | executor model, medium | executor model, medium | `behaviour-lens`, `integrity-lens`: every build; `conventions-lens`, `reader-lens`: standard and above; `adversarial-lens`, `data-lens`: on the sensitive route; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | back to Build when a claim fails; back to Design when the intent has changed |\n| Deploy | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | none | |\n| Maintain | in the session, no plan | planning model, medium | planning model, high | planning model, high | none | back to Plan when a new change starts |\n",
   "website": "# Website\n\nWhen to use: Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs.\n\n> Read `~/.pact/work.md` first: its rules hold in every workflow.\n\n## Stages\n\n- **Design**: Who it's for, what must not change, and a direction. Then, if the look changes, a sketch with its real text, before any page code.\n- **Build**: The sketch, in the site's own stack, with its words and metadata.\n- **Check**: The built site, never the development server, against the sketch and the ask. When a form, analytics, a tracker or an embed changes: what the page collects, where it goes, and that the privacy page is still true.\n- **Ship**: Get it ready: checks green, a preview to look at, and how to undo it. Then you ship it and look at the live site.\n\n**Sensitive work:** auth, crypto and data migrations, and any label under \"Sensitive work\" in the project's instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier.\n\n| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| Design | one line in chat; the section sketched if its look changes | short brief, 2 or 3 directions; the changed page or section sketched, desktop and phone | as Standard, for the whole site or a new look, plus an inner page | use Software Delivery for that part | none | `impeccable`'s `shape` command: used, standard and above; `grilling`: offered, when the brief is vague; `impeccable`: used, when there is a sketch | |\n| Build | the section | the page or section | the whole site or new look | use Software Delivery for that part | none | `impeccable`: used, at every tier; `humanizer`: used, on changed copy; `seo-audit`: offered, when titles, descriptions or addresses change; `impeccable`'s `document` command: offered, after the look changes | back to Design when the look has to change |\n| Check | the section, phone and desktop | the pages touched: hover, focus, motion, phone and desktop, Safari and Firefox | as Standard, on every page | use Software Delivery for that part | `behaviour-lens`: every build; `integrity-lens`: standard and above; `adversarial-lens`, `data-lens`: once, when the change matches the list and the sensitive route wasn't taken | `impeccable`'s `critique` command: used, standard and above, run by a subagent; `impeccable`'s `audit` command: used, at every tier; `browser-testing-with-devtools`: offered, when a check needs a real browser | back to Design when the look has to change; back to Build when a check fails |\n| Ship | you prepare and carry it out | you prepare and carry it out | you prepare and carry it out | use Software Delivery for that part | none | `pr`: used, when the site ships by pull request | back to Design when a new change starts |\n\n## Optional skill packs\n\n- pbakaus/impeccable (`impeccable`)\n- `humanizer` (optional)\n- coreyhaines31/marketingskills (`seo-audit`, optional)\n"
  },
@@ -5910,7 +5910,7 @@ var PACT = (
      "default": false,
      "kind": "general",
      "skillPacks": [
-      "coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)",
+      "coreyhaines31/marketingskills (`social`, `copywriting`, `seo-audit`)",
       "pbakaus/impeccable (`impeccable`)",
       "`humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)"
      ],
@@ -6045,7 +6045,7 @@ var PACT = (
        {
         "id": "brief-social",
         "stage": "brief-and-angle",
-        "skill": "social-content",
+        "skill": "social",
         "mode": "used",
         "when": "words",
         "words": "platform formats, hooks & distribution",
@@ -6072,7 +6072,7 @@ var PACT = (
        {
         "id": "draft-social",
         "stage": "draft-and-visual",
-        "skill": "social-content",
+        "skill": "social",
         "mode": "used",
         "when": "words",
         "words": "platform fit",
@@ -7813,7 +7813,7 @@ var PACT = (
      "default": false,
      "kind": "general",
      "skillPacks": [
-      "coreyhaines31/marketingskills (`social-content`, `copywriting`, `seo-audit`)",
+      "coreyhaines31/marketingskills (`social`, `copywriting`, `seo-audit`)",
       "pbakaus/impeccable (`impeccable`)",
       "`humanizer` (optional external prose-polish skill; fall back to manual AI prose-tell cleanup when absent)"
      ],
@@ -7948,7 +7948,7 @@ var PACT = (
        {
         "id": "brief-social",
         "stage": "brief-and-angle",
-        "skill": "social-content",
+        "skill": "social",
         "mode": "used",
         "when": "words",
         "words": "platform formats, hooks & distribution",
@@ -7975,7 +7975,7 @@ var PACT = (
        {
         "id": "draft-social",
         "stage": "draft-and-visual",
-        "skill": "social-content",
+        "skill": "social",
         "mode": "used",
         "when": "words",
         "words": "platform fit",
