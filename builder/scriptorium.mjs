@@ -199,7 +199,7 @@ function opens(lines) {
     if (block >= 0 && l.search(/[^ ]/) > block) return false;
     const [lead, dashes, key] = /^( *(?:- +)*)([\w-]+[ \t]*:(?=\s|$))?[ \t]*/.exec(l);
     const value = l.slice(lead.length);
-    block = /^[|>][-+\d]*[ \t]*(?:#.*)?$/.test(value) ? (key ? dashes.length : Math.max(0, dashes.lastIndexOf('-'))) : -1;
+    block = /^[|>][-+\d]*[ \t]*(?:#.*)?$/.test(value) ? (key ? dashes.length : dashes.lastIndexOf('-')) : -1;
     return block < 0 && !WHOLE_VALUE.test(value);
   });
 }

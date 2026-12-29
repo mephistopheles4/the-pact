@@ -2113,8 +2113,8 @@ test('stub page: an agent file\'s row names the settings that run programs or wi
   const agent = (name, more) => `---\nname: ${name}\ndescription: Looks.\ntools: Read\n${more}---\n\nBody.\n`;
   const agentFiles = {
     plain: '---\nname: plain\ndescription: "Looks: \'here\'." # a note\ntools: Read\n# hooks: none\nmodel: opus\neffort: low\n---\n\nBody.\n',
-    block: agent('block', 'hooks:\n  Stop:\n    - command: |\n        "x\n      name: \'it\'\'s\'\nskills: [a, b]\n'),
-    runs: agent('runs', 'hooks:\n  PreToolUse:\n    - matcher: Bash\nmcpServers:\n  - made-up\npermissionMode: plan\ncolor: red\n'),
+    block: agent('block', 'hooks:\n  Stop:\n    - command: |\n        "x\n      name: \'it\'\'s\'\nskills:\n  - |\n    "x\n  - y\n'),
+    runs: agent('runs', 'hooks:\n  PreToolUse:\n    - matcher: Bash\nmcpServers:\n  - made-up\npermissionMode: plan\ncolor: red\nskills: [a, b]\n'),
     quoted: agent('quoted', '"hooks": {}\n'),
     folded: agent('folded', '  , Bash\n'),
     alias: '---\nname: alias\ndescription: Looks.\ntools: *made-up\n---\n\nBody.\n',
@@ -2125,6 +2125,8 @@ test('stub page: an agent file\'s row names the settings that run programs or wi
     nested: '---\nname: nested\nskills:\n  - "x\ntools: Read\ncolor: b"\n---\n\nBody.\n',
     spaced: '---\nname: spaced\nskills:\n  a b: "x\ntools: Read\ncolor: b"\n---\n\nBody.\n',
     under: '---\nname: under\nskills:\n  - a: |\n      x\n    b: "x\ntools: Read\ncolor: b"\n---\n\nBody.\n',
+    dashed: '---\nname: dashed\nskills:\n  - |\n    x\n  - "x\ntools: Read\ncolor: b"\n---\n\nBody.\n',
+    bare: '---\nname: bare\nskills:\n  a:\n    |\n      x\n  b: "x\ntools: Read\ncolor: b"\n---\n\nBody.\n',
     blank: '---\nname: blank\n\u00a0# a: "x\ntools: Read\ncolor: b"\n---\n\nBody.\n',
     list: '---\nname: list\nskills: [x,\ntools: Read,\ncolor: red]\n---\n\nBody.\n',
     indented: '---\n  hooks: {}\nname: indented\ntools: Read\n---\n\nBody.\n',
@@ -2137,10 +2139,10 @@ test('stub page: an agent file\'s row names the settings that run programs or wi
   const count = name => P.find(row(name), n => /preset-count/.test(n.className || n.attrs.class || ''))[0].text;
   assert.equal(count('plain'), 'a new agent · tools: Read');
   assert.equal(count('runs'), 'a new agent · tools: Read · sets hooks, mcpServers, permissionMode');
-  for (const [name, tools] of [['quoted', 'Read'], ['folded', 'Read'], ['alias', '*made-up'], ['empty', '# Read'], ['open', 'Read'], ['inner', 'Read'], ['tagged', 'Read'], ['nested', 'Read'], ['spaced', 'Read'], ['under', 'Read'], ['blank', 'Read'], ['list', 'Read,'], ['indented', 'Read']]) assert.equal(count(name), `a new agent · tools: ${tools} · holds settings this page can't read: read the file`, name);
+  for (const [name, tools] of [['quoted', 'Read'], ['folded', 'Read'], ['alias', '*made-up'], ['empty', '# Read'], ['open', 'Read'], ['inner', 'Read'], ['tagged', 'Read'], ['nested', 'Read'], ['spaced', 'Read'], ['under', 'Read'], ['dashed', 'Read'], ['bare', 'Read'], ['blank', 'Read'], ['list', 'Read,'], ['indented', 'Read']]) assert.equal(count(name), `a new agent · tools: ${tools} · holds settings this page can't read: read the file`, name);
   assert.equal(count('block'), 'a new agent · tools: Read · sets hooks');
   assert.equal(count('widened'), 'a new agent · tools: Read · sets memory, omitClaudeMd');
-  assert.match(row('runs').text, /Sets hooks: commands Claude Code runs on its own.*Sets mcpServers: .*Sets permissionMode: .*Also sets: color\./);
+  assert.match(row('runs').text, /Sets hooks: commands Claude Code runs on its own.*Sets mcpServers: .*Sets permissionMode: .*Also sets: color, skills\./);
 });
 
 // #203 S10, #PACT-141 C8: one checkbox per configurable command, scriptorium on and locked, and Leave as is.
