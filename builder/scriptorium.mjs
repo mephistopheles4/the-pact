@@ -192,14 +192,14 @@ const AGENT_RUNS = Object.freeze({
 // A value that ends on its own line: nothing, a closed quote, a simple list, `{}`, or plain text that sets no marked value after a colon.
 const WHOLE_VALUE = /^(?:(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|\[[^\][{}"'#]*\]|\{\})?[ \t]*(?:#.*)?|(?!-(?:\s|$)|.*:[ \t]+["'[{&*!|>])[^\s"'&*!|>[\]{}#%@`,?].*)$/;
 
-/** Whether a frontmatter line opens a value that may run over the lines after it. The indented text under a `|` or `>` is skipped. */
+/** Whether a frontmatter line opens a value that may run over the lines after it. The text under a `|` or `>`, indented past its key or its last dash, is skipped. */
 function opens(lines) {
   let block = -1;
   return lines.some(l => {
-    const indent = l.search(/\S/);
-    if (block >= 0 && indent > block) return false;
-    const value = l.replace(/^\s*(?:-[ \t]+)*(?:[\w-]+[ \t]*:(?=\s|$))?[ \t]*/, '');
-    block = /^[|>][-+\d]*[ \t]*(?:#.*)?$/.test(value) ? indent : -1;
+    if (block >= 0 && l.search(/[^ ]/) > block) return false;
+    const [lead, dashes, key] = /^( *(?:- +)*)([\w-]+[ \t]*:(?=\s|$))?[ \t]*/.exec(l);
+    const value = l.slice(lead.length);
+    block = /^[|>][-+\d]*[ \t]*(?:#.*)?$/.test(value) ? (key ? dashes.length : Math.max(0, dashes.lastIndexOf('-'))) : -1;
     return block < 0 && !WHOLE_VALUE.test(value);
   });
 }
@@ -213,10 +213,11 @@ function opens(lines) {
 function fileExtras(text) {
   const close = text.indexOf('\n---\n', 4);
   if (!text.startsWith('---\n') || close < 0) return { runs: [], other: [], unread: true };
-  const all = text.slice(4, close).split('\n').filter(l => !/^\s*(?:#|$)/.test(l));
+  // Only a space and a tab are blanks here, as in YAML.
+  const all = text.slice(4, close).split('\n').filter(l => !/^[ \t]*(?:#|$)/.test(l));
   const at = all.findIndex(l => /^tools[ \t]*:/.test(l));
   const past = at >= 0 && (/^\s/.test(all[at + 1] || '') || !/^tools[ \t]*:[ \t]+(?:\[[^\][#"']*\]|[A-Za-z][^#"']*)$/.test(all[at]));
-  const keys = all.filter(l => /^\S/.test(l)).map(l => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
+  const keys = all.filter(l => /^[^ \t]/.test(l)).map(l => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
   const more = [...new Set(keys)].filter(k => k && !['name', 'description', 'tools', 'model', 'effort'].includes(k));
   return { runs: more.filter(k => Object.hasOwn(AGENT_RUNS, k)), other: more.filter(k => !Object.hasOwn(AGENT_RUNS, k)), unread: past || opens(all) || /^\s/.test(all[0] || '') || keys.includes(undefined) };
 }
