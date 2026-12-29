@@ -65,7 +65,7 @@ const sections = [
         <li>Under repository permissions, give it read and write on contents, pull requests and issues, and read-only on metadata. You may grant more, and every token the app gets carries all of it. <a href={`${DOCS}agent-identity.md#setting-it-up`}>The full guide</a> says what <code>workflows</code> adds.</li>
         <li>Keep it private, so only your account can install it.</li>
         <li>Generate a private key. GitHub downloads it as a <code>.pem</code> file.</li>
-        <li>Install the app on only the repositories your agent works in. The install refuses an app installed on all of them.</li>
+        <li>Install the app on only the repositories your agent works in. The install accepts an app installed on all of them, but then a token that leaks reaches them all.</li>
       </ol>
     </div>
   </section>
@@ -85,7 +85,7 @@ const sections = [
           <Command shape text="GH_APP_AUTH_CONFIG=~/.pact/gh-app-auth/claude.yml gh app-auth setup --app-id <app id> --key-file <the .pem file> --patterns <as the dry run prints> --name <app slug>" />
         </li>
         <li>Check that the key went into the keyring: run <code>gh app-auth list --format json</code> with the same <code>GH_APP_AUTH_CONFIG</code>, and look for <code>private_key_source: keyring</code>. Then delete the <code>.pem</code> file.</li>
-        <li>Run the dry run again, read it, and apply. The apply puts in gh-app-auth, checks the app on GitHub, and refuses, saying what to fix, when something isn’t as above.</li>
+        <li>Run the dry run again, read it, and apply. The apply puts in gh-app-auth, checks the app on GitHub, and refuses, saying what to fix, when the app subscribes to an event or its key isn’t in the keyring, among other things. It doesn’t check the app’s permissions, or that it is private.</li>
         <li>Restart any open Claude Code session.</li>
       </ol>
       <p>In PowerShell, the dry run prints the same setup command with <code>$env:GH_APP_AUTH_CONFIG</code> in place of the prefix.</p>

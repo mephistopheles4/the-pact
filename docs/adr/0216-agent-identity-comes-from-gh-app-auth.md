@@ -43,7 +43,7 @@ PACT-287. Replaces ADR 0162, the switch that installed the pact's own helper; AD
 - The apply no longer checks that the app is the owner's; it prints the account that owns it.
 - For another account the app must be public. Anyone can then install it on theirs, and a session that names such a repository posts or pushes there as the bot, private code included. In Antigravity, as in Codex, the app's gh form runs with no prompt on every repository the app is installed on.
 - A token `exec` hands its child can be printed by that child, into the transcript and from there into a post body or an error line.
-- The install takes an app with whatever permissions the owner granted it, installed on all repositories or on selected ones; who holds that access is the owner's choice, made on the app's own page. The owner grants each app its permissions and installs it on all repositories, and accepts the risk: a token that leaks carries every permission the owner granted the app and reaches every repository the installation covers, for its lifetime, bounded by those permissions and the rulesets.
+- The install takes an app with whatever permissions the owner granted it, installed on all repositories or on selected ones; who holds that access is the owner's choice, made on the app's own page. The owner grants each app its permissions and installs it on all repositories, and accepts the risk: a token that leaks carries every permission the owner granted the app and reaches every repository the installation covers, for its lifetime, bounded by those permissions and the rulesets. With `workflows` among them, a leak reaches past both, to what a repository's Actions can reach, since a changed workflow can run from a branch before anyone approves it ([threat model](../threat-model.md#what-leaves-the-machine)).
 - `wsl gh` and `wsl git` run with WSL's own login and config.
 - `identity.json`, with its digests and `programs`, sits in `~/.pact`, which a process running as the owner can rewrite with the files it describes.
 - The guard doesn't read a Codex `-c` override or a profile, chosen on Codex's command line or in its own config, cmd's `set NAME=`, or a variable set inside a script file.
@@ -66,3 +66,4 @@ The threat model lists these in full, under [What leaves the machine](../threat-
 
 - **2026-12-23.** PACT-402: why the identity sits in the environment moved here from ADR 0192, which is deleted.
 - **2026-12-24.** PACT-409: the page restates ADR 0203 as that page reads now.
+- **2026-12-29.** PACT-512: the accepted risk of a leaked token says what `workflows` adds, since the permissions and the rulesets alone don't bound it.
