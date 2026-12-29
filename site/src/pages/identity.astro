@@ -62,7 +62,7 @@ const sections = [
       <ol class="look">
         <li>Give it a name. It shows on everything the agent does.</li>
         <li>Turn the webhook off, and subscribe to no events. The install refuses an app that subscribes to any.</li>
-        <li>Under repository permissions, give it read and write on contents, pull requests and issues, and read-only on metadata. The install refuses an app with any other permission.</li>
+        <li>Under repository permissions, give it read and write on contents, pull requests and issues, and read-only on metadata. You may grant more, and every token the app gets carries all of it. <a href={`${DOCS}agent-identity.md#setting-it-up`}>The full guide</a> says what <code>workflows</code> adds.</li>
         <li>Keep it private, so only your account can install it.</li>
         <li>Generate a private key. GitHub downloads it as a <code>.pem</code> file.</li>
         <li>Install the app on only the repositories your agent works in. The install refuses an app installed on all of them.</li>

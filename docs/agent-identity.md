@@ -42,6 +42,11 @@ provider you use:
    repository permissions on contents, pull requests and issues (read and
    write) and metadata (read): the pact's steps use those. You may grant
    more; every token the app gets carries every permission you grant it.
+   Pushing a change to a workflow file (`.github/workflows/`) needs
+   `workflows` (write). With it, whoever holds a token can push a branch whose
+   changed workflow runs before anyone approves it, with permissions that
+   workflow sets for itself and the Actions secrets, cloud sign-ins and
+   self-hosted runners open to that run.
    Keep it private unless it must work on
    [another account](#another-account). Use an app you own, or one an
    [organization](#an-organizations-app) owns. With a person's app, only the
@@ -52,7 +57,8 @@ provider you use:
 3. **Install the app** on selected repositories or on all of them. On all of
    them, you accept that a token that leaks reaches every repository the
    installation covers, for the hour it lives, bounded by the permissions
-   you granted the app and your rulesets.
+   you granted the app and your rulesets, and further if you granted
+   `workflows` (step 1).
 4. **Turn the switch on and run the dry run.** Set `"agent-identity": true`
    under `settings` in `~/.pact/config.json`, or tick it in the builder's
    Settings, then run the
@@ -380,7 +386,8 @@ Your own login and credentials stay on the machine, and these routes stay open:
   where it reaches. The app is yours, and so is the choice: you
   accept that a token that leaks carries every permission you granted and
   reaches every repository the installation covers, for its hour, bounded by
-  those permissions and your rulesets.
+  those permissions and your rulesets. If you granted `workflows`, a leak
+  reaches further: [step 1](#setting-it-up) says how far.
 - **A Claude Code or Codex session that loses `GH_APP_AUTH_CONFIG`** acts as
   Antigravity's app, whose config is gh-app-auth's default. The state check
   denies the next shell call.
