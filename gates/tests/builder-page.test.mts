@@ -3306,6 +3306,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     'pbakaus/impeccable',
     '| Stage | Quick | Standard | Thorough | Sensitive route | Lenses offered, and when | Skills, and when | Other ways out |',
   ]) assert.ok(social.includes(needle), `missing ${needle}`);
+  assert.ok(!social.includes('social-content'), 'the pack renamed social-content to social');
 
   // PACT-374 C9: when each playbook offers the security pair.
   const pairs = i => DEFAULT_PARTS.playbooks[i].graph.offers.filter(o => o.on && ['adversarial-lens', 'data-lens'].every(a => o.agents.includes(a))).map(o => `${o.stage}: ${o.when}`);

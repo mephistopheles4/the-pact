@@ -6,7 +6,8 @@ PACT-510. `coreyhaines31/marketingskills` renamed its `social-content` skill to 
 
 - **A setup that never changed its playbooks** saves none of them, so its next install brings the new name.
 - **A setup that saved its playbooks** keeps `social-content`, since the saved text is the person's. A builder file with the old name builds the page with no refusal. After this change its Social Media Post playbook differs from the pact's, so the page counts it as the person's own edit.
-- **What the person sees.** With the old skill still installed, the playbook works as before. Without it, the page marks the skill Missing once the builder file lists their skills. To fix it, change the skill's name to `social` in Inspect and send the setup.
+- **What the person sees.** With the old skill still installed, the playbook works as before. Without it, the page marks the skill Missing once the builder file lists their skills. Its hint then names the old skill, as the saved text does.
+- **What to change.** Ask the agent to change each `social-content` in `~/.pact/builder.json` to `social`: two skills and the skill pack line. Then press Send on the page it opens, and install. Inspect can rename the two skills but not the pack line.
 
 No upgrade step was added: the name is text the playbook prints, and a person may still have the old skill.
 
