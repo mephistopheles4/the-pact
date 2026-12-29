@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-W+aSZmolctWF0eFxUnP/82/bSnangLmivFoZun4oOkE='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-0ms6NHE6IK4Ao62LwIEP8f5U/a8hpg9sQmt4fUUmUNg='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -10596,10 +10596,11 @@ function fileExtras(text) {
   if (!text.startsWith("---\n") || close < 0) return { runs: [], other: [], unread: true };
   const all = text.slice(4, close).split("\n").filter((l) => !/^\s*(?:#|$)/.test(l));
   const at = all.findIndex((l) => /^tools[ \t]*:/.test(l));
-  const past = at >= 0 && (/^\s/.test(all[at + 1] || "") || /^tools[ \t]*:[ \t]*(?:[|>&*!"'{]|\[[^\]]*$)/.test(all[at]));
+  const past = at >= 0 && (/^\s/.test(all[at + 1] || "") || !/^tools[ \t]*:[ \t]+(?:\[[^\][#"']*\]|[A-Za-z][^#"']*)$/.test(all[at]));
+  const open = all.some((l) => /^[\w-]+[ \t]*:[ \t]*["']/.test(l) && !/:[ \t]*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]*(?:#.*)?$/.test(l));
   const keys = all.filter((l) => /^\S/.test(l)).map((l) => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
   const more = [...new Set(keys)].filter((k) => k && !["name", "description", "tools", "model", "effort"].includes(k));
-  return { runs: more.filter((k) => Object.hasOwn(AGENT_RUNS, k)), other: more.filter((k) => !Object.hasOwn(AGENT_RUNS, k)), unread: past || /^\s/.test(all[0] || "") || keys.includes(void 0) };
+  return { runs: more.filter((k) => Object.hasOwn(AGENT_RUNS, k)), other: more.filter((k) => !Object.hasOwn(AGENT_RUNS, k)), unread: past || open || /^\s/.test(all[0] || "") || keys.includes(void 0) };
 }
 function withTools(text, tools) {
   const close = text.indexOf("\n---\n", 4);

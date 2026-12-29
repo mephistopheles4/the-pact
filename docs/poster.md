@@ -620,7 +620,7 @@ source; no test holds them.
   feed, a carriage return, both, `\n` and `\r` written out, or nothing. Blanks
   and quote marks (`>`) around a line don't count. The value is also
   looked for as it stands, which is the only way for one with fewer than 8
-  characters left without its line ends. A
+  characters left without its line ends and those blanks and marks. A
   [Codex shell](install.md#codexs-shell-environment-policy) holds each variable
   Codex was started with, but for the keys the agent identity sets there and any
   that your own policy drops, so the scan reads those too.

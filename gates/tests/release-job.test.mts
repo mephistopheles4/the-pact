@@ -91,7 +91,7 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
 });
 
 // PACT-511: release-please reads this file on every run, and nothing else fails when the line goes.
-test('release notes and versions come from the commits, never from the text of a pull request', () => {
+test('release-please skips override text in a pull request', () => {
   const config = JSON.parse(readFileSync(new URL('../../release-please-config.json', import.meta.url), 'utf8'));
   assert.equal(config['ignore-pull-request-overrides'], true);
 });

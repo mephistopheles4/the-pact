@@ -2106,7 +2106,7 @@ test('stub page: a shared file opened in Presets starts its agent file rows unti
 });
 
 // PACT-511: read outside the collapsed text, so the row says it before it is opened.
-test('stub page: an agent file\'s row names the settings that run programs, and says when it holds one the page can\'t read', async () => {
+test('stub page: an agent file\'s row names the settings that run programs or widen what it may do, and says when it holds one the page can\'t read', async () => {
   const P = bootPage();
   P.button(P.ids.actions, 'Presets').click();
   const input = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
@@ -2116,6 +2116,10 @@ test('stub page: an agent file\'s row names the settings that run programs, and 
     runs: agent('runs', 'hooks:\n  PreToolUse:\n    - matcher: Bash\nmcpServers:\n  - made-up\npermissionMode: plan\ncolor: red\n'),
     quoted: agent('quoted', '"hooks": {}\n'),
     folded: agent('folded', '  , Bash\n'),
+    alias: '---\nname: alias\ndescription: Looks.\ntools: *made-up\n---\n\nBody.\n',
+    empty: '---\nname: empty\ndescription: Looks.\ntools: # Read\n---\n\nBody.\n',
+    open: '---\nname: open\ndescription: "x\ntools: Read\nmodel: "\n---\n\nBody.\n',
+    indented: '---\n  hooks: {}\nname: indented\ntools: Read\n---\n\nBody.\n',
     widened: agent('widened', 'memory: user\nomitClaudeMd: true\n'),
   };
   input.files = [{ name: 'shared.json', text: async () => JSON.stringify({ schema: 1, title: 'Shared', agentFiles }) }];
@@ -2125,7 +2129,7 @@ test('stub page: an agent file\'s row names the settings that run programs, and 
   const count = name => P.find(row(name), n => /preset-count/.test(n.className || n.attrs.class || ''))[0].text;
   assert.equal(count('plain'), 'a new agent · tools: Read');
   assert.equal(count('runs'), 'a new agent · tools: Read · sets hooks, mcpServers, permissionMode');
-  for (const name of ['quoted', 'folded']) assert.equal(count(name), "a new agent · tools: Read · holds settings this page can't read: read the file", name);
+  for (const [name, tools] of [['quoted', 'Read'], ['folded', 'Read'], ['alias', '*made-up'], ['empty', '# Read'], ['open', 'Read'], ['indented', 'Read']]) assert.equal(count(name), `a new agent · tools: ${tools} · holds settings this page can't read: read the file`, name);
   assert.equal(count('widened'), 'a new agent · tools: Read · sets memory, omitClaudeMd');
   assert.match(row('runs').text, /Sets hooks: commands Claude Code runs on its own.*Sets mcpServers: .*Sets permissionMode: .*Also sets: color\./);
 });

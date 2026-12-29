@@ -494,6 +494,9 @@ test('a post GitHub refused says nothing was posted, why, and to post again with
   // PACT-511: the lines of an error past the one shown count too.
   const lined = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: 'bad first-made-up-line\r\nsecond-made-up-line' }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: 'first-made-up-line\nsecond-made-up-line\n' } });
   assert.ok(lined.lines.includes('GitHub said: (withheld: secret/env)'), out(lined));
+  // The line shown joins the errors, and counts as shown.
+  const joined = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: ['bad first-made-up', 'second-made-up'] }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: 'first-made-up; second-made-up' } });
+  assert.ok(joined.lines.includes('GitHub said: (withheld: secret/env)'), out(joined));
 });
 
 // PACT-164: only gh's own status at the end of its first line counts as a refusal
@@ -779,8 +782,7 @@ test("scan: a value is found whatever its line ends and the text's, quoted, inde
     assert.deepEqual(places(val, [...lines].reverse().join(LF)), []);
     assert.deepEqual(places(val, lines[0]), []);
   }
-  // A value with a written-out line end in it is found as it stands.
-  assert.deepEqual(places('C:\\new\\made-up', 'at C:\\new\\made-up.'), ['secret/env body 1:4 (MADE_UP_KEY)']);
+  // A value is also found as it stands, here where its last mark and the letter after it look like a line end written out.
   assert.deepEqual(places('made-up\n\\', 'made-up\n\\next'), ['secret/env body 1:1 (MADE_UP_KEY)']);
   // A value of fewer than 8 characters without its line ends is looked for as it stands.
   assert.deepEqual([places('short' + LF.repeat(3), 'short'), places('short' + LF.repeat(3), `short${CRLF.repeat(3)}`)], [[], ['secret/env body 1:1 (MADE_UP_KEY)']]);

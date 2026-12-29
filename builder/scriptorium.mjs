@@ -192,17 +192,19 @@ const AGENT_RUNS = Object.freeze({
 /**
  * What an agent file's frontmatter sets beyond its name, description, tools, model and effort: `runs`, the keys
  * AGENT_RUNS holds, `other`, the rest, and `unread`, whether a key or a tool could stand where this
- * doesn't look: a top-level line that is no plain `key:` line, keys that all stand indented, or a tools value past its line.
+ * doesn't look: a top-level line that is no plain `key:` line, keys that all stand indented, a quote left open on its line, or
+ * a tools value that is no plain list on one line.
  */
 function fileExtras(text) {
   const close = text.indexOf('\n---\n', 4);
   if (!text.startsWith('---\n') || close < 0) return { runs: [], other: [], unread: true };
   const all = text.slice(4, close).split('\n').filter(l => !/^\s*(?:#|$)/.test(l));
   const at = all.findIndex(l => /^tools[ \t]*:/.test(l));
-  const past = at >= 0 && (/^\s/.test(all[at + 1] || '') || /^tools[ \t]*:[ \t]*(?:[|>&*!"'{]|\[[^\]]*$)/.test(all[at]));
+  const past = at >= 0 && (/^\s/.test(all[at + 1] || '') || !/^tools[ \t]*:[ \t]+(?:\[[^\][#"']*\]|[A-Za-z][^#"']*)$/.test(all[at]));
+  const open = all.some(l => /^[\w-]+[ \t]*:[ \t]*["']/.test(l) && !/:[ \t]*(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]*(?:#.*)?$/.test(l));
   const keys = all.filter(l => /^\S/.test(l)).map(l => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
   const more = [...new Set(keys)].filter(k => k && !['name', 'description', 'tools', 'model', 'effort'].includes(k));
-  return { runs: more.filter(k => Object.hasOwn(AGENT_RUNS, k)), other: more.filter(k => !Object.hasOwn(AGENT_RUNS, k)), unread: past || /^\s/.test(all[0] || '') || keys.includes(undefined) };
+  return { runs: more.filter(k => Object.hasOwn(AGENT_RUNS, k)), other: more.filter(k => !Object.hasOwn(AGENT_RUNS, k)), unread: past || open || /^\s/.test(all[0] || '') || keys.includes(undefined) };
 }
 
 /** `text` with its tools line set to `tools`, added after the description when it has none, or dropped when `tools` is empty. */
