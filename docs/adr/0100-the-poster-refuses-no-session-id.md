@@ -10,7 +10,7 @@ The poster's `id/session` rule is gone (#366): its scan no longer refuses a UUID
 
 ## What stays
 
-The scan refuses a hidden character and the exact value of a live environment secret. The rest of what it once refused is gone too ([ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md), [ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)).
+The scan refuses a hidden character and the value of a live environment secret. The rest of what it once refused is gone too ([ADR 0126](0126-secrets-are-held-by-a-read-not-by-the-poster.md), [ADR 0177](0177-the-poster-keeps-its-controls-and-drops-accident-checks.md)).
 
 ## The risk
 

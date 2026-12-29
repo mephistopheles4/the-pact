@@ -22,6 +22,16 @@ export type LastSave = { config: string, over: string | null, builder: string | 
 /** A character the installer's text scanner refuses: control, line-separator or invisible. */
 export const refusedChar = (cp: number) => cp !== 9 && (isRefused(cp) || isInvisible(cp));
 
+/** Whether a key or string anywhere in `v` holds a character the scanner refuses, or a lone surrogate; a line feed passes. */
+export function holdsRefusedChar(v: unknown): boolean {
+  if (typeof v === 'string') return [...v].some(ch => {
+    const cp = ch.codePointAt(0);
+    return cp !== 10 && (refusedChar(cp) || (cp >= 0xd800 && cp <= 0xdfff));
+  });
+  if (Array.isArray(v)) return v.some(holdsRefusedChar);
+  return isObj(v) && Object.entries(v).some(([k, x]) => holdsRefusedChar(k) || holdsRefusedChar(x));
+}
+
 // ------------------------------------------------------------ agent files
 
 /** An agent's name, and so its file's. */

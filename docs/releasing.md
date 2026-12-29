@@ -46,6 +46,8 @@ Every pull request into `main` has a
 release pull request that moves the version in `package.json` and
 `.release-please-manifest.json` and adds to `CHANGELOG.md`. Only you may mark
 a breaking change with `!`, and only the release pull request moves the version.
+Release notes come from the commit titles alone: `release-please-config.json` has
+`release-please` leave out the text of pull requests.
 
 Since the last release, a `fix` or `deps` title moves the patch number, a
 `feat` title the minor, and a `!` the major. Other types alone, such as `docs`

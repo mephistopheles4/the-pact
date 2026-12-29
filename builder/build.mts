@@ -65,8 +65,9 @@ import { CLEANER_ASK, CLEANER_DENY, CONFIG_REL, DEFAULT_CONFIG_DIR, RECORD_REL, 
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mts';
 import { renderHarnesses, tierRows } from '../gates/harness-render.mts';
 import { EDITABLE, IDENTITY_PART, MANAGER_LABELS, MARK_ALIASES, OPEN_MARKS, SESSION_TEMPLATE, SETTINGS, TOOL_PARTS, USAGE_TEMPLATE } from '../gates/render-core.mjs';
-import { AGENT_EFFORTS, AGENT_NAMES, DEFAULT_COMMANDS, isInvisible, isRefused, NODE_FLOOR, nodeTooOld, PACT_COMMANDS, PINNED, Refused, Report, RETIRED_AGENTS, RETIRED_SETTINGS, scanText } from '../gates/shared.mts';
+import { AGENT_EFFORTS, AGENT_NAMES, DEFAULT_COMMANDS, NODE_FLOOR, nodeTooOld, PACT_COMMANDS, PINNED, Refused, Report, RETIRED_AGENTS, RETIRED_SETTINGS, scanText } from '../gates/shared.mts';
 import { readStrictJson } from '../gates/strict-json.mts';
+import { holdsRefusedChar } from './save-core.mts';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mts';
 import { DEFAULT_PARTS, PART_MARKS, acrossColumn, acrossRows, compileParts, compilePlaybook, compilePlaybooks, copyParts, installedPlaybook, modelsProblems, partsProblems, partsTexts, unknownInCells, dropRetired, reconcileTiers, sensitiveChanged, sensitiveSetting, skillsProblems, upgradeParts } from './parts.mjs';
 
@@ -634,14 +635,6 @@ function holdsProtoKey(v) {
   return Object.keys(v).some(k => k === '__proto__' || holdsProtoKey(v[k]));
 }
 
-function holdsEscapedChar(v) {
-  const bad = s => [...s].some(ch => { const cp = ch.codePointAt(0); return cp !== 10 && (isRefused(cp) || isInvisible(cp) || (cp >= 0xd800 && cp <= 0xdfff)); });
-  if (typeof v === 'string') return bad(v);
-  if (Array.isArray(v)) return v.some(holdsEscapedChar);
-  if (!isObject(v)) return false;
-  return Object.keys(v).some(k => bad(k) || holdsEscapedChar(v[k]));
-}
-
 const isObject = v => typeof v === 'object' && v !== null && !Array.isArray(v);
 const keysOnly = (o, allowed) => Object.keys(o).every(k => allowed.includes(k));
 
@@ -680,7 +673,7 @@ export function loadBuilder(file, pact) {
   // The page binds its data as an object literal, where a __proto__ key would set an object's prototype.
   if (holdsProtoKey(doc)) return { builder: null, refusals: ['the builder file holds a __proto__ key, which the page cannot carry'], findings };
   // The scan above reads the raw bytes, where a JSON escape hides the character it decodes to, or a lone surrogate the bytes can't hold (#327).
-  if (holdsEscapedChar(doc)) return { builder: null, refusals: ['the builder file holds an escaped invisible, direction-changing or control character in a key or string'], findings };
+  if (holdsRefusedChar(doc)) return { builder: null, refusals: ['the builder file holds an escaped invisible, direction-changing or control character in a key or string'], findings };
   const givenParts = PART_KEYS.filter(k => Object.hasOwn(doc, k));
   if (Object.hasOwn(doc, 'presets') || Object.hasOwn(doc, 'workflows')) refuse('presets and workflows left the builder (#262): bind a skill to a stage as a skill node in workflowGraph instead');
   else if (!keysOnly(doc, ['schema', 'title', 'yours', 'base', ...PART_KEYS, 'models', 'agentFiles', 'skills', 'settings'])) refuse(`a top-level key that is not schema, title, yours, base, ${PART_KEYS.join(', ')}, models, agentFiles, skills or settings; the pact's own text is never part of a builder file`);

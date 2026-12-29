@@ -2105,6 +2105,28 @@ test('stub page: a shared file opened in Presets starts its agent file rows unti
   assert.equal(box('The moves').checked, true);
 });
 
+// PACT-511: read outside the collapsed text, so the row says it before it is opened.
+test('stub page: an agent file\'s row names the settings that run programs, and says when it holds one the page can\'t read', async () => {
+  const P = bootPage();
+  P.button(P.ids.actions, 'Presets').click();
+  const input = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
+  const agent = (name, more) => `---\nname: ${name}\ndescription: Looks.\ntools: Read\n${more}---\n\nBody.\n`;
+  const agentFiles = {
+    plain: agent('plain', '# hooks: none\nmodel: opus\neffort: low\n'),
+    runs: agent('runs', 'hooks:\n  PreToolUse:\n    - matcher: Bash\nmcpServers:\n  - made-up\npermissionMode: plan\ncolor: red\n'),
+    quoted: agent('quoted', '"hooks": {}\n'),
+  };
+  input.files = [{ name: 'shared.json', text: async () => JSON.stringify({ schema: 1, title: 'Shared', agentFiles }) }];
+  input.listeners.change.forEach(f => f({}));
+  const row = name => P.find(P.ids.presets, n => n.tag === 'details' && P.find(n, x => x.attrs['aria-label'] === `Take Agent file: ${name}`).length)[0];
+  await until(() => row('plain'), 'the file is read and its parts offered');
+  const count = name => P.find(row(name), n => /preset-count/.test(n.className || n.attrs.class || ''))[0].text;
+  assert.equal(count('plain'), 'a new agent · tools: Read');
+  assert.equal(count('runs'), 'a new agent · tools: Read · sets hooks, mcpServers, permissionMode');
+  assert.equal(count('quoted'), "a new agent · tools: Read · holds settings this page can't read: read the file");
+  assert.match(row('runs').text, /Sets hooks: commands Claude Code runs on its own.*Sets mcpServers: .*Sets permissionMode: .*Also sets: color\./);
+});
+
 // #203 S10, #PACT-141 C8: one checkbox per configurable command, scriptorium on and locked, and Leave as is.
 test('stub page: unticking /pact:finis or ticking /pact:make-it-so under Settings saves them; Leave as is drops both lists', async () => {
   const P = bootPage();

@@ -90,6 +90,12 @@ test('check-pr-title: restricts "!" titles to the owner', () => {
   assert.equal(ownerBang.ok, true);
 });
 
+// PACT-511: release-please reads this file on every run, and nothing else fails when the line goes.
+test('release notes and versions come from the commits, never from the text of a pull request', () => {
+  const config = JSON.parse(readFileSync(new URL('../../release-please-config.json', import.meta.url), 'utf8'));
+  assert.equal(config['ignore-pull-request-overrides'], true);
+});
+
 test('check-pr-title: blocks forcing footers except verified release-please PR body', () => {
   const bodyFooter: any = judge({
     pull: { title: 'feat(PACT-238): change', body: 'Notes\n\nBREAKING CHANGE: drops flag', user: { id: OWNER_ID, login: 'owner' }, head: { ref: 'feat' } },
