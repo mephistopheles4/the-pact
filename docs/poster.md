@@ -615,10 +615,15 @@ source; no test holds them.
 - **`secret/env`:** the value, 8 characters or more, of any environment
   variable whose name has a part ending in `TOKEN`, `SECRET`, `KEY`,
   `PASSWORD`, `PASSWD`, `PWD`, `PAT`, `AUTH`, `CREDENTIAL`, `CREDENTIALS` or
-  `COOKIE`, except `PWD`, `OLDPWD` and `SSH_AUTH_SOCK`. In a Codex shell, the
-  pact's [shell policy](install.md#codexs-shell-environment-policy) drops the
-  names with `KEY`, `SECRET` or `TOKEN`, so the poster can't refuse their values
-  there.
+  `COOKIE`, except `PWD`, `OLDPWD` and `SSH_AUTH_SOCK`. The value's lines are
+  compared in order, whatever ends them in the variable or in the post: a line
+  feed, a carriage return, both, `\n` and `\r` written out, or nothing. Blanks
+  and quote marks (`>`) around a line don't count. The value is also
+  looked for as it stands, which is the only way for one with fewer than 8
+  characters left without its line ends and those blanks and marks. A
+  [Codex shell](install.md#codexs-shell-environment-policy) holds each variable
+  Codex was started with, but for the keys the agent identity sets there and any
+  that your own policy drops, so the scan reads those too.
 - **No path rule.** The scan refuses no path, this machine's own home and
   temp folders, user name and host name included.
 - **No session-id rule.** The scan refuses no UUID, `session_` id or Claude
@@ -636,6 +641,8 @@ source; no test holds them.
 - **Any secret or personal detail** other than a live environment secret's
   value: a token `gh` keeps in a credential store, a key in a file, a name,
   an email address.
+- **Part of a value,** such as one line of several, or a value with other marks
+  between its lines, such as line numbers.
 - **A refused value written in a form no copy reads as the page does**
   (threat model, Posts are public): a look-alike letter from another script, a
   renderer other than GitHub's comments, two tricks at once that no single copy

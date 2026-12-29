@@ -102,13 +102,12 @@ When nothing is at the saved path, signet refuses `pass-cli/moved`. Run setup ag
 ## Using it
 
 - `run --provider <p> --reason "<text>" --secret NAME=<reference> [--secret ...] -- <command> [args...]` runs one command with each named secret in its environment. A command name with no folder is found on `PATH`, passing over `PATH` folders inside the working folder unless that is your home folder or a drive's root, and runs with no shell: name the shell to run a shell line (`sh -c ...`, `pwsh -NoProfile -Command ...`).
-- `list --provider <p> --reason "<text>" [--vault <name> [--item <name>]]` prints vault names, one vault's item titles with their ids, or one item's field names. A name with a control or format character is printed with `?` in its place.
+- `list --provider <p> --reason "<text>" [--vault <name> [--item <name>]]` prints vault names, one vault's item titles with their ids, or one item's field names. A control, format or invisible character in a name is printed as `?`.
 - **An item's field names** are printed as a reference takes them, never with a value. One function reads the item and hands back only the names; if the manager fails or its answer isn't the shape signet expects, it prints none. `--item` takes what a reference's item part takes.
   - With Proton Pass, a field in a section is `<section>.<field>`. A login's `username`, `email`, `password` and `totp`, and an item's `note`, are listed when they are filled in. A vault whose policy hides its contents refuses `list`.
   - With 1Password, a field in a section is `<section>/<field>`. A part with other characters than a reference takes is given by its ID, with the names after it in brackets: `<field ID>  [<name>]`.
   - Attached files, the built-in fields of cards, identities, Wi-Fi and SSH items, and the details added to an identity outside a section are not listed.
   - Two fields with one name print as the same line, and a reference can't tell them apart: rename one.
-  - An invisible character in a field's name is printed as `?`.
   - A secret typed as a field's name is printed, because it is a name.
 - `status`, `forget` and `help` print no value. No mode prints a value or a token, for you or a session: to read one, use your own login.
 

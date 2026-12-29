@@ -984,21 +984,21 @@ test('PACT-293 C3: the work under the login lease ends within 80 s, and past it 
 });
 
 // C8: list prints names only, each made plain; output it can't parse is withheld.
-test('list prints vault names or item titles only, with control and format characters as ?, and withholds output of another shape', async t => {
+test('list prints vault names or item titles only, with control, format and invisible characters as ?, and withholds output of another shape', async t => {
   const w = world(t);
   await setUp(w);
   w.state.open = true;
   const rlo = String.fromCodePoint(0x202e);
   const zw = String.fromCodePoint(0x200b);
-  w.state.listOut = JSON.stringify({ vaults: [{ name: `Work${rlo}cod.exe`, vault_id: 'secret-id', share_id: 's' }, { name: `a${zw}b\nc` }] });
+  w.state.listOut = JSON.stringify({ vaults: [{ name: `Work${rlo}cod.exe`, vault_id: 'secret-id', share_id: 's' }, { name: `a${zw}b\nc` }, { name: 'c\ufe01d\u3164' }] });
   assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON], w.io), 0, refusal(w));
-  assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Work?cod.exe', 'a?b?c']);
+  assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Work?cod.exe', 'a?b?c', 'c?d?']);
   assert.deepEqual(w.spawns.at(-1).args, ['vault', 'list', '--output', 'json']);
 
   w.out.length = 0;
-  w.state.listOut = JSON.stringify([{ id: 'i1', title: 'Database', content: { password: 'hunter2hunter2' } }]);
+  w.state.listOut = JSON.stringify([{ id: 'i1', title: 'Database\u115f', content: { password: 'hunter2hunter2' } }]);
   assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'Work'], w.io), 0, refusal(w));
-  assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Database  i1']);
+  assert.deepEqual(w.out.join('').split('\n').filter(Boolean), ['Database?  i1']);
   assert.deepEqual(w.spawns.at(-1).args, ['item', 'list', '--vault-name', 'Work', '--output', 'json']);
   // C10: each list is a use, with its own log line, and no title in it.
   const log = readFileSync(logFile(w.io), 'utf8').trim().split('\n').map(l => JSON.parse(l));
@@ -1346,13 +1346,13 @@ test('a 1Password reference takes three or four parts from its set, and refuses 
 test('with 1Password, list calls op vault list and item list with the token, and status asks whoami', async t => {
   const w = opWorld(t);
   await setUp(w);
-  w.state.listOut = JSON.stringify([{ id: 'v1', name: 'Agents' }]);
+  w.state.listOut = JSON.stringify([{ id: 'v1', name: 'Agents\u3164' }]);
   assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON], w.io), 0, refusal(w));
-  w.state.listOut = JSON.stringify([{ id: 'abc123', title: 'Data\u0007base', vault: { id: 'v1' } }]);
+  w.state.listOut = JSON.stringify([{ id: 'abc123', title: 'Data\u0007b\ufe01ase', vault: { id: 'v1' } }]);
   assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON, '--vault', 'read'], w.io), 0, refusal(w));
   assert.deepEqual(w.spawns.map(c => c.args), [['whoami'], ['vault', 'list', '--format', 'json'], ['whoami'], ['item', 'list', '--vault', 'read', '--format', 'json']]);
   for (const c of w.spawns) assert.equal(c.opts.env.OP_SERVICE_ACCOUNT_TOKEN, OPTOKEN);
-  assert.deepEqual(w.out.join('').trim().split('\n'), ['Agents', 'Data?base  abc123']);
+  assert.deepEqual(w.out.join('').trim().split('\n'), ['Agents?', 'Data?b?ase  abc123']);
   w.out.length = 0;
   w.state.listOut = JSON.stringify({ items: [] });
   assert.equal(await main(['list', '--provider', 'claude', '--reason', REASON], w.io), 1);

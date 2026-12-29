@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { NEXT_FOR, makeGh, normalise, post, scan } from '../../pact/tools/poster.mts';
+import { NEXT_FOR, makeGh, normalise, post, saidLine, scan } from '../../pact/tools/poster.mts';
 import { installedBytes } from './gate-files.mts';
 import { postDoc, postOld, sent, sentWithAsk } from './poster-post.mts';
 import { childEnv } from './gate-run.mts';
@@ -491,6 +491,12 @@ test('a post GitHub refused says nothing was posted, why, and to post again with
   const leaky = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: `bad ${ENV_SECRET}` }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: ENV_SECRET } });
   assert.ok(leaky.lines.includes('GitHub said: (withheld: secret/env)'), out(leaky));
   assert.ok(!out(leaky).includes(ENV_SECRET));
+  // PACT-511: the lines of an error past the one shown count too.
+  const lined = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: 'bad first-made-up-line\r\nsecond-made-up-line' }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: 'first-made-up-line\nsecond-made-up-line\n' } });
+  assert.ok(lined.lines.includes('GitHub said: (withheld: secret/env)'), out(lined));
+  // The line shown joins the errors, and counts as shown.
+  const joined = run(t, 'pull-request', world({ fail: { POST: { stdout: JSON.stringify({ errors: ['bad first-made-up', 'second-made-up'] }), stderr: 'gh: Validation Failed (HTTP 422)\n' } } }), { env: { MY_API_KEY: 'first-made-up; second-made-up' } });
+  assert.ok(joined.lines.includes('GitHub said: (withheld: secret/env)'), out(joined));
 });
 
 // PACT-164: only gh's own status at the end of its first line counts as a refusal
@@ -749,6 +755,41 @@ test('scan: a secret is a long enough value under a secret-sounding name, and di
     [`a${cp(0x2060)}b`, ['text/hidden']],
     [`a${cp(0xfeff)}b`, ['text/hidden']],
   ]) assert.deepEqual([...new Set(scan([{ field: 'body', text }], { env }).map(f => f.rule))], rules, JSON.stringify(text));
+});
+
+// PACT-511: the lines of a value count, whatever ends them or stands around them; a place is the line and column of the first.
+test("scan: a value is found whatever its line ends and the text's, quoted, indented or on one line, and in gh's error lines", () => {
+  const lines = ['first-made-up-line', 'second-made-up-line', '', 'last-made-up'];
+  const [LF, CRLF] = ['\n', '\r\n'];
+  const one = 'one-made-up-value';
+  const places = (val, text) => scan([{ field: 'body', text }], { env: { MADE_UP_KEY: val } }).map(f => `${f.rule} ${f.where}`);
+  for (const end of [LF, CRLF, '\r', '\\n', '\\r\\n']) {
+    for (const val of [one + end, one + end + end, end + one]) assert.deepEqual(places(val, `a${CRLF}b ${one}, c`), ['secret/env body 2:3 (MADE_UP_KEY)'], JSON.stringify(val));
+    const val = lines.join(end) + end;
+    for (const [how, text] of [
+      ['line feeds', lines.join(LF)],
+      ['carriage returns and line feeds', lines.join(CRLF)],
+      ['carriage returns', lines.join('\r')],
+      ['a quote', lines.map(l => `> ${l}`).join(CRLF).slice(2)],
+      ['a quote in a quote', lines.map(l => `>> ${l}`).join(LF).slice(3)],
+      ['an indent', lines.map(l => `    ${l}`).join(LF).trim()],
+      ['one line', lines.filter(Boolean).join(' ')],
+      ['no gap', lines.join('')],
+      ['line ends written out', JSON.stringify(lines.join(CRLF)).slice(1)],
+    ]) assert.deepEqual(places(val, `a${LF}b ${text}${LF}c`), ['secret/env body 2:3 (MADE_UP_KEY)'], `${JSON.stringify(end)}, ${how}`);
+    assert.deepEqual(places(val, `${lines[0]}, then ${lines.join(LF)}`), ['secret/env body 1:26 (MADE_UP_KEY)'], 'its first line alone, then the value');
+    // The lines out of order, or one of them alone, are not the value.
+    assert.deepEqual(places(val, [...lines].reverse().join(LF)), []);
+    assert.deepEqual(places(val, lines[0]), []);
+  }
+  // A value is also found as it stands, here where its last mark and the letter after it look like a line end written out.
+  assert.deepEqual(places('made-up\n\\', 'made-up\n\\next'), ['secret/env body 1:1 (MADE_UP_KEY)']);
+  // A value of fewer than 8 characters without its line ends is looked for as it stands.
+  assert.deepEqual([places('short' + LF.repeat(3), 'short'), places('short' + LF.repeat(3), `short${CRLF.repeat(3)}`)], [[], ['secret/env body 1:1 (MADE_UP_KEY)']]);
+  // gh's error lines: the lines past the one shown count too.
+  const ctx = { env: { MADE_UP_KEY: lines.join(LF) + LF } };
+  assert.equal(saidLine(`bad ${lines.join(CRLF)}`, ctx), 'gh said: (withheld: secret/env)');
+  assert.equal(saidLine(`bad${LF}line`, ctx), 'gh said: "bad"');
 });
 
 // #441: the normalisation rows plant the token shape as a live environment secret's value, the one secret the scan still refuses.

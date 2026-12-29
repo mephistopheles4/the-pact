@@ -958,6 +958,37 @@ export function envSecrets(env) {
   return out;
 }
 
+/** `s` with each line end as a line feed. A place keeps its line and column. */
+const lineFeeds = (s: string) => s.replace(/\r\n?/g, '\n');
+
+// What may stand between two lines of a value: line ends, as themselves or written out as \n and \r, blanks, and quote marks.
+const VALUE_GAP = '(?:[\\s>]|\\\\[nr])';
+const GAP_RE = new RegExp(`${VALUE_GAP}*`, 'y');
+const GAP_ENDS_RE = new RegExp(`^${VALUE_GAP}+|${VALUE_GAP}+$`, 'g');
+
+/**
+ * Where an environment value stands in text whose line ends are line feeds: as it stands, and as its lines in order with
+ * any gap or none between them, when those hold ENV_MIN characters or more once the gaps are off.
+ */
+function placesOf(text: string, val: string) {
+  const whole = lineFeeds(val);
+  const lines = whole.split(/\n|\\[nr]/).map(l => l.replace(GAP_ENDS_RE, '')).filter(Boolean);
+  const out = text.includes(whole) ? [{ index: text.indexOf(whole) }] : [];
+  if (lines.join('').length < ENV_MIN) return out;
+  const [first, ...rest] = lines;
+  for (let index = text.indexOf(first); index >= 0; index = text.indexOf(first, index + 1)) {
+    let end = index + first.length;
+    const all = rest.every(line => {
+      GAP_RE.lastIndex = end;
+      GAP_RE.test(text);
+      end = GAP_RE.lastIndex + line.length;
+      return text.startsWith(line, GAP_RE.lastIndex);
+    });
+    if (all) out.push({ index });
+  }
+  return out;
+}
+
 const matches = (text, re) => [...text.matchAll(re)].map(m => ({ index: m.index, text: m[0] }));
 
 // Characters that make a reader see other text than a model reads: the tag
@@ -981,19 +1012,13 @@ function hiddenHits(text) {
   return matches(text, HIDDEN_RE).filter(h => !flags.some(([s, e]) => h.index >= s && h.index < e));
 }
 
-function indexesOf(text, s) {
-  const out = [];
-  for (let i = text.indexOf(s); i >= 0; i = text.indexOf(s, i + 1)) out.push(i);
-  return out;
-}
-
-/** Every hit in `text`: { rule, index, note }. */
+/** Every hit in `text`, whose line ends are line feeds: { rule, index, note }. */
 function hitsIn(text, ctx) {
   const hits = [];
   const add = (rule, list, note?) => {
     for (const h of list) hits.push({ rule, index: h.index, note });
   };
-  for (const [name, val] of envSecrets(ctx.env)) add(RULE.env, indexesOf(text, val).map(index => ({ index })), name);
+  for (const [name, val] of envSecrets(ctx.env)) add(RULE.env, placesOf(text, val), name);
   add(RULE.hidden, hiddenHits(text));
   return hits.sort((a, b) => a.index - b.index);
 }
@@ -1150,12 +1175,13 @@ function lineCol(text, index) {
  * (`copies`), and as the first of them with its marks folded away but for `_`.
  * Each rule is reported once per field, at its first hit; a rule only a copy
  * trips gives its line and column in that copy, which can differ from the
- * file's. `where` names the field, the line
+ * file's. Each is read with its line ends as line feeds. `where` names the field, the line
  * and column, and for secret/env the variable's name, never the text.
  */
 export function scan(fields, ctx) {
   const out = [];
-  for (const { field, text } of fields) {
+  for (const { field, text: sent } of fields) {
+    const text = lineFeeds(sent);
     const seen = new Set();
     for (const h of hitsIn(text, ctx)) {
       const key = `${h.rule} ${h.note ?? ''}`;
@@ -1163,8 +1189,8 @@ export function scan(fields, ctx) {
       seen.add(key);
       out.push({ rule: h.rule, where: `${field} ${lineCol(text, h.index)}${h.note ? ` (${h.note})` : ''}` });
     }
-    const normalised = copies(text);
-    for (const norm of new Set([...normalised, ...folds(normalised[0])])) {
+    const normalised = copies(sent);
+    for (const norm of new Set([...normalised, ...folds(normalised[0])].map(lineFeeds))) {
       if (norm === text) continue;
       for (const h of hitsIn(norm, ctx)) {
         const key = `${h.rule} ${h.note ?? ''}`;
@@ -1230,13 +1256,14 @@ const LINE_BREAKS_RE = new RegExp(`[${cp(0x85)}${cp(0x2028)}${cp(0x2029)}]`, 'g'
 /**
  * gh's stderr as one line: its first line, JSON-escaped and capped. A line
  * that trips a scan rule, such as one holding a live environment secret's
- * value, is withheld and only the rule is named. The scan reads the whole
- * line, so a secret longer than the cap, or across it, is still seen.
+ * value, is withheld and only the rule is named. The scan reads all of
+ * stderr, or `all` when given, so a secret longer than the cap, or over
+ * several lines, is still seen.
  */
-export function saidLine(stderr, ctx, who = 'gh') {
-  const whole = String(stderr ?? '').split(/\r?\n/)[0];
-  const line = whole.slice(0, 300);
-  const rules = [...new Set(scan([{ field: 'stderr', text: whole }], { ...ctx, surface: null }).map(r => r.rule))];
+export function saidLine(stderr, ctx, who = 'gh', all = stderr) {
+  const whole = String(stderr ?? '');
+  const line = whole.split(/\r?\n/)[0].slice(0, 300);
+  const rules = [...new Set(scan([{ field: 'stderr', text: String(all ?? '') }], { ...ctx, surface: null }).map(r => r.rule))];
   return rules.length ? `${who} said: (withheld: ${rules.join(', ')})` : `${who} said: ${JSON.stringify(line).replace(LINE_BREAKS_RE, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}`;
 }
 
@@ -1266,11 +1293,10 @@ function wasRefused(stderr) {
  * `value`, which quotes what was sent.
  */
 function whyLines(stdout, ctx) {
-  const why = [parseJson(stdout)?.errors].flat()
-    .map(e => (typeof e === 'string' ? [e] : [e?.resource, e?.field, e?.code, e?.message]).filter(x => typeof x === 'string').join(' ').split(LINE_END_RE)[0])
-    .filter(Boolean)
-    .join('; ');
-  return why ? [saidLine(why, ctx, 'GitHub')] : [];
+  const errors = [parseJson(stdout)?.errors].flat()
+    .map(e => (typeof e === 'string' ? [e] : [e?.resource, e?.field, e?.code, e?.message]).filter(x => typeof x === 'string').join(' '));
+  const why = errors.map(e => e.split(LINE_END_RE)[0]).filter(Boolean).join('; ');
+  return why ? [saidLine(why, ctx, 'GitHub', [why, ...errors].join('\n'))] : [];
 }
 
 /** The result of a send that failed: exit 3, with the NEXT line for a refusal or, with no clear answer, `unclear`. */

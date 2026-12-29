@@ -298,8 +298,8 @@ function say(io, line, stream = 'out') {
   io[stream](`${[...io.secrets].some(s => text.includes(s)) ? '(withheld)' : text}\n`);
 }
 
-/** A name someone else wrote, with control, format and separator characters shown as `?`. */
-export const plain = s => String(s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+/** A name someone else wrote, with control, format, separator and invisible characters shown as `?`: one could hide text in a name, or make it look like another. */
+export const plain = s => String(s).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, '?');
 
 // ---------------------------------------------------------------- places
 
@@ -831,8 +831,7 @@ function readFieldNames(io: any, b: Backend, pin: any, env: any, vault: string, 
   } catch {
     names = null;
   }
-  // An invisible character plain lets through could hide text in a name, or make one look like another.
-  return names === null ? refuse('list/shape') : names.map(n => plain(n).replace(/\p{Default_Ignorable_Code_Point}/gu, '?'));
+  return names === null ? refuse('list/shape') : names.map(plain);
 }
 
 // A login's own fields: the name a reference takes, and its key in the JSON.

@@ -41,21 +41,28 @@ const at = (home, rel) => readFileSync(join(home, ...rel.split('/')), 'utf8');
 
 // P5: the chat may write a character as its escape; the setup it stands for is the same.
 test('a setup with one character changed is refused, and one whose characters the chat escaped is saved whole', async t => {
-  const text = await setupOf(s => { s.parts.moves[0].text = 'My way\u200b, <b> and all.'; });
+  const text = await setupOf(s => { s.parts.moves[0].text = 'My way\u00e9, <b> and all.'; });
   const home = homeOf(t);
   const before = listTree(home);
   const bad = saveSetup(home, text.replace('My way', 'My was'));
   assert.deepEqual([bad.code, bad.out.split('\n').slice(1)], [1, [NEXT_FOR.copy, 'RESULT: refused']]);
   assert.deepEqual(listTree(home).filter(f => f !== 'setup.json'), before);
-  const escaped = text.replace(/\u200b/g, '\\u200b').replaceAll('<b', '\\u003cb');
+  const escaped = text.replace(/\u00e9/g, '\\u00e9').replaceAll('<b', '\\u003cb');
   assert.notEqual(escaped, text);
   const good = saveSetup(home, escaped);
   assert.equal(good.code, 0, good.out);
-  assert.match(at(home, '.pact/blocks/moves.md'), /My way\u200b, <b> and all\./);
-  assert.match(good.out, /^\+.*My way\\u\{200b\}, /m, 'an invisible character is printed as its escape');
+  assert.match(at(home, '.pact/blocks/moves.md'), /My way\u00e9, <b> and all\./);
   assert.doesNotMatch(good.out, /no hash/);
   const bare = altered(text, () => {}, false).replace(/,"sha256":"[0-9a-f]+"/, '');
   assert.match(saveSetup(home, bare).out, /^NOTE: the setup carries no hash/m);
+});
+
+// PACT-511: the line a save takes out comes from the person's own folder, which may hold any character.
+test('a save prints an invisible character of the text it replaces as its escape', async t => {
+  const home = homeOf(t, { '.pact/blocks/moves.md': 'old\u200b\n' });
+  const { code, out } = saveSetup(home, await setupOf(move));
+  assert.equal(code, 0, out);
+  assert.match(out, /^-old\\u\{200b\}$/m);
 });
 
 // P6
@@ -119,6 +126,10 @@ for (const [rule, why, change, files, args] of [
   ['setup', 'a part in no shape the page makes', s => { s.builder.parts.tiers = 'x'; }],
   ['agent-file', 'a hidden character in an agent file', s => { s.files.push({ path: 'agents/mine.md', text: `${file('mine')}\u202e` }); }],
   ['agent-file', 'an agent file of another name', s => { s.files.push({ path: 'agents/mine.md', text: file('scout') }); }],
+  // PACT-511: each part of a setup, in the text as it is saved.
+  ['hidden', 'a direction override written as its escape in config.json', s => { s.files[0].text = '{"schema":1,"sensitive":{"items":["auth\\u202e"]}}'; }],
+  ['hidden', 'an invisible character in a block', s => { s.files.push({ path: 'blocks/x.md', text: 'a\u200bb' }); }],
+  ['hidden', 'a tag character in a part of the builder file', s => { s.builder.models.push('Op\u{e0041}us'); }],
   ['agent-none', 'an agent the setup does not hold', () => {}, {}, ['--agent', 'nobody']],
   ['config', 'a config.json that is not JSON', () => {}, { '.pact/config.json': '{' }],
   ['builder', 'a builder.json that is not JSON', () => {}, { '.pact/builder.json': '{' }],

@@ -2,7 +2,7 @@
 <html lang="en" data-vl-theme="sheet">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-zV0uTLgWQkSNXl8V1jIyhRf/bbLx4dhKJle+9zmOfq0='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-nS7u5VX99YVRnU+AZaTYLsr92ZbcJ8f4zwqNrIJTV/U=' 'sha256-Fo28uThSOUGXVFd1o9flJ35Rv0St3jnb1T+q12oCwuI=' 'sha256-jILN3lDj29u0Q8faTdWfPm68zi3bEwpojnABm6nGF/g='; style-src 'sha256-yiIfcbJUMLnBzEKpTeRNXLmV8O3C2k8Knd65E5m7o8w='; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
 <script>try{if(localStorage.getItem('vellum-scheme')==='dark')document.documentElement.setAttribute('data-vl-scheme','dark')}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scriptorium</title>
@@ -4333,6 +4333,14 @@ function acrossRows(columns, names) {
 
 // builder/save-core.mts
 var refusedChar = (cp) => cp !== 9 && (isRefused(cp) || isInvisible(cp));
+function holdsRefusedChar(v) {
+  if (typeof v === "string") return [...v].some((ch) => {
+    const cp = ch.codePointAt(0);
+    return cp !== 10 && (refusedChar(cp) || cp >= 55296 && cp <= 57343);
+  });
+  if (Array.isArray(v)) return v.some(holdsRefusedChar);
+  return isObj(v) && Object.entries(v).some(([k, x]) => holdsRefusedChar(k) || holdsRefusedChar(x));
+}
 var AGENT_FILE_NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 var AGENT_FILE_MAX = 1024 * 1024;
 var agentOf = (path) => /^agents\/(.*)\.md$/s.exec(path)?.[1] ?? null;
@@ -10576,6 +10584,34 @@ function fileTools(text) {
   const m = /^tools:[ \t]*(.*)$/m.exec(close < 0 ? "" : text.slice(0, close));
   return m ? m[1] : "";
 }
+var AGENT_RUNS = /* @__PURE__ */ Object.freeze({
+  hooks: "commands Claude Code runs on its own while this agent works",
+  mcpServers: "servers Claude Code starts or connects to for this agent",
+  permissionMode: "what this agent may do without asking you",
+  memory: "a memory folder of its own, with Read, Write and Edit added to its tools",
+  omitClaudeMd: "whether it starts without your CLAUDE.md and its rules"
+});
+var WHOLE_VALUE = /^(?:(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|\[[^\][{}"'#]*\]|\{\})?[ \t]*(?:#.*)?|(?!-(?:\s|$)|.*:[ \t]+["'[{&*!|>])[^\s"'&*!|>[\]{}#%@`,?].*)$/;
+function opens(lines) {
+  let block = -1;
+  return lines.some((l) => {
+    if (block >= 0 && l.search(/[^ ]/) > block) return false;
+    const [lead, dashes, key] = /^( *(?:- +)*)([\w-]+[ \t]*:(?=\s|$))?[ \t]*/.exec(l);
+    const value = l.slice(lead.length);
+    block = /^[|>][-+\d]*[ \t]*(?:#.*)?$/.test(value) ? key ? dashes.length : dashes.lastIndexOf("-") : -1;
+    return block < 0 && !WHOLE_VALUE.test(value);
+  });
+}
+function fileExtras(text) {
+  const close = text.indexOf("\n---\n", 4);
+  if (!text.startsWith("---\n") || close < 0) return { runs: [], other: [], unread: true };
+  const all = text.slice(4, close).split("\n").filter((l) => !/^[ \t]*(?:#|$)/.test(l));
+  const at = all.findIndex((l) => /^tools[ \t]*:/.test(l));
+  const past = at >= 0 && (/^\s/.test(all[at + 1] || "") || !/^tools[ \t]*:[ \t]+(?:\[[^\][#"']*\]|[A-Za-z][^#"']*)$/.test(all[at]));
+  const keys = all.filter((l) => /^[^ \t]/.test(l)).map((l) => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
+  const more = [...new Set(keys)].filter((k) => k && !["name", "description", "tools", "model", "effort"].includes(k));
+  return { runs: more.filter((k) => Object.hasOwn(AGENT_RUNS, k)), other: more.filter((k) => !Object.hasOwn(AGENT_RUNS, k)), unread: past || opens(all) || /^\s/.test(all[0] || "") || keys.includes(void 0) };
+}
 function withTools(text, tools) {
   const close = text.indexOf("\n---\n", 4);
   if (!text.startsWith("---\n") || close < 0) return text;
@@ -11100,18 +11136,8 @@ function resetAll(state) {
 }
 var PRESET_PARTS = /* @__PURE__ */ Object.freeze({ moves: "The moves", tiers: "Tiers", sensitive: "Sensitive work", workflowGraph: "Workflow", playbooks: "Playbooks", lenses: "Lens and agent roster", qualities: "Qualities", costLimits: "Cost limits" });
 var PRESET_AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
-function holdsEscapedChar(v) {
-  const bad = (s) => [...s].some((ch) => {
-    const cp = ch.codePointAt(0);
-    return cp !== 10 && (refusedChar(cp) || cp >= 55296 && cp <= 57343);
-  });
-  if (typeof v === "string") return bad(v);
-  if (Array.isArray(v)) return v.some(holdsEscapedChar);
-  if (!v || typeof v !== "object") return false;
-  return Object.keys(v).some((k) => bad(k) || holdsEscapedChar(v[k]));
-}
 function fileLabel(name) {
-  return /\n/.test(name) || holdsEscapedChar(name) ? "A shared file" : name;
+  return /\n/.test(name) || holdsRefusedChar(name) ? "A shared file" : name;
 }
 function presetFromText(text, title = "A shared file") {
   let doc;
@@ -11121,7 +11147,7 @@ function presetFromText(text, title = "A shared file") {
     return { refuse: "it is not valid JSON" };
   }
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { refuse: "it is not a JSON object" };
-  if (holdsEscapedChar(doc)) return { refuse: "it holds an escaped invisible, direction-changing or control character in a key or string" };
+  if (holdsRefusedChar(doc)) return { refuse: "it holds an escaped invisible, direction-changing or control character in a key or string" };
   if (Object.hasOwn(doc, "tools")) return { refuse: "it holds a tools list, and a builder file never turns a tool on: tick tools under Settings" };
   const known = ["schema", "title", "yours", "base", ...Object.keys(PRESET_PARTS), "models", "agentFiles", "skills", "settings"];
   const extra = Object.keys(doc).filter((k) => !known.includes(k));
@@ -13951,10 +13977,11 @@ function boot() {
       const desc = (/^description:[ \t]*(.*)$/m.exec(head2) || [])[1] || "";
       const set = fileModel(text, { model: "inherit", effort: "default" });
       const tools = fileTools(text).trim();
+      const { runs, other, unread } = fileExtras(text);
       const twice = ["tools", "model", "effort"].filter((k) => (head2.match(new RegExp(`^${k}[ \\t]*:`, "gm")) || []).length > 1);
       return {
-        count: `${pact ? `replaces the pact's ${n}${pact.security || n === "scout" ? `, ${pact.security ? "a security-set lens" : "called for wide searches"}` : ""}` : "a new agent"} · ${twice.length ? `${twice.join(", ")} given twice: read the file` : tools ? `tools: ${tools}` : "every tool"}`,
-        lines: [...twice.length ? [`${twice.join(", ")} given twice, which Claude Code may read differently from this summary: read the file below.`] : [], `Tools: ${twice.includes("tools") ? "given twice" : tools || "none named, so every tool"}.`, `Model: ${twice.includes("model") ? "given twice" : set.model}, effort ${twice.includes("effort") ? "given twice" : set.effort}.`, ...desc ? [`Description: ${desc}`] : []]
+        count: `${pact ? `replaces the pact's ${n}${pact.security || n === "scout" ? `, ${pact.security ? "a security-set lens" : "called for wide searches"}` : ""}` : "a new agent"} · ${twice.length ? `${twice.join(", ")} given twice: read the file` : tools ? `tools: ${tools}` : "every tool"}${runs.length ? ` · sets ${runs.join(", ")}` : ""}${unread ? " · holds settings this page can't read: read the file" : ""}`,
+        lines: [...unread ? ["It holds settings this page can't read: read the file below."] : [], ...runs.map((k) => `Sets ${k}: ${AGENT_RUNS[k]}. Read it in the file below.`), ...other.length ? [`Also sets: ${other.join(", ")}.`] : [], ...twice.length ? [`${twice.join(", ")} given twice, which Claude Code may read differently from this summary: read the file below.`] : [], `Tools: ${twice.includes("tools") ? "given twice" : tools || "none named, so every tool"}.`, `Model: ${twice.includes("model") ? "given twice" : set.model}, effort ${twice.includes("effort") ? "given twice" : set.effort}.`, ...desc ? [`Description: ${desc}`] : []]
       };
     };
     const kept = Object.keys(PRESET_PARTS).filter((k) => !Object.hasOwn(chosen.parts, k)).map((k) => PRESET_PARTS[k]);

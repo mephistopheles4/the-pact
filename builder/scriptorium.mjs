@@ -180,6 +180,48 @@ function fileTools(text) {
   return m ? m[1] : '';
 }
 
+// What an agent file can set beside its tools that starts programs or widens what the agent may do, as Claude Code reads the file.
+const AGENT_RUNS = Object.freeze({
+  hooks: 'commands Claude Code runs on its own while this agent works',
+  mcpServers: 'servers Claude Code starts or connects to for this agent',
+  permissionMode: 'what this agent may do without asking you',
+  memory: 'a memory folder of its own, with Read, Write and Edit added to its tools',
+  omitClaudeMd: 'whether it starts without your CLAUDE.md and its rules',
+});
+
+// A value that ends on its own line: nothing, a closed quote, a simple list, `{}`, or plain text that sets no marked value after a colon.
+const WHOLE_VALUE = /^(?:(?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|\[[^\][{}"'#]*\]|\{\})?[ \t]*(?:#.*)?|(?!-(?:\s|$)|.*:[ \t]+["'[{&*!|>])[^\s"'&*!|>[\]{}#%@`,?].*)$/;
+
+/** Whether a frontmatter line opens a value that may run over the lines after it. The text under a `|` or `>`, indented past its key or its last dash, is skipped. */
+function opens(lines) {
+  let block = -1;
+  return lines.some(l => {
+    if (block >= 0 && l.search(/[^ ]/) > block) return false;
+    const [lead, dashes, key] = /^( *(?:- +)*)([\w-]+[ \t]*:(?=\s|$))?[ \t]*/.exec(l);
+    const value = l.slice(lead.length);
+    block = /^[|>][-+\d]*[ \t]*(?:#.*)?$/.test(value) ? (key ? dashes.length : dashes.lastIndexOf('-')) : -1;
+    return block < 0 && !WHOLE_VALUE.test(value);
+  });
+}
+
+/**
+ * What an agent file's frontmatter sets beyond its name, description, tools, model and effort: `runs`, the keys
+ * AGENT_RUNS holds, `other`, the rest, and `unread`, whether a key or a tool could stand where this
+ * doesn't look: a top-level line that is no plain `key:` line, keys that all stand indented, a value that may
+ * go on past its line, or a tools value that is no plain list on one line.
+ */
+function fileExtras(text) {
+  const close = text.indexOf('\n---\n', 4);
+  if (!text.startsWith('---\n') || close < 0) return { runs: [], other: [], unread: true };
+  // Only a space and a tab are blanks here, as in YAML.
+  const all = text.slice(4, close).split('\n').filter(l => !/^[ \t]*(?:#|$)/.test(l));
+  const at = all.findIndex(l => /^tools[ \t]*:/.test(l));
+  const past = at >= 0 && (/^\s/.test(all[at + 1] || '') || !/^tools[ \t]*:[ \t]+(?:\[[^\][#"']*\]|[A-Za-z][^#"']*)$/.test(all[at]));
+  const keys = all.filter(l => /^[^ \t]/.test(l)).map(l => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
+  const more = [...new Set(keys)].filter(k => k && !['name', 'description', 'tools', 'model', 'effort'].includes(k));
+  return { runs: more.filter(k => Object.hasOwn(AGENT_RUNS, k)), other: more.filter(k => !Object.hasOwn(AGENT_RUNS, k)), unread: past || opens(all) || /^\s/.test(all[0] || '') || keys.includes(undefined) };
+}
+
 /** `text` with its tools line set to `tools`, added after the description when it has none, or dropped when `tools` is empty. */
 function withTools(text, tools) {
   const close = text.indexOf('\n---\n', 4);
@@ -914,18 +956,9 @@ const PRESET_AGENT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
  * or { refuse } with why. The parts it gives must pass the builder's checks
  * with the pact's defaults for the rest; a key the page doesn't know refuses.
  */
-/** Whether a decoded key or string holds a character the page refuses, or a lone surrogate; a line feed passes. */
-function holdsEscapedChar(v) {
-  const bad = s => [...s].some(ch => { const cp = ch.codePointAt(0); return cp !== 10 && (saving.refusedChar(cp) || (cp >= 0xd800 && cp <= 0xdfff)); });
-  if (typeof v === 'string') return bad(v);
-  if (Array.isArray(v)) return v.some(holdsEscapedChar);
-  if (!v || typeof v !== 'object') return false;
-  return Object.keys(v).some(k => bad(k) || holdsEscapedChar(v[k]));
-}
-
-/** An opened file's name as the page shows it: fixed text when it holds a line break or a character holdsEscapedChar refuses (#327). */
+/** An opened file's name as the page shows it: fixed text when it holds a line break or a character holdsRefusedChar finds (#327). */
 function fileLabel(name) {
-  return /\n/.test(name) || holdsEscapedChar(name) ? 'A shared file' : name;
+  return /\n/.test(name) || saving.holdsRefusedChar(name) ? 'A shared file' : name;
 }
 
 function presetFromText(text, title = 'A shared file') {
@@ -937,7 +970,7 @@ function presetFromText(text, title = 'A shared file') {
   }
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { refuse: 'it is not a JSON object' };
   // #327: a JSON escape can decode to a character the file's bytes would show; checked before any of its text is shown.
-  if (holdsEscapedChar(doc)) return { refuse: 'it holds an escaped invisible, direction-changing or control character in a key or string' };
+  if (saving.holdsRefusedChar(doc)) return { refuse: 'it holds an escaped invisible, direction-changing or control character in a key or string' };
   // #280: no shared file turns on code that posts as the person.
   if (Object.hasOwn(doc, 'tools')) return { refuse: 'it holds a tools list, and a builder file never turns a tool on: tick tools under Settings' };
   const known = ['schema', 'title', 'yours', 'base', ...Object.keys(PRESET_PARTS), 'models', 'agentFiles', 'skills', 'settings'];
@@ -3946,11 +3979,12 @@ function boot() {
       const desc = (/^description:[ \t]*(.*)$/m.exec(head) || [])[1] || '';
       const set = fileModel(text, { model: 'inherit', effort: 'default' });
       const tools = fileTools(text).trim();
+      const { runs, other, unread } = fileExtras(text);
       // A key given twice can read one way here and another to Claude Code, so it is named, never guessed at.
       const twice = ['tools', 'model', 'effort'].filter(k => (head.match(new RegExp(`^${k}[ \\t]*:`, 'gm')) || []).length > 1);
       return {
-        count: `${pact ? `replaces the pact's ${n}${pact.security || n === 'scout' ? `, ${pact.security ? 'a security-set lens' : 'called for wide searches'}` : ''}` : 'a new agent'} · ${twice.length ? `${twice.join(', ')} given twice: read the file` : tools ? `tools: ${tools}` : 'every tool'}`,
-        lines: [...(twice.length ? [`${twice.join(', ')} given twice, which Claude Code may read differently from this summary: read the file below.`] : []), `Tools: ${twice.includes('tools') ? 'given twice' : tools || 'none named, so every tool'}.`, `Model: ${twice.includes('model') ? 'given twice' : set.model}, effort ${twice.includes('effort') ? 'given twice' : set.effort}.`, ...(desc ? [`Description: ${desc}`] : [])],
+        count: `${pact ? `replaces the pact's ${n}${pact.security || n === 'scout' ? `, ${pact.security ? 'a security-set lens' : 'called for wide searches'}` : ''}` : 'a new agent'} · ${twice.length ? `${twice.join(', ')} given twice: read the file` : tools ? `tools: ${tools}` : 'every tool'}${runs.length ? ` · sets ${runs.join(', ')}` : ''}${unread ? ' · holds settings this page can\'t read: read the file' : ''}`,
+        lines: [...(unread ? ['It holds settings this page can\'t read: read the file below.'] : []), ...runs.map(k => `Sets ${k}: ${AGENT_RUNS[k]}. Read it in the file below.`), ...(other.length ? [`Also sets: ${other.join(', ')}.`] : []), ...(twice.length ? [`${twice.join(', ')} given twice, which Claude Code may read differently from this summary: read the file below.`] : []), `Tools: ${twice.includes('tools') ? 'given twice' : tools || 'none named, so every tool'}.`, `Model: ${twice.includes('model') ? 'given twice' : set.model}, effort ${twice.includes('effort') ? 'given twice' : set.effort}.`, ...(desc ? [`Description: ${desc}`] : [])],
       };
     };
     const kept = Object.keys(PRESET_PARTS).filter(k => !Object.hasOwn(chosen.parts, k)).map(k => PRESET_PARTS[k]);

@@ -23,7 +23,7 @@ import { KNOWN_REL, parseKnown } from '../gates/harnesses.mts';
 import { NODE_FLOOR, RETIRED_SETTINGS, nodeTooOld } from '../gates/shared.mts';
 import { DEPS_NEXT, DepsMissing, depsRequire } from '../pact/deps-load.mts';
 import { isObj } from './parts.mjs';
-import { AGENT_FILE_NAME_RE, agentFileProblems, agentOf, builderWith, changedSince, keepFolderKeys, refusedChar, savedOver, tiedSections, unknownInConfig, type Known, type LastSave, type SaveFile, type Setup } from './save-core.mts';
+import { AGENT_FILE_NAME_RE, agentFileProblems, agentOf, builderWith, changedSince, holdsRefusedChar, keepFolderKeys, refusedChar, savedOver, tiedSections, unknownInConfig, type Known, type LastSave, type SaveFile, type Setup } from './save-core.mts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FIX_FILE = 'NEXT: nothing was written. Show the owner that file, fix or move it as they say, then run again.';
@@ -38,6 +38,7 @@ export const NEXT_FOR = Object.freeze({
   copy: 'NEXT: write the file again, exactly as the text came, then run again. If it fails twice, ask the owner to press Send to your agent again, or to save the copied text to a file.',
   path: 'NEXT: nothing was written. Don\'t change the setup: tell the owner it names a file the page never writes, and ask where it came from.',
   'agent-file': 'NEXT: nothing was written. Ask the owner to fix that agent on the page and press Send to your agent again.',
+  hidden: 'NEXT: nothing was written. Don\'t change the setup: tell the owner it holds hidden characters, and ask where it came from. If the text is theirs, they type that part again on the page and press Send to your agent.',
   'agent-none': 'NEXT: run again with --agent and a name the setup holds, or with no --agent.',
   config: FIX_FILE,
   builder: FIX_FILE,
@@ -96,7 +97,7 @@ function merged<T>(merge: () => T): T {
   }
 }
 
-/** The setup in `text`, checked: its shape, its hash, each path and each agent file. config.json comes first in its files. */
+/** The setup in `text`, checked: its shape, its hash, each path, each agent file and every character. config.json comes first in its files. */
 function readSetup(text: string): Setup {
   let setup: any;
   let config: any;
@@ -116,6 +117,9 @@ function readSetup(text: string): Setup {
     const [wrong] = agent === null ? [] : agentFileProblems(agent, body);
     if (wrong) refuse('agent-file', `${path}: ${wrong}.`);
   }
+  // Read decoded, since a JSON escape hides the character it stands for.
+  const holds = setup.files.find(f => holdsRefusedChar(f.path === 'config.json' ? [f.text, config] : f.text))?.path;
+  if (holds || holdsRefusedChar(setup)) refuse('hidden', `${holds ?? 'the setup'} holds a control or invisible character.`);
   setup.files.sort((a, b) => Number(b.path === 'config.json') - Number(a.path === 'config.json'));
   return setup;
 }

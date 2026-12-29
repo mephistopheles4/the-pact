@@ -174,7 +174,9 @@ so a label you change later still reaches it. The key's fields and limits are in
    you say to install.
 
 The setup carries a hash, so the script refuses one that changed on the way. It
-also refuses a file outside those places, and says what to do next each time.
+also refuses a file outside those places, and a setup that holds a control or invisible
+character, and says what to do next each time. A refused setup changes no file, so an
+install goes on from what is saved.
 
 A save writes `"base": "default"` and only the parts that differ from the pact's
 default, so every other part follows the default as it changes. It
