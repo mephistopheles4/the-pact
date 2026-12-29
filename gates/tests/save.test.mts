@@ -57,6 +57,14 @@ test('a setup with one character changed is refused, and one whose characters th
   assert.match(saveSetup(home, bare).out, /^NOTE: the setup carries no hash/m);
 });
 
+// PACT-511: the line a save takes out comes from the person's own folder, which may hold any character.
+test('a save prints an invisible character of the text it replaces as its escape', async t => {
+  const home = homeOf(t, { '.pact/blocks/moves.md': 'old\u200b\n' });
+  const { code, out } = saveSetup(home, await setupOf(move));
+  assert.equal(code, 0, out);
+  assert.match(out, /^-old\\u\{200b\}$/m);
+});
+
 // P6
 test('a setup that names a file outside its three places is refused whole', async t => {
   const text = await setupOf(move);

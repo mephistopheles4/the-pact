@@ -760,7 +760,7 @@ test("scan: a value is found whatever its line ends and the text's, quoted, inde
   const [LF, CRLF] = ['\n', '\r\n'];
   const one = 'one-made-up-value';
   const places = (val, text) => scan([{ field: 'body', text }], { env: { MADE_UP_KEY: val } }).map(f => `${f.rule} ${f.where}`);
-  for (const end of [LF, CRLF, '\r']) {
+  for (const end of [LF, CRLF, '\r', '\\n', '\\r\\n']) {
     for (const val of [one + end, one + end + end, end + one]) assert.deepEqual(places(val, `a${CRLF}b ${one}, c`), ['secret/env body 2:3 (MADE_UP_KEY)'], JSON.stringify(val));
     const val = lines.join(end) + end;
     for (const [how, text] of [
@@ -771,12 +771,17 @@ test("scan: a value is found whatever its line ends and the text's, quoted, inde
       ['a quote in a quote', lines.map(l => `>> ${l}`).join(LF).slice(3)],
       ['an indent', lines.map(l => `    ${l}`).join(LF).trim()],
       ['one line', lines.filter(Boolean).join(' ')],
+      ['no gap', lines.join('')],
       ['line ends written out', JSON.stringify(lines.join(CRLF)).slice(1)],
     ]) assert.deepEqual(places(val, `a${LF}b ${text}${LF}c`), ['secret/env body 2:3 (MADE_UP_KEY)'], `${JSON.stringify(end)}, ${how}`);
+    assert.deepEqual(places(val, `${lines[0]}, then ${lines.join(LF)}`), ['secret/env body 1:26 (MADE_UP_KEY)'], 'its first line alone, then the value');
     // The lines out of order, or one of them alone, are not the value.
     assert.deepEqual(places(val, [...lines].reverse().join(LF)), []);
     assert.deepEqual(places(val, lines[0]), []);
   }
+  // A value with a written-out line end in it is found as it stands.
+  assert.deepEqual(places('C:\\new\\made-up', 'at C:\\new\\made-up.'), ['secret/env body 1:4 (MADE_UP_KEY)']);
+  assert.deepEqual(places('made-up\n\\', 'made-up\n\\next'), ['secret/env body 1:1 (MADE_UP_KEY)']);
   // A value of fewer than 8 characters without its line ends is looked for as it stands.
   assert.deepEqual([places('short' + LF.repeat(3), 'short'), places('short' + LF.repeat(3), `short${CRLF.repeat(3)}`)], [[], ['secret/env body 1:1 (MADE_UP_KEY)']]);
   // gh's error lines: the lines past the one shown count too.

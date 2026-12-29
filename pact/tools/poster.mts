@@ -962,26 +962,27 @@ export function envSecrets(env) {
 const lineFeeds = (s: string) => s.replace(/\r\n?/g, '\n');
 
 // What may stand between two lines of a value: line ends, as themselves or written out as \n and \r, blanks, and quote marks.
-const VALUE_GAP = '(?:[\\s>]|\\\\[nr])+';
-const GAP_RE = new RegExp(VALUE_GAP, 'y');
-const GAP_ENDS_RE = new RegExp(`^${VALUE_GAP}|${VALUE_GAP}$`, 'g');
+const VALUE_GAP = '(?:[\\s>]|\\\\[nr])';
+const GAP_RE = new RegExp(`${VALUE_GAP}*`, 'y');
+const GAP_ENDS_RE = new RegExp(`^${VALUE_GAP}+|${VALUE_GAP}+$`, 'g');
 
 /**
- * Where an environment value stands in text whose line ends are line feeds: its lines in order, with any gap between
- * them. With fewer than ENV_MIN characters left once the gaps are off, the value is looked for as it stands.
+ * Where an environment value stands in text whose line ends are line feeds: as it stands, and as its lines in order with
+ * any gap or none between them, when those hold ENV_MIN characters or more once the gaps are off.
  */
 function placesOf(text: string, val: string) {
   const whole = lineFeeds(val);
-  const lines = whole.split('\n').map(l => l.replace(GAP_ENDS_RE, '')).filter(Boolean);
-  const [first, ...rest] = lines.join('').length < ENV_MIN ? [whole] : lines;
-  const out: { index: number }[] = [];
+  const lines = whole.split(/\n|\\[nr]/).map(l => l.replace(GAP_ENDS_RE, '')).filter(Boolean);
+  const out = text.includes(whole) ? [{ index: text.indexOf(whole) }] : [];
+  if (lines.join('').length < ENV_MIN) return out;
+  const [first, ...rest] = lines;
   for (let index = text.indexOf(first); index >= 0; index = text.indexOf(first, index + 1)) {
     let end = index + first.length;
     const all = rest.every(line => {
       GAP_RE.lastIndex = end;
-      if (!GAP_RE.test(text) || !text.startsWith(line, GAP_RE.lastIndex)) return false;
+      GAP_RE.test(text);
       end = GAP_RE.lastIndex + line.length;
-      return true;
+      return text.startsWith(line, GAP_RE.lastIndex);
     });
     if (all) out.push({ index });
   }
@@ -1295,7 +1296,7 @@ function whyLines(stdout, ctx) {
   const errors = [parseJson(stdout)?.errors].flat()
     .map(e => (typeof e === 'string' ? [e] : [e?.resource, e?.field, e?.code, e?.message]).filter(x => typeof x === 'string').join(' '));
   const why = errors.map(e => e.split(LINE_END_RE)[0]).filter(Boolean).join('; ');
-  return why ? [saidLine(why, ctx, 'GitHub', errors.join('\n'))] : [];
+  return why ? [saidLine(why, ctx, 'GitHub', [why, ...errors].join('\n'))] : [];
 }
 
 /** The result of a send that failed: exit 3, with the NEXT line for a refusal or, with no clear answer, `unclear`. */

@@ -617,11 +617,13 @@ source; no test holds them.
   `PASSWORD`, `PASSWD`, `PWD`, `PAT`, `AUTH`, `CREDENTIAL`, `CREDENTIALS` or
   `COOKIE`, except `PWD`, `OLDPWD` and `SSH_AUTH_SOCK`. The value's lines are
   compared in order, whatever ends them in the variable or in the post: a line
-  feed, a carriage return, both, or `\n` and `\r` written out. Blanks and quote
-  marks (`>`) around a line don't count. A value with fewer than 8 characters
-  left without them is looked for as it stands. A
+  feed, a carriage return, both, `\n` and `\r` written out, or nothing. Blanks
+  and quote marks (`>`) around a line don't count. The value is also
+  looked for as it stands, which is the only way for one with fewer than 8
+  characters left without its line ends. A
   [Codex shell](install.md#codexs-shell-environment-policy) holds each variable
-  Codex was started with, so the scan reads those too.
+  Codex was started with, but for the keys the agent identity sets there and any
+  that your own policy drops, so the scan reads those too.
 - **No path rule.** The scan refuses no path, this machine's own home and
   temp folders, user name and host name included.
 - **No session-id rule.** The scan refuses no UUID, `session_` id or Claude

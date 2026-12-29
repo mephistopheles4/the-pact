@@ -2115,6 +2115,8 @@ test('stub page: an agent file\'s row names the settings that run programs, and 
     plain: agent('plain', '# hooks: none\nmodel: opus\neffort: low\n'),
     runs: agent('runs', 'hooks:\n  PreToolUse:\n    - matcher: Bash\nmcpServers:\n  - made-up\npermissionMode: plan\ncolor: red\n'),
     quoted: agent('quoted', '"hooks": {}\n'),
+    folded: agent('folded', '  , Bash\n'),
+    widened: agent('widened', 'memory: user\nomitClaudeMd: true\n'),
   };
   input.files = [{ name: 'shared.json', text: async () => JSON.stringify({ schema: 1, title: 'Shared', agentFiles }) }];
   input.listeners.change.forEach(f => f({}));
@@ -2123,7 +2125,8 @@ test('stub page: an agent file\'s row names the settings that run programs, and 
   const count = name => P.find(row(name), n => /preset-count/.test(n.className || n.attrs.class || ''))[0].text;
   assert.equal(count('plain'), 'a new agent · tools: Read');
   assert.equal(count('runs'), 'a new agent · tools: Read · sets hooks, mcpServers, permissionMode');
-  assert.equal(count('quoted'), "a new agent · tools: Read · holds settings this page can't read: read the file");
+  for (const name of ['quoted', 'folded']) assert.equal(count(name), "a new agent · tools: Read · holds settings this page can't read: read the file", name);
+  assert.equal(count('widened'), 'a new agent · tools: Read · sets memory, omitClaudeMd');
   assert.match(row('runs').text, /Sets hooks: commands Claude Code runs on its own.*Sets mcpServers: .*Sets permissionMode: .*Also sets: color\./);
 });
 

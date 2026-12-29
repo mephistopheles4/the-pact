@@ -180,24 +180,29 @@ function fileTools(text) {
   return m ? m[1] : '';
 }
 
-// What an agent file can set that starts programs or lets it act without a question, as Claude Code reads the file.
+// What an agent file can set beside its tools that starts programs or widens what the agent may do, as Claude Code reads the file.
 const AGENT_RUNS = Object.freeze({
   hooks: 'commands Claude Code runs on its own while this agent works',
   mcpServers: 'servers Claude Code starts or connects to for this agent',
   permissionMode: 'what this agent may do without asking you',
+  memory: 'a memory folder of its own, with Read, Write and Edit added to its tools',
+  omitClaudeMd: 'whether it starts without your CLAUDE.md and its rules',
 });
 
 /**
  * What an agent file's frontmatter sets beyond its name, description, tools, model and effort: `runs`, the keys
- * AGENT_RUNS holds, `other`, the rest, and `unread`, whether a top-level line is no plain `key:` line, so a key could stand in it.
+ * AGENT_RUNS holds, `other`, the rest, and `unread`, whether a key or a tool could stand where this
+ * doesn't look: a top-level line that is no plain `key:` line, keys that all stand indented, or a tools value past its line.
  */
 function fileExtras(text) {
   const close = text.indexOf('\n---\n', 4);
   if (!text.startsWith('---\n') || close < 0) return { runs: [], other: [], unread: true };
-  const lines = text.slice(4, close).split('\n').filter(l => /^[^\s#]/.test(l));
-  const keys = lines.map(l => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
+  const all = text.slice(4, close).split('\n').filter(l => !/^\s*(?:#|$)/.test(l));
+  const at = all.findIndex(l => /^tools[ \t]*:/.test(l));
+  const past = at >= 0 && (/^\s/.test(all[at + 1] || '') || /^tools[ \t]*:[ \t]*(?:[|>&*!"'{]|\[[^\]]*$)/.test(all[at]));
+  const keys = all.filter(l => /^\S/.test(l)).map(l => (/^([A-Za-z][\w-]*)[ \t]*:(?:[ \t]|$)/.exec(l) || [])[1]);
   const more = [...new Set(keys)].filter(k => k && !['name', 'description', 'tools', 'model', 'effort'].includes(k));
-  return { runs: more.filter(k => Object.hasOwn(AGENT_RUNS, k)), other: more.filter(k => !Object.hasOwn(AGENT_RUNS, k)), unread: keys.includes(undefined) };
+  return { runs: more.filter(k => Object.hasOwn(AGENT_RUNS, k)), other: more.filter(k => !Object.hasOwn(AGENT_RUNS, k)), unread: past || /^\s/.test(all[0] || '') || keys.includes(undefined) };
 }
 
 /** `text` with its tools line set to `tools`, added after the description when it has none, or dropped when `tools` is empty. */
