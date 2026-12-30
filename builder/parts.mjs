@@ -17,6 +17,9 @@
 //                    skills: [{ id, stage, skill, command?, mode: 'offered' | 'used', when, words, on, tiers? }],   optional
 //                                                             a skill or command at a stage: offered to me, or used
 //                    layout: { <node id>: { x, y } } }        the canvas's positions; compiles to nothing
+//   playbooks:     [{ id, name, when, default, kind: 'coding' | 'general', skillPacks?, notes?, graph }]
+//                                                           one per workflow, one of them the default; graph has workflowGraph's shape.
+//                                                           notes is Markdown, compiled as it is below the stage table
 //   lenses:        [{ agents: [names], label, asks }]       the roster, one row each
 //   qualities:     [{ quality, measure, lenses: [names], enough?, enoughCosts?: [cost names] }]  a measure may be empty;
 //                                                           enough is a level, enoughCosts the cost limits it answers to
@@ -30,7 +33,7 @@
 // sensitive part has no mark there: it is the paragraph every workflow with
 // the route carries (PACT-374).
 
-import { AGENT_EFFORTS, AGENT_MODEL_RE, RETIRED_AGENTS, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
+import { AGENT_EFFORTS, AGENT_MODEL_RE, RETIRED_AGENTS, SENSITIVE_LEAD_RE, SENSITIVE_OWN, SKILL_COMMIT_RE, SKILL_PATHS_MAX, SKILL_REPO_RE, SKILL_SEGMENT_RE, choiceText, fillSensitive, listJoin, parseChoice, sensitiveParagraph, wrap } from '../gates/shared.mts';
 
 export const PART_MARKS = Object.freeze(['moves', 'tiers', 'sensitive', 'workflow', 'lenses', 'qualities', 'cost-limits']);
 // The tiers (#262): any number from 1 to TIERS_MAX, lightest first, each with
@@ -275,6 +278,190 @@ const WEBSITE_GRAPH = {
   layout: {},
 };
 
+const SD_ROUTE = 'use Software Delivery for that part';
+const LIVE_CELL = "you prepare it; it goes live on the writer's yes";
+
+const ARTICLE_GRAPH = {
+  stages: [
+    {
+      id: 'listen',
+      name: 'Listen',
+      text: 'What the writer wants to say, to whom, what someone who disagrees would tell them, and the sources they start from. How they sound comes from their own words.',
+      model: 'plan',
+      skipAt: [],
+      cells: { quick: 'what they already said', standard: 'the questions below that they have not answered', thorough: 'as Standard, plus what they have said on it before' },
+      sensitiveText: SD_ROUTE,
+    },
+    {
+      id: 'outline',
+      name: 'Outline',
+      text: 'The point, one idea per section, the example that carries it, the source for each claim, and where a picture helps. One phone screen, and the writer sees it before the draft. For a piece that exists: what stays, and what would go.',
+      model: 'plan',
+      skipAt: ['quick'],
+      cells: { standard: 'one phone screen, each claim with a source you read', thorough: "as Standard, plus what each source can't show" },
+      sensitiveText: SD_ROUTE,
+    },
+    {
+      id: 'draft',
+      name: 'Draft',
+      text: "The whole text in the writer's voice. Check its structure, then its sentences, then its claims against their sources, then the page, all before the writer reads it.",
+      model: 'build',
+      skipAt: [],
+      cells: { quick: 'the passage, and its claims checked', standard: 'the article, each claim checked by a fresh agent', thorough: 'as Standard, for a long piece or one with many sources' },
+      sensitiveText: SD_ROUTE,
+    },
+    {
+      id: 'react',
+      name: 'React',
+      text: 'The writer reads the whole page and says what bothers them. Fix it here, as "When the writer has comments" says, until they say it is right.',
+      model: 'build',
+      skipAt: [],
+      cells: { quick: 'the passage, in its place on the page', standard: 'the real page, phone and desktop', thorough: 'as Standard' },
+      sensitiveText: SD_ROUTE,
+    },
+    {
+      id: 'publish',
+      name: 'Publish',
+      text: 'Once the text is settled: title, description, sharing picture, then any translation, then any recording. Check again for private details. Ask the writer before this article goes live.',
+      model: 'owner',
+      skipAt: [],
+      cells: { quick: LIVE_CELL, standard: LIVE_CELL, thorough: `${LIVE_CELL}, each language read by someone who speaks it` },
+      sensitiveText: SD_ROUTE,
+    },
+  ],
+  offers: [
+    { id: 'draft-reader', stage: 'draft', when: 'words', words: 'every full draft, after its last edit', agents: ['reader-lens'], on: true },
+    { id: 'draft-security-backstop', stage: 'draft', when: 'sensitive-declined', words: '', agents: ['adversarial-lens', 'data-lens'], on: true },
+    { id: 'react-reader', stage: 'react', when: 'words', words: 'several comments fixed at once, after the last edit', agents: ['reader-lens'], on: true },
+  ],
+  links: [
+    { from: 'listen', to: 'outline', when: '', on: true },
+    { from: 'outline', to: 'draft', when: '', on: true },
+    { from: 'draft', to: 'react', when: '', on: true },
+    { from: 'react', to: 'publish', when: '', on: true },
+    { from: 'outline', to: 'listen', when: "the point or the example doesn't hold", on: true },
+    { from: 'draft', to: 'outline', when: "a source doesn't hold and the point rests on it", on: true },
+    { from: 'react', to: 'outline', when: 'the writer says the point itself has changed', on: true },
+    { from: 'publish', to: 'react', when: 'the text changes after this; then redo its translations and recordings', on: true },
+    { from: 'publish', to: 'listen', when: 'the next article starts', on: true },
+  ],
+  skills: [
+    { id: 'listen-interview', stage: 'listen', skill: 'cw-interview', mode: 'offered', when: 'words', words: "when the writer has an idea but hasn't talked it through", on: true },
+    { id: 'outline-outline', stage: 'outline', skill: 'cw-outline', mode: 'offered', when: 'words', words: 'when the order is unclear', on: true },
+    { id: 'outline-shape', stage: 'outline', skill: 'impeccable', command: 'shape', mode: 'offered', when: 'words', words: "when it isn't clear where a picture or pull quote goes", on: true },
+    { id: 'draft-draft', stage: 'draft', skill: 'cw-draft', mode: 'offered', when: 'words', words: 'when there is no draft yet', on: true },
+    { id: 'draft-dev-edit', stage: 'draft', skill: 'cw-dev-edit', mode: 'used', when: 'words', words: 'on every full draft, before its sentences', on: true },
+    { id: 'draft-humanizer', stage: 'draft', skill: 'humanizer', mode: 'used', when: 'words', words: "on the text you wrote, never on the writer's own sentences", on: true },
+    { id: 'draft-polish', stage: 'draft', skill: 'impeccable', command: 'polish', mode: 'used', when: 'words', words: 'on the first real page, once the words are checked', on: true },
+    { id: 'draft-layout', stage: 'draft', skill: 'impeccable', command: 'layout', mode: 'offered', when: 'words', words: 'when order or spacing looks wrong', on: true },
+    { id: 'draft-typeset', stage: 'draft', skill: 'impeccable', command: 'typeset', mode: 'offered', when: 'words', words: 'when type size or line length looks wrong', on: true },
+    { id: 'draft-adapt', stage: 'draft', skill: 'impeccable', command: 'adapt', mode: 'offered', when: 'words', words: 'when something breaks on a phone', on: true },
+    { id: 'react-dev-edit', stage: 'react', skill: 'cw-dev-edit', mode: 'used', when: 'words', words: 'on several comments: the whole page, before the fix', on: true },
+    { id: 'react-line-edit', stage: 'react', skill: 'cw-line-edit', mode: 'used', when: 'words', words: 'on several comments: the passages that changed', on: true },
+    { id: 'react-ai-check', stage: 'react', skill: 'cw-ai-check', mode: 'used', when: 'words', words: 'on several comments, last: the text against its sources', on: true },
+    { id: 'react-humanizer', stage: 'react', skill: 'humanizer', mode: 'used', when: 'words', words: "on several comments, when `cw-line-edit` isn't installed: the passages that changed", on: true },
+    { id: 'react-final-pass', stage: 'react', skill: 'cw-final-pass', mode: 'offered', when: 'words', words: 'when the writer says it is right; what it finds goes to them, not into the text', on: true },
+    { id: 'publish-seo', stage: 'publish', skill: 'seo-audit', mode: 'offered', when: 'words', words: 'for the title and description', on: true },
+    { id: 'publish-pr', stage: 'publish', skill: 'pr', mode: 'used', when: 'words', words: 'when the site ships by pull request', on: true },
+  ],
+  layout: {},
+};
+
+const ARTICLE_NOTES = [
+  '## Start from what the article says',
+  '',
+  '"The writer" is the person whose name goes on the article; "you" are the agent.',
+  'Start from their point, in their voice. A guide, a skill or the layout file',
+  '(`~/.pact/references/article-layout.md`) is for looking up what to do when',
+  "something isn't working, never a reason to change what works. The failure this",
+  "prevents: an agent swapped an opening that made the writer's point for a story,",
+  'because guides like stories.',
+  '',
+  '## Listen: the questions',
+  '',
+  'Ask one at a time, all before the outline, and skip any they have answered:',
+  '',
+  '1. What are you starting from: sources, notes, an older piece?',
+  '2. What do you want to say, and to whom?',
+  '3. What would someone who disagrees tell you?',
+  '4. What should a reader do or feel at the end?',
+  '5. What must stay private?',
+  '',
+  'Learn how they sound from what they said or wrote themselves; a text an agent',
+  'drafted is no sample. If they want a page on their voice, keep it private and',
+  "out of the article's repository.",
+  '',
+  '## Whose words win',
+  '',
+  "- **The writer's own sentence stays,** even when a lens or a skill would change",
+  '  it. Offer the change, and say what it does for the reader.',
+  "- **A fact is the exception.** When a source doesn't support their line, say so",
+  '  and offer one it does.',
+  '- **Their life, work and opinions** go in only if they said it.',
+  '- **Keep one list,** outside the article: their sentences, the points they',
+  '  settled, and each thought you added. Give it to every skill and agent that',
+  '  edits, check it after every edit, and show the writer what you added.',
+  "- **Cut your own line** when this reader doesn't need it. When it is theirs,",
+  '  offer the cut.',
+  '- **Examples** are everyday things, from the writer where you can.',
+  '',
+  '## A piece that already exists',
+  '',
+  "- Name what isn't working for the reader, change that, and leave the rest.",
+  '- Before you cut a part, ask the writer: "These parts would go. Do you want to',
+  '  keep any?" A list of cuts in a report is not asking.',
+  '- Use the pictures they have before you make one.',
+  '',
+  '## Claims',
+  '',
+  "- Read the whole source, not its abstract or a summary. When you can't open it,",
+  '  or a correction to it, leave the claim out and tell the writer. When the line is',
+  '  theirs, offer the cut.',
+  '- Before you write that nobody has covered an idea, search for it by its general',
+  '  name too, the one people outside this field use.',
+  "- A fresh agent that didn't write the text checks each claim against its source.",
+  '  Where the app has no subagents, a new session does it. After comments, it',
+  '  checks the claims that changed.',
+  '',
+  '## Before the writer reads it',
+  '',
+  '- Give a fresh agent only the opening, and ask what the piece will say. If it',
+  "  can't tell, fix the opening.",
+  "- Look at the real page on a phone and a desktop. One browser is enough: a page's",
+  '  design has its own checks, in the Website playbook. With no page, use a preview,',
+  '  or the document they will send.',
+  "- When a part isn't working (the opening, a long section, a picture, a pull",
+  '  quote, the ending), look it up in `~/.pact/references/article-layout.md`.',
+  '',
+  '## When the writer has comments',
+  '',
+  "Once they have read a full draft, a comment is a correction: the stages don't",
+  'start again, unless the writer says the point itself has changed.',
+  '',
+  '- **Several comments,** one that needs more than a few agreed words, or a new',
+  '  passage in a finished piece: this is what the table calls several comments.',
+  '  Read all of them, then the whole page, before you change anything. Fix them as',
+  '  one piece, with the joins around each change. Edit the sentences that changed,',
+  '  check their claims, and read the whole page again. Then answer each comment:',
+  "  what changed, or why it didn't.",
+  '- **A small fix:** agree the exact words with the writer first and put them in as',
+  '  agreed. Check the claim if there is one, and look for leftovers of the old',
+  '  wording. A skill may report on agreed words, never change them.',
+  "- **They needn't know the technical word.** The layout file's last table goes",
+  '  from what they say, such as "I got lost", to what to look for.',
+  '',
+  '## With the skills',
+  '',
+  "- **Used means run it.** Reading its rules doesn't count. When one isn't",
+  '  installed, do that step yourself, in the same place, and say so in one line.',
+  "- Pass on the answers you have, so the writer isn't asked twice, and show them",
+  '  what a skill changed.',
+  "- Words come first, then the look. Keep `impeccable`'s `clarify` and `distill`",
+  '  commands off the article: they rewrite its text.',
+  "- The page's own design goes through the Website playbook, and a post about the",
+  '  article through Social Media Post.',
+].join('\n');
+
 export const DEFAULT_PARTS = Object.freeze({
   // The moves (#262): my practices, upheld at all times. Each is a lead-in and its text, one paragraph.
   moves: [
@@ -324,6 +511,21 @@ export const DEFAULT_PARTS = Object.freeze({
         'coreyhaines31/marketingskills (`seo-audit`, optional)',
       ],
       graph: WEBSITE_GRAPH,
+    },
+    {
+      id: 'article',
+      name: 'Article',
+      when: "An article, essay or longer blog post under its writer's name, new or reworked; not social posts, sales pages or documentation",
+      default: false,
+      kind: 'general',
+      skillPacks: [
+        'EveryInc/compound-writing (`cw-interview`, `cw-outline`, `cw-draft`, `cw-dev-edit`, `cw-line-edit`, `cw-ai-check`, `cw-final-pass`, optional)',
+        '`humanizer` (optional)',
+        'pbakaus/impeccable (`impeccable`, optional)',
+        'coreyhaines31/marketingskills (`seo-audit`, optional)',
+      ],
+      notes: ARTICLE_NOTES,
+      graph: ARTICLE_GRAPH,
     },
   ],
   lenses: [
@@ -657,6 +859,7 @@ export function compilePlaybook(pb, p) {
     '',
     compileWorkflowGraph(pb.graph, p),
   ];
+  if (pb.notes) lines.push('', pb.notes);
   if (Array.isArray(pb.skillPacks) && pb.skillPacks.length) {
     lines.push('', '## Optional skill packs', '', ...pb.skillPacks.map(pack => `- ${pack}`));
   }
@@ -869,7 +1072,7 @@ export function partsProblems(p) {
       const pids = new Set();
       let defaults = 0;
       playbooks.forEach((pb, i) => {
-        if (!isObj(pb) || !keysIn(pb, ['id', 'name', 'when', 'default', 'kind', 'skillPacks', 'graph']) || typeof pb.id !== 'string' || !ID_RE.test(pb.id) || WINDOWS_RESERVED_RE.test(pb.id)) {
+        if (!isObj(pb) || !keysIn(pb, ['id', 'name', 'when', 'default', 'kind', 'skillPacks', 'notes', 'graph']) || typeof pb.id !== 'string' || !ID_RE.test(pb.id) || WINDOWS_RESERVED_RE.test(pb.id)) {
           return err('workflow', `playbook ${i + 1}: needs a non-reserved id of lowercase letters, digits and hyphens (1 to 64 chars)`);
         }
         if (pids.has(pb.id)) err('workflow', `playbook ${pb.id}: the id is used twice`);
@@ -882,6 +1085,12 @@ export function partsProblems(p) {
         if (!PLAYBOOK_KINDS.includes(kind)) err('workflow', `playbook ${pb.id}: kind must be coding or general`);
         if (Object.hasOwn(pb, 'skillPacks') && (!Array.isArray(pb.skillPacks) || pb.skillPacks.length > PLAYBOOK_CAPS.skillPacks || pb.skillPacks.some(x => !lineOk(x, C.line) || !x.trim()))) {
           err('workflow', `playbook ${pb.id}: skillPacks must list at most ${PLAYBOOK_CAPS.skillPacks} non-empty one-line strings`);
+        }
+        if (Object.hasOwn(pb, 'notes')) {
+          const lines = typeof pb.notes === 'string' ? pb.notes.split('\n') : [''];
+          if (!lines[0].trim() || !lines.at(-1).trim() || pb.notes.includes('\r')) err('workflow', `playbook ${pb.id}: notes must be text, with no carriage return and no blank line at its start or end`);
+          // The install would fill or keep that paragraph where it stands, and none would stand above the stage table.
+          else if (lines.some(l => SENSITIVE_LEAD_RE.test(l))) err('workflow', `playbook ${pb.id}: notes must not open a "Sensitive work" paragraph; the install writes it above the stage table`);
         }
         if (pb.graph !== g) checkGraph(pb.graph, `playbook ${pb.id}`);
       });
@@ -1009,7 +1218,7 @@ export function partsTexts(p) {
   if (Array.isArray(p.playbooks)) {
     p.playbooks.forEach((pb, i) => {
       if (!isObj(pb)) return;
-      ['id', 'name', 'when'].forEach(k => add(`playbook ${i + 1}`, pb[k]));
+      ['id', 'name', 'when', 'notes'].forEach(k => add(`playbook ${i + 1}`, pb[k]));
       (Array.isArray(pb.skillPacks) ? pb.skillPacks : []).forEach(pack => add(`playbook ${i + 1}`, pack));
       if (!pb.default || JSON.stringify(pb.graph) !== wgJson) graphTexts(pb.graph, `playbook ${i + 1} `);
     });

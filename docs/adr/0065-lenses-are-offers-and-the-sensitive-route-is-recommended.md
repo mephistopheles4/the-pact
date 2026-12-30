@@ -22,7 +22,7 @@ Which lenses are offered at which stage is in each playbook's stage table. The r
 - **The list is auth, crypto and data migrations,** each read literally, as direct work on that surface. A person or a project can add labels, and a project can't take one away. The list stands above the stage table of each playbook that has the route ([ADR 0222](0222-the-sensitive-work-list-lives-in-the-workflow-files.md)).
 - **Only a label match counts.** A session never widens the list by its own judgment, and a lens never raises the route from its own reading.
 - **The route,** in Software Delivery, is the thorough tier, with the security pair on the spec and on the diff. The other playbooks' tables say what it is there.
-- **One later offer.** When the work matches and the route wasn't taken, the security pair is offered once more: at Test in Software Delivery, at Polish & Check in Social Media Post and at Check in Website. That also catches a match the session missed in the tier proposal.
+- **One later offer.** When the work matches and the route wasn't taken, the security pair is offered once more: at Test in Software Delivery, at Polish & Check in Social Media Post, at Check in Website and at Draft in Article. That also catches a match the session missed in the tier proposal.
 - **A high security finding is an offer to reopen the stage** ([ADR 0147](0147-review-rounds-stop-at-two-a-stage.md)).
 
 ## Security findings in any review
@@ -60,3 +60,4 @@ What covers them: the list, the flag a match obliges, the later offer, a repo's 
 - **2026-12-05.** PACT-182 moved the route's build to the executor model at medium ([log](../log/2026-12-05-sensitive-route-builds-on-executor.md)).
 - **2026-12-22 and 2026-12-23.** The list moved to the workflow files, and an unanswered offer is no longer repeated in each hand-off (PACT-374). A lead's answer settles an offer (PACT-382).
 - **2026-12-23.** PACT-402 moved why "published" is not on the list here from ADR 0050, which is deleted. PACT-405 rewrote the page to say what holds.
+- **2026-12-30.** Article joined the shipped playbooks, with its later offer at Draft (PACT-513).

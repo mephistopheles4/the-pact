@@ -643,7 +643,7 @@ test('a block\'s text never reaches the renderer\'s output lines on a pass', t =
 
 const SENSITIVE = { items: ['auth', 'payments', 'personal data'], tier: 'Thorough', plan: 'planning model, high', build: 'executor model, medium', stage: 'Test' };
 const sensitiveHome = (t, over = {}, edits = [], blocks = {}, more = {}) => homeWith(t, { schema: 1, sensitive: { ...SENSITIVE, ...over }, edits, ...more }, blocks);
-const SHIPPED = ['social-media-post', 'software-delivery', 'website'];
+const SHIPPED = ['article', 'social-media-post', 'software-delivery', 'website'];
 const shipped = id => read(join(REPO, 'pact', 'workflows', `${id}.md`));
 const OWN_LIST = '**Sensitive work:** auth, crypto and data migrations, and any label under "Sensitive work" in the project\'s instructions. It means work directly on them, not work that only touches them. When the work matches, say which label and why in the tier proposal, and recommend the sensitive route, at the Thorough tier.';
 const listed = (labels, tier = 'Thorough') => OWN_LIST.replace('auth, crypto and data migrations', labels).replace('at the Thorough', `at the ${tier}`);
@@ -652,7 +652,7 @@ const workflowOut = (r, id) => readFileSync(join(r.dir, `workflow-${id}.md`), 'u
 const ROUTE_TABLE = '| Stage | Quick | Sensitive route |\n| --- | --- | --- |\n| Do | one | two |';
 
 // PACT-374 C1, C2: the rules file says nothing of the list, and each shipped workflow file holds it straight above its stage table.
-test('the rules source holds no sensitive work section, and the three shipped workflow files hold the pact\'s own list above the stage table', () => {
+test('the rules source holds no sensitive work section, and the shipped workflow files hold the pact\'s own list above the stage table', () => {
   assert.doesNotMatch(read(SOURCE), /data migrations|pact:begin sensitive|Labels under "Sensitive work"/);
   assert.deepEqual(readdirSync(join(REPO, 'pact', 'workflows')).map(f => f.slice(0, -3)).sort(), SHIPPED);
   for (const id of SHIPPED) assert.equal(shipped(id).split(`\n\n${OWN_LIST}\n\n| Stage |`).length, 2, id);

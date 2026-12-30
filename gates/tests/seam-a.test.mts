@@ -66,11 +66,13 @@ test('seam A passes on the repo payload, and lists every file it would install',
     '.pact/review.md',
     // The tree check (PACT-335), beside the review file.
     '.pact/tree-check.md',
-    // Shipped multi-workflow playbooks (#PACT-142 C3, PACT-160).
+    // Shipped multi-workflow playbooks (#PACT-142 C3, PACT-160, PACT-513).
+    '.pact/workflows/article.md',
     '.pact/workflows/social-media-post.md',
     '.pact/workflows/software-delivery.md',
     '.pact/workflows/website.md',
-    // Lens references (PACT-330).
+    // References (PACT-330, PACT-513).
+    '.pact/references/article-layout.md',
     '.pact/references/asvs.md',
     '.pact/references/linddun.md',
     '.pact/references/stride.md',

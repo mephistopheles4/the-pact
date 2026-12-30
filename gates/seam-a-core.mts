@@ -42,7 +42,7 @@
 // --compact, usage-pause --usage, athanor its name in --tools, and run, which starts whichever is on, any. With a flag of its own on it is listed for install at
 // .pact/hooks/<name>.mjs and must be in the stage; with it off it is not
 // listed.
-// A lens reference is exactly pact/references/<topic>.md (PACT-330), listed
+// A reference is exactly pact/references/<topic>.md (PACT-330), listed
 // for install at .pact/references/<topic>.md; more than REFERENCES_MAX fail.
 // It also holds the settings overlay to gates/settings-allowlist.json, and
 // prints its hash as one SETTINGS line, which the install's merge must match.
@@ -73,7 +73,7 @@ const OVERLAY = 'pact/settings.overlay.json';
 const WORKFLOW_DEFAULT_FILE = 'pact/workflows/software-delivery.md';
 const WORKFLOW_STEM_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
-// Lens references (PACT-330).
+// References (PACT-330).
 const REFERENCES_MAX = 24;
 // The parts a harness may take.
 const HARNESS_PARTS = Object.freeze(['rules', 'agents', 'commands', 'search', 'guard']);

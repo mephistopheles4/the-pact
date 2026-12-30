@@ -368,6 +368,7 @@ export {
   parseChoice,
   choiceText,
   SENSITIVE_OWN,
+  SENSITIVE_LEAD_RE,
   fillSensitive,
   routeTableAt,
   sensitiveParagraph,

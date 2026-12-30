@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, loadBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
 import { DEFAULT_PARTS, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL } from '../install-core.mts';
 import { expectedCopySet } from '../install-files.mts';
@@ -908,7 +908,7 @@ test('stub page: Results shows each workflow file with the sensitive-work list',
   const P = bootPage();
   const shown = P.find(openSettings(P), n => n.tag === 'pre').map(n => n.textContent);
   const list = compileParts(DEFAULT_PARTS).sensitive;
-  assert.deepEqual(shown.filter(text => text.includes(`\n\n${list}\n\n| Stage |`)).map(text => text.split('\n')[0]), ['# Software Delivery', '# Social Media Post', '# Website']);
+  assert.deepEqual(shown.filter(text => text.includes(`\n\n${list}\n\n| Stage |`)).map(text => text.split('\n')[0]), ['# Software Delivery', '# Social Media Post', '# Website', '# Article']);
 });
 
 // PACT-374 C3: one label changed on the page is saved as the key, with no workflow copy; with a stage changed too the copy holds no
@@ -1144,7 +1144,7 @@ test('the page holds no Export, no folder save and no download, and each switch 
   assert.equal(P.button(P.ids.actions, 'Send to your agent').attrs['data-send'], '');
   const book = () => P.find(P.ids.wf, n => n.tag === 'select' && n.attrs['aria-label'] === 'Active playbook')[0];
   const books = book().children.map(o => o.attrs.value ?? o.value);
-  assert.equal(books.length, 3);
+  assert.equal(books.length, 4);
   for (const id of books) {
     book().value = id;
     book().listeners.change.forEach(f => f({}));
@@ -3310,6 +3310,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     ['software-delivery', true, 'coding'],
     ['social-media-post', false, 'general'],
     ['website', false, 'general'],
+    ['article', false, 'general'],
   ]);
   assert.deepEqual(partsProblems(DEFAULT_PARTS), []);
 
@@ -3320,10 +3321,11 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
     '| Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |',
     '| Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |',
     '| Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |',
+    "| Article | An article, essay or longer blog post under its writer's name, new or reworked; not social posts, sales pages or documentation | `~/.pact/workflows/article.md` |",
   ]);
 
   const books = compilePlaybooks(DEFAULT_PARTS);
-  assert.deepEqual(books.map(b => b.id), ['software-delivery', 'social-media-post', 'website']);
+  assert.deepEqual(books.map(b => b.id), ['software-delivery', 'social-media-post', 'website', 'article']);
   const social = books.find(b => b.id === 'social-media-post').text;
   assert.equal(social, compilePlaybook(DEFAULT_PARTS.playbooks[1], DEFAULT_PARTS));
   assert.ok(social.endsWith('\n'));
@@ -3352,6 +3354,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   const pairs = i => DEFAULT_PARTS.playbooks[i].graph.offers.filter(o => o.on && ['adversarial-lens', 'data-lens'].every(a => o.agents.includes(a))).map(o => `${o.stage}: ${o.when}`);
   assert.deepEqual(pairs(1), ['polish-and-check: sensitive', 'polish-and-check: sensitive-declined']);
   assert.deepEqual(pairs(2), ['check: sensitive-declined']);
+  assert.deepEqual(pairs(3), ['draft: sensitive-declined']);
 
   // skipAt precedes cells overrides cleanly.
   const skipped = copyParts(DEFAULT_PARTS);
@@ -3402,7 +3405,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   delete legacy.playbooks;
   legacy.workflowGraph.stages[0].text = 'Custom Plan';
   const upgraded = upgradeParts(legacy, { hasPlaybooks: false });
-  assert.deepEqual(upgraded.playbooks.map(w => w.id), ['software-delivery', 'social-media-post', 'website']);
+  assert.deepEqual(upgraded.playbooks.map(w => w.id), ['software-delivery', 'social-media-post', 'website', 'article']);
   assert.equal(upgraded.playbooks[0].graph.stages[0].text, 'Custom Plan');
 
   const twoTiers = copyParts(DEFAULT_PARTS);
@@ -3422,7 +3425,7 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   assert.deepEqual(cfgDoc.workflows, [{ id: 'social-media-post', file: 'workflow-social-media-post.md' }]);
   assert.ok(savedFiles.some(x => x.path === 'blocks/workflow-social-media-post.md' && x.text.includes('Launches and threads')));
   const builderDoc = JSON.parse(L.builderWith(null, st).text);
-  assert.equal(builderDoc.playbooks.length, 3);
+  assert.equal(builderDoc.playbooks.length, 4);
   assert.equal(builderDoc.playbooks[1].when, 'Launches and threads');
   const loaded = checkBuilder(REPO, builderFile(t, { schema: 1, playbooks: builderDoc.playbooks }));
   assert.deepEqual(loaded.refusals, []);
@@ -3438,8 +3441,77 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
   const fileIn = P.find(P.ids.presets, n => n.tag === 'input' && n.attrs['aria-label'] === 'Open a builder file')[0];
   fileIn.files = [{ name: 'pb.json', text: async () => JSON.stringify({ schema: 1, playbooks: builderDoc.playbooks }) }];
   fileIn.listeners.change.forEach(f => f({}));
-  await until(() => /3 playbooks/.test(P.ids.presets.text), 'the file is read');
+  await until(() => /4 playbooks/.test(P.ids.presets.text), 'the file is read');
   assert.match(P.ids.presets.text, /Social Media Post: Launches and threads/);
+});
+
+// PACT-513: a playbook's notes, its own text below the stage table.
+const NOTES = '## My rules\n\n- Read it aloud.\n\n| Say | Do |\n| --- | --- |\n| "Lost" | cut |';
+const ownPlaybook = (over = {}) => ({ ...copyParts(DEFAULT_PARTS.playbooks[1]), id: 'mine', name: 'Mine', notes: NOTES, ...over });
+const withOwn = (over = {}) => [...copyParts(DEFAULT_PARTS.playbooks), ownPlaybook(over)];
+
+test('PACT-513 C2: notes compile between the stage table and the skill packs, and a playbook without them compiles as before', () => {
+  const without = ownPlaybook();
+  delete without.notes;
+  const plain = compilePlaybook(without, DEFAULT_PARTS);
+  const packs = '\n\n## Optional skill packs\n';
+  assert.equal(plain.split(packs).length, 2, 'the control: one skill packs section');
+  assert.equal(compilePlaybook(ownPlaybook(), DEFAULT_PARTS), plain.replace(packs, () => `\n\n${NOTES}${packs}`));
+  const noPacks = ownPlaybook();
+  delete noPacks.skillPacks;
+  assert.ok(compilePlaybook(noPacks, DEFAULT_PARTS).endsWith(` |\n\n${NOTES}\n`));
+});
+
+test('PACT-513 C3: bad notes are refused: empty, a carriage return, a blank first or last line, or the sensitive-work paragraph; the content policy refuses a web address', t => {
+  const problems = notes => partsProblems({ ...copyParts(DEFAULT_PARTS), playbooks: withOwn({ notes }) }).filter(f => f.level === 'error');
+  assert.deepEqual(problems(NOTES), []);
+  for (const [notes, says] of [
+    ['', /playbook mine: notes must be text/],
+    [['x'], /playbook mine: notes must be text/],
+    ['a\r\nb', /playbook mine: notes must be text/],
+    ['\na', /playbook mine: notes must be text/],
+    ['a\n ', /playbook mine: notes must be text/],
+    ['**Sensitive work:** mine.', /playbook mine: notes must not open a "Sensitive work" paragraph/],
+    // The pact's exact paragraph, as someone copying an installed playbook would paste it.
+    [`${NOTES}\n\n${compileParts(DEFAULT_PARTS).sensitive}`, /playbook mine: notes must not open a "Sensitive work" paragraph/],
+  ] satisfies [any, RegExp][]) {
+    const found = problems(notes);
+    assert.ok(found.some(f => f.part === 'workflow' && says.test(f.text)), `${JSON.stringify(notes)}: ${JSON.stringify(found)}`);
+  }
+  const r = checkBuilder(REPO, builderFile(t, { ...GOOD, playbooks: withOwn({ notes: `See ${'https:/'}/x.example` }) }, GOOD_BLOCKS));
+  assert.ok(r.refusals.some(m => /^playbook 5: holds text the page's content policy refuses/.test(m)), JSON.stringify(r.refusals));
+});
+
+test('PACT-513 C4: a playbook of your own with notes comes out of a builder file, the page and a save byte for byte', t => {
+  const file = builderFile(t, { ...GOOD, playbooks: withOwn() }, GOOD_BLOCKS);
+  assert.deepEqual(checkBuilder(REPO, file).refusals, []);
+  const own = pageLogic(buildPage(REPO, PAGE, file));
+  const s = own.initialState();
+  const block = own.buildFiles(s).find(f => f.path === 'blocks/workflow-mine.md');
+  assert.equal(block?.text, compilePlaybook(ownPlaybook(), s.parts));
+  assert.ok(block.text.includes(`\n\n${NOTES}\n\n`));
+  assert.equal(JSON.parse(own.builderWith(null, s).text).playbooks.find(pb => pb.id === 'mine').notes, NOTES);
+});
+
+test('PACT-513 C5: a builder file or own preset whose playbooks leave out a shipped one gets a finding and still passes', t => {
+  const pact = pactData(REPO);
+  const without = (...ids) => copyParts(DEFAULT_PARTS.playbooks).filter(pb => !ids.includes(pb.id));
+  const LEFT_OUT = /playbooks leaves out (\S+), .*copy its entry from DEFAULT_PARTS in builder\/parts\.mjs/;
+  const leftOut = findings => findings.flatMap(m => LEFT_OUT.exec(m)?.[1] ?? []);
+  const check = doc => {
+    const r = loadBuilder(builderFile(t, { ...GOOD, ...doc }, GOOD_BLOCKS), pact);
+    assert.deepEqual(r.refusals, []);
+    return leftOut(r.findings);
+  };
+  assert.deepEqual(check({ playbooks: without('article') }), ['article']);
+  assert.deepEqual(check({ playbooks: without('website', 'article') }), ['website', 'article']);
+  assert.deepEqual(check({ playbooks: without() }), []);
+  assert.deepEqual(check({}), []);
+  const dir = tempDir(t);
+  writeFileSync(join(dir, 'three.json'), JSON.stringify({ schema: 1, playbooks: without('article') }));
+  const own = personalPresets(REPO, pact, dir);
+  assert.deepEqual(own.presets.map(p => p.id), ['three']);
+  assert.deepEqual(leftOut(own.findings), ['article']);
 });
 
 // PACT-143 C1: Everyday vs Advanced header grouping, single-purpose Inspect panel, #skills dialog, and distilled TOUR_TEXT.

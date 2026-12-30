@@ -9,7 +9,7 @@ The sensitive-work section and the line on a project's labels leave [`pact/rules
 - **The install fills it in.** `config.json` keeps the `sensitive` key, with the same fields and limits. The renderer writes the key's labels and tier into every workflow with the column: the shipped files, the person's own, and a stage table an edit puts in the rules file. A saved workflow copy never holds the paragraph.
 - **A saved edit of the `sensitive` part follows it.** `replace`, `add-after` and `remove` apply to the paragraph. After a `replace` or a `remove`, one sentence keeps the project's labels.
 - **Shipped files that change are reported and checked.** Each has a line with its source and output hashes; the install refuses one whose source is not the commit's or whose output is not what was reported.
-- **Social Media Post and Website offer the security pair.** Social Media Post offers it on the sensitive route, and both offer it once more when the route wasn't taken. A workflow the person made offers what its own table says.
+- **Social Media Post, Website and Article offer the security pair.** Social Media Post offers it on the sensitive route, and all three offer it once more when the route wasn't taken. A workflow the person made offers what its own table says.
 - **An unanswered offer is no longer repeated** in each hand-off and the result. The later offer in the stage table is the backstop.
 
 ## Why
@@ -18,5 +18,9 @@ The rules file goes to every kind of work, and it repeated what Scriptorium sets
 
 ## What was weighed
 
-- **The page writes the list into the workflow files, and the install does nothing.** Not taken: one changed label would save frozen copies of all three files, and an installed configuration with only the key would lose its list without a word.
+- **The page writes the list into the workflow files, and the install does nothing.** Not taken: one changed label would save frozen copies of all the shipped files, and an installed configuration with only the key would lose its list without a word.
 - **The list stays in the rules file.** Every session would then see it, workflow file read or not. Not taken, and this is the cost: a session that skips its workflow file never sees the list. The rules tell it to read that file before any stage runs.
+
+## How this was decided
+
+- **2026-12-30.** Article joined the shipped playbooks and offers the pair once more too (PACT-513).

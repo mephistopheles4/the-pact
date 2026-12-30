@@ -176,7 +176,7 @@ test('C5, C8, C9, C29: one apply writes each harness its own render, binds every
     const flat = lf(read(h, f)).replace(/\s+/g, ' ');
     assert.ok(!/payments|data migrations|Labels under "Sensitive work"/.test(flat), f);
   }
-  for (const id of ['software-delivery', 'social-media-post', 'website']) assert.match(lf(read(h, `.pact/workflows/${id}.md`)), /^\*\*Sensitive work:\*\* auth and payments, and any label/m, id);
+  for (const id of ['software-delivery', 'social-media-post', 'website', 'article']) assert.match(lf(read(h, `.pact/workflows/${id}.md`)), /^\*\*Sensitive work:\*\* auth and payments, and any label/m, id);
   const rules = read(h, '.codex/AGENTS.md');
   assert.match(rules, /^Here the planning model is `gpt-6\.3-astra`, the executor model `gpt-6\.3-astra` and the light model `gpt-6\.2-sol`\.$/m);
   assert.doesNotMatch(rules, /\b(?:Opus|Sonnet|Haiku)\b|<!-- pact:(?:if|unless|end -->|models)/);

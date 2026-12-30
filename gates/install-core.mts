@@ -26,7 +26,7 @@ export const DEPS_LOADER_REL = 'pact/deps-load.mjs';
 export const DEPS_LOADER_DEST = '.pact/deps-load.mjs';
 export const HOOKS_DEST = '.pact/hooks/';
 export const WORKFLOWS_DEST = '.pact/workflows/';
-// Lens references (PACT-330).
+// References (PACT-330).
 export const REFERENCES_DEST = '.pact/references/';
 export const HANDOFF_SCRIPT_REL = `${HOOKS_DEST}compact-handoff.mjs`;
 /** The script every hook entry starts (PACT-361). */
