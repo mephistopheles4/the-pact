@@ -1621,12 +1621,13 @@ change each stage's
 `"model": "light"` to `"plan"` or `"build"`. Your rules file's tier table then has no
 Light column.
 
-**To a commit before Article (PACT-513).** An older pact refuses a playbook with
+**To a release or commit before Article (PACT-513), 1.4.0 included.** An older pact refuses a playbook with
 `notes`, in `~/.pact/builder.json` and in your own presets, and a save that changed
 any workflow wrote Article's notes there. In `~/.pact/builder.json`, and in each file
 in `~/.pact/presets/` that you want to keep using, delete the whole entry with
 `"id": "article"` from `playbooks`, and the `"notes":` line of any playbook of your
-own. Where a comma then stands before a `}` or a `]`, delete it too. The older installer
+own. Where a comma then stands before a `}` or a `]`, delete it too. If
+`~/.pact/blocks/workflow.md` has an Article row, delete that row. The older installer
 backs up and removes Article's two files itself.
 
 **To a commit before Antigravity's agents were named in its rules (PACT-384).**

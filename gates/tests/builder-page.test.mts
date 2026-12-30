@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, loadBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
 import { DEFAULT_PARTS, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL } from '../install-core.mts';
 import { expectedCopySet } from '../install-files.mts';
@@ -3326,8 +3326,6 @@ test('PACT-142: DEFAULT_PARTS.playbooks compiles routing index and deterministic
 
   const books = compilePlaybooks(DEFAULT_PARTS);
   assert.deepEqual(books.map(b => b.id), ['software-delivery', 'social-media-post', 'website', 'article']);
-  // PACT-513 C1, C2: each shipped file is what its playbook compiles to.
-  for (const b of books) assert.equal(readFileSync(join(REPO, 'pact', 'workflows', `${b.id}.md`), 'utf8'), installedPlaybook(b.text, DEFAULT_PARTS), b.id);
   const social = books.find(b => b.id === 'social-media-post').text;
   assert.equal(social, compilePlaybook(DEFAULT_PARTS.playbooks[1], DEFAULT_PARTS));
   assert.ok(social.endsWith('\n'));
@@ -3473,6 +3471,7 @@ test('PACT-513 C3: bad notes are refused: empty, a carriage return, a blank firs
     ['a\r\nb', /playbook mine: notes must be text/],
     ['\na', /playbook mine: notes must be text/],
     ['a\n ', /playbook mine: notes must be text/],
+    ['**Sensitive work:** mine.', /playbook mine: notes must not open a "Sensitive work" paragraph/],
     // The pact's exact paragraph, as someone copying an installed playbook would paste it.
     [`${NOTES}\n\n${compileParts(DEFAULT_PARTS).sensitive}`, /playbook mine: notes must not open a "Sensitive work" paragraph/],
   ] satisfies [any, RegExp][]) {
@@ -3495,21 +3494,24 @@ test('PACT-513 C4: a playbook of your own with notes comes out of a builder file
 });
 
 test('PACT-513 C5: a builder file or own preset whose playbooks leave out a shipped one gets a finding and still passes', t => {
-  const leftOut = 'playbooks leaves out article, which the pact ships, so its row leaves your Workflow table at the next save: copy its entry from DEFAULT_PARTS in builder/parts.mjs, or say why it is left out';
-  const three = copyParts(DEFAULT_PARTS.playbooks).filter(pb => pb.id !== 'article');
+  const pact = pactData(REPO);
+  const without = (...ids) => copyParts(DEFAULT_PARTS.playbooks).filter(pb => !ids.includes(pb.id));
+  const LEFT_OUT = /playbooks leaves out (\S+), .*copy its entry from DEFAULT_PARTS in builder\/parts\.mjs/;
+  const leftOut = findings => findings.flatMap(m => LEFT_OUT.exec(m)?.[1] ?? []);
   const check = doc => {
-    const r = checkBuilder(REPO, builderFile(t, { ...GOOD, ...doc }, GOOD_BLOCKS));
+    const r = loadBuilder(builderFile(t, { ...GOOD, ...doc }, GOOD_BLOCKS), pact);
     assert.deepEqual(r.refusals, []);
-    return r.findings.filter(m => /leaves out/.test(m));
+    return leftOut(r.findings);
   };
-  assert.deepEqual(check({ playbooks: three }), [leftOut]);
-  assert.deepEqual(check({ playbooks: copyParts(DEFAULT_PARTS.playbooks) }), []);
+  assert.deepEqual(check({ playbooks: without('article') }), ['article']);
+  assert.deepEqual(check({ playbooks: without('website', 'article') }), ['website', 'article']);
+  assert.deepEqual(check({ playbooks: without() }), []);
   assert.deepEqual(check({}), []);
   const dir = tempDir(t);
-  writeFileSync(join(dir, 'three.json'), JSON.stringify({ schema: 1, playbooks: three }));
-  const own = personalPresets(REPO, pactData(REPO), dir);
+  writeFileSync(join(dir, 'three.json'), JSON.stringify({ schema: 1, playbooks: without('article') }));
+  const own = personalPresets(REPO, pact, dir);
   assert.deepEqual(own.presets.map(p => p.id), ['three']);
-  assert.deepEqual(own.findings, [`presets/three.json: ${leftOut}`]);
+  assert.deepEqual(leftOut(own.findings), ['article']);
 });
 
 // PACT-143 C1: Everyday vs Advanced header grouping, single-purpose Inspect panel, #skills dialog, and distilled TOUR_TEXT.

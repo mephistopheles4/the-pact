@@ -15,7 +15,7 @@ that no source was found. Give the writer a range as a range.
 ## Sections
 
 - One idea each (advice, C).
-- Online, a heading about every 200 words was understood best, 300 next, and 100 no better than none (tested, D: one study, read through a review). Two of the six articles ran from about 140 to 550 (seen). Break where the idea changes, never on a schedule.
+- Online, a heading about every 200 words was understood best, 300 next, and 100 no better than none (tested, D: one study, read through a review). In two of the six articles, sections ran from about 140 to 550 words (seen). Break where the idea changes, never on a schedule.
 - Many readers scan the headings first (tested, E). Each says what its section holds, short, with the main idea first (advice, F).
 
 ## Pictures

@@ -652,7 +652,7 @@ const workflowOut = (r, id) => readFileSync(join(r.dir, `workflow-${id}.md`), 'u
 const ROUTE_TABLE = '| Stage | Quick | Sensitive route |\n| --- | --- | --- |\n| Do | one | two |';
 
 // PACT-374 C1, C2: the rules file says nothing of the list, and each shipped workflow file holds it straight above its stage table.
-test('the rules source holds no sensitive work section, and the three shipped workflow files hold the pact\'s own list above the stage table', () => {
+test('the rules source holds no sensitive work section, and the shipped workflow files hold the pact\'s own list above the stage table', () => {
   assert.doesNotMatch(read(SOURCE), /data migrations|pact:begin sensitive|Labels under "Sensitive work"/);
   assert.deepEqual(readdirSync(join(REPO, 'pact', 'workflows')).map(f => f.slice(0, -3)).sort(), SHIPPED);
   for (const id of SHIPPED) assert.equal(shipped(id).split(`\n\n${OWN_LIST}\n\n| Stage |`).length, 2, id);

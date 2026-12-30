@@ -2,7 +2,7 @@
 
 In this repo, each tracked Markdown reference doc of over 100 lines, not counting its table, carries a table of contents. The table sits between `<!-- toc -->` and `<!-- /toc -->`, just before the doc's first H2. `docs/toc.mjs` writes it from the doc's H2 and H3 headings and links each by its GitHub anchor.
 
-- **Left out:** `docs/log/`, `docs/adr/` and `gates/tests/fixtures/`; the files sessions load whole, which are the rules file (`pact/rules.md`), `AGENTS.md`, `pact/agents/` and `pact/commands/`; `README.md`, written for people; and `CHANGELOG.md`.
+- **Left out:** `docs/log/`, `docs/adr/` and `gates/tests/fixtures/`; the files sessions load whole, which are the rules file (`pact/rules.md`), `AGENTS.md`, `pact/agents/`, `pact/commands/` and `pact/workflows/`; `README.md`, written for people; and `CHANGELOG.md`.
 - **A heading change** in a covered doc needs `node docs/toc.mjs` in the same change.
 - **CI checks it.** The `gate` job runs `docs/toc.mjs --check`, which fails on a missing or stale table, and on a table in a file that isn't covered. The Markdown lint's MD051 checks each link to an anchor in the same file. Links into another file's anchors are not checked.
 - **This is this repo's own choice.** It sets no rule for other repos, and the pact text carries none.
@@ -28,3 +28,4 @@ In this repo, each tracked Markdown reference doc of over 100 lines, not countin
 - **2026-12-19.** PACT-316 put the check of tables and anchors in CI.
 - **2026-12-23.** PACT-406 rewrote the page to say what holds.
 - **2026-12-24.** PACT-457: the owner decided that each repo owns its own check. The list of repos with a copy, the copying steps and the script's code for copies went.
+- **2026-12-30.** PACT-513: the playbooks are left out, once one passed 100 lines. A session reads its playbook whole, and each must equal what the builder compiles.

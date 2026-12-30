@@ -18,7 +18,7 @@ The rules file goes to every kind of work, and it repeated what Scriptorium sets
 
 ## What was weighed
 
-- **The page writes the list into the workflow files, and the install does nothing.** Not taken: one changed label would save frozen copies of all three files, and an installed configuration with only the key would lose its list without a word.
+- **The page writes the list into the workflow files, and the install does nothing.** Not taken: one changed label would save frozen copies of all the shipped files, and an installed configuration with only the key would lose its list without a word.
 - **The list stays in the rules file.** Every session would then see it, workflow file read or not. Not taken, and this is the cost: a session that skips its workflow file never sees the list. The rules tell it to read that file before any stage runs.
 
 ## How this was decided

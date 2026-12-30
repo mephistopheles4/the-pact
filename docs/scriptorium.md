@@ -141,7 +141,7 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
   the default. `kind` is `coding` or `general`: in a `general` one that isn't the
   default, offering half a lens pair draws no warning. `notes` is optional: Markdown of
   your own, with any headings, lists and tables, which goes below the stage table as you
-  wrote it. It takes no carriage return, no blank first or last line and no "Sensitive
+  wrote it. It takes no Windows line endings (carriage returns), no blank first or last line and no "Sensitive
   work" paragraph. Write a web address in it without its `https://`, which the page
   refuses, or keep that playbook as a block. The page shows notes and keeps them; to
   change them, ask your agent.

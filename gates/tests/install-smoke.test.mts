@@ -117,7 +117,7 @@ test('--apply installs today\'s agents and workflows byte for byte, records the 
   assert.deepEqual(readFileSync(join(h, '.pact', 'posting.md')), readFileSync(join(repo, 'pact', 'posting.md')));
   assert.ok(manifest.files.some(f => f.path === '.pact/posting.md'), JSON.stringify(manifest.files));
   assert.deepEqual(readFileSync(join(h, '.pact', 'tree-check.md')), readFileSync(join(repo, 'pact', 'tree-check.md')));
-  assert.deepEqual(readFileSync(join(h, '.pact', 'references', 'threat-model.md')), readFileSync(join(repo, 'pact', 'references', 'threat-model.md')));
+  for (const f of ['threat-model.md', 'article-layout.md']) assert.deepEqual(readFileSync(join(h, '.pact', 'references', f)), readFileSync(join(repo, 'pact', 'references', f)), f);
   // #280 C2: the poster is off by default, so neither its install path nor any other copy of it is in the home folder.
   assert.ok(existsSync(join(repo, 'pact', 'tools', 'poster.mts')), 'the control: the repo holds the poster');
   assert.ok(!existsSync(join(h, '.pact', 'tools', 'poster.mjs')) && !listTree(h).some(f => /poster/.test(f)), listTree(h).join('\n'));
