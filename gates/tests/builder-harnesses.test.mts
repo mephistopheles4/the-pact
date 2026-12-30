@@ -287,7 +287,7 @@ for (const [name, edit] of SHOWN_STATES) {
       assert.deepEqual(shownFiles(s, h.id), want, h.id);
     }
     // PACT-374 C8: the workflow files too, the sensitive-work list in them.
-    assert.deepEqual(L.shownPlaybooks(s).map(b => b.id), ['software-delivery', 'social-media-post', 'website']);
+    assert.deepEqual(L.shownPlaybooks(s).map(b => b.id), ['software-delivery', 'social-media-post', 'website', 'article']);
     for (const b of L.shownPlaybooks(s)) assert.equal(b.text, real.workflows(b.id), b.id);
   });
 }

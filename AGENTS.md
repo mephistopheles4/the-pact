@@ -165,7 +165,7 @@ This section covers installing the pact itself, not other packages or tools.
      sensitive route. Software Delivery and Social Media Post offer the
      security pair on the route. When I don't take the route, the pair is
      offered once: at Test in Software Delivery, at Polish & Check in Social
-     Media Post and at Check in Website.
+     Media Post, at Check in Website and at Draft in Article.
      The route and that offer are checkpoints. A session's own pick on a list
      match takes both. Labels under "Sensitive work" in a project's
      instructions are added to the list there; a project never takes one away.

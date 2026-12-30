@@ -102,6 +102,7 @@ and go on with your own judgment; log it, flagged big, if it is the pact's own.
 | Software Delivery (default) | Code changes, specs, fixes, refactors, docs, or tests | `~/.pact/workflows/software-delivery.md` |
 | Social Media Post | Social posts, threads, carousels, and visual copy | `~/.pact/workflows/social-media-post.md` |
 | Website | Designing or redesigning a website, page or section, with its copy and metadata; not app screens or bugs | `~/.pact/workflows/website.md` |
+| Article | An article, essay or longer blog post under its writer's name, new or reworked; not social posts, sales pages or documentation | `~/.pact/workflows/article.md` |
 <!-- pact:end workflow -->
 <!-- pact:models -->
 

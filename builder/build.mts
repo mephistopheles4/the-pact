@@ -32,7 +32,7 @@
 //       default configuration's preset, not the pact text; optional (PACT-169).
 //       The page always writes it, and saves only the parts that differ from
 //       the default, here and in config.json,
-//     "moves", "tiers", "sensitive", "workflowGraph", "lenses", "qualities", "costLimits": the
+//     "moves", "tiers", "sensitive", "workflowGraph", "playbooks", "lenses", "qualities", "costLimits": the
 //       parts Scriptorium builds, each optional, in the shapes builder/parts.mjs
 //       describes (#262),
 //     "models": [<model>]: the models the page offers beside its own, optional (#262 S19),
@@ -726,6 +726,9 @@ export function loadBuilder(file, pact) {
     // Only a finding: a builder file never says which harnesses the person described themselves.
     if (!refusals.length) for (const [part, id] of unknownInCells(parts, pact.harness.known.map(h => h.id))) findings.push(`${part}: a cell gives ${id} its own effort, and the pact knows no harness with that id; fix the name, unless it is one of your own (harnesses.own)`);
   }
+  // A file's own list of playbooks stands as it is, so a shipped one it leaves out loses its row at the next save (PACT-513).
+  if (Array.isArray(doc.playbooks) && !refusals.length)
+    for (const { id } of DEFAULT_PARTS.playbooks) if (!doc.playbooks.some(pb => pb.id === id)) findings.push(`playbooks leaves out ${id}, which the pact ships, so its row leaves your Workflow table at the next save: copy its entry from DEFAULT_PARTS in builder/parts.mjs, or say why it is left out`);
   // The Models list (#262 S19): each entry one model of the gate's shape.
   const models = Object.hasOwn(doc, 'models') ? doc.models : null;
   if (models !== null) for (const p of modelsProblems(models)) refusals.push(`models: ${p}`);

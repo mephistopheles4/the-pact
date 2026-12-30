@@ -139,10 +139,19 @@ To change a playbook the pact ships, do steps 1, 2 and 4 with that playbook's ow
   edit to one it did as drift. Edit the block.
 - **In a builder file,** `playbooks` holds 1 to 12 playbooks, and exactly one is
   the default. `kind` is `coding` or `general`: in a `general` one that isn't the
-  default, offering half a lens pair draws no warning.
+  default, offering half a lens pair draws no warning. `notes` is optional: Markdown of
+  your own, with any headings, lists and tables, which goes below the stage table as you
+  wrote it. It takes no carriage return, no blank first or last line and no "Sensitive
+  work" paragraph. Write a web address in it without its `https://`, which the page
+  refuses, or keep that playbook as a block. The page shows notes and keeps them; to
+  change them, ask your agent.
+- **A shipped playbook your list leaves out.** Your `playbooks` list stands as it is, so
+  one the pact ships later isn't in it, and its row would leave your Workflow table at
+  the next save. The builder's check names each one, for your own presets too. Your
+  agent adds its entry, or says why it stays out.
 - **Skill packs** a playbook lists are names only. The install never fetches them.
 - **The Sensitive route column** in Social Media Post says what to check before
-  publishing. In Website it sends that part to Software Delivery. A playbook of your own with that column,
+  publishing. In Website and Article it sends that part to Software Delivery. A playbook of your own with that column,
   its header in plain text, gets the
   [sensitive-work list](install.md#updating-later) above its stage table when it
   installs; leave the list out of the block, and never copy an installed
