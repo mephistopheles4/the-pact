@@ -6384,3 +6384,203 @@ While the tool was built, TypeSafe's terms were read and found to state no reten
 - PACT-128 "stopped before the build, on TypeSafe's terms (S12)" and "spec delta, the decision-model choice" (Linear comments)
 - PACT-34 "Test round 1 on 613bea96", "Test round 2 on 88efe67c" and "Test further read on 21effe07", with their lens replies (Linear comments)
 - PACT-129 the build comments signed build-pact-129 (Linear comments)
+
+## The agent app wherever it is installed
+
+**2026-11-28.** PACT-125, T1 of [spec 0012](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0012-app-wherever-installed.md). The owner's ask: where the app is installed, the agent works as the app, whoever owns the repo, and falls back to the owner where it isn't. Sensitive route (credential selection and token minting), thorough, cut in two; T2, the guard, stacks on this.
+
+### What was built
+
+- **`gh-app.mjs`:** `mintToken` finds the app's installation through `/repos/<owner>/<name>/installation`, for any owner, and refuses another app's. A 404 is the new refusal `install/none`, remembered for ten minutes beside the token cache; any other answer to the lookup is `net`. `repo/owner` is gone.
+- **The fallback:** `git-credential get` answers `install/none` with the owner's credential from `git credential fill` under the owner's normal config, and says so on stderr. No other refusal falls back. `gh` mode and the poster refuse `install/none`.
+- **The owner's lines:** the gitconfig ends with a marker line; setup and refresh keep what follows it, refusing a credential, url, http or include section there, and the install compares only what comes before, flagging such a section.
+- **SSH remotes:** accepted and documented in `agent-identity.md`.
+- **Tests: +13 −4.** Three rows that held the old owner rule went (`repo-outside-owner`, `foreign-installation`, `another-owner`), and the poster's another-account row went as a duplicate of its generic refusal rows and the mint row `installation-of-another-app`; the gh test changed to the new behaviour.
+
+### The first Test round
+
+The security pair found that draft 1's `gh` fallback ran `gh` as the owner with arguments that could reach any repo (a high from the data lens), and that lines below the marker could put a credential helper back unseen. Both were fixed. That any caller of the helper can read the owner's credential for a repo the app isn't on is written into the threat model and comes to the owner as an accepted-risk candidate.
+
+### T2, the guard
+
+**2026-11-28.** A `git` write is now guarded on every GitHub repo, whoever owns it, so it goes through the app's gitconfig and the helper decides app or owner. `gh` writes keep the owner scope: after T1's security review, `gh` mode no longer falls back to the owner, so denying every github.com `gh` write would have blocked them where the app isn't installed. The lead picked this (decision 117), flagged to the owner. Left open: a plain `gh` write to another owner's repo where the app is installed goes out as the owner (spec 0012 S5). Tests: +1 −0; the exempt `git` cases moved to a non-GitHub host, and the invalid-owner row moved from `git push` to a `gh` write.
+
+### Rolling back
+
+As spec 0012 S4 says: copy any lines below the marker out of the gitconfig, revert the merge, then run `gh-app.mjs refresh`.
+
+### Record
+
+- The ticket: PACT-125 on Linear. Its comments hold the plan and the reviews.
+
+## Clef's CPU timeout and the load-crash line
+
+**2026-11-28.** PACT-93, the third ticket of [spec 0005](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0005-clef-everywhere.md): U8 and U18. No spec round of its own: the ticket is cut from that spec.
+
+### What was built
+
+- **The forward timeout** is 180 s on a CPU backend and 60 s on a GPU.
+- **A load crash** is recorded in `run.fail` with its stage and code, and `ensure` and `status` say a fixed line.
+- **The size of the server build** in the `clef` tool's description, on the installer's WARN line and the Scriptorium page, reads about 12 to 38 MB, the range of the pins. [Spec 0002](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0002-clef-runner.md) keeps the figure it was written with.
+
+### What was removed before the merge
+
+The ticket also built an end-to-end check with the real server: a workflow of its own with five CPU jobs, the script each job ran, its tests, its allow-list in `gate/tests/workflow.test.mjs`, a Test evidence rule and a decision record. The owner's words, relayed by the lead: "no jobs at all.... we already run a ci job, why do we need another???" All of it went, spec 0005 was amended to match, and no existing job changed. So no CI job runs the real server: the gate checks Clef with a stub.
+
+It also built a public issue form for field reports, with its test, a "Field reports" section in `docs/clef.md` and a pointer to that section in the load-crash line. The owner's words, relayed by the lead: "a field report gives nothing to act on". All of it went, and spec 0005 was amended to match; the line points at `docs/clef.md`.
+
+### Where the build differs from the spec's words
+
+- **The failure record.** `run.fail` also holds the platform key, so the load-crash line names the build that ended: after a new setup it isn't said of the new one. `status` drops the line once a server is ready.
+- **The doc.** U18's line points at `docs/clef.md`, so this change adds the load-crash line and the CPU wait there; the rewrite is the next ticket's.
+
+### Record
+
+- The ticket: [PACT-93](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash) on Linear.
+- Test round 1 on `62e95db5`, with the four reports verbatim: PACT-93, [comment f1840f8c](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-f1840f8c).
+- Test round 2, final, on `59e69295`, with the two reports verbatim: PACT-93, [comment 89ad81f8](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-89ad81f8).
+- Test further read on `792c3f64`, the size label, with the two reports verbatim: PACT-93, [comment 0d2eb272](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-0d2eb272).
+- The decision to remove the jobs: PACT-93, [comment 0f15e3c9](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-0f15e3c9).
+- Test further read on `e9f38ed5`, the removal, with the two reports verbatim: PACT-93, [comment eef31f62](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-eef31f62).
+- The decision to remove the field report: PACT-93, [comment 29fb994f](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-29fb994f).
+- Test further read on `cce86ec5`, that removal, with the three reports verbatim: PACT-93, [comment 36f2f0d6](https://linear.app/mephistopheles4/issue/PACT-93/pact-85-t3-clef-end-to-end-in-ci-the-cpu-timeout-and-the-load-crash#comment-36f2f0d6).
+
+## Easy asks
+
+**2026-11-28.** PACT-71. The owner wanted easy, low-risk asks to go ahead without a separate yes, as checkpoints the owner reviews after. The rules file already kept no stop of its own; the wait came from a lead in the head chef's Auto mode, which holds each checkpoint. [Spec 0014](https://github.com/mephistopheles4/the-pact/blob/ea956b7ee75e31d6252c3f13e44441d1aee31fb9/docs/spec/0014-easy-asks.md) says what is built.
+
+The rules file gains an **Easy asks** bullet after Checkpoints, outside every part: a closed list of two asks, an edit that only adds an opt-in tool to the configuration's tools list, for a tool that sends, fetches and posts nothing and holds no identity, and rebuilding the Scriptorium page from the owner's saved file with the installed Scriptorium kit. The session runs the dry run or check itself, never through `npx`, and records its verdict and counts, never its raw output. No one holds an easy ask, a lead in Auto mode included. An install's apply, `mise trust`, a loosened control, a written secret, a change of identity and anything that sends off the machine, now or later, are never easy. Today only the cleaner qualifies as a tool, so in practice the rebuild is what goes ahead.
+
+The first draft named easy asks by three open tests. The spec round found that those tests let a session switch off a guard, open a send to TypeSafe or trust a clone's mise config, so the list became closed and the exclusions explicit. The Test round found that pasting a dry run's raw output into a record can leak repo names and model values, and that an "easy" edit could also switch the coverage tool's backend; the bullet now records verdicts and counts and allows only adding the tool's name. The install's apply stays the owner's word in chat in this repo, as the issue's third done-when said; that is the session's pick, open for the owner as decision D1. "Never easy" adds no wait: outside this repo no installed rule holds an install's apply or `mise trust`, though the threat model says one does, which was true before this change and stays open for the owner. Aligning the head chef skill's own Auto-mode text is a note for grimoire.
+
+The threat model's "Rules it rests on" paragraph names the easy-asks rule; no class text changes.
+
+**Deploy:** install from one dry run, on the owner's go-ahead, and paste the cloud wrapper into the cloud environment again. Then, in the first lead session at Auto, check that an easy ask goes ahead with no waiting entry.
+
+**Rolling back:** revert the merge commit, then dry run and apply; on drift or the behind warning, stop and ask.
+
+### Record
+
+- PACT-71 "Plan, round 1" and the spec round 1 lens reports with their dispositions (Linear comments)
+- PACT-71 the Test rounds (Linear comments)
+
+## The guard's heredoc scan runs in linear time, and its git refusal names a prefix that passes
+
+**2026-11-28.** PACT-130 asked about three problems the identity guard showed after PR 692:
+
+- the timing test failed on slow runners;
+- the prefix the `identity-git` refusal names was itself refused;
+- `gh run rerun` was refused, although the docs exempt it.
+
+The tier is Standard. The owner said "its not sensitive" (relayed by the lead), so it is not the sensitive route. The work went in two PRs, at the lead's request, because the timing test also failed on `main`'s own macOS job and held up other PRs.
+
+### What was found
+
+- **The timing test.** In PowerShell mode, every `<<` searched for the next newline from its own position. On a 1 MiB line with no newline, each search runs to the end of the command, so a line of N `<<` costs N full scans. On the author's machine, `judge` on the test's `<< a ` input took 1,751 ms, against 51 ms before PR 692. CI failed at 12.9 s on gate-macos and 19.3 s on gate-windows, against a 12 s limit.
+- **The refusal's prefix.** Claude Code's hook environment on Windows has no `HOME`: Git Bash sets it only inside its own shell. The check accepts `$HOME/...` only when the hook's `HOME` is set. So the Bash prefix the refusal named, `GIT_CONFIG_GLOBAL="$HOME/..."`, counted as an override and was refused. A session building another PR saw the same thing with `git push`. Two other cases failed the same way:
+  - In PowerShell, a call holding a block distrusts every `$env:` assignment, so no prefix the refusal named could pass there.
+  - Antigravity's `send_input` passes an unknown shell, and got the PowerShell form, which an unknown shell refuses.
+- **`gh run rerun`.** The pact's guard passes it, and a test covers that. The refusal came from the owner's own hook, `~/.claude/hooks/identity-guard.mjs`. That hook is outside this repo, and it was passed to the owner.
+
+### What was built
+
+- **PR 701, the heredoc scan.** `hasClosingDelimiterAfter` remembers its last newline search and reuses it while no newline lies between. The guard's answers are unchanged. The timing test, its inputs and its 12 s limit are unchanged too, so no check is loosened.
+  - Two cases were added inside existing tests. One is a command with two PowerShell heredocs on different lines, which fails when the reuse keeps a stale newline. The other adds `<< a ` to the `answerCall` timing loop.
+  - Tests: +0 −0.
+- **The second PR, the refusal text.** The refusal now names the pinned gitconfig as a quoted literal, which the check accepts whatever `HOME` or `USERPROFILE` hold. It also says where the prefix goes:
+  - the Bash form goes right before each git command, inside any subshell or pipe;
+  - the PowerShell form starts a call of its own, then the git write, with no block, pipe, subshell, `&&` or `||`;
+  - an unknown shell gets the Bash form;
+  - a path that would not pass as a literal keeps the same text with the variable path, `$HOME` or `$env:USERPROFILE`.
+
+  Spec 0010 S3 is amended to match.
+  - A hook that times out lets the call through. So the C11 `answerCall` timing loop now bounds `answerCall`, the hook's own entry point, on every CI runner. It holds all ten inputs of the `judge` timing test, at 3,000 ms each.
+  - Tests: +3 −0. The first checks that each provider's refusal prefix, put where its text says, passes, with `HOME` and `USERPROFILE` each absent and present, and with a home holding `'`. The second covers the paths that keep the variable form. The third runs the real claude hook with no `HOME`.
+
+### The Test review
+
+- **PR 701, round 1.** The QA pair and the standards pair ran. Integrity-lens found that nothing failed if the reuse's reset was dropped, and the first added case answers that. In athanor, that mutation fails it.
+- **Round 2 (final).** It noted that the `<< a ` timing case fails on the unfixed code only on slow runners: in athanor's Linux container the base passes at about 0.8 s.
+- **CI on PR 701's head `764db2d8`.** The timing test took 2,271 ms on gate, 4,314 ms on gate-macos and 4,850 ms on gate-windows.
+- **The second PR, round 1.** The QA pair and the standards pair ran. Behaviour-lens compared head and base on 1,008 refused calls, and no decision changed. The reader and conventions lenses found wordings that could send a refused session into a second refusal, and a spec label that named a platform where the code picks by shell. All were fixed. The manual no-`HOME` hook check became the third test.
+
+### Not done here
+
+- **The owner's own hook.** It counts `gh run rerun` as a write, names the old `~/.claude/pact/tools` paths, and splits commands on `|` inside quotes.
+- **Widening the app to `actions: write`.** This is deferred until a session needs a rerun the owner can't do.
+
+### Rolling back
+
+Revert either PR, then run the install's dry run and apply. Nothing is migrated.
+
+### Record
+
+- `PACT-130`:
+  - spec revision 2 (`5990488e`);
+  - Design round 1 (`19191b91`);
+  - Design round 2, final, with revision 3's changes (`b8e6d9c5`);
+  - PR 701's Test round 1 (`884c81c0`) and round 2, final (`4c0ac065`);
+  - this PR's Test round 1 (`4b776d46`);
+  - the status comment (`1221444c`), which links each later round.
+- The C6 probe is a test, so it has no record of its own.
+
+## Judgment in the first two moves
+
+**2026-11-28.** PACT-131. After a day of sessions taking the owner's words too literally on CI and swinging with each correction, the owner asked for research first, then a rule that puts judgment first. The [research note](../research/2026-11-28-judgment-and-pushback.md) found that both model providers ask an agent to read a request for its goal, raise a concern once and respect the decision, that asking has a cost, and that there is little evidence rule text alone reduces agreeableness.
+
+The first proposal was a "Judgment first" line under the moves. The owner and the lead session replaced it with new text for Sense the work and Think before doing, which the owner approved in the lead's chat; the lead relayed it. [ADR 0181](../adr/0181-judgment-comes-from-both-sides-in-the-first-two-moves.md) says what it holds. After Test round 1 flagged that the moves intro and the new "we" spoke in different voices, the owner approved one more intro sentence, relayed by the lead. The default parts, the rules file, the builder page and the cloud copy carry the same text. The byte fixture keeps what the old installer wrote, and its test lists this change beside the earlier ones.
+
+**Deploy:** install from one dry run, on the owner's go-ahead, and paste the cloud wrapper into the cloud environment again. A saved builder file that holds the old moves keeps them, so check the dry run's moves.
+
+**Rolling back:** revert the merge commit, then dry run and apply; on drift or the behind warning, stop and ask.
+
+### Record
+
+- PACT-131 the research report and the first proposal (Linear comment)
+- PACT-131 the Test rounds (Linear comments)
+
+## Report folds on Linear
+
+**2026-11-28.** PACT-83. `claude/review.md`'s Posting section described one fold for a verbatim lens report: GitHub's details element. Linear shows HTML tags as text, so a report folded that way on a Linear record shows raw tags.
+
+The bullet now names both places. On GitHub, the fold is a details element, as before. On Linear, it is a `+++ <lens>: <verdict>` line, the fenced `text` block, then a `+++` line, with no HTML. A post handed to another session takes the form of the place it will land, as for diagrams. The fence rule is unchanged: one backtick longer than the report's longest run, so nothing in a report renders.
+
+No `docs/rule-reasons.md` row: that file covers the rules file, and `review.md` is not it. The cloud copy is regenerated. After merge, install from the dry run, and paste the new wrapper into the cloud environment's setup field by hand.
+
+**Rolling back:** revert the merge, rerun `node cloud-sessions/gen.mjs`, reinstall from the dry run, and paste the reverted wrapper into the cloud environment's setup field.
+
+### Record
+
+- The ticket, with the render test, the checkpoints and the reviews: PACT-83 on Linear.
+
+## A stage's skills run in the order the owner sets (PACT-99)
+
+**2026-11-28.** Several skills can share a stage, and until now nothing said which runs first.
+The order already in the builder file, the place of each skill in
+`workflowGraph.skills`, is now the run order. No field was added, so every
+older builder file loads as before and keeps the order it rendered in.
+
+- **The page sets it.** The skill inspector shows `Runs i of m at <stage>`,
+  with a note when it counts switched-off skills, and ↑ and ↓ that move the
+  skill past its neighbour at the same stage; a switched-off skill's line
+  says so. Focus stays on the button, or moves to its partner once the
+  button is disabled, and a disabled arrow is drawn faint. A skill wired to
+  another stage goes last there, unwiring and rewiring one included. The
+  canvas cards keep their positions.
+- **The rules say it.** A fixed paragraph, **Skill order**, follows "A skill I
+  can't invoke": take a stage's skills in the table's order, skip one whose
+  condition doesn't fit or that the owner declines, and run one whose
+  condition names another skill, or that skill's work, with that skill.
+  42 words; the word-budget test left with PACT-114. `docs/rule-reasons.md`
+  carries its row.
+- **The gate's tests change.** `neutral-home.test.mjs` gains one
+  `NEUTRAL_RULES` pair for the paragraph, and the frozen fixture stays as it
+  is. `builder-page.test.mjs` gains a stub-page test for the inspector and a
+  test of `moveSkill` and `wireSkill`, which live in `builder/parts.mjs` so
+  the page and the tests share them.
+- **The presets keep their order,** which now carries meaning; the owner
+  confirms it at review.
+
+**Record:** PACT-99's comments signed `plan-pact-99`: the spec (`a4db28d9`),
+Design round 1 (`a79cf014`, its reports `40a9cfa9`) and the final round 2
+(`221ee023`).
