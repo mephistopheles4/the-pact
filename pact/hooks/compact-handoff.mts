@@ -23,7 +23,8 @@
 //                                  window minus 80000 tokens
 //   Stop                           the turn is over: the next may ask again
 //   PreCompact                     (Claude Code) ask the summary to name the
-//                                  hand-off file
+//                                  hand-off file and keep only live work
+//                                  (PACT-515)
 //   SessionStart (compact)         (Claude Code, Codex) put the hand-off file
 //                                  back into context, its `## Standing yeses`
 //                                  section first (PACT-230), wherever it sat,
@@ -399,7 +400,7 @@ export async function hook(input: any, windowArg: string | undefined): Promise<{
   }
   if (event === 'PreCompact') {
     if (!existsSync(handoff)) return null;
-    return { out: `When you summarise, name the hand-off file ${shown}; its first 8 KB come back into context after compaction, its Standing yeses first and word for word, with the skills the owner invoked, then the skills the agent invoked, so say to read beyond them only where they point to more, and leave the Standing yeses and the skills to the file rather than restating them.\n` };
+    return { out: `When you summarise, name the hand-off file ${shown}; its first 8 KB come back into context after compaction, its Standing yeses first and word for word, with the skills the owner invoked, then the skills the agent invoked, so say to read beyond them only where they point to more, and leave the Standing yeses and the skills to the file rather than restating them. Keep only what is live in the summary: what is done (merged, closed or finished), or superseded by the owner's newer words, leaves it, with the limits that were only for that work. Keep the owner's latest words, what is still open, each limit that holds beyond a single ticket, and any limit you are not sure has ended.\n` };
   }
   if (event === 'SessionStart') {
     const done = existsSync(turn) ? compacted() : undefined;

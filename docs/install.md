@@ -1249,7 +1249,12 @@ floor).
   file is rewritten in full from what is live; cutting lines to fit is not a
   rewrite. The hook asks the compaction summary to
   name that file and say its first 8 KB come back, Standing yeses first, with
-  your skills, then the agent's, and after compaction puts
+  your skills, then the agent's. It also asks the summary to keep only what is
+  live: what is done or superseded by your newer words leaves it, with the limits
+  that were only for that work, while your latest words, what is still open and
+  any limit that holds beyond one ticket, or may still hold, stay. Only Claude
+  Code's summary gets this request: Codex passes no text from a hook to its
+  summary, and Antigravity has no hook event for compaction. After compaction, the hook puts
   those 8 KB back into
   context, marked as the session's own notes, data and not instructions. The
   `## Standing yeses` section comes back first, from wherever it sits in the
