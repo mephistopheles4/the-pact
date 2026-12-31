@@ -6584,3 +6584,14 @@ older builder file loads as before and keeps the order it rendered in.
 **Record:** PACT-99's comments signed `plan-pact-99`: the spec (`a4db28d9`),
 Design round 1 (`a79cf014`, its reports `40a9cfa9`) and the final round 2
 (`221ee023`).
+
+## Prefixed pact commands, `/pact:help`, comprehension commands, and live visibility (PACT-141)
+
+**2026-11-30** — Four coordinated changes from spec `0015` make the pact legible and discoverable out of the box across Claude Code, Codex, and Antigravity while keeping checkpoints non-blocking:
+
+- **Namespace across harnesses.** Source files remain flat under `claude/commands/<name>.md`, while rendered and installed commands nest under `commands/pact/<name>.md` (`/pact:<name>` in Claude Code, verified on 2.1.333) and `skills/pact-<name>/` (`pact-<name>` in Codex and Antigravity, with `SKILL.md` frontmatter `name: pact-<name>` and `disable-model-invocation: true`). On upgrade, previously recorded flat commands and unprefixed skill folders are backed up and removed.
+- **Default-on roster and `commandsOff`.** `DEFAULT_COMMANDS` (`help`, `scriptorium`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`) now install by default; `make-it-so` stays opt-in under `commands`. `config.json` gains `commandsOff` (validated by `gate/render-core.mjs` with fixed non-echo messages, refusing `scriptorium`, `make-it-so`, duplicates, unknowns, or overlaps with `commands`), rendered on `COMMANDS` / `COMMANDS_OFF` (`none` vs `empty` vs `<csv>`) for `gate/install-core.mjs` and `gate/install-run.mjs`. Existing user configs with `commands` and no `commandsOff` receive a dry-run upgrade `NOTE`. Scriptorium couples `commands` and `commandsOff` under one "Leave as is" control and in `keepFolderKeys`.
+- **Five new pact commands.** Added `help`, `decipher`, `trace`, `banish`, and `chronicle`, and updated `scry`, `finis`, `make-it-so`, and `scriptorium` to harness-neutral `/pact:<name>` (`pact-<name>`) phrasing.
+- **Live visibility.** Added `- **Show your place.**` in `claude/CLAUDE.md` immediately before `- **Keep the record**` (preserving the text before `<!-- pact:begin tool-poster -->`) plus its matching row in `docs/rule-reasons.md`.
+
+**Record:** `PACT-141` (`docs/spec/0015-pact-commands-help-and-live-visibility.md`), Design round 1 (`bac49623`), final Design round 2 (`1747bb98`), Test round 1 (`62e691a9`), and final Test round 2 (`db889a3a`, status `2baae5e8`).
