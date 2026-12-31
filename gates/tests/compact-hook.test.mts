@@ -128,7 +128,8 @@ test('#482 C7: PreCompact names the hand-off file only when it exists', t => {
   // PACT-14 C3: the summary says the first 8 KB come back, not to read the whole file.
   // PACT-230 C3: and that the Standing yeses come back first, word for word, so the summary leaves them to the file.
   // PACT-241 C3: and that both skills lists come back with them, so the summary leaves them to the file too.
-  assert.equal(r.out, `When you summarise, name the hand-off file ${shownPath(handoff(ctx))}; its first 8 KB come back into context after compaction, its Standing yeses first and word for word, with the skills the owner invoked, then the skills the agent invoked, so say to read beyond them only where they point to more, and leave the Standing yeses and the skills to the file rather than restating them.\n`);
+  // PACT-515 C1: and that finished work leaves the summary, as it leaves the file, while a limit that may still hold stays.
+  assert.equal(r.out, `When you summarise, name the hand-off file ${shownPath(handoff(ctx))}; its first 8 KB come back into context after compaction, its Standing yeses first and word for word, with the skills the owner invoked, then the skills the agent invoked, so say to read beyond them only where they point to more, and leave the Standing yeses and the skills to the file rather than restating them. Keep only what is live in the summary: what is done (merged, closed or finished), or superseded by the owner's newer words, leaves it, with the limits that were only for that work. Keep the owner's latest words, what is still open, each limit that holds beyond a single ticket, and any limit you are not sure has ended.\n`);
   // PACT-14 C4: PreCompact writes no archive.
   assert.equal(existsSync(archive(ctx)), false);
 });
