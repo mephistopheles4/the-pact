@@ -16,7 +16,7 @@ function underHook(t, body: string, { listed = 'other.test.mts', full = false } 
   const dir = tempDir(t, 'pact-program-starts-');
   // Through hang-limits.mts, the preload the runner names (hang-limits.test.mts holds that).
   writeTree(dir, {
-    ...Object.fromEntries(['tests/hang-limits.mts', 'tests/hang-watch.mts', 'tests/wait.mts', 'tests/program-starts.mts', 'testlint/program-files.mts'].map(f => [f, own(f)])),
+    ...Object.fromEntries(['tests/hang-limits.mts', 'tests/hang-watch.mts', 'tests/process-tree.mts', 'tests/wait.mts', 'tests/program-starts.mts', 'testlint/program-files.mts'].map(f => [f, own(f)])),
     'testlint/program-files.txt': `${listed}\n`,
     'tests/a.test.mts': `import * as cp from 'node:child_process';\nimport { test } from 'node:test';\nimport { promisify } from 'node:util';\nconst NODE = process.execPath;\n${body}\n`,
   });
