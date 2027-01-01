@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { copiesToAsk } from '../../pact/hooks/usage-pause.mts';
 
 // PACT-523: a look-up that was given up after 10 s left a check with no other copy to ask without figures.
-test("PACT-523: a slow look-up of the running session's program costs the check its figures only when another copy can give them", () => {
+test("PACT-523: the look-up of the running session's program is given up after 10 s only when another copy can be asked", () => {
   const left = 50_000;
   /** A system that takes `ms` to name the program, and is stopped at the limit it is given. */
   const takes = ms => (pid, limit) => (pid === 7 && ms <= limit ? 'own' : null);
