@@ -1,5 +1,5 @@
 # TRIAL for PACT-525, never for merging: gate.yml's gate-windows, word for word but for the lines marked TRIAL, the matrix, the ref
-# and one step limit, on two machines with pull request #1170's merge and two with main.
+# and one step limit, on three machines with pull request #1170's merge and three with main.
 name: hang-trial
 on:
   push:
@@ -12,9 +12,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1]
+        copy: [1, 2, 3]
         code:
-          - { name: proof, ref: 1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32 }
+          - { name: pr-1170, ref: 16b67c1f4309672969dca97bc51dcc5ae1d062d7 }
+          - { name: main, ref: 1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32 }
     runs-on: windows-2025
     # Only ends a stuck job; the comment at the top says how it is set.
     timeout-minutes: 60
@@ -73,20 +74,17 @@ jobs:
         shell: bash
         env:
           PACT_KEYRING_TESTS: '1'
-          WATCH_MINUTES: '1.5'
+          WATCH_MINUTES: '18'
         run: |
           mkdir -p "$RUNNER_TEMP/pact-temp"
           export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
           env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
-          mkdir -p "$RUNNER_TEMP/proof/gates/tests" && cd "$RUNNER_TEMP/proof"
-          echo 'setInterval(() => {}, 1000)' > gates/tests/stuck.test.mts
-          echo 'import { spawn } from "node:child_process"; spawn(process.execPath, ["gates/tests/stuck.test.mts"], { stdio: "inherit" }); setInterval(() => {}, 1000)' > gates/tests/run.mjs
           # TRIAL: the watcher lives inside this step, and the suite's exit code is kept.
           pwsh -NoProfile -File 'D:\a\watch\watch.ps1' </dev/null >/d/a/watch/out.txt 2>/d/a/watch/err.txt &
           watcher=$!
           code=0
           env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt || code=$?
-          kill $watcher 2>/dev/null || true
+          if [ -f /d/a/watch/open.txt ]; then wait $watcher || true; else kill $watcher 2>/dev/null || true; fi
           exit $code
       - name: TRIAL what the watcher saw
         if: always()
