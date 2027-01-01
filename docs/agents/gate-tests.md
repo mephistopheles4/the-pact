@@ -178,9 +178,10 @@ has none of its own.
   nothing reminds you. The commands above hold all the same.
 - **With Docker down** it still refuses, and says how to start Docker. Never run
   `fast`, `full` or `changed` on the host instead: CI runs the suite.
-- **The fallback:** ` # host-fallback: <why>` at the end of the command, for one
-  test file that can't run in the container, such as a Windows-only one. With
-  Docker down it frees one test file and nothing more. Give a short reason in your own plain
+- **With Docker answering** it refuses whatever reason you give. A Windows-only or
+  macOS-only test goes to CI, on a draft PR.
+- **The fallback, only with Docker down:** ` # host-fallback: <why>` at the end of the
+  command frees one test file and nothing more. Give a short reason in your own plain
   words, with no path, token or pasted error text, and say in your report that
   you used it. The runner also takes `--host-fallback='<reason>'` on `fast` and
   `full`, which it prints and `--record` keeps, but no rule here calls for it.
