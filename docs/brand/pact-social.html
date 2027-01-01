@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+  Source of docs/brand/pact-social.png, the repository's social preview
+  (1280 x 640). The picture is the README's own, cut at the sides only.
+  Fonts: Archivo Black and Public Sans from Vellum (OFL 1.1), read from
+  site/vendor/vellum/fonts/, where their licences are.
+  Render, from this folder, with the page's full file:// address for <page>:
+    chrome -headless=new -hide-scrollbars -allow-file-access-from-files
+      -window-size=1280,640 -screenshot=full.png <page>
+  Then save it with a palette, which keeps it far under GitHub's limit of
+  1 MB. This one was saved with the npm package sharp:
+    sharp('full.png').png({ palette: true, effort: 10 }).toFile('pact-social.png')
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The pact, social preview</title>
+<style>
+  @font-face { font-family: "Archivo Black"; src: url(../../site/vendor/vellum/fonts/archivo-black-400-latin.woff2) format("woff2"); }
+  @font-face { font-family: "Public Sans"; src: url(../../site/vendor/vellum/fonts/public-sans-latin.woff2) format("woff2"); font-weight: 100 900; }
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; background: #f1f2ee; color: #14171c; }
+  body { display: flex; }
+  .loaf { flex: none; width: 906px; height: 640px; border-right: 4px solid #14171c; background: url(../img/golden-brown.webp) -94px 0 / auto 640px no-repeat; }
+  .words { display: flex; flex-direction: column; justify-content: center; padding: 0 40px 0 36px; }
+  h1 { margin: 0; font: 400 116px/.92 "Archivo Black"; letter-spacing: -.02em; }
+  p { margin: 36px 0 0; padding-top: 32px; border-top: 6px solid #1b5788; font: 600 35px/1.22 "Public Sans"; }
+</style>
+</head>
+<body>
+<div class="loaf"></div>
+<div class="words">
+  <h1>The pact</h1>
+  <p>You can hand work to AI and still own the&nbsp;result.</p>
+</div>
+</body>
+</html>
