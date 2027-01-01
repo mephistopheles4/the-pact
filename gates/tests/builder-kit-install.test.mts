@@ -1,5 +1,5 @@
-// The builder kit through the install script (#203 S6, C5; #262), end to end
-// against a throwaway repo and a throwaway --home folder. Each repo plants the
+// The builder kit through the whole install runner, in this process (#203 S6,
+// C5; #262), against a throwaway repo and --home folder. Each repo plants the
 // builder's files and a /scriptorium command over the shipped ones, so a case
 // doesn't depend on the shipped text. Never touches ~/.claude.
 import assert from 'node:assert/strict';

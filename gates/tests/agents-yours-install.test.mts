@@ -1,7 +1,8 @@
 // #262: the pact manages only the agent files it wrote and still holds as it
 // wrote them. An agent file it didn't write, or one changed since the install,
-// is the person's: never overwritten, deleted or recorded. Driven end to end,
-// against a throwaway repo and --home folder; never touches ~/.claude.
+// is the person's: never overwritten, deleted or recorded. Driven through
+// the whole install runner, in this process, against a throwaway repo and
+// --home folder; never touches ~/.claude.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
