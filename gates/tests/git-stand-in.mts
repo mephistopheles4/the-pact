@@ -1,9 +1,11 @@
 // git, as the cleaner's tests need it, in the test's own process (PACT-517): a stand-in for the process call that starts no
-// program. A call, an option or a state it has no model of throws, so a test never passes on an answer it made up.
-// The cleaner's real-git test file runs the same commands through this and through git, and compares the answers.
+// program. A call, an option, a setting or a state it has no model of throws, so a test never passes on an answer it made up.
+// The cleaner takes a throw for a failed read, so the stand-in keeps it in `lost`, and the fixture throws it again after the run.
+// cleaner-git.test.mts runs the same commands through this and through git, and compares the answers.
 //
 // What the cleaner reads for itself is on disk as git leaves it: .git with HEAD and config, each worktree's .git file and
-// its admin folder. The commits, refs, indexes and stashes are in memory, by git folder.
+// its admin folder. The commits, refs, indexes and stashes are in memory, by git folder. An executable bit is the one change
+// to a file it does not see.
 
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -26,27 +28,33 @@ class Refused extends Error {
   }
 }
 const unknown = (what: string): never => {
-  throw new Error(`the git stand-in has no model of ${what}\nNEXT: model it in git-stand-in.mts and compare it with git, or move the test to the file that runs real git`);
+  throw new Error(`the git stand-in has no model of ${what}\nNEXT: model it in git-stand-in.mts and add it to answersOf in cleaner-git.test.mts, which compares it with git, or move the test there`);
 };
 
 const sha = (...parts: (string | Buffer)[]) => parts.reduce((h, p) => h.update(p).update('\0'), createHash('sha1')).digest('hex');
+/** The settings the cleaner passes with -c that change no answer here, or only as the commands below say. */
+const PINS = /^(?:core\.(?:fsmonitor=false|hooksPath=.*|checkStat=default|trustctime=true)|log\.showSignature=false|status\.showUntrackedFiles=normal|safe\.bareRepository=explicit)$/;
+/** Settings in a repository's own config that change what status or a worktree is, and have no model here. */
+const UNREAD = /^(?:status\..*|core\.(?:worktree|excludesfile|ignorecase))$/;
 const slashes = (p: string) => p.replaceAll('\\', '/');
 const HEX = /^[0-9a-f]{40}$/;
 
-/** Takes `flags` (alone), `valued` (with the next argument, or after `=`) off the front and middle of `args`; the rest stay in order. */
-function options(command: string, args: string[], flags: string[], valued: string[] = []) {
+/** Takes `flags` (alone, once), `valued` (with the next argument, or after `=`) out of `args`; the rest, at most `most`, stay in order. */
+function options(command: string, args: string[], flags: string[], valued: string[] = [], most = 0) {
   const on = new Set<string>();
   const value = new Map<string, string>();
   const rest: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
     const eq = a.startsWith('--') ? a.indexOf('=') : -1;
-    if (flags.includes(a)) on.add(a);
+    if (on.has(a)) unknown(`git ${command} with ${a} twice`);
+    else if (flags.includes(a)) on.add(a);
     else if (valued.includes(a)) value.set(a, args[(i += 1)]);
     else if (eq > 0 && valued.includes(a.slice(0, eq))) value.set(a.slice(0, eq), a.slice(eq + 1));
     else if (a.startsWith('-')) unknown(`git ${command} ${a}`);
     else rest.push(a);
   }
+  if (rest.length > most) unknown(`git ${command} ${rest.join(' ')}`);
   return { on, value, rest };
 }
 
@@ -64,7 +72,7 @@ function readConfig(file: string): [string, string][] {
     const pair = /^([A-Za-z][\w-]*)(?:\s*=\s*(.*))?$/.exec(line);
     if (head) section = head[1].toLowerCase() + (head[2] === undefined ? '' : `.${head[2].replace(/\\(.)/g, '$1')}`);
     else if (pair && section) out.push([`${section}.${pair[1].toLowerCase()}`, (pair[2] ?? 'true').replace(/^"(.*)"$/, '$1').replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : c))]);
-    else throw new Refused(`fatal: bad config line ${i + 1} in file ${slashes(file)}`);
+    else unknown(`line ${i + 1} of the config file ${file}`);
   }
   return out;
 }
@@ -126,6 +134,7 @@ export function gitStandIn(): any {
     return ref ? refId(h.store, ref) : id ?? undefined;
   };
   function rev(h: Here, name: string): string {
+    if (/[\^:{]|\.\.|~(?!1$)/.test(name)) unknown(`the revision ${name}`);
     const up = /^(.*)~1$/.exec(name);
     if (up) return h.store.commits.get(rev(h, up[1]))?.parents[0] ?? unknown(`${name} with no parent`);
     const id = name === 'HEAD' ? tipOf(h) : HEX.test(name) ? name : ['', 'refs/', 'refs/tags/', 'refs/heads/', 'refs/remotes/'].map(p => refId(h.store, p + name)).find(Boolean);
@@ -200,6 +209,7 @@ export function gitStandIn(): any {
   function status(h: Here, { all, ignored }: { all: boolean; ignored: boolean }) {
     const index = indexOf(h);
     const tree = treeOf(h);
+    for (const [k] of [join(h.store.common, 'config'), join(h.admin, 'config.worktree')].flatMap(readConfig)) if (UNREAD.test(k)) unknown(`git status with ${k} set`);
     const out: string[] = [];
     for (const p of [...new Set([...index.keys(), ...tree.keys()])].sort()) {
       const i = index.get(p);
@@ -226,6 +236,7 @@ export function gitStandIn(): any {
         const p = rel ? `${rel}/${e.name}` : e.name;
         if (p === '.git' || index.has(p)) continue;
         if (e.name === '.git') unknown('a repository inside a worktree');
+        if (rel && e.name === '.gitignore') unknown('a .gitignore below the top folder');
         const dir = e.isDirectory();
         if (isIgnored(e.name, dir)) left.push(dir ? `${p}/` : p);
         else if (!dir) untracked.push(p);
@@ -271,7 +282,7 @@ export function gitStandIn(): any {
         h.store.blobs.set(id, data);
         index.set(rel, { mode: '100644', id, tag: 'H' });
       };
-      for (const p of options('add', args, []).rest) {
+      for (const p of options('add', args, [], [], Infinity).rest) {
         if (p !== '.') put(p);
         else for (const line of status(h, { all: true, ignored: false })) (line[1] === 'D' ? (rel: string) => index.delete(rel) : put)(line.slice(3));
       }
@@ -288,7 +299,7 @@ export function gitStandIn(): any {
       return '';
     },
     'commit-tree'(args, cwd) {
-      const { value, rest } = options('commit-tree', args, [], ['-p', '-m']);
+      const { value, rest } = options('commit-tree', args, [], ['-p', '-m'], 1);
       const h = here(cwd);
       if (rest.join() !== 'HEAD^{tree}') unknown(`git commit-tree ${rest.join(' ')}`);
       return `${makeCommit(h.store, [rev(h, value.get('-p') as string)], treeOf(h), value.get('-m') as string)}\n`;
@@ -304,15 +315,15 @@ export function gitStandIn(): any {
         return record(dirname(s.common), headOf(s.common), []) + linked(s).map(w => record(w.path, w.head, w.lock !== null ? [w.lock ? `locked ${w.lock}` : 'locked'] : w.gone ? ['prunable gitdir file points to non-existent location'] : [])).join('');
       }
       if (verb === 'add') {
-        const { on, value, rest: [path, start = 'HEAD', ...more] } = options('worktree add', args, ['-q', '--detach', '--no-track'], ['-b']);
-        if (more.length) unknown('git worktree add with more than a path and a start');
+        const { on, value, rest: [path, start = 'HEAD'] } = options('worktree add', args, ['-q', '--detach', '--no-track'], ['-b'], 2);
         const top = resolve(cwd, path);
         const made = value.get('-b');
         const id = rev(h, start);
+        if (made && !on.has('--no-track') && (start.startsWith('refs/remotes/') || refId(s, `refs/remotes/${start}`))) unknown('a branch that tracks another');
         const ref = made ? `refs/heads/${made}` : on.has('--detach') ? null : s.refs.has(`refs/heads/${start}`) ? `refs/heads/${start}` : unknown(`git worktree add at ${start} with no branch`);
         if (made && s.refs.has(ref as string)) throw new Refused(`fatal: a branch named '${made}' already exists`, 255);
         if (ref && usedAt(s, ref)) throw new Refused(`fatal: '${start}' is already used by worktree at '${slashes(usedAt(s, ref) as string)}'`);
-        if (existsSync(top) && readdirSync(top).length) throw new Refused(`fatal: '${path}' already exists`);
+        if (existsSync(top) && readdirSync(top).length) unknown('git worktree add onto a folder that holds something');
         const name = basename(top).replace(/[^\p{L}\p{M}\p{N}@+._-]+/gu, '-');
         let admin = join(s.common, 'worktrees', name);
         for (let n = 1; present(admin); n += 1) admin = join(s.common, 'worktrees', `${name}${n}`);
@@ -328,7 +339,7 @@ export function gitStandIn(): any {
         return '';
       }
       if (verb === 'lock') {
-        const { value, rest } = options('worktree lock', args, [], ['--reason']);
+        const { value, rest } = options('worktree lock', args, [], ['--reason'], 1);
         const w = find(h, cwd, rest[0]);
         if (w.lock !== null) throw new Refused(`fatal: '${rest[0]}' is already locked${w.lock ? `, reason: ${w.lock}` : ''}`);
         const reason = value.get('--reason') ?? '';
@@ -336,18 +347,19 @@ export function gitStandIn(): any {
         return '';
       }
       if (verb === 'unlock') {
-        const w = find(h, cwd, options('worktree unlock', args, []).rest[0]);
+        const w = find(h, cwd, options('worktree unlock', args, [], [], 1).rest[0]);
         if (w.lock === null) throw new Refused(`fatal: '${args[0]}' is not locked`);
         unlinkSync(join(w.admin, 'locked'));
         return '';
       }
       if (verb !== 'remove') unknown(`git worktree ${verb}`);
-      const { on, rest: [path] } = options('worktree remove', args, ['--force']);
+      const { on, rest: [path] } = options('worktree remove', args, ['--force'], [], 1);
       const w = find(h, cwd, path);
       if (w.lock !== null) throw new Refused(w.lock ? `fatal: cannot remove a locked working tree, lock reason: ${w.lock}\nuse 'remove -f -f' to override or unlock first` : "fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first");
       if (present(w.path)) {
+        if (w.gone) throw new Refused(`fatal: validation failed, cannot remove working tree: '${slashes(join(w.path, '.git'))}' does not exist`);
         const at = here(w.path);
-        if (at.admin !== w.admin) throw new Refused(`fatal: validation failed, cannot remove working tree: '${slashes(w.path)}' does not point back to '${slashes(w.admin)}'`);
+        if (at.admin !== w.admin) unknown('removing a worktree whose .git file names another folder');
         if (present(join(w.admin, 'modules'))) unknown('removing a worktree with submodules');
         if (!on.has('--force') && status(at, { all: false, ignored: false }).length) throw new Refused(`fatal: '${path}' contains modified or untracked files, use --force to delete it`);
         rmSync(w.path, { recursive: true });
@@ -358,9 +370,10 @@ export function gitStandIn(): any {
     },
     branch(args, cwd) {
       const h = here(cwd);
-      const { on, value, rest: [name, start = 'HEAD'] } = options('branch', args, ['-d', '-f', '--no-track'], ['--format']);
+      const { on, value, rest: [name, start = 'HEAD'], rest } = options('branch', args, ['-d', '-f', '--no-track'], ['--format'], 2);
       const { refs } = h.store;
-      if (value.has('--format')) return [...refs.keys()].filter(r => r.startsWith('refs/heads/')).sort().map(r => `${value.get('--format')?.replace('%(refname)', r)}\n`).join('');
+      if ((on.has('-d') && rest.length > 1) || (value.has('--format') && (name || value.get('--format') !== '%(refname)'))) unknown(`git branch ${args.join(' ')}`);
+      if (value.has('--format')) return [...refs.keys()].filter(r => r.startsWith('refs/heads/')).sort().map(r => `${r}\n`).join('');
       const ref = `refs/heads/${name}`;
       if (!on.has('-d')) {
         if (start.includes('refs/remotes/') && !on.has('--no-track')) unknown('a branch that tracks another');
@@ -379,7 +392,7 @@ export function gitStandIn(): any {
     },
     checkout(args, cwd) {
       const h = here(cwd);
-      const { on, value, rest: [name = 'HEAD'] } = options('checkout', args, ['-q', '--detach'], ['-b']);
+      const { on, value, rest: [name = 'HEAD'] } = options('checkout', args, ['-q', '--detach'], ['-b'], 1);
       const made = value.get('-b');
       const id = rev(h, name);
       const ref = on.has('--detach') ? null : `refs/heads/${made ?? name}`;
@@ -396,12 +409,13 @@ export function gitStandIn(): any {
     },
     reset(args, cwd) {
       const h = here(cwd);
-      const { on, rest: [name = 'HEAD'] } = options('reset', args, ['-q', '--hard']);
+      const { on, rest: [name = 'HEAD'] } = options('reset', args, ['-q', '--hard'], [], 1);
       if (!on.has('--hard')) unknown('git reset without --hard');
       const id = rev(h, name);
       moveHead(h, id);
-      const gone: Tree = new Map([...indexOf(h)].map(([p]) => [p, { mode: '', id: '' }]));
-      writeTree(h, gone, (h.store.commits.get(id) as Commit).tree);
+      // An empty id matches no blob, so every file is written again, edited or not.
+      const stale: Tree = new Map([...indexOf(h)].map(([p]) => [p, { mode: '', id: '' }]));
+      writeTree(h, stale, (h.store.commits.get(id) as Commit).tree);
       return '';
     },
     stash(args, cwd) {
@@ -411,7 +425,7 @@ export function gitStandIn(): any {
         if (value.get('--format') !== '%gd%x1f%gs' || !args.includes('-z')) unknown(`git stash ${args.join(' ')}`);
         return h.store.stashes.map((s, i) => `stash@{${i}}\x1f${s.subject}\0`).join('');
       }
-      const { value, rest } = options('stash', args, ['-q'], ['-m']);
+      const { value, rest } = options('stash', args, ['-q'], ['-m'], 1);
       if (rest.length && rest.join() !== 'push') unknown(`git stash ${args.join(' ')}`);
       const tip = tipOf(h) as string;
       const on = headOf(h.admin).ref?.replace('refs/heads/', '') ?? '(no branch)';
@@ -421,12 +435,13 @@ export function gitStandIn(): any {
     },
     tag(args, cwd) {
       const h = here(cwd);
-      const [name, at = 'HEAD'] = options('tag', args, []).rest;
+      const [name, at = 'HEAD'] = options('tag', args, [], [], 2).rest;
       h.store.refs.set(`refs/tags/${name}`, rev(h, at));
       return '';
     },
     'rev-parse'(args, cwd) {
-      const { value, rest: [name] } = options('rev-parse', args, ['--verify', '--end-of-options'], ['--short']);
+      const { value, rest: [name] } = options('rev-parse', args, ['--verify', '--end-of-options'], ['--short'], 1);
+      if (!name) unknown(`git rev-parse ${args.join(' ')}`);
       const id = rev(here(cwd), name);
       return `${value.has('--short') ? id.slice(0, Number(value.get('--short'))) : id}\n`;
     },
@@ -460,14 +475,16 @@ export function gitStandIn(): any {
     },
     'for-each-ref'(args, cwd) {
       const { refs, symrefs } = here(cwd).store;
-      const { value, rest: [pattern] } = options('for-each-ref', args, [], ['--format']);
+      const { value, rest: [pattern] } = options('for-each-ref', args, [], ['--format'], 1);
+      const format = value.get('--format') ?? '';
+      if (!pattern || !format || /%(?!\((?:refname|objectname|symref)\))/.test(format)) unknown(`git for-each-ref ${args.join(' ')}`);
       const re = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}(?:/|$)`);
       const ids = new Map([...refs, ...[...symrefs].flatMap(([from, to]): [string, string][] => (refs.has(to) ? [[from, refs.get(to) as string]] : []))]);
-      return [...ids.keys()].filter(r => re.test(r)).sort().map(r => `${(value.get('--format') ?? '').replace('%(refname)', r).replace('%(objectname)', ids.get(r) as string).replace('%(symref)', symrefs.get(r) ?? '')}\n`).join('');
+      return [...ids.keys()].filter(r => re.test(r)).sort().map(r => `${format.replace('%(refname)', r).replace('%(objectname)', ids.get(r) as string).replace('%(symref)', symrefs.get(r) ?? '')}\n`).join('');
     },
     'update-ref'(args, cwd) {
       const h = here(cwd);
-      const { on, rest: [ref, at] } = options('update-ref', args, ['--no-deref', '-d']);
+      const { on, rest: [ref, at] } = options('update-ref', args, ['--no-deref', '-d'], [], 2);
       if (!on.has('-d')) h.store.refs.set(ref, rev(h, at));
       else {
         const now = h.store.refs.get(ref);
@@ -477,12 +494,14 @@ export function gitStandIn(): any {
       return '';
     },
     'symbolic-ref'(args, cwd) {
-      const [from, to] = options('symbolic-ref', args, []).rest;
+      const [from, to] = options('symbolic-ref', args, [], [], 2).rest;
+      if (!to) unknown(`git symbolic-ref ${args.join(' ')}`);
       here(cwd).store.symrefs.set(from, to);
       return '';
     },
     'update-index'(args, cwd) {
-      const { on, rest } = options('update-index', args, ['--skip-worktree', '--assume-unchanged']);
+      const { on, rest } = options('update-index', args, ['--skip-worktree', '--assume-unchanged'], [], Infinity);
+      if (on.size !== 1) unknown(`git update-index ${args.join(' ')}`);
       const index = indexOf(here(cwd));
       for (const p of rest) index.set(p, { ...(index.get(p) ?? unknown(`an index entry for ${p}`)), tag: on.has('--skip-worktree') ? 'S' : 'h' });
       return '';
@@ -494,6 +513,7 @@ export function gitStandIn(): any {
     status(args, cwd) {
       const { on, value } = options('status', args, ['--porcelain=v1', '-z', '--ignored', '--no-renames'], ['--untracked-files', '--ignore-submodules']);
       if (!on.has('--porcelain=v1') || !on.has('-z')) unknown(`git status ${args.join(' ')}`);
+      if (!['all', 'normal', undefined].includes(value.get('--untracked-files')) || !['none', undefined].includes(value.get('--ignore-submodules'))) unknown(`git status ${args.join(' ')}`);
       return status(here(cwd), { all: value.get('--untracked-files') === 'all', ignored: on.has('--ignored') }).map(l => `${l}\0`).join('');
     },
     config(args, cwd, pairs) {
@@ -509,9 +529,8 @@ export function gitStandIn(): any {
       }
       if (args[0] === '--file' && args.slice(2).join(' ') === '--no-includes --list -z') return readConfig(args[1]).map(([k, v]) => `${k}\n${v}\0`).join('');
       if (args[0] === '--get-regexp' && args.length === 2) {
-        const hits = readConfig(shared).filter(([k]) => new RegExp(args[1]).test(k));
-        if (!hits.length) throw new Refused('', 1);
-        return hits.map(([k, v]) => `${k} ${v}\n`).join('');
+        if (readConfig(shared).some(([k]) => new RegExp(args[1]).test(k))) unknown('git config --get-regexp with a match');
+        throw new Refused('', 1);
       }
       if (text.startsWith('--local --remove-section ') && args.length === 3) dropSection(shared, args[2]);
       else if (args[0] === '--worktree' && args.length === 3) setConfig(own, args[1], args[2]);
@@ -521,25 +540,31 @@ export function gitStandIn(): any {
     },
   };
 
-  /** Stands in for spawnSync. It answers for git alone. */
-  return function spawn(file: string, all: readonly string[] = [], opts: { cwd?: any } = {}): any {
-    if (!/^git(?:\.exe)?$/i.test(basename(file))) unknown(`the program ${basename(file)}`);
-    const args = [...all];
-    const pairs: string[] = [];
-    let cwd = String(opts.cwd ?? process.cwd());
-    for (;;) {
-      if (args[0] === '--no-optional-locks') args.shift();
-      else if (args[0] === '-c') pairs.push(args.splice(0, 2)[1]);
-      else if (args[0] === '-C') cwd = resolve(cwd, args.splice(0, 2)[1]);
-      else break;
-    }
-    const command = Object.hasOwn(commands, args[0]) ? commands[args[0]] : unknown(`git ${args[0]}`);
+  /** Stands in for spawnSync. It answers for git alone. `lost` is the first thing it had no model of. */
+  function spawn(file: string, all: readonly string[] = [], opts: { cwd?: any; env?: any } = {}): any {
     try {
+      if (!/^git(?:\.exe)?$/i.test(basename(file))) unknown(`the program ${basename(file)}`);
+      if (opts.env?.GIT_CONFIG_SYSTEM && !opts.env.GIT_CONFIG_NOSYSTEM) unknown('a system config file');
+      for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) if (opts.env?.[k]) unknown(`${k} in the environment`);
+      const args = [...all];
+      const pairs: string[] = [];
+      let cwd = String(opts.cwd ?? process.cwd());
+      for (;;) {
+        if (args[0] === '--no-optional-locks') args.shift();
+        else if (args[0] === '-c') pairs.push(args.splice(0, 2)[1]);
+        else if (args[0] === '-C') cwd = resolve(cwd, args.splice(0, 2)[1]);
+        else break;
+      }
+      for (const p of pairs) if (!PINS.test(p)) unknown(`git -c ${p}`);
+      const command = Object.hasOwn(commands, args[0]) ? commands[args[0]] : unknown(`git ${args[0]}`);
       if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Refused(`fatal: cannot change to '${cwd}': No such file or directory`);
       return { status: 0, signal: null, stdout: command(args.slice(1), cwd, pairs), stderr: '' };
     } catch (e) {
-      if (!(e instanceof Refused)) throw e;
-      return { status: e.status, signal: null, stdout: '', stderr: e.message && `${e.message}\n` };
+      if (e instanceof Refused) return { status: e.status, signal: null, stdout: '', stderr: e.message && `${e.message}\n` };
+      spawn.lost ??= e;
+      throw e;
     }
-  };
+  }
+  spawn.lost = null as unknown;
+  return spawn;
 }

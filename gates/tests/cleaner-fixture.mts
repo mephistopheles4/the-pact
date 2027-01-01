@@ -21,7 +21,7 @@ export const tagsOf = out => (/^RESULT: shown \d+ ?(\S*)$/m.exec(out)?.[1] ?? ''
 
 /** The block show prints for one worktree, up to the next block or the result line. */
 export const block = (out, name) => {
-  const m = new RegExp(`^worktree ${name.replace(/[.]/g, '\\.')}\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`);
+  const m = new RegExp(`^worktree ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`);
   return m ? m[1] : null;
 };
 
@@ -125,7 +125,7 @@ export function overwrite(p, text) {
   }
 }
 
-// #492 C1 to C3: a stopped background session's lock is unlocked for the removal and put back on a refusal; any other lock stands.
+/** Locks a worktree with the reason Claude Code gives for its session. */
 export const sessionLock = (f, name, reason = `claude session ${name} (pid 4321)`) => f.git(f.root, 'worktree', 'lock', '--reason', reason, f.wt(name));
 
 export const lockOf = (f, name) => {
@@ -273,29 +273,29 @@ export function cleanerFixture(spawnSync: any) {
     git('commit', '-q', '-m', 'first');
   };
 
-  function base(t, env) {
-    if (baseRepo) return baseRepo;
-    const dir = tempDir(t, 'pact-cleaner-base-');
-    const git = (...args) => assert.equal(spawnSync('git', args, { cwd: dir, env, encoding: 'utf8' }).status, 0, `git ${args.join(' ')}`);
-    first(dir, git);
-    const kept = mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-'));
-    try {
-      cpSync(dir, kept, { recursive: true });
-    } catch (e) {
-      rmSync(kept, { recursive: true, force: true });
-      throw e;
-    }
-    baseRepo = kept;
+  /** A copy of `dir` that stays until the process ends. */
+  function keep(dir) {
+    const kept = realpathSync.native(mkdtempSync(join(dirname(dir), 'pact-cleaner-base-kept-')));
     process.on('exit', () => {
       try {
         rmSync(kept, { recursive: true, force: true });
       } catch {}
     });
+    cpSync(dir, kept, { recursive: true });
+    return kept;
+  }
+
+  function base(t, env) {
+    if (baseRepo) return baseRepo;
+    const dir = tempDir(t, 'pact-cleaner-base-');
+    const git = (...args) => assert.equal(spawnSync('git', args, { cwd: dir, env, encoding: 'utf8' }).status, 0, `git ${args.join(' ')}`);
+    first(dir, git);
+    baseRepo = keep(dir);
     return baseRepo;
   }
 
   /** A fixture repository: main with one commit, .claude/ ignored by nothing, .env ignored. */
-  function makeRepo(t) {
+  function makeRepo(t, from?: string) {
     const env = gitEnv(t);
     const root = realpathSync.native(tempDir(t, 'pact-cleaner-repo-'));
     const git = (cwd, ...args) => {
@@ -304,7 +304,7 @@ export function cleanerFixture(spawnSync: any) {
       return r.stdout.trim();
     };
     // The stand-in knows a repository by its folder, and makes one at no cost.
-    if (spawnSync === realSpawn) cpSync(base(t, env), root, { recursive: true });
+    if (spawnSync === realSpawn) cpSync(from ?? base(t, env), root, { recursive: true });
     else first(root, (...args) => git(root, ...args));
     const home = tempDir(t, 'pact-cleaner-home-');
     const wt = name => join(root, '.claude', 'worktrees', name);
@@ -315,6 +315,10 @@ export function cleanerFixture(spawnSync: any) {
     const io = (over = {}) => ({ env, home, cwd: root, spawn: spawnSync, ...over });
     const run = (argv, over?) => {
       const r = clean(argv, io(over));
+      // What the stand-in had no model of, which the cleaner took for a failed read.
+      const { lost } = spawnSync;
+      spawnSync.lost = null;
+      if (lost) throw lost;
       return { ...r, out: r.lines.join('\n') };
     };
     return { root, env, git, home, wt, add, io, run };
@@ -334,7 +338,7 @@ export function cleanerFixture(spawnSync: any) {
 
   // --recoverable needs git 2.45. Where the real git is older, as in the Linux
   // image's, a stand-in answers `git version` alone, so every other call still
-  // runs on real git; C3 below pins the floor itself with a stubbed version.
+  // runs on real git; cleaner.test.mts pins the floor itself with a stubbed version.
   const realGit = /^git version (\d+)\.(\d+)/.exec(spawnSync('git', ['version'], { encoding: 'utf8' }).stdout ?? '');
 
   const realGitOld = !realGit || Number(realGit[1]) * 1000 + Number(realGit[2]) < 2045;
@@ -342,7 +346,6 @@ export function cleanerFixture(spawnSync: any) {
   /** A recording process call that passes every call through, but answers `git version` as 2.45.0 where the real git is older. */
   const recorded = () => recording((file, args) => (realGitOld && args.at(-1) === 'version' ? { status: 0, stdout: 'git version 2.45.0\n', stderr: '' } : null));
 
-  // #454 C1, C2, C3, C5, C7: git lists no folder link to an empty folder, so the cleaner walks the tree itself.
   /** A recording process call that answers every `status` as clean, so only the cleaner's own walk can see a link or a .git entry. */
   const cleanStatus = () => recording((file, args) => (args.includes('status') ? { status: 0, stdout: '', stderr: '' } : realGitOld && args.at(-1) === 'version' ? { status: 0, stdout: 'git version 2.45.0\n', stderr: '' } : null));
 
@@ -433,21 +436,40 @@ export function cleanerFixture(spawnSync: any) {
   }
 
   /** A repository whose main commit holds a submodule `sub`, cloned from a second repository, so its remote-tracking refs hold its commits. */
-  function subRepo(t, { gitmodules, prep }: { gitmodules?: any; prep?: any } = {}) {
+  function buildSub(t, { gitmodules, prep }: { gitmodules?: any; prep?: any } = {}) {
     const f = makeRepo(t);
     const src = makeRepo(t);
     prep?.(src);
-    f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', src.root, 'sub');
+    // The plain one is copied for later tests, so what it was cloned from outlives this test.
+    const from = gitmodules || prep ? src.root : keep(src.root);
+    f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', from, 'sub');
     if (gitmodules) f.git(f.root, 'config', '-f', '.gitmodules', ...gitmodules);
     f.git(f.root, 'add', '.gitmodules');
     f.git(f.root, 'commit', '-q', '-m', 'sub');
+    return { f, from };
+  }
+
+  // Built once per test process, as the base repository is: git keeps a submodule's own paths relative to it.
+  let baseSub = null;
+  function subRepo(t, how: { gitmodules?: any; prep?: any } = {}) {
+    let f;
+    let from;
+    if (how.gitmodules || how.prep) ({ f, from } = buildSub(t, how));
+    else {
+      if (!baseSub) {
+        const built = buildSub(t);
+        baseSub = { root: keep(built.f.root), from: built.from };
+      }
+      f = makeRepo(t, baseSub.root);
+      from = baseSub.from;
+    }
     // A worktree with the submodule initialised inside it: its git folder is under the worktree's admin folder.
     const withSub = name => {
       const dir = f.add(name);
       f.git(dir, '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
       return dir;
     };
-    return { f, src, withSub };
+    return { f, src: { root: from, git: f.git }, withSub };
   }
 
   // PACT-267: the branch goes when a remote holds its tip, stranded branches are offered, and a status file
@@ -460,5 +482,35 @@ export function cleanerFixture(spawnSync: any) {
     return f.git(f.root, 'rev-parse', 'refs/remotes/origin/main');
   }
 
-  return { gitEnv, baseRepo, base, makeRepo, recording, realGit, realGitOld, recorded, cleanStatus, assertNoBanned, stopIo, overrideSetup, sessionIo, subRepo, behind };
+  /** PACT-267 C3: each case lands just before the cleaner's `branch -d`, or after the call `at` names, and the branch stays with its reason. */
+  function branchKept(t, cases) {
+    for (const [name, [why, change, fails, at = '-d']] of Object.entries<any[]>(cases)) {
+      const f = makeRepo(t);
+      behind(f);
+      f.add('other');
+      fromOrigin(f, 'x');
+      const tags = tagsOf(f.run(['show', '--worktree', 'x']).out);
+      let done = false;
+      const { spawn } = recording((file, args, opts) => {
+        if (fails?.(args)) return { status: 1, stdout: '', stderr: 'no' };
+        if (done || !args.includes(at) || (at === '-d' && !args.includes('branch'))) return null;
+        done = true;
+        const r = at === 'remove' ? spawnSync(file, args, opts) : null;
+        change(f);
+        return r;
+      });
+      const r = f.run(['remove', '--worktree', 'x', '--yes', tags.join(',')], { spawn });
+      assert.ok(done, name);
+      assert.match(r.out, new RegExp(`^worktree x: removed; branch worktree-x kept: ${why}$`, 'm'), `${name}: ${r.out}`);
+      assert.equal(r.code, 0, `${name}: ${r.out}`);
+      assert.ok(branches(f).includes('worktree-x'), name);
+    }
+  }
+
+  return { makeRepo, recording, realGitOld, recorded, cleanStatus, assertNoBanned, stopIo, overrideSetup, sessionIo, subRepo, behind, branchKept };
 }
+
+/** A worktree at origin/main, on a branch named as Claude Code names one, with no upstream. */
+export const fromOrigin = (f, name, branch = `worktree-${name}`) => f.add(name, '--no-track', '-b', branch, 'refs/remotes/origin/main');
+
+export const HELD = 'another worktree, a rebase or a bisect uses it';

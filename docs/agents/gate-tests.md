@@ -307,7 +307,7 @@ CI's `audit` job runs [`gates/audit.mts`](../../gates/audit.mts): `npm audit` ov
   preload. A test file or helper never imports a fault fixture, the contained
   driver, or any other code under `gates/tests/fixtures/`;
   hand a fixture to a child as its `--import` or main script.
-- **A test of our own decision starts no program.** Hand the code a stand-in for git, node or the install, in the test's own process; the stand-in throws on a call it doesn't know, and a few cases run against it and the real program both, in a listed file. git's is [`git-stand-in.mts`](../../gates/tests/git-stand-in.mts), which `cleaner-git.test.mts` compares with git call by call: give it a command it lacks there, rather than write another. A test that is about the program itself is a real run, and goes in a file on [the list](#the-test-hygiene-lint), apart from the tests of decisions.
+- **A test of our own decision starts no program.** Hand the code a stand-in for git, node or the install, in the test's own process; the stand-in throws on a call it doesn't know, and a few cases run against it and the real program both, in a listed file. The one for git is [`git-stand-in.mts`](../../gates/tests/git-stand-in.mts). When it lacks a command, add the command to it, and a case to the comparison in `cleaner-git.test.mts`; don't write a second stand-in. A test that is about the program itself is a real run, and goes in a file on [the list](#the-test-hygiene-lint), apart from the tests of decisions.
 - **A case runs the install** only when the install script itself decides it,
   or for a happy path.
 - **Each test file holds one layer:** install cases, or cases that never

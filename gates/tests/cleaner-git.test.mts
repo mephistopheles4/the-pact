@@ -3,17 +3,16 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import * as cleaner from '../../pact/tools/cleaner.mts';
-import { clean, esc, findGit, realOf } from '../../pact/tools/cleaner.mts';
+import { clean, esc, findGit } from '../../pact/tools/cleaner.mts';
 import { gitStandIn } from './git-stand-in.mts';
 import { tempDir } from './tree.mts';
-import { cleanerFixture, cp, LINK_KEEP, GIT_KEEP, linkKind, tagsOf, block, worktrees, branches, noPath, plantLink, fakeIo, RULE_LINE, HOW_TO_LINES, dirOf, overwrite, sessionLock, lockOf, otagOf, ytagOf, calls, undoArgs, full, busy, sessionsOf, plantSession, finished, yesOf, pkgLink, ignoreModules, pnpm, J1, withJob, showThen, stranded } from './cleaner-fixture.mts';
+import { cleanerFixture, block, branches, busy, calls, cp, dirOf, finished, fromOrigin, full, GIT_KEEP, HELD, HOW_TO_LINES, ignoreModules, J1, LINK_KEEP, linkKind, lockOf, noPath, otagOf, overwrite, plantLink, plantSession, pnpm, RULE_LINE, sessionLock, sessionsOf, showThen, stranded, tagsOf, undoArgs, withJob, worktrees, yesOf, ytagOf } from './cleaner-fixture.mts';
 
-const { makeRepo, recording, realGitOld, recorded, cleanStatus, stopIo, sessionIo, subRepo, behind } = cleanerFixture(spawnSync);
+const { makeRepo, recording, recorded, cleanStatus, stopIo, subRepo, behind, branchKept } = cleanerFixture(spawnSync);
 
 /** Each git call of the same runs over `spawn`, and what came back, with paths, ids and tags made plain. */
 function answersOf(t, spawn: any) {
@@ -62,17 +61,24 @@ function answersOf(t, spawn: any) {
   f.git(stashed, 'stash', 'push', '-q', '-m', 'kept');
   symlinkSync(f.home, join(f.add('linking'), 'out'), linkKind);
   mkdirSync(join(f.add('nesting'), 'in', '.git'), { recursive: true });
+  rmSync(join(f.add('orphan'), '.git'), { force: true });
+  // macOS git composes a decomposed name.
+  f.add('nai\u0308ve', '-b', 'fix/nai\u0308ve');
+  const away = join(realpathSync.native(tempDir(t, 'pact-cleaner-away-')), 'moved');
+  renameSync(f.add('moved'), away);
+  symlinkSync(away, f.wt('moved'), linkKind);
   const used = f.add('used');
   plantSession(f, used, { pid: process.pid, kind: 'interactive' });
 
   const seen: any[] = [];
   const ids = new Map();
-  const plain = text => [f.root, f.home].reduce((s, p, i) => s.replaceAll(p, `<${i}>`).replaceAll(p.replaceAll('\\', '/'), `<${i}>`), text)
+  const plain = text => [f.root, f.home].reduce((s, p, i) => s.replaceAll(p, `<${i}>`).replaceAll(p.replaceAll('\\', '/'), `<${i}>`), text.normalize('NFC'))
     .replace(/<([01])>[^\s'"\0]*/g, p => p.replaceAll('\\', '/'))
     .replace(/\b[0-9a-f]{40}\b/g, id => ids.get(id) ?? (ids.set(id, `id${ids.size}`), ids.get(id)))
     .replace(/\b(?:[0-9a-f]{16}|[0-9a-f]{12}|[0-9a-f]{10}|[0-9a-f]{7})\b/g, '<hex>');
   const note = (args, r) => {
-    // git's own core settings and the test's global file go by the system, and the cleaner reads neither.
+    // Left out: the test's global file, and git's own core settings, which differ by system. The cleaner reads one of those,
+    // core.worktree, which nothing here sets.
     const out = args.includes('config') ? r.stdout.split(args.includes('-z') ? /(?<=\0)/ : /(?<=\n)/).filter(l => !/^(?:global\t|local\tcore\.|core\.)/.test(l)).join('') : r.stdout;
     // git words a refusal a little differently from one version to the next.
     const said = plain(r.stderr.split('\n').find(l => /^(?:fatal|error):/.test(l)) ?? '').toLowerCase().replace(/\.$/, '').replace('checked out at', 'used by worktree at');
@@ -85,8 +91,14 @@ function answersOf(t, spawn: any) {
     seen.push([argv[0], r.code, plain(r.out)]);
     return r.out;
   };
-  run('show', '--recoverable');
+  const strict = run('show', '--recoverable');
+  assert.match(block(strict, 'ignoring'), /^ {2}kept: holds ignored files, which are not in git$/m, strict);
+  for (const name of ['skipped', 'assumed']) assert.match(block(strict, name), /^ {2}kept: hides edits from git$/m, strict);
   const shown = run('show');
+  // Past five removable worktrees, show prints the rest, and every tag, in its list file alone.
+  const list = readFileSync(join(f.home, /^LIST: ~\/(\S+)$/m.exec(shown)?.[1] ?? 'no list'), 'utf8');
+  seen.push(['list', 0, plain(list)]);
+  assert.equal(block(shown, 'moved'), '  kept: the folder is a link\n', shown);
   const pairs = ['dirty', 'deleted', 'locked', 'bare-lock'].map(n => [n, otagOf(shown, n)]).filter(([, tag]) => tag).map(p => p.join('='));
   assert.equal(pairs.length, 4, shown);
   // What git refuses, asked straight: the cleaner asks for none of it unless something changed since its read.
@@ -100,10 +112,14 @@ function answersOf(t, spawn: any) {
     ['branch', '-d', 'nowhere'],
     ['rev-parse', '--verify', '--end-of-options', 'refs/heads/nowhere'],
     ['update-ref', '--no-deref', '-d', 'refs/heads/shared-copy', git('rev-parse', 'main')],
+    ['config', '--local', '--remove-section', 'branch.nowhere'],
     ['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$'],
   ]) note(['-C', '', ...args], spawn('git', args, { cwd: f.root, env: f.env, encoding: 'utf8' }));
-  run('remove', '--yes', tagsOf(shown).join(','), '--override', pairs.join(','));
-  run('show');
+  const removed = run('remove', '--yes', tagsOf(list).join(','), '--override', pairs.join(','));
+  assert.match(removed, /^worktree plain: removed$/m, removed);
+  assert.match(removed, /^RESULT: removed 17 left 1 changed 0$/m, removed);
+  // Without the flag, show reads no config names: this one says whether a deleted branch left its section behind.
+  run('show', '--recoverable');
   return seen;
 }
 
@@ -124,24 +140,6 @@ test('the git stand-in answers each call as git does: the reads, the refusals an
 
 // PACT-170: a worktree git's removal refuses for a submodule.
 const SUBMODULE_KEEP = 'holds a submodule, which git will not remove without --force';
-
-/** realOf with a spy for the real-path call. */
-function spied(p, io, platform: any = process.platform) {
-  const seen = [];
-  const result = realOf(p, (x: any): any => {
-    seen.push(x);
-    return x;
-  }, platform, io);
-  return { seen, result };
-}
-
-/** The path comes back as given, with no real-path call and no call through a link. */
-function expectGiven(p, io, platform?) {
-  const { seen, result } = spied(p, io, platform);
-  assert.equal(result, resolve(p));
-  assert.deepEqual(seen, []);
-  io.check();
-}
 
 // #438 C2
 test('show names changed, untracked and ignored files, a lock, a gone folder and stash refs; names print escaped; no contents, subjects, paths or git text', t => {
@@ -204,337 +202,54 @@ test('show names changed, untracked and ignored files, a lock, a gone folder and
   noPath(f, r.out);
 });
 
-// #438 C3
-test('a worktree holding a session status file\'s cwd, or the cleaner\'s own, is kept with no tag; a status file that does not read stops the run', async t => {
-  const f = makeRepo(t);
-  const used = f.add('used');
-  const here = f.add('here');
-  f.add('free');
-  const sessions = join(f.home, '.claude', 'sessions');
-  mkdirSync(sessions, { recursive: true });
-  writeFileSync(join(sessions, '4242.json'), JSON.stringify({ pid: 4242, sessionId: 'SESSIONID-77', cwd: join(used, 'sub') }));
-  const r = f.run(['show'], { cwd: here });
-  assert.equal(r.code, 0, r.out);
-  assert.equal(block(r.out, 'used'), '  kept: in use\n', r.out);
-  assert.equal(block(r.out, 'here'), '  kept: in use\n', r.out);
-  assert.equal(tagsOf(r.out).length, 1, r.out);
-  const rm = f.run(['remove', '--yes', tagsOf(r.out).join(',')], { cwd: here });
-  assert.equal(rm.lines.at(-1), 'RESULT: removed 1 left 0 changed 0', rm.out);
-  assert.ok(existsSync(used) && existsSync(here));
-
-  // The same, with both cwds reached through a link to the repository.
-  const via = join(tempDir(t, 'pact-cleaner-via-'), 'repo');
-  symlinkSync(f.root, via, process.platform === 'win32' ? 'junction' : 'dir');
-  const linked = f.add('linked');
-  writeFileSync(join(sessions, '4242.json'), JSON.stringify({ cwd: join(via, '.claude', 'worktrees', 'linked') }));
-  const lr = f.run(['show'], { cwd: join(via, '.claude', 'worktrees', 'here') });
-  assert.equal(block(lr.out, 'linked'), '  kept: in use\n', lr.out);
-  assert.equal(block(lr.out, 'here'), '  kept: in use\n', lr.out);
-  assert.ok(existsSync(linked));
-
-  // A cwd under a link inside a worktree that points out of it, and a cwd that no longer exists reached through a link to the repository.
-  const inner = f.add('inner');
-  symlinkSync(tempDir(t, 'pact-cleaner-out-'), join(inner, 'out'), process.platform === 'win32' ? 'junction' : 'dir');
-  f.add('gone-cwd');
-  writeFileSync(join(sessions, '4242.json'), JSON.stringify({ cwd: join(inner, 'out') }));
-  writeFileSync(join(sessions, '4343.json'), JSON.stringify({ cwd: join(via, '.claude', 'worktrees', 'gone-cwd', 'deleted') }));
-  const ir = f.run(['show'], { cwd: f.root });
-  assert.equal(block(ir.out, 'inner'), '  kept: in use\n', ir.out);
-  assert.equal(block(ir.out, 'gone-cwd'), '  kept: in use\n', ir.out);
-  rmSync(join(sessions, '4343.json'));
-
-  // A network or device path is compared as given, never resolved on disk.
-  const seen = [];
-  const rp = p => {
-    seen.push(p);
-    return p;
-  };
-  for (const p of ['\\\\nohost.invalid\\share\\x', '//nohost.invalid/share/x']) assert.equal(realOf(p, rp), resolve(p));
-  assert.equal(realOf('/net/nohost.invalid/x', rp, 'darwin'), resolve('/net/nohost.invalid/x'), 'macOS autofs');
-  // A local path that reaches a share through a link is not resolved either (a dangling link stands in for the share).
-  const toShare = join(tempDir(t, 'pact-cleaner-share-'), 'share');
-  const linkMade = plantLink('//nohost.invalid/share', toShare, 'dir');
-  if (linkMade) assert.equal(realOf(join(toShare, 'x'), rp), join(toShare, 'x'));
-  assert.deepEqual(seen, []);
-  // A missing leaf: the walk stops at the deepest folder it listed, which alone is resolved, and the rest is joined back on.
-  const gone = join(f.root, 'missing', 'leaf');
-  const rpMissing = p => {
-    seen.push(p);
-    if (p.startsWith(join(f.root, 'missing'))) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
-    return p;
-  };
-  assert.equal(realOf(gone, rpMissing), gone);
-  assert.deepEqual(seen, [f.root]);
-  if (process.platform === 'win32') assert.equal(realOf(`\\\\?\\${f.root}`), realpathSync.native(f.root), 'a device prefix before a drive letter is local');
-
-  for (const [why, plant] of [
-    ['no JSON', () => writeFileSync(join(sessions, 'bad.json'), '{"cwd": "BROKEN-SUBSTRING')],
-    ['no string cwd', () => writeFileSync(join(sessions, 'bad.json'), '{"cwd": 5, "sessionId": "SESSIONID-88"}')],
-    ['a folder that cannot be listed', () => {
-      rmSync(sessions, { recursive: true, force: true });
-      writeFileSync(sessions, 'not a folder');
-    }],
-    ['another folder that cannot be listed', () => {
-      rmSync(sessions, { force: true });
-      symlinkSync(join(f.home, 'no-such-folder'), sessions, process.platform === 'win32' ? 'junction' : 'dir');
-    }],
-    ['a settings folder that cannot be listed', () => {
-      rmSync(join(f.home, '.claude'), { recursive: true, force: true });
-      symlinkSync(join(f.home, 'no-such-folder'), join(f.home, '.claude'), process.platform === 'win32' ? 'junction' : 'dir');
-    }],
-  ] satisfies [string, (...args: any[]) => any][]) {
-    plant();
-    for (const args of [['show'], ['remove', '--yes', '0000000000']]) {
-      const u = f.run(args, { cwd: here });
-      const what = `${args[0]}, ${why}`;
-      assert.equal(u.code, 4, `${what}: ${u.out}`);
-      assert.equal(u.lines.at(-1), 'RESULT: unavailable', what);
-      assert.equal(u.lines.at(-2), 'the cleaner is unavailable: the sessions check failed', what);
-      assert.doesNotMatch(u.out, /BROKEN|SESSIONID|bad\.json|4242/, what);
-    }
-  }
-  rmSync(join(f.home, '.claude'), { force: true });
-  assert.equal(f.run(['show']).code, 0, 'a missing settings folder runs');
-  mkdirSync(join(f.home, '.claude'));
-  assert.equal(f.run(['show']).code, 0, 'a missing sessions folder runs');
-
-  // #442: the walk never touches another host. Each claim is its own subtest, so a run on the base shows each failure apart.
-  const SHARE = '//nohost.invalid/share';
-  const fresh = st => tempDir(st, 'pact-cleaner-fake-');
-
-  await t.test('C1: a link to a link to a share (absolute target) is given back, with no real-path call', st => {
-    const root = fresh(st);
-    expectGiven(join(root, 'a', 'x'), fakeIo(root, { [join(root, 'a')]: { link: join(root, 'b') }, [join(root, 'b')]: { link: SHARE } }));
-  });
-
-  await t.test('C2: the same with a relative target', st => {
-    const root = fresh(st);
-    expectGiven(join(root, 'a', 'x'), fakeIo(root, { [join(root, 'a')]: { link: 'b' }, [join(root, 'b')]: { link: SHARE } }));
-  });
-
-  if (process.platform === 'win32') {
-    await t.test('C3: a link target in an NT form, or root- or drive-relative, is given back', st => {
-      for (const target of ['\\??\\GLOBALROOT\\Device\\Mup\\nohost.invalid\\s', '\\Device\\Mup\\nohost.invalid\\s', '\\??\\UNC\\nohost.invalid\\s', '\\x', 'C:x']) {
-        const root = fresh(st);
-        expectGiven(join(root, 'lnk', 'x'), fakeIo(root, { [join(root, 'lnk')]: { link: target } }));
-      }
+// #442 C15: only on CI's gate-windows, never on the owner's host: an lstat on a junction whose target is a network path in NT form.
+if (process.platform === 'win32' && process.env.CI) {
+  test('#442 C15: lstat on a junction set to \\??\\UNC\\nohost.invalid throws (any code, printed; gate-windows saw ENOENT), consistent with following the target', t => {
+    const dir = tempDir(t, 'pact-cleaner-junction-');
+    const junction = join(dir, 'j');
+    mkdirSync(junction);
+    // Node's 'junction' rewrites its target to a local path, so the reparse point is set by a DeviceIoControl call.
+    const script = join(dir, 'set.ps1');
+    writeFileSync(script, [
+      'param($Dir, $Target)',
+      'Add-Type -TypeDefinition @"',
+      'using System; using System.IO; using System.Runtime.InteropServices; using System.Text; using Microsoft.Win32.SafeHandles;',
+      'public static class Rp {',
+      '  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]',
+      '  static extern SafeFileHandle CreateFile(string n, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr t);',
+      '  [DllImport("kernel32.dll", SetLastError=true)]',
+      '  static extern bool DeviceIoControl(SafeFileHandle h, uint code, byte[] inb, int inLen, IntPtr outb, int outLen, out int ret, IntPtr ov);',
+      '  public static void Set(string dir, string target) {',
+      '    using (var h = CreateFile(dir, 0x40000000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero)) {',
+      '      if (h.IsInvalid) throw new IOException("open " + Marshal.GetLastWin32Error());',
+      '      byte[] sub = Encoding.Unicode.GetBytes(target);',
+      '      int pathLen = sub.Length + 4;',
+      '      var buf = new byte[16 + pathLen];',
+      '      BitConverter.GetBytes(0xA0000003u).CopyTo(buf, 0);',
+      '      BitConverter.GetBytes((ushort)(8 + pathLen)).CopyTo(buf, 4);',
+      '      BitConverter.GetBytes((ushort)sub.Length).CopyTo(buf, 10);',
+      '      BitConverter.GetBytes((ushort)(sub.Length + 2)).CopyTo(buf, 12);',
+      '      sub.CopyTo(buf, 16);',
+      '      int ret;',
+      '      if (!DeviceIoControl(h, 0x000900A4, buf, buf.Length, IntPtr.Zero, 0, out ret, IntPtr.Zero)) throw new IOException("set " + Marshal.GetLastWin32Error());',
+      '    }',
+      '  }',
+      '}',
+      '"@',
+      '[Rp]::Set($Dir, $Target)',
+      '',
+    ].join('\n'));
+    const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', script, junction, '\\??\\UNC\\nohost.invalid\\s'], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `the junction was not set: ${r.stdout}${r.stderr}`);
+    // gate-windows saw ENOENT, which libuv also gives a failed network lookup: lstat followed the target, so the walk never calls it.
+    let thrown: any;
+    assert.throws(() => lstatSync(junction), e => {
+      thrown = e;
+      return true;
     });
-  }
-
-  await t.test('C4: two links pointing at each other are given back with no hang; a chain is given back past 40 links, not at 40', st => {
-    const root = fresh(st);
-    expectGiven(join(root, 'a', 'x'), fakeIo(root, { [join(root, 'a')]: { link: 'b' }, [join(root, 'b')]: { link: 'a' } }));
-    const chain = n => Object.fromEntries([[join(root, 'real'), 'dir'], ...Array.from({ length: n }, (_, i) => [join(root, `l${i}`), { link: i === n - 1 ? 'real' : `l${i + 1}` }])]);
-    expectGiven(join(root, 'l0', 'x'), fakeIo(root, chain(41)));
-    const { seen, result } = spied(join(root, 'l0', 'x'), fakeIo(root, chain(40)));
-    assert.deepEqual(seen, [join(root, 'real')]);
-    assert.equal(result, join(root, 'real', 'x'));
+    t.diagnostic(`C15: lstat failed with ${thrown.code} (errno ${thrown.errno})`);
   });
-
-  if (process.platform !== 'win32') {
-    await t.test('C5: a link to the root, then net/host, is given back and nothing under /net is read', st => {
-      const root = fresh(st);
-      const io = fakeIo(root, { [join(root, 'lnk')]: { link: '/' } });
-      expectGiven(join(root, 'lnk', 'net', 'nohost.invalid'), io);
-      assert.ok(io.calls.every(c => !/^\/net(?:\/|$)/i.test(c.path)), 'a call under /net');
-    });
-  }
-
-  await t.test('C6: a part the listing does not show is joined on unresolved, and nothing touches it', st => {
-    const root = fresh(st);
-    const io = fakeIo(root, { [join(root, 'real')]: 'dir' });
-    const { seen, result } = spied(join(root, 'real', 'ghost', 'x'), io);
-    assert.deepEqual(seen, [join(root, 'real')]);
-    assert.equal(result, join(root, 'real', 'ghost', 'x'));
-    assert.ok(io.calls.every(c => !c.path.includes('ghost')), 'a call named the unshown part');
-    io.check();
-  });
-
-  await t.test('C6: a listing that fails other than ENOENT or ENOTDIR gives the path back', st => {
-    const root = fresh(st);
-    expectGiven(join(root, 'real', 'x'), fakeIo(root, { [join(root, 'real')]: 'dir' }, { fail: { [join(root, 'real')]: 'EACCES' } }));
-  });
-
-  await t.test('C6: an entry that is neither a folder nor a link is not gone into', st => {
-    const root = fresh(st);
-    const io = fakeIo(root, { [join(root, 'dev')]: 'other' });
-    const { seen, result } = spied(join(root, 'dev', 'x'), io);
-    assert.deepEqual(seen, [root]);
-    assert.equal(result, join(root, 'dev', 'x'));
-    assert.ok(io.calls.every(c => c.path !== join(root, 'dev')), 'the entry was listed');
-  });
-
-  await t.test('C6: more than 4096 steps give the path back', st => {
-    const root = fresh(st);
-    const p = `${join(root, 'x')}${`${sep}..${sep}x`.repeat(2100)}`;
-    expectGiven(p, fakeIo(root, { [join(root, 'x')]: 'dir' }));
-  });
-
-  if (process.platform === 'win32') {
-    await t.test('C6: a short name or a trailing dot beside a link is not shown, so not touched', st => {
-      for (const part of ['LNK~1', 'lnk.']) {
-        const root = fresh(st);
-        const io = fakeIo(root, { [join(root, 'lnk')]: { link: SHARE } });
-        const { seen, result } = spied(join(root, part, 'x'), io);
-        assert.deepEqual(seen, [root], part);
-        assert.equal(result, join(root, part, 'x'));
-        assert.ok(io.calls.every(c => !c.path.includes(part) && c.op === 'readdir'), part);
-      }
-    });
-
-    await t.test('C6: two entries that fold to the part, or one that is a link, give the path back', st => {
-      for (const [spec, part] of [
-        [{ Lnk: { link: SHARE }, lnk: 'dir' }, 'LNK'],
-        [{ kx: 'dir', [`${cp(0x212a)}x`]: { link: SHARE } }, 'Kx'],
-        [{ Lnk: { link: 'real' }, real: 'dir' }, 'lnk'], // a single case match that is a link, to a plain local folder
-      ] satisfies [Record<string, any>, string][]) {
-        const root = fresh(st);
-        const io = fakeIo(root, Object.fromEntries(Object.entries(spec).map(([k, v]) => [join(root, k), v])));
-        expectGiven(join(root, part, 'x'), io);
-        // Only listings of the folders on the way down to root: nothing under it, so nothing of either entry.
-        assert.ok(io.calls.every(c => c.op === 'readdir' && (c.path === root || root.startsWith(c.path.endsWith(sep) ? c.path : c.path + sep))), part);
-      }
-    });
-  }
-
-  await t.test('C7: a chain of plain local links ends in one real-path call, on the physical folder', st => {
-    const root = fresh(st);
-    const spec = { [join(root, 'real')]: 'dir', [join(root, 'a')]: { link: 'b' }, [join(root, 'b')]: { link: join(root, 'real') } };
-    const io = fakeIo(root, spec);
-    const { seen, result } = spied(join(root, 'a', 'x'), io);
-    assert.deepEqual(seen, [join(root, 'real')]);
-    assert.equal(result, join(root, 'real', 'x'));
-    assert.deepEqual(io.calls.filter(c => c.op === 'readlink').map(c => c.path), [join(root, 'a'), join(root, 'b')]);
-    io.check();
-    if (process.platform === 'win32') {
-      const via = fakeIo(root, { ...spec, [join(root, 'c')]: { link: `\\\\?\\${join(root, 'real')}` } });
-      const again = spied(join(root, 'c', 'x'), via);
-      assert.deepEqual(again.seen, [join(root, 'real')]);
-      assert.equal(again.result, join(root, 'real', 'x'));
-    }
-  });
-
-  await t.test('C8: real links, absolute and relative, to a link to a share: given back, no real-path call (the ask\'s Done-when)', st => {
-    const root = fresh(st);
-    if (!plantLink(SHARE, join(root, 'b'), 'dir')) return st.skip('no link rights on this host');
-    assert.ok(plantLink(join(root, 'b'), join(root, 'a'), 'dir') && plantLink('b', join(root, 'r'), 'dir'));
-    const seen = [];
-    const rp = p => {
-      seen.push(p);
-      return p;
-    };
-    for (const via of ['a', 'r']) assert.equal(realOf(join(root, via, 'x'), rp), join(root, via, 'x'), via);
-    assert.deepEqual(seen, []);
-    if (process.platform === 'win32') {
-      mkdirSync(join(root, 'real'));
-      symlinkSync(join(root, 'real'), join(root, 'j'), 'junction');
-      const j = readdirSync(root, { withFileTypes: true }).find(e => e.name === 'j');
-      assert.ok(j.isSymbolicLink(), 'the listing marks a junction as a link');
-    }
-  });
-
-  await t.test('C9: /net on Linux, /net in any case and /Network/Servers on macOS: given back, no real-path call', () => {
-    const seen = [];
-    const rp = p => {
-      seen.push(p);
-      return p;
-    };
-    for (const [p, platform] of [['/net/nohost.invalid/x', 'linux'], ['/NeT/nohost.invalid/x', 'darwin'], ['/network/SERVERS/nohost.invalid/x', 'darwin']] satisfies [string, NodeJS.Platform][]) {
-      assert.equal(realOf(p, rp, platform), resolve(p), `${platform} ${p}`);
-    }
-    assert.deepEqual(seen, []);
-  });
-
-  await t.test('C10: plainTarget says which link targets may be followed', () => {
-    const plain = (t, platform) => cleaner.plainTarget(t, platform);
-    for (const t of ['C:\\x', 'C:/x', '\\\\?\\C:\\x', 'rel\\x']) assert.equal(plain(t, 'win32'), true, t);
-    for (const t of ['\\\\nohost.invalid\\s', '\\\\?\\UNC\\nohost.invalid\\s', '\\??\\UNC\\nohost.invalid\\s', '\\??\\GLOBALROOT\\Device\\Mup\\nohost.invalid\\s', '\\Device\\Mup\\nohost.invalid\\s', '\\x', 'C:x']) {
-      assert.equal(plain(t, 'win32'), false, t);
-    }
-    assert.equal(plain('//nohost.invalid/s', 'linux'), false);
-    for (const t of ['/x', 'rel/x']) assert.equal(plain(t, 'linux'), true, t);
-  });
-
-  // #442 C15: only on CI's gate-windows, never on the owner's host: an lstat on a junction whose target is a network path in NT form.
-  if (process.platform === 'win32' && process.env.CI) {
-    await t.test('C15: lstat on a junction set to \\??\\UNC\\nohost.invalid throws (any code, printed; gate-windows saw ENOENT), consistent with following the target', st => {
-      const dir = tempDir(st, 'pact-cleaner-junction-');
-      const junction = join(dir, 'j');
-      mkdirSync(junction);
-      // Node's 'junction' rewrites its target to a local path, so the reparse point is set by a DeviceIoControl call.
-      const script = join(dir, 'set.ps1');
-      writeFileSync(script, [
-        'param($Dir, $Target)',
-        'Add-Type -TypeDefinition @"',
-        'using System; using System.IO; using System.Runtime.InteropServices; using System.Text; using Microsoft.Win32.SafeHandles;',
-        'public static class Rp {',
-        '  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]',
-        '  static extern SafeFileHandle CreateFile(string n, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr t);',
-        '  [DllImport("kernel32.dll", SetLastError=true)]',
-        '  static extern bool DeviceIoControl(SafeFileHandle h, uint code, byte[] inb, int inLen, IntPtr outb, int outLen, out int ret, IntPtr ov);',
-        '  public static void Set(string dir, string target) {',
-        '    using (var h = CreateFile(dir, 0x40000000, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero)) {',
-        '      if (h.IsInvalid) throw new IOException("open " + Marshal.GetLastWin32Error());',
-        '      byte[] sub = Encoding.Unicode.GetBytes(target);',
-        '      int pathLen = sub.Length + 4;',
-        '      var buf = new byte[16 + pathLen];',
-        '      BitConverter.GetBytes(0xA0000003u).CopyTo(buf, 0);',
-        '      BitConverter.GetBytes((ushort)(8 + pathLen)).CopyTo(buf, 4);',
-        '      BitConverter.GetBytes((ushort)sub.Length).CopyTo(buf, 10);',
-        '      BitConverter.GetBytes((ushort)(sub.Length + 2)).CopyTo(buf, 12);',
-        '      sub.CopyTo(buf, 16);',
-        '      int ret;',
-        '      if (!DeviceIoControl(h, 0x000900A4, buf, buf.Length, IntPtr.Zero, 0, out ret, IntPtr.Zero)) throw new IOException("set " + Marshal.GetLastWin32Error());',
-        '    }',
-        '  }',
-        '}',
-        '"@',
-        '[Rp]::Set($Dir, $Target)',
-        '',
-      ].join('\n'));
-      const r = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', script, junction, '\\??\\UNC\\nohost.invalid\\s'], { encoding: 'utf8' });
-      assert.equal(r.status, 0, `the junction was not set: ${r.stdout}${r.stderr}`);
-      // gate-windows saw ENOENT, which libuv also gives a failed network lookup: lstat followed the target, so the walk never calls it.
-      let thrown: any;
-      assert.throws(() => lstatSync(junction), e => {
-        thrown = e;
-        return true;
-      });
-      st.diagnostic(`C15: lstat failed with ${thrown.code} (errno ${thrown.errno})`);
-    });
-  }
-
-  // #442 C16: the walk calls no lstat, stat, realpath or access (PACT-319: by behaviour, not by reading its source). The fake io has only readdir and readlink; node:fs's lstat, stat, realpath and access throw and count while the walk runs, over trees that reach each of its branches.
-  await t.test('C16: the walk makes no lstat, stat, realpath or access call, and the real-path call only on the folder it reached', st => {
-    const root = fresh(st);
-    const fs = createRequire(import.meta.url)('node:fs');
-    const calls = [];
-    const saved = {};
-    for (const name of ['lstatSync', 'statSync', 'realpathSync', 'accessSync']) {
-      saved[name] = fs[name];
-      fs[name] = (...a) => {
-        calls.push(name);
-        throw new Error(`${name} called`);
-      };
-    }
-    syncBuiltinESMExports();
-    st.after(() => {
-      Object.assign(fs, saved);
-      syncBuiltinESMExports();
-    });
-    const spec = { [join(root, 'real')]: 'dir', [join(root, 'lnk')]: { link: 'real' }, [join(root, 'abs')]: { link: join(root, 'real') }, [join(root, '.git')]: 'dir', [join(root, 'dev')]: 'other' };
-    const io = fakeIo(root, spec);
-    const { seen, result } = spied(join(root, 'lnk', 'x'), io);
-    assert.deepEqual(seen, [join(root, 'real')]);
-    assert.equal(result, join(root, 'real', 'x'));
-    io.check();
-    // The other branches: a parent step, an absolute link, an entry that is no folder, a part no listing shows, a folder that cannot be listed, and a case-folded name.
-    for (const [p, platform, fail] of [[[root, 'lnk', '..', 'real', 'x'].join(sep)], [join(root, 'abs', 'x')], [join(root, 'dev', 'x')], [join(root, 'gone', 'x')], [join(root, 'real', 'x'), process.platform, { [join(root, 'real')]: 'EACCES' }], [join(root, 'REAL', 'x'), 'win32']] satisfies [string, string?, Record<string, any>?][]) {
-      spied(p, fakeIo(root, spec, { fail }), platform);
-    }
-    assert.deepEqual(calls, []);
-  });
-});
+}
 
 // #438 C4
 test('remove with show\'s tags removes each worktree and its branch', t => {
@@ -552,14 +267,11 @@ test('remove with show\'s tags removes each worktree and its branch', t => {
 // #438 C5
 // PACT-170: a submodule no longer meets git's refusal at remove, since show keeps it; git's one line follows each refusal.
 test('remove never forces: an untracked file and a lock each leave their worktree, with a fixed reason, git\'s line and exit 1; a submodule keeps its worktree at show', t => {
-  const f = makeRepo(t);
-  const sub = makeRepo(t);
-  f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.root, 'sub');
-  f.git(f.root, 'commit', '-q', '-m', 'sub');
+  const { f, withSub } = subRepo(t);
   writeFileSync(join(f.add('untracked'), 'new.txt'), 'x');
   f.add('locked');
   f.git(f.root, 'worktree', 'lock', f.wt('locked'));
-  f.git(f.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  withSub('withsub');
   // An untracked file in it, so the submodule is not settled (PACT-175 C8).
   writeFileSync(join(f.wt('withsub'), 'sub', 'new.txt'), 'x');
   const shown = f.run(['show']);
@@ -597,38 +309,6 @@ test('commits found nowhere else: on a detached head they keep the worktree, on 
   assert.equal(rm.code, 0, rm.out);
   assert.ok(!existsSync(own) && existsSync(det) && !existsSync(shared));
   assert.ok(branches(f).includes('own') && branches(f).includes('shared'));
-});
-
-// #438 C7
-test('nothing outside the yes: changed facts and a worktree added after show are not touched', t => {
-  const f = makeRepo(t);
-  for (const b of ['main', 'dev']) f.git(f.root, 'update-ref', `refs/remotes/origin/${b}`, 'main');
-  f.git(f.root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
-  const ign = f.add('ign');
-  const many = f.add('many');
-  for (let i = 1; i <= 25; i += 1) writeFileSync(join(many, `${String(i).padStart(2, '0')}.env`), 'x');
-  writeFileSync(join(many, '.gitignore'), '*.env\n');
-  f.git(many, 'add', '.gitignore');
-  f.git(many, 'commit', '-q', '-m', 'ignore');
-  f.git(f.root, 'branch', 'many-copy', 'many');
-  const moved = f.add('moved');
-  f.add('dev');
-  const r = f.run(['show']);
-  const tags = tagsOf(r.out);
-  assert.equal(tags.length, 4, r.out);
-  assert.match(block(r.out, 'many'), /and 5 more$/m, r.out);
-  writeFileSync(join(ign, '.env'), 'x');
-  rmSync(join(many, '25.env'));
-  writeFileSync(join(many, '26.env'), 'x');
-  // On a copy branch too, so only the tag over the tip can catch it.
-  f.git(moved, 'commit', '-q', '--allow-empty', '-m', 'new');
-  f.git(f.root, 'branch', 'moved-copy', 'moved');
-  f.git(f.root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/dev');
-  f.add('late');
-  const rm = f.run(['remove', '--yes', tags.join(',')]);
-  assert.equal(rm.code, 1, rm.out);
-  assert.equal(rm.lines.at(-1), 'RESULT: removed 0 left 0 changed 4', rm.out);
-  assert.equal(worktrees(f), 6);
 });
 
 // #438 C10
@@ -711,11 +391,8 @@ test('--recoverable keeps a worktree where a filter program could run: a worktre
   lfs.add('lfs');
   cases.push([lfs, 'lfs', kept]);
   // A populated submodule, beside a worktree whose submodule is not populated.
-  const sm = makeRepo(t);
-  const sub = makeRepo(t);
-  sm.git(sm.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.root, 'sub');
-  sm.git(sm.root, 'commit', '-q', '-m', 'sub');
-  sm.git(sm.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  const { f: sm, withSub } = subRepo(t);
+  withSub('withsub');
   sm.add('nosub');
   cases.push([sm, 'withsub', `${kept}  populated submodules:\n    "sub"\n`]);
 
@@ -733,39 +410,31 @@ test('--recoverable keeps a worktree where a filter program could run: a worktre
   assert.match(block(sm.run(['show', '--recoverable'], { spawn: recorded().spawn }).out, 'nosub'), /^ {2}tag /m, 'a submodule that is not populated keeps nothing');
 });
 
+// #446 C3
+test('--recoverable: a system-scope LFS filter keeps nothing; a local showUntrackedFiles=no hides nothing', t => {
+  // Only a system-scope LFS filter: a candidate.
+  const sys = makeRepo(t);
+  const sysFile = join(tempDir(t, 'pact-cleaner-sys-'), 'gitconfig');
+  writeFileSync(sysFile, '[filter "lfs"]\n\tprocess = x\n');
+  const sysEnv = { ...sys.env, GIT_CONFIG_SYSTEM: sysFile };
+  delete sysEnv.GIT_CONFIG_NOSYSTEM;
+  sys.add('sysonly');
+  const s = sys.run(['show', '--recoverable'], { env: sysEnv, spawn: recorded().spawn });
+  assert.match(block(s.out, 'sysonly'), /^ {2}tag [0-9a-f]{10}$/m, s.out);
+
+  // status.showUntrackedFiles=no in the local config, an untracked file and an ignored .env: kept.
+  const q = makeRepo(t);
+  q.git(q.root, 'config', 'status.showUntrackedFiles', 'no');
+  const quiet = q.add('quiet');
+  writeFileSync(join(quiet, 'new.txt'), 'x');
+  writeFileSync(join(quiet, '.env'), 'x');
+  const qr = q.run(['show', '--recoverable'], { spawn: recorded().spawn });
+  assert.equal(block(qr.out, 'quiet'), '  kept: holds changed or untracked files\n  untracked files:\n    "new.txt"\n  ignored files:\n    ".env"\n', qr.out);
+});
+
 // #446 C4 (Test round 1, adversarial-lens F1 to F5 and F9)
-test('--recoverable also keeps on a local lfs. or hook. key, the main worktree\'s too, a changed or untracked file, a submodule path through a link, a submodule folder holding files, or a read that fails', t => {
+test('--recoverable also keeps on a submodule path through a link, a submodule folder holding files, or a read that fails', t => {
   const kept = reason => new RegExp(`^ {2}kept: ${reason}$`, 'm');
-  // A local LFS extension beside a system-scope LFS filter (F1), and a config-set hook (F2): no status runs.
-  // git 2.54 and later refuse every command while a hook's event has no command, so the hook case sets both.
-  for (const [key, value, ...more] of [['lfs.extension.x.clean', 'x'], ['hook.x.event', 'reference-transaction', 'hook.x.command', 'true']]) {
-    const f = makeRepo(t);
-    f.git(f.root, 'config', key, value);
-    if (more.length) f.git(f.root, 'config', ...more);
-    const path = f.add('w');
-    const rec = recorded();
-    const r = f.run(['show', '--recoverable'], { spawn: rec.spawn });
-    assert.match(block(r.out, 'w'), kept('a filter program could run'), `${key}: ${r.out}`);
-    assert.ok(!rec.calls.some(c => c.args.includes('status') && dirOf(c) === path), `${key}: no status call`);
-  }
-  // A worktree-scope hook key on the main worktree, where branch -d runs, keeps every worktree (F2).
-  const m = makeRepo(t);
-  m.git(m.root, 'config', 'extensions.worktreeConfig', 'true');
-  m.git(m.root, 'config', '--worktree', 'hook.x.command', 'x');
-  m.add('a');
-  m.add('b');
-  const mr = m.run(['show', '--recoverable'], { spawn: recorded().spawn });
-  assert.equal(tagsOf(mr.out).length, 0, mr.out);
-  assert.match(block(mr.out, 'a'), kept('a filter program could run'), mr.out);
-
-  // A changed or untracked file keeps the worktree, whatever git's untracked cache says (F4).
-  const c = makeRepo(t);
-  writeFileSync(join(c.add('edited'), 'a.txt'), 'changed\n');
-  writeFileSync(join(c.add('untracked'), 'new.txt'), 'x');
-  const cr = c.run(['show', '--recoverable'], { spawn: recorded().spawn });
-  assert.equal(block(cr.out, 'edited'), '  kept: holds changed or untracked files\n  changed files:\n    "a.txt"\n', cr.out);
-  assert.equal(block(cr.out, 'untracked'), '  kept: holds changed or untracked files\n  untracked files:\n    "new.txt"\n', cr.out);
-
   // Submodule paths: through a link (F3), a folder holding files with no .git (F5), a file where the folder goes (F9).
   const s = makeRepo(t);
   const sub = makeRepo(t);
@@ -787,22 +456,7 @@ test('--recoverable also keeps on a local lfs. or hook. key, the main worktree\'
   assert.match(block(sr.out, 'clean'), /^ {2}tag [0-9a-f]{10}$/m, 'an empty submodule folder keeps nothing, and one bad worktree leaves the run going');
   noPath(s, sr.out);
 
-  // Test round 2, adversarial-lens: a main-config hook keeps a gone record too (F1); a worktree-scope
-  // core.worktree keeps it (F2); a branch naming a missing object keeps that worktree alone (F6);
-  // a .git file naming another gitdir keeps it with no git call inside (F7); every call pins stat trust (F3).
-  const g = makeRepo(t);
-  g.git(g.root, 'config', 'extensions.worktreeConfig', 'true');
-  g.git(g.root, 'config', '--worktree', 'hook.x.command', 'x');
-  rmSync(g.add('gonewt'), { recursive: true, force: true });
-  const gr = g.run(['show', '--recoverable'], { spawn: recorded().spawn });
-  assert.match(block(gr.out, 'gonewt'), kept('a filter program could run'), gr.out);
-  const d = makeRepo(t);
-  d.git(d.root, 'config', 'extensions.worktreeConfig', 'true');
-  const real = d.add('decoyed');
-  writeFileSync(join(real, '.env'), 'x');
-  d.git(real, 'config', '--worktree', 'core.worktree', tempDir(t, 'pact-cleaner-decoy-'));
-  const dr = d.run(['show', '--recoverable'], { spawn: recorded().spawn });
-  assert.match(block(dr.out, 'decoyed'), kept('its config points git at another folder'), dr.out);
+  // A branch naming a missing object keeps that worktree alone (Test round 2, adversarial-lens F6).
   const mo = makeRepo(t);
   mo.add('missing');
   mo.add('fine');
@@ -811,39 +465,9 @@ test('--recoverable also keeps on a local lfs. or hook. key, the main worktree\'
   assert.equal(mr2.code, 0, mr2.out);
   assert.match(block(mr2.out, 'missing'), kept('a read failed, so it is kept'), mr2.out);
   assert.match(block(mr2.out, 'fine'), /^ {2}(?:tag [0-9a-f]{10}|kept: a read failed, so it is kept)$/m, 'the run goes on past the bad branch');
-  const pt = makeRepo(t);
-  const pw = pt.add('pointed');
-  const other = pt.add('other');
-  overwrite(join(pw, '.git'), readFileSync(join(other, '.git'), 'utf8'));
-  const prec = recorded();
-  const pr = pt.run(['show', '--recoverable'], { spawn: prec.spawn });
-  assert.match(block(pr.out, 'pointed'), kept('its .git file names another git folder'), pr.out);
-  assert.ok(!prec.calls.some(c => dirOf(c) === pw), 'no git call inside it');
-  for (const c of prec.calls) for (const pin of ['core.checkStat=default', 'core.trustctime=true']) assert.ok(c.args.includes(pin), pin);
-  // The admin folder's commondir must name the main repository's git folder too (extra read, adversarial-lens F1).
-  const cd = makeRepo(t);
-  const cdw = cd.add('common');
-  const admin = join(cd.root, '.git', 'worktrees', 'common');
-  writeFileSync(join(admin, 'commondir'), `${makeRepo(t).root.replace(/\\/g, '/')}/.git\n`);
-  const crec = recorded();
-  const cmr = cd.run(['show', '--recoverable'], { spawn: crec.spawn });
-  assert.match(block(cmr.out, 'common'), kept('its .git file names another git folder'), cmr.out);
-  assert.ok(!crec.calls.some(c => dirOf(c) === cdw), 'no git call inside it');
-
-  // A gitlink path that could climb out of the worktree is never joined (Test round 2, data-lens F3).
-  const climb = makeRepo(t);
-  const cw = climb.add('climb');
-  // The shared index read (PACT-312) answers with a well-formed line, so the path check is what keeps it; a line in
-  // any other shape keeps it too, as the parser throws.
-  for (const [bad, line] of [...['../escape', 'a/../../x', '/abs', 'C:/x', 'a\\b', 'a//b'].map(b => [b, `H 160000 ${'0'.repeat(40)} 0\t${b}`]), ['untagged', `160000 ${'0'.repeat(40)} 0\tsub`]]) {
-    const rec = recorded();
-    const answer = recording((file, args, opts) => (args.includes('ls-files') && args.includes('--stage') && args.includes('-v') ? { status: 0, stdout: `${line}\0`, stderr: '' } : rec.spawn(file, args, opts)));
-    const r = climb.run(['show', '--recoverable', '--worktree', 'climb'], { spawn: answer.spawn });
-    assert.match(block(r.out, 'climb'), kept('a read failed, so it is kept'), `${bad}: ${r.out}`);
-  }
-  assert.ok(existsSync(cw));
 });
 
+// #492 C1 to C3: a stopped background session's lock is unlocked for the removal and put back on a refusal; any other lock stands.
 test('a session-locked worktree that git refuses is locked again with the same reason', t => {
   const f = makeRepo(t);
   writeFileSync(join(f.add('busy'), 'a.txt'), 'changed\n');
@@ -870,8 +494,8 @@ test('a worktree that checks out a tracked symlink is kept for it', t => {
   assert.equal(block(r.out, 'tracked'), `  kept: ${LINK_KEEP}\n  links:\n    "tlink"\n`, r.out);
 });
 
-// #454 C4, C7: a gitlink at a path whose .git is no repository does not hide that .git from the keep; the cleaner's own read of the index failing keeps one worktree.
-test('a staged gitlink over a .git folder that is no repository still keeps its worktree; a failing index read keeps that worktree alone', t => {
+// #454 C4: a gitlink at a path whose .git is no repository does not hide that .git from the keep.
+test('a staged gitlink over a .git folder that is no repository still keeps its worktree', t => {
   const f = makeRepo(t);
   const w = f.add('fake');
   mkdirSync(join(w, 'sub', '.git'), { recursive: true });
@@ -880,17 +504,9 @@ test('a staged gitlink over a .git folder that is no repository still keeps its 
   writeFileSync(join(w, 'sub', '.git', 'HEAD'), 'ref: refs/heads/main\n');
   const head = f.git(w, 'rev-parse', 'HEAD');
   f.git(w, 'update-index', '--add', '--cacheinfo', `160000,${head},sub`);
-  f.add('good');
-  f.add('bad');
   const r = f.run(['show'], { spawn: cleanStatus().spawn });
   assert.equal(block(r.out, 'fake'), `  kept: ${GIT_KEEP}\n  .git entries:\n    "sub/.git"\n`, r.out);
 
-  mkdirSync(join(f.wt('bad'), 'v', '.git'), { recursive: true });
-  const failing = recording((file, args) => (args.includes('ls-files') && resolve(args[args.indexOf('-C') + 1]) === resolve(f.wt('bad')) ?{ status: 1, stdout: '', stderr: 'nope' } : args.includes('status') ? { status: 0, stdout: '', stderr: '' } : realGitOld && args.at(-1) === 'version' ? { status: 0, stdout: 'git version 2.45.0\n', stderr: '' } : null));
-  const g = f.run(['show'], { spawn: failing.spawn });
-  assert.equal(g.code, 0, g.out);
-  assert.equal(block(g.out, 'bad'), '  kept: a read failed, so it is kept\n', g.out);
-  assert.match(block(g.out, 'good'), /^ {2}tag [0-9a-f]{10}$/m, g.out);
 });
 
 // #442 C19 (decision 500, adversarial F2): the walk records a nested `.git` and never enters it, and git's status would probe the
@@ -968,16 +584,23 @@ test('#523 C3: remove --override removes the worktree and its branch with one fo
   assert.equal(removals[0].args.filter(a => a === '--force').length, 1);
   assert.equal(removals[0].args.at(-2), '--force');
 
-  // A deleted tracked file is a changed file too.
-  const g = makeRepo(t);
-  const d = g.add('del');
-  rmSync(join(d, 'a.txt'));
-  writeFileSync(join(d, 'new.txt'), 'x');
-  const o2 = otagOf(g.run(['show']).out, 'del');
-  assert.ok(o2);
-  const r2 = g.run(['remove', '--override', `del=${o2}`]);
-  assert.match(r2.out, /^worktree del: removed, overridden: 1 changed file deleted, 1 untracked file deleted$/m, r2.out);
-  assert.ok(!existsSync(g.wt('del')));
+});
+
+// #523 C15
+test('#523 C15: a file written after the first read of an override leaves the worktree, with nothing forced', t => {
+  const f = makeRepo(t);
+  const w = busy(f, 'late');
+  const o = otagOf(f.run(['show']).out, 'late');
+  let reads = 0;
+  const rec = recording((file, args) => {
+    if (args.includes('worktree') && args.includes('list')) reads += 1;
+    if (reads === 2 && args.includes('status')) writeFileSync(join(w, 'late.txt'), 'x');
+    return null;
+  });
+  const rm = f.run(['remove', '--override', `late=${o}`], { spawn: rec.spawn });
+  assert.match(rm.out, /^worktree late: left, it changed since the read$/m, rm.out);
+  assert.equal(rec.calls.filter(c => c.args.includes('--force') || c.args.includes('remove')).length, 0);
+  assert.ok(existsSync(join(w, 'late.txt')) && existsSync(join(w, 'new.txt')));
 });
 
 // #523 C4
@@ -1005,17 +628,6 @@ test('#523 C4: a lock that is not a stopped session\'s is lifted by an override,
   assert.deepEqual(seq, ['unlock', 'remove']);
   f.git(f.root, ...undoArgs(rm.out));
   assert.ok(existsSync(f.wt('lk')) && lockOf(f, 'lk') === null);
-
-  // A locked worktree with an untracked file: one --force, after the unlock.
-  const g = makeRepo(t);
-  writeFileSync(join(g.add('lku'), 'new.txt'), 'x');
-  sessionLock(g, 'lku', 'mine');
-  const go = otagOf(g.run(['show']).out, 'lku');
-  const gr = recording();
-  const grm = g.run(['remove', '--override', `lku=${go}`], { spawn: gr.spawn });
-  assert.equal(grm.code, 0, grm.out);
-  const order = gr.calls.map(c => (c.args.includes('unlock') ? 'unlock' : c.args.includes('--force') ? 'force' : '')).filter(Boolean);
-  assert.deepEqual(order, ['unlock', 'force']);
 
   // A locked worktree on the default branch: the <branch> undo form, and it works.
   const h = makeRepo(t);
@@ -1058,33 +670,10 @@ test('PACT-494 C1, C2: a clean worktree whose commits stay on its branch goes on
   f.git(f.root, ...undoArgs(rm.out));
   assert.equal(full(f, own), tip);
 
-  // A stopped session's lock is no soft risk, so it goes the same way.
-  const g = makeRepo(t);
-  g.git(g.add('done'), 'commit', '-q', '--allow-empty', '-m', 'only here');
-  sessionLock(g, 'done');
-  const gs = g.run(['show']);
-  assert.equal(otagOf(gs.out, 'done'), undefined, gs.out);
-  const grm = g.run(['remove', '--yes', String(ytagOf(gs.out, 'done'))]);
-  assert.match(grm.out, /^worktree done: removed; branch done kept with 1 commits$/m, grm.out);
-  assert.ok(!existsSync(g.wt('done')));
 });
 
 // PACT-494 C4
-test('PACT-494 C4: commits on a branch with a hidden edit, a failed read or a submodule that isn\'t populated get no tag of either kind, and the block says why', t => {
-  const f = makeRepo(t);
-  const hides = f.add('hides');
-  f.git(hides, 'commit', '-q', '--allow-empty', '-m', 'only here');
-  f.git(hides, 'update-index', '--assume-unchanged', 'a.txt');
-  const s = f.run(['show']);
-  assert.equal(block(s.out, 'hides'), '  kept: hides edits from git\n  files git does not check for edits:\n    "a.txt"\n', s.out);
-
-  const g = makeRepo(t);
-  const unread = g.add('unread');
-  g.git(unread, 'commit', '-q', '--allow-empty', '-m', 'only here');
-  writeFileSync(join(unread, 'new.txt'), 'x');
-  const gs = g.run(['show'], { lstat: () => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }); } });
-  assert.equal(block(gs.out, 'unread'), '  kept: a read failed, so it is kept\n', gs.out);
-
+test('PACT-494 C4: commits on a branch with a submodule that isn\'t populated get no tag of either kind, and the block says why', t => {
   const { f: h } = subRepo(t);
   h.git(h.add('bare'), 'commit', '-q', '--allow-empty', '-m', 'only here');
   const hs = h.run(['show']);
@@ -1127,11 +716,6 @@ test('#523 C7: each hard keep gets no override tag, with an untracked file in it
   assert.equal(otagOf(r.out, 'skip'), undefined);
   assert.match(block(r.out, 'skip'), /^ {2}branch skip at [0-9a-f]{7}\n {2}untracked files, git will refuse:\n {4}"new\.txt"\n {2}no override: git is told not to check edits in these files, and a yes deletes those edits too\n {4}"a\.txt"\n {2}tag [0-9a-f]{10}\n$/, r.out);
   assert.equal(block(r.out, '"a=b"'), '  kept: a folder name the cleaner does not read\n', r.out);
-  // Without a soft risk, hidden edits still print the line.
-  const g = makeRepo(t);
-  const quiet = g.add('quiet');
-  g.git(quiet, 'update-index', '--assume-unchanged', 'a.txt');
-  assert.match(block(g.run(['show']).out, 'quiet'), /^ {2}no override: git is told not to check edits in these files/m);
   // The base-side check, on worktrees with no untracked file so git can refuse for the submodule alone: a gitlink and a modules folder.
   for (const [name, setup] of [['gitlink-only', gitlink], ['md-only', modules]] satisfies [string, (...args: any[]) => any][]) {
     const clean = f.add(name);
@@ -1139,27 +723,6 @@ test('#523 C7: each hard keep gets no override tag, with an untracked file in it
     const rm = spawnSync('git', ['worktree', 'remove', clean], { cwd: f.root, env: f.env, encoding: 'utf8' });
     assert.notEqual(rm.status, 0, `${name}: git refuses a submodule's worktree with nothing else wrong`);
   }
-});
-
-// #523 C16
-test('#523 C16: a refused forced removal puts the lock back, runs no branch -d, says listed files may be gone, and counts left', t => {
-  const f = makeRepo(t);
-  writeFileSync(join(f.add('busy'), 'new.txt'), 'x');
-  sessionLock(f, 'busy');
-  const s = f.run(['show']);
-  const refuse = recording((file, args) => (args.includes('worktree') && args.includes('remove') ? { status: 1, stdout: '', stderr: 'no' } : null));
-  const rm = f.run(['remove', '--override', `busy=${otagOf(s.out, 'busy')}`], { spawn: refuse.spawn });
-  assert.equal(rm.code, 1, rm.out);
-  assert.deepEqual(rm.lines.slice(1), [
-    'worktree busy: left, git refused: it holds changed or untracked files',
-    '  git said: "no"',
-    '  some listed files may already be gone',
-    '  the folder stays: remove it by hand',
-    '  the branch stays: busy',
-    'RESULT: removed 0 left 1 changed 0',
-  ]);
-  assert.equal(lockOf(f, 'busy'), 'claude session busy (pid 4321)');
-  assert.equal(refuse.calls.filter(c => c.args.includes('branch')).length, 0);
 });
 
 // #523 C17
@@ -1170,22 +733,6 @@ test('#523 C17: the override read names what the plain read hides', t => {
   writeFileSync(join(f.add('hid'), 'new.txt'), 'x');
   const a = f.run(['show']);
   assert.match(block(a.out, 'hid'), /^ {2}untracked files, lost if overridden \(1\):\n {4}"new\.txt"$/m, a.out);
-  // (b) an untracked folder lists its files
-  const g = makeRepo(t);
-  const w = g.add('deep');
-  mkdirSync(join(w, 'sub'));
-  writeFileSync(join(w, 'sub', 'one.txt'), 'x');
-  writeFileSync(join(w, 'sub', 'two.txt'), 'x');
-  const b = block(g.run(['show']).out, 'deep');
-  assert.match(b, /^ {4}"sub\/one\.txt"\n {4}"sub\/two\.txt"$/m, b);
-  // (c) 25 files, all listed
-  const h = makeRepo(t);
-  const m = h.add('many');
-  for (let i = 1; i <= 25; i += 1) writeFileSync(join(m, `f${String(i).padStart(2, '0')}.txt`), 'x');
-  const c = block(h.run(['show']).out, 'many');
-  assert.match(c, /WARNING: the override deletes 0 changed and 25 untracked/);
-  assert.equal(c.split('\n').filter(l => /^ {4}"f\d\d\.txt"$/.test(l)).length, 25);
-  assert.doesNotMatch(c, /and \d+ more/);
   // (d) a yes alone is not fooled by the setting: git sees the untracked file, and an ignored folder is listed
   const k = makeRepo(t);
   k.git(k.root, 'config', 'status.showUntrackedFiles', 'no');
@@ -1228,7 +775,7 @@ test('PACT-170 C1: a worktree whose only links are package links is a candidate;
 });
 
 // PACT-170 C3: B6, B7
-test('PACT-170 C3: a package link that does not come off leaves its worktree with the code and the link, and the next one still goes; a link added after show is a change', t => {
+test('PACT-170 C3: a package link that does not come off leaves its worktree with the code and the link, and the next one still goes', t => {
   const f = makeRepo(t);
   ignoreModules(f);
   pnpm(f.add('stuck'), 1);
@@ -1254,28 +801,13 @@ test('PACT-170 C3: a package link that does not come off leaves its worktree wit
   assert.ok(existsSync(f.wt('stuck')));
   assert.ok(!rec.calls.some(c => c.args.includes('worktree') && (c.args.includes('remove') || c.args.includes('unlock')) && resolve(c.args.at(-1)) === resolve(f.wt('stuck'))), 'git is not asked about it');
 
-  // B7
-  const g = makeRepo(t);
-  ignoreModules(g);
-  const w = g.add('late');
-  pnpm(w, 1);
-  const lt = tagsOf(g.run(['show']).out);
-  pkgLink(join('.pnpm', 'p0@1', 'node_modules', 'p0'), join(w, 'node_modules', 'again'));
-  const gone = [];
-  const late = g.run(['remove', '--yes', lt.join(',')], { unlink: p => gone.push(p) });
-  assert.equal(late.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', late.out);
-  assert.deepEqual(gone, []);
-  assert.ok(lstatSync(join(w, 'node_modules', 'p0')).isSymbolicLink());
 });
 
 // PACT-170 C6: B9
 test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with the hand removal, in both modes; an empty gitlink folder is not', t => {
-  const f = makeRepo(t);
-  const sub = makeRepo(t);
-  f.git(f.root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', sub.root, 'sub');
-  f.git(f.root, 'commit', '-q', '-m', 'sub');
-  f.git(f.add('withsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
-  f.git(f.add('lockedsub'), '-c', 'protocol.file.allow=always', 'submodule', 'update', '-q', '--init');
+  const { f, withSub } = subRepo(t);
+  withSub('withsub');
+  withSub('lockedsub');
   f.git(f.root, 'worktree', 'lock', '--reason', 'by hand', f.wt('lockedsub'));
   // An untracked file in each, so neither submodule is settled (PACT-175 C8).
   for (const name of ['withsub', 'lockedsub']) writeFileSync(join(f.wt(name), 'sub', 'new.txt'), 'x');
@@ -1312,11 +844,13 @@ test('PACT-170 C6: a worktree git refuses for a submodule is kept by show with t
 
 // PACT-184
 test('PACT-184: a claude rm that writes more than a pipe buffer holds still counts as taken off', t => {
-  const f = makeRepo(t);
+  // The child is the point here, so git is the stand-in.
+  const stood = cleanerFixture(gitStandIn());
+  const f = stood.makeRepo(t);
   withJob(f, 'loud', J1);
   // A real child with the options the cleaner passed, writing 2 MiB to each stream: past Node's 1 MiB default buffer.
   const loud = `process.stdout.write('x'.repeat(2 * 1024 * 1024)); process.stderr.write('y'.repeat(2 * 1024 * 1024));`;
-  const s = sessionIo(t, f, { rm: () => spawnSync(process.execPath, ['-e', loud], s.of('rm').at(-1).opts) });
+  const s = stood.sessionIo(t, f, { rm: () => spawnSync(process.execPath, ['-e', loud], s.of('rm').at(-1).opts) });
   const { r } = showThen(f, s);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /^worktree loud: removed\n {2}session taken off the list\nSESSIONS: taken off 1 stayed 0$/m, r.out);
@@ -1626,23 +1160,10 @@ test('PACT-192: an include, a network-path value or a core.worktree in the workt
     }
     assert.ok(rec.calls.some(c => dirOf(c) === g.root), `${label}: the filter sees git calls in the main worktree`);
   }
-  // PACT-312: one pass reads the repository's config once, and a failed read keeps every worktree that reaches it.
-  const h = makeRepo(t);
-  h.add('one');
-  h.add('two');
-  const repoConfig = args => args.includes('--file') && /[\\/]\.git[\\/]config$/.test(args[args.indexOf('--file') + 1]);
-  const bad = recording((file, args) => (repoConfig(args) ? { status: 1, stdout: '', stderr: 'no' } : null));
-  const hr = h.run(['show'], { spawn: bad.spawn });
-  for (const name of ['one', 'two']) assert.equal(block(hr.out, name), '  kept: a read failed, so it is kept\n', `${name}: ${hr.out}`);
-  assert.equal(bad.calls.filter(c => repoConfig(c.args)).length, 1, 'one read of the repository config per pass');
+
 });
 
-/** A worktree at origin/main, on a branch named as Claude Code names one, with no upstream. */
-const fromOrigin = (f, name, branch = `worktree-${name}`) => f.add(name, '--no-track', '-b', branch, 'refs/remotes/origin/main');
-
 const removeTagged = (f, over?) => f.run(['remove', '--yes', tagsOf(f.run(['show'], over).out).join(',')], over);
-
-const HELD = 'another worktree, a rebase or a bisect uses it';
 
 // PACT-267 C1
 test('PACT-267 C1: with local main behind, a worktree whose tip is on origin/main goes with its branch and the branch\'s config; the report gives the tip', t => {
@@ -1669,47 +1190,15 @@ test('PACT-267 C1: with local main behind, a worktree whose tip is on origin/mai
 });
 
 // PACT-267 C3
-test('PACT-267 C3: when git refuses, the branch stays if it moved, if anything else uses it, or if the remotes can\'t be read', t => {
-  const admin = (f, ...p) => join(f.root, '.git', 'worktrees', 'other', ...p);
-  const plant = (f, dir, file, text) => {
-    mkdirSync(admin(f, dir), { recursive: true });
-    writeFileSync(admin(f, dir, file), text);
-  };
+test('PACT-267 C3: when git refuses, the branch stays if it moved, if another worktree took it, or if the remotes can\'t be read', t => {
   const ref = 'refs/heads/worktree-x';
-  // Each lands just before the cleaner's `branch -d`, after its read.
-  const cases = {
-    'a rebase': [HELD, f => plant(f, 'rebase-merge', 'head-name', `${ref}\n`)],
-    'an am rebase': [HELD, f => plant(f, 'rebase-apply', 'head-name', `${ref}\n`)],
-    'a rebase --update-refs': [HELD, f => plant(f, 'rebase-merge', 'update-refs', `${ref}\n${'1'.repeat(40)}\n${'0'.repeat(40)}\n`)],
-    'a bisect in the main worktree': [HELD, f => writeFileSync(join(f.root, '.git', 'BISECT_START'), 'worktree-x\n')],
+  branchKept(t, {
     'a checkout elsewhere': [HELD, f => f.git(f.wt('other'), 'checkout', '-q', 'worktree-x')],
-    'state that can\'t be read': [HELD, f => mkdirSync(admin(f, 'BISECT_START'))],
     'remotes that can\'t be read': ['whether a remote holds its commits could not be read', () => {}, args => args.includes('rev-list') && args.includes('--max-count=1')],
     'a moved tip': ['it moved since the read', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'remove'],
     // Past every check, so only the tip given to update-ref holds it.
     'a tip moved at the last moment': ['git refused it\n {2}git said: "[^"\n]+"', f => f.git(f.root, 'update-ref', ref, 'main'), null, 'update-ref'],
-  };
-  for (const [name, [why, change, fails, at = '-d']] of Object.entries<any[]>(cases)) {
-    const f = makeRepo(t);
-    behind(f);
-    f.add('other');
-    fromOrigin(f, 'x');
-    const tags = tagsOf(f.run(['show', '--worktree', 'x']).out);
-    let done = false;
-    const { spawn } = recording((file, args, opts) => {
-      if (fails?.(args)) return { status: 1, stdout: '', stderr: 'no' };
-      if (done || !args.includes(at) || (at === '-d' && !args.includes('branch'))) return null;
-      done = true;
-      const r = at === 'remove' ? spawnSync(file, args, opts) : null;
-      change(f);
-      return r;
-    });
-    const r = f.run(['remove', '--worktree', 'x', '--yes', tags.join(',')], { spawn });
-    assert.ok(done, name);
-    assert.match(r.out, new RegExp(`^worktree x: removed; branch worktree-x kept: ${why}$`, 'm'), `${name}: ${r.out}`);
-    assert.equal(r.code, 0, `${name}: ${r.out}`);
-    assert.ok(branches(f).includes('worktree-x'), name);
-  }
+  });
 });
 
 // PACT-267 C4, C8
@@ -1849,45 +1338,20 @@ test('PACT-268: in a submodule, a branch git lists as checked out is not called 
   assert.match(stranded(r.out, 'worktree-a'), /\n {2}kept: a read failed, so it is kept\n$/, r.out);
 });
 
-// PACT-267 C6, C7
-test('PACT-267 C6, C7: a status file whose process is gone in the cleaner\'s own pid domain no longer holds its worktree; every doubt still does', t => {
+// PACT-267 C6, #438 C3: the default liveness check, on a real process that ended.
+test('PACT-267 C6: a status file whose process has ended holds nothing, one whose process runs holds its worktree, and one that does not read stops the run', t => {
   const f = makeRepo(t);
   const w = f.add('w');
-  const own = cleaner.pidDomain();
-  assert.match(own, process.platform === 'linux' ? /^linux:[0-9a-f]+:pid:\[\d+\]$/ : process.platform === 'darwin' ? /^darwin$/ : /^[a-z0-9]+:[^A-Z]+$/);
-  // A real process, ended: the default liveness check runs, not a stand-in.
   const { pid } = spawnSync(process.execPath, ['-e', '']);
-  const kept = (over, io?) => {
+  const held = of => {
     rmSync(sessionsOf(f), { recursive: true, force: true });
-    plantSession(f, w, { pid, kind: 'interactive', pidDomain: own, ...over });
-    return block(f.run(['show'], io).out, 'w') === '  kept: in use\n';
+    plantSession(f, w, { pid: of, kind: 'interactive', pidDomain: cleaner.pidDomain() });
+    return block(f.run(['show']).out, 'w') === '  kept: in use\n';
   };
-  assert.equal(kept({}), false, 'a gone process holds nothing');
-  const doubts = {
-    'a live or reused pid': [{ pid: process.pid }],
-    'no pidDomain': [{ pidDomain: undefined }],
-    'another pid namespace or machine': [{ pidDomain: `${own}x` }],
-    'a file not named for its pid': [{ file: 'other' }],
-    'a pid that is no number': [{ pid: String(pid) }],
-    'a domain the cleaner can\'t build': [{ pidDomain: null }, { pidDomain: null }],
-  };
-  for (const [name, [over, io]] of Object.entries(doubts)) assert.equal(kept(over, io), true, name);
-  const kill = t.mock.method(process, 'kill', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
-  assert.equal(kept({}), true, 'a process the check may not ask about');
-  assert.ok(kill.mock.callCount() > 0);
-  kill.mock.restore();
-  assert.equal(cleaner.pidDomain('linux', { read: () => '\n', link: () => 'pid:[1]', host: () => 'h' }), null, 'an empty machine id');
-  assert.equal(cleaner.pidDomain('linux', { read: () => { throw new Error('no'); }, link: () => 'pid:[1]', host: () => 'h' }), null, 'a machine id that does not read');
-  assert.equal(cleaner.pidDomain('win32', { host: () => '' }), null, 'an empty host name');
-  // PACT-270: the form Claude Code 2.1.354 wrote on a Mac.
-  assert.equal(cleaner.pidDomain('darwin', { host: () => '' }), 'darwin');
-  assert.equal(cleaner.pidDomain('win32', { host: () => 'HOST' }), 'win32:host');
-
-  // A stopped session whose status file outlives it: the wait after the stop ends, and the worktree goes.
-  rmSync(sessionsOf(f), { recursive: true, force: true });
-  finished(f, 'fin', { pidDomain: own });
-  let up = true;
-  const s = stopIo(t, f, { alive: () => up, during: () => { up = false; plantSession(f, f.wt('fin'), { pidDomain: own, jobId: undefined, kind: 'interactive' }); } });
-  const r = f.run(yesOf(f, s, 'fin'), s.over);
-  assert.match(r.out, /^worktree fin: session stopped, removed$/m, r.out);
+  assert.equal(held(pid), false);
+  assert.equal(held(process.pid), true);
+  writeFileSync(join(sessionsOf(f), 'bad.json'), '{');
+  const r = f.run(['show']);
+  assert.equal(r.code, 4, r.out);
+  assert.equal(r.lines.at(-1), 'RESULT: unavailable');
 });
