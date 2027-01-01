@@ -20,10 +20,20 @@ It is a pact tool, off by default. Turn it on by ticking it under Pact tools in
 Scriptorium, or by listing `athanor` in the `tools` key of
 `~/.pact/config.json`, then [install](install.md).
 
+<!-- toc -->
+
+- [What you need](#what-you-need)
+- [Use](#use)
+- [The reminder](#the-reminder)
+- [An athanor you already have](#an-athanor-you-already-have)
+- [Turning it off](#turning-it-off)
+
+<!-- /toc -->
+
 ## What you need
 
-- **Docker,** running. With it off, a session runs the tests on the machine and
-  says so.
+- **Docker,** running. With it off, a session is told how to start it, and runs at most
+  one test file on the machine.
 - **Athanor set up in the repo,** once per repo: an `athanor.json` at its root,
   or an `athanor` key in its `package.json`. Athanor's own guide says how:
   [Set up a repo](https://github.com/mephistopheles4/athanor#set-up-a-repo).
@@ -42,7 +52,7 @@ same way, and the output and exit codes are athanor's own:
 
 | Exit code | What it means | What a session does |
 | --- | --- | --- |
-| 125 | Athanor couldn't run the tests, or couldn't copy their outputs back | Runs them on the machine, and says so |
+| 125 | Athanor couldn't run the tests, or couldn't copy their outputs back | Does what athanor's message says |
 | 124 | The run took too long | Runs a smaller part, or raises `timeoutMinutes` in the repo's athanor settings |
 | 137 | The run needed more memory than its limit | Runs a smaller part, or raises `memory` there |
 
@@ -52,31 +62,56 @@ bare machine is the crash this prevents.
 ## The reminder
 
 A session can still forget. While the tool is on, a hook reads each shell call
-before it runs, in Claude Code, Codex and Antigravity. In a repo with athanor
-set up, it refuses a call that starts one of the repo's athanor commands, or
-`node --test` on files of the repo, and says how to run it through athanor. When one
-of those commands is an `sh -c`, that means each step in it that runs a script,
-and the last step unless it is a helper such as `echo`. It holds `npm test`,
-`npm run <script>` and the same calls through pnpm, yarn and `bun run` too, when a
-step of that script in the nearest `package.json` starts one of those commands.
-It says nothing about any other call.
+before it runs, in Claude Code, Codex and Antigravity. **It holds calls only in a repo
+with athanor settings.** In any other repo it says nothing, and tests run on the
+machine as before, whether Docker is up or not. Where athanor is set up, it refuses
+these, and says how to run them through athanor:
 
-- **Docker off:** the call goes ahead, with one line that says so.
-- **Not a test run, or athanor can't run it:** the session adds
-  ` # host-fallback: <why>` to the end of the command, and it goes ahead. Any
-  reason will do.
+- **One of the repo's athanor commands.** When one is an `sh -c`, that means each step
+  in it that runs a script, and the last step unless it is a helper such as `echo`.
+- **A test runner started straight:** `node --test`, vitest, jest, mocha,
+  `playwright test`, pytest, `bun test` or `deno test`, also through npx, `npm exec`,
+  pnpm, yarn, bunx, `bun x`, `uv run` or `python -m`.
+- **A `package.json` script that is or starts one of those,** called as `npm test`,
+  `npm run <script>`, or through pnpm, yarn or `bun run`. It reads the nearest
+  `package.json`.
+
+It says nothing about any other call, or one that only prints, such as
+`vitest --version`.
+
+**One test file** is a call that names exactly one test file that exists, to a runner or
+after a script: `npx vitest run src/a.test.ts`, `npm test -- src/a.test.ts`. Outside
+`node --test`, its path must hold `test` or `spec`. Several
+files, a folder, a glob, or a name filter with no file count as a whole suite. So does a
+file right after an option the hook doesn't know, as in `--skip src/a.test.ts`, which may
+run everything else: put the file first.
+
+- **Docker off, hanging or not installed:** it still refuses, and says how to start
+  or install Docker. A session that can't tells its lead or you, and leaves whole
+  suites to CI. One test file goes ahead with a
+  reason, as below. Nothing else does until Docker is back.
+- **How it says to start Docker:** on Windows, through Windows' own process service
+  (WMI), because a plain `docker desktop start` can tie Docker to the app that ran it,
+  and then Docker ends with that app. On macOS, `open -a Docker`. On Linux, `systemctl`.
+- **Not a test run, or something athanor's Linux container can't do:** with Docker
+  up, the session adds ` # host-fallback: <why>` to the end of the command, and it
+  goes ahead. Any reason will do.
 - **Anything wrong with the hook or the settings, or no athanor package:** it
   says nothing, and the call goes ahead.
 - **It doesn't look inside script files,** or follow a `package.json` script that
-  calls another. A test run started that way or by `bash -c` goes ahead, and so
-  does `node --test` on a file named from a folder the same command changed to.
+  calls another. A test run started that way or by `bash -c` goes ahead.
 - **It matches a command as the settings write it,** arguments included. The same
   script with fewer or other arguments goes ahead.
-- **A flag that names another package,** such as `npm test -w web`, lets the call
-  go ahead.
+- **A flag that names another package,** such as `npm test -w web`, lets a package
+  script go ahead. A runner started straight is held with or without one.
+- **It doesn't see a run started by a loop, `xargs` or `find -exec`,** behind a
+  wrapper such as `cross-env` or `c8`, or by a test runner that isn't in the list above, unless it is one of the repo's athanor commands.
+- **It trusts a script to pass a file on.** After `npm test -- <file>`, a script that
+  ignores the name runs everything.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
   in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
-  repo has the same command.
+  repo has the same command. After a `cd` in the same command, a test runner also
+  goes ahead when it names nothing, or a file as seen from the new folder.
 - **Codex** runs it only after you trust `pact-athanor` in `/hooks`.
 
 It adds one start of Node to each shell call, about a tenth of a second on

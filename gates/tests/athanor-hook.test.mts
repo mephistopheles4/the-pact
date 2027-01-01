@@ -1,6 +1,7 @@
-// PACT-497 C6 to C8: the athanor hook, called with each app's input beside a
-// stand-in `docker`. What it matches and what frees a call run in this process;
-// what an app reads back runs through run.mts, as the installed entries do.
+// PACT-497 C6 to C8, PACT-516 C1 to C5: the athanor hook, called with each app's
+// input beside a stand-in `docker` that answers or is down. What it matches and what
+// frees a call run in this process; what an app reads back runs through run.mts, as
+// the installed entries do.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -76,10 +77,11 @@ test("a call that starts one of the repo's test commands is held, any other is n
     'node tools/run.mjs fast', 'env -u NODE_OPTIONS node tools/run.mjs fast --list', 'mise x -- node tools/run.mjs fast', 'cd sub; node tools/run.mjs changed',
     'npm run lint', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
     'node --test tests/a.test.mjs', 'node --test tests', 'node --test "tests/*.mjs"', 'node --import ./x.mjs --test tests/a.test.mjs', 'timeout 60 node --test tests',
+    'node --test', 'node --test --test-name-pattern "a*"', 'node --test 2>&1 | tail -40', 'git status && node --test', 'node --test && cd sub',
   ];
   const free = [
     'git status', 'git add -A', 'test -f package.json', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
-    'node --test', 'node --test --test-name-pattern "a*"', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
+    'cd sub && node --test', 'pushd sub; node --test', 'Set-Location sub; node --test', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
     'node ~/.pact/tools/athanor.mjs run fast', 'node ~/.pact/tools/athanor.mjs run "--" node --test tests', 'echo "node tools/run.mjs fast"',
     'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
   ];
@@ -91,6 +93,8 @@ test("a call that starts one of the repo's test commands is held, any other is n
     assert.equal(hook(claude(message, dir, 'PowerShell')), null, 'a test command inside a commit message');
     assert.ok(refused(hook(claude('node tools/run.mjs fast # host-fallback:', dir))), 'a way out with no reason frees nothing');
     assert.ok(refused(hook(claude('npx vitest', join(dir, 'sub'), 'PowerShell'))), 'the settings are found from a folder below');
+    assert.ok(refused(hook(claude('node --test', join(dir, 'sub')))), 'a run that names nothing, from a folder below');
+    assert.equal(hook(claude('node --test', repo(t, {}))), null, 'a run that names nothing, in a repo with no settings');
     assert.equal(hook({ ...claude('npx vitest', dir), tool_name: 'Read' }), null);
     assert.equal(hook({ toolCall: { name: 'manage_task', args: { CommandLine: 'npx vitest', Cwd: dir } } }), null);
   });
@@ -134,7 +138,7 @@ test('a package.json script that starts an athanor command is held however it is
   ];
   const free = [
     'npm run list', 'npm run again', 'npm run none', 'npm run toString', 'npm run valueOf', 'npm run', 'npm', 'npm types', 'npm --prefix web test', 'npm test --prefix=web', 'npm test -w web', 'npm run test --workspaces', 'pnpm -r test',
-    'yarn t', 'bun test', 'echo npm test', 'npm test # host-fallback: athanor ends 125',
+    'yarn t', 'echo npm test', 'npm test # host-fallback: athanor ends 125',
   ];
   beside(docker(t, 'answers'), () => {
     for (const c of held) assert.ok(refused(hook(claude(c, dir))), c);
@@ -202,7 +206,7 @@ test('settings that are missing, broken, linked or too big hold nothing, and the
 });
 
 // C6, C7: what each app reads back.
-test('through run.mjs, each app gets a refusal with Docker answering, and one line and no refusal with it missing, failing or hanging', t => {
+test('through run.mjs, each app gets a refusal: how to use athanor with Docker answering, and how to get Docker back with it missing, failing or hanging', t => {
   const dir = repo(t);
   const run = (input, env) => {
     const r = spawnSync(process.execPath, [RUN, '--athanor'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, timeout: 60_000 });
@@ -212,13 +216,102 @@ test('through run.mjs, each app gets a refusal with Docker answering, and one li
   const up = docker(t, 'answers');
   const said = run(claude('npx vitest', dir), up).hookSpecificOutput;
   assert.deepEqual({ ...said, permissionDecisionReason: '' }, { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: '' });
-  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', '# host-fallback: <why']) assert.ok(said.permissionDecisionReason.includes(part), part);
+  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', 'NEXT: ', '# host-fallback: <why', "isn't a test run", "athanor's Linux container can't do", 'not for a whole suite']) assert.ok(said.permissionDecisionReason.includes(part), part);
   assert.deepEqual(run(agy('npx vitest', dir), up), { decision: 'deny', reason: said.permissionDecisionReason });
   for (const input of [claude('git status', dir), agy('git status', dir), claude('npx vitest', repo(t, { 'athanor.json': '{' })), 'not json', 'null', '']) assert.equal(run(input, up), null, JSON.stringify(input));
-  const line = "athanor: Docker isn't answering here, so this test run goes ahead on the machine itself.";
+  const starts = { win32: "Win32_Process -MethodName Create -Arguments @{CommandLine='docker desktop start'}", darwin: 'open -a Docker', linux: 'systemctl --user start docker-desktop' };
+  const mine = starts[process.platform as keyof typeof starts];
   for (const does of ['missing', 'fails', 'hangs'] as const) {
     const env = docker(t, does);
-    assert.deepEqual(run(claude('npx vitest', dir), env), { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: line } }, does);
-    if (does === 'missing') assert.deepEqual(run(agy('npx vitest', dir), env), { decision: 'allow', reason: line });
+    const { permissionDecision, permissionDecisionReason: reason } = run(claude('npx vitest', dir), env).hookSpecificOutput;
+    assert.equal(permissionDecision, 'deny', does);
+    for (const part of ['NEXT: ', 'tell your lead or the owner', 'Leave whole suites to CI', 'say so in your report', '# host-fallback: <why']) assert.ok(reason.includes(part), `${does}: ${part}`);
+    for (const start of Object.values(starts)) assert.equal(reason.includes(start), does !== 'missing' && start === mine, `${does}: ${start}`);
+    assert.equal(reason.includes('untick athanor'), does === 'missing', does);
+    if (does !== 'hangs') assert.deepEqual(run(agy('npx vitest', dir), env), { decision: 'deny', reason });
   }
+});
+
+// PACT-516 C2, C3.
+test('with Docker down a reason frees one test file and nothing more; with it up, any held call', t => {
+  const commands = { ...COMMANDS, only: ['node', '--test', 'tests/only.test.mjs'] };
+  const dir = repo(t, { 'athanor.json': JSON.stringify({ commands }), 'tests/b.test.mjs': '', 'tests/only.test.mjs': '', 'package.json': JSON.stringify({ scripts: { test: 'node tools/run.mjs fast' } }) });
+  const one = ['node --test tests/a.test.mjs', 'node --import ./x.mjs --test --test-name-pattern "a b" tests/a.test.mjs', 'cd . && node --test tests/a.test.mjs',
+    'node --test tests/a.test.mjs 2>&1 | tail -40', 'node --test tests/a.test.mjs > out.txt', 'node --test tests/a.test.mjs 2>/dev/null', 'node --test tests/only.test.mjs',
+  ];
+  const more = [
+    'node tools/run.mjs fast', 'npx vitest', 'npm test', 'node --test tests', 'node --test "tests/*.mjs"', 'node --test tests/a.test.mjs tests/b.test.mjs', 'node --test tests/a.test.mjs tests/none.mjs',
+    'node --test tests/a.test.mjs tests/b.test.mjs > out.txt',
+    'node --test tests/a.test.mjs && node --test tests/b.test.mjs', 'node --test tests/a.test.mjs; npx vitest', 'node --test', 'node --test tests/a.test.mjs; node --test',
+  ];
+  const why = ' # host-fallback: runs only on Windows';
+  for (const does of ['answers', 'fails', 'missing'] as const) {
+    beside(docker(t, does), () => {
+      for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `${does}, no reason: ${c}`);
+      for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `${does}: ${c}`);
+      for (const c of more) assert.equal(refused(hook(claude(c + why, dir))), does !== 'answers', `${does}: ${c}`);
+      assert.equal(hook(claude('git status', dir)), null);
+    });
+  }
+});
+
+// PACT-516, the lead's second round: one made-up repo for each shape of test command. Whole suites are held with any
+// runner; one test file, named to the runner or after the script, is freed by a reason with Docker down.
+test('a whole suite and one test file are told apart with any common test runner, and after a package.json script', t => {
+  const tree = { 'src/a.test.ts': '', 'src/b.test.ts': '', 'src/data.json': '', 'tests/test_a.py': '', 'e2e/a.spec.ts': '' };
+  const shape = (commands: any, scripts: any) => repo(t, { ...tree, 'athanor.json': JSON.stringify({ commands }), 'package.json': JSON.stringify({ scripts }) });
+  // Forward slashes, since Bash drops an unquoted backslash.
+  const slashed = (path: string) => path.replaceAll('\\', '/');
+  const outside = slashed(repo(t, { 'a.test.ts': '' }));
+  const shapes: { dir: string, one: string[], more: string[], free: string[] }[] = [{
+    // A script that starts the runner.
+    dir: shape({ test: ['pnpm', 'test'], lint: ['pnpm', 'lint'] }, { test: 'vitest run', lint: 'oxlint', watch: 'vitest', two: 'vitest run && playwright test', dir: 'vitest run src' }),
+    one: [
+      'pnpm test src/a.test.ts', 'pnpm test -- src/a.test.ts', 'pnpm test src/a.test.ts 2>&1 | tail -40', 'npx vitest run src/a.test.ts', 'pnpm vitest run src/a.test.ts -t "a name"',
+      'pnpm exec vitest run --reporter verbose src/a.test.ts', 'npx vitest run src/a.test.ts:12', 'pnpm run watch src/a.test.ts',
+      'npx vitest run --exclude e2e src/a.test.ts', 'npx vitest run --coverage src/a.test.ts', 'npx vitest run src/a.test.ts --unknown value',
+    ],
+    more: [
+      'pnpm test', 'pnpm lint', 'npx vitest run', 'npx vitest', 'pnpm vitest run', 'pnpm exec vitest run', 'yarn vitest run', 'bunx vitest run', 'npm exec -- vitest run', 'pnpm --filter web vitest run',
+      './node_modules/.bin/vitest run', 'pnpm watch', 'pnpm test src', 'pnpm test src/a.test.ts src/b.test.ts', 'pnpm test scoring', 'npx vitest run scoring', 'npx vitest run -t "a name"',
+      'npx vitest run "src/*.test.ts"', 'npx vitest related src/a.test.ts', 'pnpm run two src/a.test.ts', 'pnpm run dir src/a.test.ts', 'pnpm test src/data.json', 'npx vitest run src/a.test.ts && npx vitest run src/b.test.ts',
+      'npx vitest run src/missing.test.ts', 'npx vitest run --exclude src/a.test.ts', 'npx vitest run --config src/a.test.ts', 'npx vitest run --unknown src/a.test.ts', 'pnpm test --exclude src/a.test.ts',
+      'bun x vitest run', 'npx vitest run /nowhere-here/',
+    ],
+    free: ['npx vitest --version', 'npx vitest list', 'pnpm vite build', 'pnpm add vitest', 'pnpm install', 'cd src && npx vitest run', 'grep -r vitest src', 'npx playwright install',
+      'npx vitest -v', 'npm exec --package vitest -- tsc', 'cd src && npx vitest run a.test.ts', `npx vitest run ${outside}/a.test.ts`],
+  }, {
+    // A script that starts a file of the repo, which starts the runner.
+    dir: shape({ test: ['npm', 'test'] }, { test: 'node scripts/test.mjs' }),
+    one: ['npm test -- src/a.test.ts', 'npm test src/a.test.ts', 'npm test -- --reporter verbose src/a.test.ts'],
+    more: ['npm test', 'npm test -- src', 'npm test -- src/a.test.ts src/b.test.ts', 'npm test -- scoring', 'npm test -- --unknown src/a.test.ts', 'npm test -- "src/*.test.ts"', 'npx vitest run'],
+    free: ['npm run none', 'npm install', 'npm exec -- tsc'],
+  }, {
+    // No package.json script: the other runners, straight.
+    dir: shape({ py: ['uv', 'run', 'pytest'] }, {}),
+    one: [
+      'pytest tests/test_a.py', 'python -m pytest -q tests/test_a.py::test_b', 'uv run pytest -k name tests/test_a.py', 'npx jest src/a.test.ts', 'npx mocha -r ts-node/register src/a.test.ts',
+      'npx playwright test e2e/a.spec.ts:12 --project chromium', 'bun test src/a.test.ts', 'deno test -A src/a.test.ts',
+      'pytest --deselect tests/test_a.py::test_b tests/test_a.py', 'uv run --with pytest-cov pytest tests/test_a.py',
+    ],
+    more: ['pytest', 'pytest -k name', 'python3 -m pytest tests', 'uv run pytest', 'npx jest', 'npx jest --findRelatedTests src/a.test.ts', 'npx mocha', 'npx playwright test', 'yarn playwright test', 'bun test', 'deno test',
+      'pytest --ignore tests/test_a.py', 'pytest --deselect tests/test_a.py::test_b', 'pytest --unknown tests/test_a.py::test_b', 'npx jest --testPathIgnorePatterns none src/a.test.ts', 'python -u -m pytest',
+    ],
+    free: ['pytest --version', 'pytest --collect-only', 'python -m http.server', 'bun run build', 'deno run a.ts', 'npx playwright show-report', 'uv sync', 'npx jest --listTests',
+      'npx jest -v', 'npx jest --init', 'npx mocha -V', 'npx mocha init .', 'pytest -V', 'pytest --markers', 'deno test --no-run', 'uv run --with pytest ruff check'],
+  }];
+  const why = ' # host-fallback: runs only on Windows';
+  beside(docker(t, 'missing'), () => {
+    for (const { dir, one, more, free } of shapes) {
+      for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `no reason: ${c}`);
+      for (const c of free) assert.equal(hook(claude(c, dir)), null, c);
+      for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `with a reason: ${c}`);
+      for (const c of more) assert.ok(refused(hook(claude(c + why, dir))), `with a reason: ${c}`);
+    }
+    // A script's file is looked up from its package.json's folder, wherever the call starts.
+    assert.equal(hook(claude('npm test -- src/a.test.ts' + why, join(shapes[1].dir, 'src'))), null);
+    if (WIN) assert.ok(refused(hook(claude(`npx vitest run ${slashed(shapes[0].dir).replace(/^(\w):/, '/$1')}/src`, shapes[0].dir))), 'a Git Bash path');
+    const none = repo(t, { ...tree, 'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }) });
+    for (const c of ['npm test', 'npx vitest run', 'pytest', 'node --test']) assert.equal(hook(claude(c, none)), null, `no athanor settings: ${c}`);
+  });
 });

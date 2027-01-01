@@ -53,11 +53,11 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   [`gates/tests/fixtures/linux/`](../../gates/tests/fixtures/linux/) and runs
   `full` on Node 24. CI's `gate-node26` runs the dry run and `full` on
   Node 26, on Linux; it is not one of the three jobs Test evidence names.
-- **`changed` runs through athanor.** The hook refuses a host run
-  while athanor works, because host runs slow the owner's machine and CI's three
+- **`changed` runs through athanor.** The hook refuses a host run,
+  because host runs slow the owner's machine and CI's three
   jobs cover all three platforms. Run it as `athanor run changed`
-  ([Athanor](#athanor)). When athanor can't run, `fast` with the fallback
-  covers building.
+  ([Athanor](#athanor)). When athanor can't run, CI
+  runs the suite.
 - **Test evidence is CI's three jobs passing on the reviewed head:** `gate` on
   Linux, `gate-macos` on macOS and `gate-windows` on Windows, each running
   `full`. CI runs
@@ -123,8 +123,7 @@ runs only, never a host run of `gates/tests/run.mjs`.
   `base`, which `changed` needs. An older copy stops with exit 125, saying
   `commands.changed` must be an array of strings or, before `4121c28`, asking for an `athanor` key in
   `package.json`: never add one, and ask the owner to update athanor,
-  since an install is the owner's. Run `fast` or `full` on the host when athanor can't run:
-  no Docker, or an older copy.
+  since an install is the owner's. While athanor can't run, with Docker down or an older copy, leave the suite to CI.
 - **It passes when athanor exits 0 and the runner's result line ends in
   `pass`.** athanor prints one line of its own after the runner's result
   line, so the result line is the last but one.
@@ -170,20 +169,21 @@ has none of its own.
 - **What it refuses here:** a run on the host of a command in
   [`athanor.json`](../../athanor.json), which is `fast`, `full` or `changed`,
   with any flags after it, and a `node --test` that names a file, a folder or a
-  glob in the repo. `node gates/tests/run.mjs changed --list` is refused too:
+  glob in the repo, or names nothing. `node gates/tests/run.mjs changed --list` is refused too:
   use `athanor run changed "--" --list`.
 - **What gets past it:** it matches a command as `athanor.json` writes it, so
   another spelling of the path, or a flag before the tier, goes ahead. So does a
   run inside a script or `bash -c`.
 - **Without it,** where the box isn't ticked, in CI and in cloud sessions,
   nothing reminds you. The commands above hold all the same.
-- **The fallback:** ` # host-fallback: <why>` at the end of the command, or
-  `--host-fallback='<reason>'` on `fast` and `full`, which the runner also prints
-  and `--record` keeps. Never use it on `changed`: run
-  `fast` instead. Use it when athanor can't run: no Docker, a copy older than
-  0.2.0, or a run that ends 125. Give a short reason in your own plain
+- **With Docker down** it still refuses, and says how to start Docker. Never run
+  `fast`, `full` or `changed` on the host instead: CI runs the suite.
+- **The fallback:** ` # host-fallback: <why>` at the end of the command, for one
+  test file that can't run in the container, such as a Windows-only one. With
+  Docker down it frees one test file and nothing more. Give a short reason in your own plain
   words, with no path, token or pasted error text, and say in your report that
-  you used it.
+  you used it. The runner also takes `--host-fallback='<reason>'` on `fast` and
+  `full`, which it prints and `--record` keeps, but no rule here calls for it.
 - **The runner checks the reason in its flag.** Quote it, in either shell:
   unquoted, PowerShell splits it into separate arguments and the runner
   refuses them. It takes at most 80

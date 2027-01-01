@@ -9,7 +9,7 @@ Local runs of the gate's tests go through athanor by default (#369): `athanor ru
 
 ## What stays on the host
 
-Only a run athanor can't do: no Docker, a copy older than 0.2.0, which the owner updates, or a run that ends 125. It is then `fast` or `full`, with a reason given ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)).
+One test file, with a reason given ([ADR 0104](0104-a-hook-holds-local-gate-runs-to-athanor.md)). When athanor can't run, CI runs the suite ([ADR 0245](0245-with-docker-down-no-whole-suite-runs-on-the-machine.md)).
 
 Test evidence is CI's three jobs ([ADR 0170](0170-test-evidence-and-installs-rely-on-three-ci-jobs.md)), and nothing from athanor is posted.
 
@@ -18,3 +18,4 @@ Test evidence is CI's three jobs ([ADR 0170](0170-test-evidence-and-installs-rel
 - **2026-10-23.** #369, by the owner in chat.
 - **2026-12-23.** PACT-406: `changed` runs through athanor too, and no run on the host is due before an install. The page said otherwise.
 - **2026-12-27.** PACT-497: a run that ends 124 or 137 is run smaller or given more time or memory, and no longer goes to the host.
+- **2027-01-01.** PACT-516: `fast` and `full` no longer run on the host either.
