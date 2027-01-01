@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0](https://github.com/mephistopheles4/the-pact/compare/v1.4.0...v1.5.0) (2026-12-31)
+
+
+### Features
+
+* **PACT-513:** Article is the fourth playbook, and a playbook may hold notes ([#1154](https://github.com/mephistopheles4/the-pact/issues/1154)) ([65a4dfe](https://github.com/mephistopheles4/the-pact/commit/65a4dfec8d10b129397075a6453831e6d7227ec8))
+* **PACT-515:** the note before a compaction asks the summary to keep only live work ([#1156](https://github.com/mephistopheles4/the-pact/issues/1156)) ([e8e2a7a](https://github.com/mephistopheles4/the-pact/commit/e8e2a7a2fa62f969ded3140dd479962acfd71931))
+
+
+### Bug Fixes
+
+* **PACT-510:** the Social Media Post playbook names the skill social ([#1150](https://github.com/mephistopheles4/the-pact/issues/1150)) ([a497488](https://github.com/mephistopheles4/the-pact/commit/a4974886bfe55b6ed0a13ffbe4e191a1bb715bf9))
+* **PACT-511:** the poster's scan compares values whatever their line ends ([#1152](https://github.com/mephistopheles4/the-pact/issues/1152)) ([6123336](https://github.com/mephistopheles4/the-pact/commit/6123336f5bb7b980810254b3b6a9b39785341ae7))
+
 ## [1.4.0](https://github.com/mephistopheles4/the-pact/compare/v1.3.0...v1.4.0) (2026-12-28)
 
 
