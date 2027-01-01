@@ -116,15 +116,20 @@ test('C5: a staged commit\'s install, its tree unchanged, starts no git process 
 test('a script is converted once for all installs, a changed one again and as it is now, and one that can\'t be refuses each time', async t => {
   const hook = ['pact', 'hooks', 'compact-handoff.mts'];
   const adding = line => makeRepo(t, root => writeFileSync(join(root, ...hook), `${readFileSync(join(root, ...hook), 'utf8')}\n${line}\n`));
-  passed(await installInProcess(sharedRepo(), home(t)));
+  const placed = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
+  const [one, two] = [home(t), home(t)];
+  passed(await applyBoundInProcess(sharedRepo(), one));
   const first = inProcessStrips();
   assert.ok(first > 0, 'the control: the first install converts');
-  passed(await installInProcess(sharedRepo(), home(t)));
+  const copy = readFileSync(placed(one), 'utf8');
+  writeFileSync(placed(one), '// changed in its home\n');
+  passed(await applyBoundInProcess(sharedRepo(), two));
   assert.equal(inProcessStrips(), first);
+  assert.equal(readFileSync(placed(two), 'utf8'), copy, 'the first home\'s edit stays there');
   const h = home(t);
   passed(await applyBoundInProcess(adding('export const planted = (a: string) => a;'), h));
   assert.equal(inProcessStrips(), first + 1, 'the one script that changed');
-  assert.match(readFileSync(join(h, '.pact', 'hooks', 'compact-handoff.mjs'), 'utf8'), /^export const planted = \(a {8}\) => a;$/m);
+  assert.match(readFileSync(placed(h), 'utf8'), /^export const planted = \(a {8}\) => a;$/m);
   const bad = adding('enum Planted { A }');
   for (const n of [2, 3]) {
     refused(await installInProcess(bad, home(t)), /^REFUSED: the types in the commit's pact\/hooks\/compact-handoff\.mts could not be taken out\./m);
