@@ -143,12 +143,14 @@ function plainWords(words: string[], isValued: (w: string) => boolean): string[]
 }
 
 const isGlob = (w: string) => /[*?{]/.test(w);
-const isInside = (w: string, { cwd, root }: Place) => {
-  const rel = relative(root, resolve(cwd, w));
+// Git Bash writes `C:/` as `/c/`.
+const pathOf = (w: string, { cwd }: Place) => resolve(cwd, process.platform === 'win32' ? w.replace(/^\/([a-z])(?=\/)/i, '$1:') : w);
+const isInside = (w: string, at: Place) => {
+  const rel = relative(at.root, pathOf(w, at));
   return rel !== '..' && !/^\.\.[\\/]/.test(rel) && !isAbsolute(rel);
 };
-const isThere = (w: string, at: Place) => isInside(w, at) && (isGlob(w) || existsSync(resolve(at.cwd, w)));
-const isOneFile = (named: string[], at: Place) => named.length === 1 && !isGlob(named[0]) && isThere(named[0], at) && statSync(resolve(at.cwd, named[0])).isFile();
+const isThere = (w: string, at: Place) => isInside(w, at) && (isGlob(w) || existsSync(pathOf(w, at)));
+const isOneFile = (named: string[], at: Place) => named.length === 1 && !isGlob(named[0]) && isThere(named[0], at) && statSync(pathOf(named[0], at)).isFile();
 
 /**
  * Node's own `--test`, before any script, with a file, folder or glob inside the repo, or with none named, which runs
@@ -165,18 +167,20 @@ function nodeTest(words: string[], at: Place): Held | null {
   return isOneFile(named, at) ? 'file' : 'more';
 }
 
-// The test runners held when a call starts one: the word each needs first, if any, and its short options that take a
-// value. A runner that isn't here is held only as one of the repo's athanor commands.
-const RUNNERS: Record<string, { verb?: string, short: string }> = {
-  vitest: { short: 'crt' },
-  jest: { short: 'ctw' },
-  mocha: { short: 'fgjRrstu' },
+// The test runners held when a call starts one: the word each needs first, if any, its short options that take a value,
+// and its own options that run nothing. A runner that isn't here is held only as one of the repo's athanor commands.
+const RUNNERS: Record<string, { verb?: string, short: string, idle?: RegExp }> = {
+  vitest: { short: 'crt', idle: /^-v$/ },
+  jest: { short: 'ctw', idle: /^(?:-v|--init)$/ },
+  mocha: { short: 'fgjRrstu', idle: /^-V$/ },
   playwright: { verb: 'test', short: 'cgj' },
-  pytest: { short: 'ckmnopW' },
+  pytest: { short: 'ckmnopW', idle: /^(?:-V|--fixtures|--markers)$/ },
   bun: { verb: 'test', short: 'rt' },
-  deno: { verb: 'test', short: 'cL' },
+  deno: { verb: 'test', short: 'cL', idle: /^--no-run$/ },
 };
-const LONG_VALUED = /^--(?:config|coverageDirectory|cov-config|cov-report|dir|env|environment|fgrep|filter|grep|grep-invert|import|junitxml|mode|output|outputFile|pool|preload|projects?|reporters?|require|root|rootDir|rootdir|shard|tb|test-name-pattern|testNamePattern)$/;
+// Options that take one value, and options that take none. What follows any other long option is unclear.
+const LONG_VALUED = /^--(?:browser|config|coverage\.[\w.]+|coverageDirectory|cov|cov-config|cov-report|deselect|dir|env|environment|exclude|fgrep|filter|grep|grep-invert|ignore|import|junitxml|log-cli-level|maxfail|maxWorkers|mode|output|outputFile|pool|preload|project|reporter|require|retries|root|rootDir|rootdir|shard|tb|test-name-pattern|testNamePattern|testTimeout|timeout|trace|tsconfig|workers)$/;
+const BARE = /^--(?:$|allow-|no-|(?:ci|colors?|coverage|detectOpenHandles|exit|ff|forceExit|globals|headed|lf|parallel|passWithNoTests|quiet|recursive|run|runInBand|runTestsByPath|strict-markers|ui|updateSnapshot|verbose|watch|watchAll)$)/;
 // Options that only print something.
 const PRINTS = /^(?:-h|--(?:help|version|list|listTests|collect-only|co|showConfig|clearCache))$/;
 
@@ -188,8 +192,9 @@ const LAUNCHERS: Record<string, { words: RegExp, needed: boolean }> = {
   pnpm: { words: /^(?:exec|dlx|run)$/, needed: false },
   yarn: { words: /^(?:exec|dlx|run)$/, needed: false },
   uv: { words: /^run$/, needed: true },
-  poetry: { words: /^run$/, needed: true },
 };
+// A launcher's options that take the next word: another package or folder, or a package to add.
+const LAUNCHER_VALUED = /^(?:-[CFp]|--(?:cwd|dir|directory|env-file|extra|filter|group|package|prefix|project|python|with(?:-editable|-requirements)?))$/;
 const baseName = (w = '') => w.replace(/^.*\//, '').replace(/(?<=.)@.*$/, '').replace(/\.(?:cmd|exe|ps1)$/i, '').toLowerCase();
 
 /** The words from a test runner on, past what launches it; null when the call starts none. */
@@ -198,13 +203,13 @@ function runnerWords(words: string[]): string[] | null {
     const name = baseName(rest[0]);
     const plain = rest.findIndex((w, i) => i > 0 && !w.startsWith('-'));
     if (Object.hasOwn(RUNNERS, name) && (RUNNERS[name].verb === undefined || rest[plain] === RUNNERS[name].verb)) return [name, ...rest.slice(1)];
-    if (/^python[\d.]*$|^py$/.test(name) && rest[1] === '-m') rest = rest.slice(2);
+    const module = rest.indexOf('-m');
+    if (/^python[\d.]*$|^py$/.test(name) && module > 0 && rest.slice(1, module).every(w => w.startsWith('-'))) rest = rest.slice(module + 1);
     else if (Object.hasOwn(LAUNCHERS, name)) {
       let i = 1;
       let launched = !LAUNCHERS[name].needed;
-      // A flag that names another package may take the next word with it.
       for (; i < rest.length && (rest[i].startsWith('-') || (!launched || i === plain) && LAUNCHERS[name].words.test(rest[i])); i++) {
-        if (/^(?:-[CF]|--(?:cwd|dir|filter|prefix))$/.test(rest[i])) i++;
+        if (LAUNCHER_VALUED.test(rest[i])) i++;
         else if (!rest[i].startsWith('-')) launched = true;
       }
       if (!launched) return null;
@@ -217,26 +222,48 @@ function runnerWords(words: string[]): string[] | null {
 /** One of the test runners above, started whole or on something in the repo; null for any other call. */
 function runnerTest(words: string[], at: Place): Held | null {
   const [name, ...rest] = runnerWords(words) ?? [];
-  if (name === undefined || rest.some(w => PRINTS.test(w))) return null;
-  const { verb, short } = RUNNERS[name];
-  const named = plainWords(rest, w => LONG_VALUED.test(w) || (/^-[A-Za-z]$/.test(w) && short.includes(w[1])));
+  if (name === undefined) return null;
+  const { verb, short, idle } = RUNNERS[name];
+  if (rest.some(w => PRINTS.test(w) || idle?.test(w))) return null;
+  const named = argWords(rest, short, at);
+  if (named === null) return 'more';
   if (verb !== undefined) named.shift();
+  if (name === 'mocha' && named[0] === 'init') return null;
   if (name === 'vitest') {
     if (/^(?:init|list)$/.test(named[0])) return null;
     if (named[0] === 'related') return 'more';
     if (/^(?:bench|dev|run|watch)$/.test(named[0])) named.shift();
   }
-  if (rest.includes('--findRelatedTests')) return 'more';
   return namedTests(named, at);
+}
+
+/** The word without the place inside the file it may name, as in `a.spec.ts:12` or `test_a.py::test_b`. */
+const fileOf = (w: string) => w.replace(/::.*$|(?::\d+){1,2}$/, '');
+
+/**
+ * The plain words among a runner's or a script's arguments; null when it isn't clear what the call runs, because
+ * something in the repo follows an option this hook doesn't know: `--skip a.test.ts` may run all but that file.
+ */
+function argWords(words: string[], short: string, at: Place): string[] | null {
+  for (let i = 0; i < words.length; i++) {
+    if (!/^--[^=]+$/.test(words[i]) || LONG_VALUED.test(words[i]) || BARE.test(words[i])) continue;
+    // Such an option may take every word up to the next one.
+    let end = i + 1;
+    while (end < words.length && !words[end].startsWith('-')) end++;
+    if (words.slice(i + 1, end).some(w => isThere(fileOf(w), at))) return null;
+    words = [...words.slice(0, i), ...words.slice(end)];
+    i--;
+  }
+  return plainWords(words, w => LONG_VALUED.test(w) || (/^-[A-Za-z]$/.test(w) && short.includes(w[1])));
 }
 
 /** What a runner's or a script's arguments come to. A word that is no file in the repo is a name filter, which can match many. */
 function namedTests(words: string[], at: Place): Held | null {
-  // A number is an option's value. A place inside a file, as in `a.spec.ts:12` or `test_a.py::test_b`, is that file.
-  const named = words.filter(w => !/^\d+$/.test(w)).map(w => w.replace(/::.*$|(?::\d+){1,2}$/, ''));
+  // A number is an option's value.
+  const named = words.filter(w => !/^\d+$/.test(w)).map(fileOf);
   if (at.moved && !named.some(w => isThere(w, at))) return null;
-  if (named.length > 0 && named.every(w => !isInside(w, at))) return null;
-  return isOneFile(named, at) && /test|spec/i.test(relative(at.root, resolve(at.cwd, named[0]))) ? 'file' : 'more';
+  if (named.length > 0 && named.every(w => !isInside(w, at) && existsSync(pathOf(w, at)))) return null;
+  return isOneFile(named, at) && /test|spec/i.test(relative(at.root, pathOf(named[0], at))) ? 'file' : 'more';
 }
 
 /** The shell command, its folder and whether Antigravity asks; null for a call this hook doesn't read. */
@@ -282,7 +309,10 @@ export function hook(input: any): { out: any } | null {
     // The call's arguments go to the last step alone.
     const last = steps.at(-1) ?? [];
     if (steps.slice(0, -1).some(holds)) return 'more';
-    return testRun([...last, ...run.args], at) ?? namedTests(plainWords(run.args, w => LONG_VALUED.test(w)), at) ?? 'more';
+    const asRunner = testRun([...last, ...run.args], at);
+    if (asRunner !== null) return asRunner;
+    const named = argWords(run.args, '', at);
+    return named === null ? 'more' : namedTests(named, at) ?? 'more';
   };
   // On Windows a call may be either shell's, since Codex names both Bash: read as both there.
   const readings = (call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true])

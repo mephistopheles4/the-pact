@@ -71,7 +71,7 @@ these, and says how to run them through athanor:
   in it that runs a script, and the last step unless it is a helper such as `echo`.
 - **A test runner started straight:** `node --test`, vitest, jest, mocha,
   `playwright test`, pytest, `bun test` or `deno test`, also through npx, `npm exec`,
-  pnpm, yarn, bunx, `uv run`, `poetry run` or `python -m`.
+  pnpm, yarn, bunx, `bun x`, `uv run` or `python -m`.
 - **A `package.json` script that is or starts one of those,** called as `npm test`,
   `npm run <script>`, or through pnpm, yarn or `bun run`. It reads the nearest
   `package.json`.
@@ -82,7 +82,9 @@ It says nothing about any other call, or one that only prints, such as
 **One test file** is a call that names exactly one test file that exists, to a runner or
 after a script: `npx vitest run src/a.test.ts`, `npm test -- src/a.test.ts`. Outside
 `node --test`, its path must hold `test` or `spec`. Several
-files, a folder, a glob, or a name filter with no file count as a whole suite.
+files, a folder, a glob, or a name filter with no file count as a whole suite. So does a
+file right after an option the hook doesn't know, as in `--skip src/a.test.ts`, which may
+run everything else: put the file first.
 
 - **Docker off, hanging or not installed:** it still refuses, and says how to start
   or install Docker. A session that can't tells its lead or you, and leaves whole
@@ -100,10 +102,10 @@ files, a folder, a glob, or a name filter with no file count as a whole suite.
   calls another. A test run started that way or by `bash -c` goes ahead.
 - **It matches a command as the settings write it,** arguments included. The same
   script with fewer or other arguments goes ahead.
-- **A flag that names another package,** such as `npm test -w web`, lets the call
-  go ahead.
-- **It doesn't see a run started by a loop, `xargs` or `find -exec`,** or by a test
-  runner that isn't in the list above, unless it is one of the repo's athanor commands.
+- **A flag that names another package,** such as `npm test -w web`, lets a package
+  script go ahead. A runner started straight is held with or without one.
+- **It doesn't see a run started by a loop, `xargs` or `find -exec`,** behind a
+  wrapper such as `cross-env` or `c8`, or by a test runner that isn't in the list above, unless it is one of the repo's athanor commands.
 - **It trusts a script to pass a file on.** After `npm test -- <file>`, a script that
   ignores the name runs everything.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts

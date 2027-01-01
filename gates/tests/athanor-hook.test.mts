@@ -260,24 +260,29 @@ test('with Docker down a reason frees one test file and nothing more; with it up
 test('a whole suite and one test file are told apart with any common test runner, and after a package.json script', t => {
   const tree = { 'src/a.test.ts': '', 'src/b.test.ts': '', 'src/data.json': '', 'tests/test_a.py': '', 'e2e/a.spec.ts': '' };
   const shape = (commands: any, scripts: any) => repo(t, { ...tree, 'athanor.json': JSON.stringify({ commands }), 'package.json': JSON.stringify({ scripts }) });
+  const outside = repo(t, { 'a.test.ts': '' });
   const shapes: { dir: string, one: string[], more: string[], free: string[] }[] = [{
     // A script that starts the runner.
     dir: shape({ test: ['pnpm', 'test'], lint: ['pnpm', 'lint'] }, { test: 'vitest run', lint: 'oxlint', watch: 'vitest', two: 'vitest run && playwright test', dir: 'vitest run src' }),
     one: [
       'pnpm test src/a.test.ts', 'pnpm test -- src/a.test.ts', 'pnpm test src/a.test.ts 2>&1 | tail -40', 'npx vitest run src/a.test.ts', 'pnpm vitest run src/a.test.ts -t "a name"',
       'pnpm exec vitest run --reporter verbose src/a.test.ts', 'npx vitest run src/a.test.ts:12', 'pnpm run watch src/a.test.ts',
+      'npx vitest run --exclude e2e src/a.test.ts', 'npx vitest run --coverage src/a.test.ts', 'npx vitest run src/a.test.ts --unknown value',
     ],
     more: [
       'pnpm test', 'pnpm lint', 'npx vitest run', 'npx vitest', 'pnpm vitest run', 'pnpm exec vitest run', 'yarn vitest run', 'bunx vitest run', 'npm exec -- vitest run', 'pnpm --filter web vitest run',
       './node_modules/.bin/vitest run', 'pnpm watch', 'pnpm test src', 'pnpm test src/a.test.ts src/b.test.ts', 'pnpm test scoring', 'npx vitest run scoring', 'npx vitest run -t "a name"',
       'npx vitest run "src/*.test.ts"', 'npx vitest related src/a.test.ts', 'pnpm run two src/a.test.ts', 'pnpm run dir src/a.test.ts', 'pnpm test src/data.json', 'npx vitest run src/a.test.ts && npx vitest run src/b.test.ts',
+      'npx vitest run src/missing.test.ts', 'npx vitest run --exclude src/a.test.ts', 'npx vitest run --config src/a.test.ts', 'npx vitest run --unknown src/a.test.ts', 'pnpm test --exclude src/a.test.ts',
+      'bun x vitest run', 'npx vitest run /nowhere-here/',
     ],
-    free: ['npx vitest --version', 'npx vitest list', 'pnpm vite build', 'pnpm add vitest', 'pnpm install', 'cd src && npx vitest run', 'grep -r vitest src', 'npx playwright install'],
+    free: ['npx vitest --version', 'npx vitest list', 'pnpm vite build', 'pnpm add vitest', 'pnpm install', 'cd src && npx vitest run', 'grep -r vitest src', 'npx playwright install',
+      'npx vitest -v', 'npm exec --package vitest -- tsc', 'cd src && npx vitest run a.test.ts', `npx vitest run ${join(outside, 'a.test.ts')}`],
   }, {
     // A script that starts a file of the repo, which starts the runner.
     dir: shape({ test: ['npm', 'test'] }, { test: 'node scripts/test.mjs' }),
     one: ['npm test -- src/a.test.ts', 'npm test src/a.test.ts', 'npm test -- --reporter verbose src/a.test.ts'],
-    more: ['npm test', 'npm test -- src', 'npm test -- src/a.test.ts src/b.test.ts', 'npm test -- scoring', 'npm test -- "src/*.test.ts"', 'npx vitest run'],
+    more: ['npm test', 'npm test -- src', 'npm test -- src/a.test.ts src/b.test.ts', 'npm test -- scoring', 'npm test -- --unknown src/a.test.ts', 'npm test -- "src/*.test.ts"', 'npx vitest run'],
     free: ['npm run none', 'npm install', 'npm exec -- tsc'],
   }, {
     // No package.json script: the other runners, straight.
@@ -285,21 +290,26 @@ test('a whole suite and one test file are told apart with any common test runner
     one: [
       'pytest tests/test_a.py', 'python -m pytest -q tests/test_a.py::test_b', 'uv run pytest -k name tests/test_a.py', 'npx jest src/a.test.ts', 'npx mocha -r ts-node/register src/a.test.ts',
       'npx playwright test e2e/a.spec.ts:12 --project chromium', 'bun test src/a.test.ts', 'deno test -A src/a.test.ts',
+      'pytest --deselect tests/test_a.py::test_b tests/test_a.py', 'uv run --with pytest-cov pytest tests/test_a.py',
     ],
-    more: ['pytest', 'pytest -k name', 'python3 -m pytest tests', 'uv run pytest', 'npx jest', 'npx jest --findRelatedTests src/a.test.ts', 'npx mocha', 'npx playwright test', 'yarn playwright test', 'bun test', 'deno test'],
-    free: ['pytest --version', 'pytest --collect-only', 'python -m http.server', 'bun run build', 'deno run a.ts', 'npx playwright show-report', 'uv sync', 'npx jest --listTests'],
+    more: ['pytest', 'pytest -k name', 'python3 -m pytest tests', 'uv run pytest', 'npx jest', 'npx jest --findRelatedTests src/a.test.ts', 'npx mocha', 'npx playwright test', 'yarn playwright test', 'bun test', 'deno test',
+      'pytest --ignore tests/test_a.py', 'pytest --deselect tests/test_a.py::test_b', 'pytest --unknown tests/test_a.py::test_b', 'npx jest --testPathIgnorePatterns none src/a.test.ts', 'python -u -m pytest',
+    ],
+    free: ['pytest --version', 'pytest --collect-only', 'python -m http.server', 'bun run build', 'deno run a.ts', 'npx playwright show-report', 'uv sync', 'npx jest --listTests',
+      'npx jest -v', 'npx jest --init', 'npx mocha -V', 'npx mocha init .', 'pytest -V', 'pytest --markers', 'deno test --no-run', 'uv run --with pytest ruff check'],
   }];
   const why = ' # host-fallback: runs only on Windows';
-  for (const does of ['answers', 'missing'] as const) {
-    beside(docker(t, does), () => {
-      for (const { dir, one, more, free } of shapes) {
-        for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `${does}, no reason: ${c}`);
-        for (const c of free) assert.equal(hook(claude(c, dir)), null, `${does}: ${c}`);
-        for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `${does}: ${c}`);
-        if (does === 'missing') for (const c of more) assert.ok(refused(hook(claude(c + why, dir))), `${does}, with a reason: ${c}`);
-      }
-      const none = repo(t, { ...tree, 'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }) });
-      for (const c of ['npm test', 'npx vitest run', 'pytest', 'node --test']) assert.equal(hook(claude(c, none)), null, `no athanor settings: ${c}`);
-    });
-  }
+  beside(docker(t, 'missing'), () => {
+    for (const { dir, one, more, free } of shapes) {
+      for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `no reason: ${c}`);
+      for (const c of free) assert.equal(hook(claude(c, dir)), null, c);
+      for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `with a reason: ${c}`);
+      for (const c of more) assert.ok(refused(hook(claude(c + why, dir))), `with a reason: ${c}`);
+    }
+    // A script's file is looked up from its package.json's folder, wherever the call starts.
+    assert.equal(hook(claude('npm test -- src/a.test.ts' + why, join(shapes[1].dir, 'src'))), null);
+    if (WIN) assert.ok(refused(hook(claude(`npx vitest run ${shapes[0].dir.replaceAll('\\', '/').replace(/^(\w):/, '/$1')}/src`, shapes[0].dir))), 'a Git Bash path');
+    const none = repo(t, { ...tree, 'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }) });
+    for (const c of ['npm test', 'npx vitest run', 'pytest', 'node --test']) assert.equal(hook(claude(c, none)), null, `no athanor settings: ${c}`);
+  });
 });
