@@ -15,7 +15,8 @@ export const longTmp = () => realpathSync.native(tmpdir());
 
 export function tempDir(t, prefix = 'pact-test-') {
   const d = mkdtempSync(join(longTmp(), prefix));
-  t.after(() => rmSync(d, { recursive: true, force: true }));
+  // Windows can hold a program's file for a moment after the program has ended. One that still runs fails the test.
+  t.after(() => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return d;
 }
 
