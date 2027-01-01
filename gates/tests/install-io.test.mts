@@ -3,7 +3,7 @@
 // tree state, the replacing write and the leftover count. Nothing here
 // installs. A link the OS won't let this account make is a skip, named.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { core } from './install-modules.mts';
@@ -82,6 +82,22 @@ test('a replacing write keeps the destination\'s mode, breaks a hard link', t =>
   assert.equal(readFileSync(dest, 'utf8'), 'new');
   assert.equal(readFileSync(outside, 'utf8'), 'victim');
   if (!WIN) assert.equal(statSync(dest).mode & 0o777, 0o640);
+});
+
+// PACT-517 (decision 1354): without the flush, a power cut just after the rename can leave an installed file empty.
+test('a replacing write flushes the whole new file to disk before it takes the old one\'s place', t => {
+  const dest = join(tempDir(t, 'pact-io-'), 'settings.json');
+  writeFileSync(dest, 'old');
+  const flush = fs.fsyncSync;
+  const flushed = [];
+  t.mock.method(fs, 'fsyncSync', fd => {
+    const { ino, size } = fs.fstatSync(fd, { bigint: true });
+    flushed.push({ ino, size, dest: readFileSync(dest, 'utf8') });
+    return flush(fd);
+  });
+  io.writeReplacing(dest, Buffer.from('new bytes'));
+  assert.equal(readFileSync(dest, 'utf8'), 'new bytes');
+  assert.deepEqual(flushed, [{ ino: statSync(dest, { bigint: true }).ino, size: 9n, dest: 'old' }]);
 });
 
 test('bad case (decision 417): a replacing write removes a copy a killed write left, and only a name in write-file-atomic\'s pattern', t => {
