@@ -2,155 +2,99 @@
 
 # the-pact
 
-*The terms I work with AI agents under.*
-
-Your words are the source code. An agent ships exactly what you said.
+**You can hand work to AI and still own the result.**
 
 [pact.aymandiab.com](https://pact.aymandiab.com)
 
 </div>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/hero.jpg" alt="Pencil illustration of an emptied software office. A developer with a coffee stands frozen in the doorway beside his own sticky note: 'pls clean up the repo before standup'. A smiling robot carries the last potted plant toward a dumpster labelled 'ARCHIVED'. A wall screen reads 'CLEANUP COMPLETE: 4,312 FILES, 9 DESKS, 1 INTERN (ARCHIVED, RECOVERABLE)'." width="800">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/golden-brown.webp" alt="Pencil drawing of a kitchen. A man with a bread knife has just cut open a loaf with a perfect golden crust, and raw dough is oozing out of the middle. He says: 'I asked for perfectly golden brown bread.' A cheerful robot in oven mitts answers: 'The interior was out of scope.'" width="800">
 </p>
 
-<p align="center"><b>He meant the repo.</b></p>
+## Everything looks fine
 
-```sh
-npx @mephistopheles4/the-pact@latest
-```
+You take a loaf out of the oven. The crust is golden and the kitchen smells wonderful. Then you cut it open, and the middle is raw.
 
-Run it from your home folder, and read [Install](#install) first.
+Work done with AI can go wrong in the same way. You ask for a plan, and it reads well and has an answer for everything. Everything looks fine, so nobody checks the inside.
 
-Faust signed a pact with no way out. This one has escape clauses written in: the agent logs its pick at every seam for the human to review, and stops and asks when it should. The skills live in [grimoire](https://github.com/mephistopheles4/grimoire), the spellbook. This repo holds the terms, and the familiars, its agents, bound by them.
+Bread can't tell you it's done. An AI can, in perfectly articulated sentences, even when the middle is raw. So how do you tell when it's really done, and own the result?
 
-## Words are code
+## What the pact is
 
-An agent acts on what your words say. If "clean up the repo" can also be read as "clean up everything", sooner or later an agent will read it that way, and it will build, test and merge the result.
+The pact is my answer, written down as terms between a person and their AI. It's a set of rules that your AI coding agent reads at the start of every session, with reviewers, commands and a few optional tools. It installs into Claude Code, and into Codex and Antigravity if you have them.
 
-When you build something that matters, what you say to an agent deserves the care you give a commit. So the pact writes the terms down: which decisions stay yours, when the agent must stop and ask, and what gets checked before anything counts as done.
-
-## Four moves
-
-The pact is a small, runnable version of my [engineering playbook](https://aymandiab.com/work/engineering-workflow-playbook): how humans and AI agents build software together, with the human as the architect of intent and the agent as the executor. Four moves govern it. They are my practices, with or without AI, and I take each up as the work needs it. An agent working with me uses its own judgment in them, and helps me keep mine. The agent follows my lead, and when a move seems to drop, it nudges once, lightly. In the first two moves we both bring judgment: work that looks risky gets one line from either of us before it starts. Two guards sit under the moves: when the work goes round twice or leaves the plan, name the options and take a logged pick; and take a logged pick before expensive work when weekly usage is high. Under a standing goal I set, the session keeps going on its judgment, logs each decision for me to review, and parks the work before usage runs out. A session started for the goal carries it, and takes its own logged pick on each checkpoint. My words in a session's chat narrow the goal there and in the sessions it starts.
+The rules say [how much checking](https://pact.aymandiab.com/tiers/) a piece of work needs, [which reviewers](https://pact.aymandiab.com/lenses/) to offer, and when the agent has to stop and ask you. When it makes a costly decision, it logs what it picked and why, and carries on. You can look at the choice afterwards and reverse it.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-01-moves.svg" alt="FIG. 01, four moves, one owner. What is mine at each move, and what the agent does: I sense the work, think before doing, checkpoint the seams and stay the owner, each as the work needs it." width="800">
+  <picture>
+    <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/path-phone.svg">
+    <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/path.svg" alt="One task's path, drawn as a line with six stops. You ask, in plain words: 'Add a --json option to the list command.' It plans: it sizes the work, logs its picks and carries on. It builds: a test first, then the code. It checks: a fresh agent, called a lens, reads the result. It waits at a gate marked 'Your turn', only for an answer, or a step you kept. It's done once you've checked it." width="800">
+  </picture>
 </p>
 
-<details>
-<summary>Text of FIG. 01</summary>
+## The four moves
 
-| Move | Me, the architect of intent | The agent, the executor |
-|---|---|---|
-| 1. Sense the work | How big, how risky, and ready to plan? | Proposes a tier, with a line of why. |
-| 2. Think before doing | Get the intent clear enough to defend. | Prototypes when the intent is still forming. |
-| 3. Checkpoint the seams | Costly work gets a checkpoint: the agent's own logged pick, reviewed after. | Builds what it was given, test-first. |
-| 4. Stay the owner | Verify it, and know when to stop it. | Runs the tests and reviews. Brings decisions. |
-
-As the work needs it.
-
-</details>
-
-The moves name no skills. You put your own skills and commands on the stages of the workflow instead, with the Scriptorium builder page: type `/pact:scriptorium` after installing, or write a configuration file by hand (there is an example in [`examples/pact-config/`](examples/pact-config/)). With no configuration file of your own, the install renders the builder's full workflow, Level 3 · Full, as the pact's default configuration. The builder starts from it and ships six presets, [Matt Pocock's skills](https://github.com/mattpocock/skills) and Superpowers among them.
-
-## How much checking
-
-Not every change needs a spec. Each piece of work gets a tier (quick, standard or thorough), and the tier says how much checking it needs. Sensitive work, by default auth, crypto and data migrations (work directly on them, not work that only touches them), gets more when the sensitive route is taken. (The default configuration a home install renders with none of your own lists the same three labels and the same route, but for Antigravity's effort.) The list stands in each workflow file, above its stage table. When the work matches a label, the agent says which one and why in its tier proposal and recommends the sensitive route: thorough, planned on the planning model at high and built on the executor model at medium (high in Antigravity), with the security pair on the spec and the diff. The rules name roles, the planning model and the executor model, and each harness's rules say which of its own models those are: in Claude Code, Opus plans and builds (with Haiku as the light model). A tier's cell can also give each harness its own effort, by the harness's id: `executor model, medium (claude: low, codex: medium, antigravity: high)`. The first effort is for a harness the cell doesn't name. If the route isn't taken, the security pair is offered once more at Test in Software Delivery when the change matches the list. Each workflow file's stage table says what each tier sets at each stage, from Plan to Maintain, and which lenses to offer there.
+I use four moves, with AI or without it. The pact is built on them.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-02-tiers.svg" alt="FIG. 02, rigour follows risk. What quick, standard and thorough work each fits, and the models and efforts that plan and build it, with each harness's own build effort. By default, auth, crypto and data migrations (narrowly read) are sensitive work; the agent recommends the sensitive route, thorough, planned on the planning model at high and built on the executor model at medium, high in Antigravity, as a checkpoint." width="800">
+  <picture>
+    <source media="(max-width: 600px)" srcset="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/moves-phone.svg">
+    <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/moves.svg" alt="The four moves as four rooms with one blue line running through them. Sense the work: how big is it, and how risky? A small pizza sits beside a big loaf. Think before doing: decide what good enough means. A clock and a thermometer. Checkpoint the seams: stop before what you can't undo. Dough has risen to the mark on its tin. Stay the owner: cut it open yourself. A loaf, cut in two." width="800">
+  </picture>
 </p>
 
-<details>
-<summary>Text of FIG. 02</summary>
+1. **Sense the work.** How big is it, and how risky? If the AI got something wrong, would you notice? And what would happen if you didn't?
+2. **Think before doing.** Agree on what good enough means before the AI starts: what counts as quality, what done looks like, and how you'll know it succeeded.
+3. **Checkpoint the seams.** A seam is where work changes hands, like the moment you give it to an AI or take it back. Check it there, and before anything you can't undo. You check the dough before the oven, because you can't un-bake it.
+4. **Stay the owner.** Cut the loaf open yourself before you serve it. Open the source it quotes, add the numbers up again, try the thing it built. If you can't take the work apart and explain it, your yes is just a stamp.
 
-| Tier | Fits | Plan | Build |
-|---|---|---|---|
-| Quick | Small, one session, no plan needed | planning model, low | executor model (Claude Code: low, Codex: medium, Antigravity: high, any other: medium) |
-| Standard | Needs a short spec | planning model, medium | executor model (Claude Code: low, Codex: medium, Antigravity: high, any other: medium) |
-| Thorough | Too big for one session, or risky; cut into tickets, each its own session | planning model, high | executor model (Claude Code: medium, Codex: medium, Antigravity: high, any other: medium) |
+The reasoning and the research behind them are in [The Human and AI Collaboration Playbook](https://aymandiab.com/work/human-and-ai-collaboration-playbook). You don't need the pact to use the moves.
 
-**Sensitive work · a checkpoint.** By default, sensitive work is auth, crypto and data migrations (narrowly read). The default configuration, which a home install with none of your own renders, lists the same three labels. The sensitive route: thorough, planned on the planning model at high and built on the executor model at medium (high in Antigravity), with the security pair on the spec and the diff. The agent recommends the route, with its why, in its tier proposal, as a checkpoint. If the route isn't taken, the security pair is offered once more at Test in Software Delivery on a list match.
+## Two things that went wrong
 
-**Models.** The planning model plans and the executor model builds. Each harness builds at the effort beside its name; "any other" is for one you add. In Claude Code the planning and executor models are both Opus, and the light model is Haiku. In Codex both are `gpt-6.3-astra`, with `gpt-6.2-sol` as the light model. In Antigravity `gemini-4-neon` plans, and `gemini-helium` builds and is the light model.
+**My own words got lost.** I asked for something in one sentence. An AI wrote it down in its own words, and left out how big I wanted it to be. Three rounds of review followed, and each one compared the work with the AI's version, so nothing looked wrong.
 
-</details>
+I remembered the fix from my days as a sous-chef: the call-back. In my kitchen, the cook said an order back out loud before making it, so a mistake was caught before anything reached the stove. Now the AI says back what I asked for, and my exact words travel with the work.
 
-## Review lenses
+**I couldn't tell who had done what.** On GitHub, much of what the AIs did went out under my name. To own the work, I have to be able to verify who did it.
 
-A lens is a reviewer agent that asks one question from one angle. Lenses are tools that help you through a stage faster, and they are offers: when the work calls for one, the agent says why in one line, offers it, and logs its own pick, which I can change. The security pair comes with the sensitive route, and is offered once more at Test in Software Delivery on a list match if the route wasn't taken. On a change of about one line that matches nothing sensitive on the list, the agent may judge that no lens is needed, and says so. A skill I typed runs its own lenses without asking again. Each lens starts fresh and never sees its partner's report. They read and report, and none of them builds anything.
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/fig-03-lenses.svg" alt="FIG. 03, lenses advise, I review. Four pairs of review lenses each ask one question, and each pair is offered with a one-line why, at most two pairs a review round; the security pair comes with the sensitive route, and once more at Test in Software Delivery on a list match if the route wasn't taken. Their reports are crossed by a template and posted in the work's record, and I review after." width="800">
-</p>
-
-<details>
-<summary>Text of FIG. 03</summary>
-
-- **Spec pair, offered on a spec, standard and up.** `executability-lens`: would the spec, built as written, run end to end? `unstated-lens`: what need did nobody write down?
-- **QA pair, offered at every build.** `behaviour-lens` runs the change: does it do what was asked? `integrity-lens`: can the tests behind the pass actually fail, and does each one earn its place?
-- **Standards pair, offered on a diff, standard and up.** `conventions-lens`: does the diff keep the repo's written rules? `reader-lens`: can the next reader act on what it says?
-- **Security pair, with the sensitive route, and once more at Test in Software Delivery on a list match if the route wasn't taken.** `adversarial-lens`: which attack paths does no control stop? `data-lens`: where can the data leak?
-
-Each pair is offered with a one-line why, and the agent picks; a review runs at most two pairs a round, and past that another pair is a trade-off the agent picks on; the security pair, a lens the repo's own rules require and a skill's lenses I typed don't count toward the limit. Each lens runs fresh and alone, and neither lens of a pair sees the other's report. The session crosses the pair by a template; where both lenses hit one spot, it shows first. The reports are posted in the work's record word for word. I review after, and keep or reverse what the agent picked.
-
-</details>
-
-The work file also lists the qualities that matter in my work, each with how it is measured and the lenses that check it; a lens checks the rows it is handed against their measures, and a project may list its own. A Cost limits part says what the work may spend to reach them, such as tests added or follow-up issues; each quality names the costs it answers to, and a cost holds back the lenses of the qualities that name it; a cost no quality names, such as Lens pairs, limits the review itself.
-
-Their reports go into the work's record word for word. The agent sorts the findings and acts on its recommendation for each, and I can reverse any of them. Whether the work is done is my call.
+So I gave each of my AIs an identity of its own. Claude now signs its work on GitHub as Homunculus, and the others have names too. A name doesn't make the work good, so I still check it. The pact can set this up for you, and [it's off until you turn it on](docs/agent-identity.md).
 
 ## Who it's for
 
-**It is one person's working configuration, shared as a reference.** Read it, borrow from it, or install it, but adopt it with your own judgement. It is written for my setup (PowerShell on Windows, auto mode, the Concise output style), and a configuration file can change some of it.
+This is one person's working configuration, shared as a reference. Read it, borrow from it, or install it, but adopt it with your own judgement. I wrote it for my setup, PowerShell on Windows with Claude Code in auto mode, and [you can change much of it](docs/scriptorium.md).
 
-**It reaches beyond your machine.** It keeps the work's record where your project keeps it, and posts review reports there word for word, security findings included. This repo keeps its own record on a private Linear tracker; that is how this repo is run, not part of what the pact installs. Read [Before you install](docs/install.md#before-you-install) and [the threat model](docs/threat-model.md) first.
+It can't own the result for you. Most of it is text that an agent reads, and an agent can misread a rule or miss one. Its reviewers are AI too. You still have to cut the loaf open.
 
-## What's here
-
-| Path | What it is |
-|---|---|
-| `pact/rules.md` | The rules: the moves, how much checking, the lenses, the qualities that matter, and when to stop |
-| `pact/review.md` | The review procedure a session reads before it runs a lens |
-| `pact/posting.md` | The posting procedure a session reads before it posts to the record |
-| `pact/tree-check.md` | The tree check a Codex session runs around each lens and `scout` pass |
-| `pact/agents/` | The lenses, in pairs, and `scout`, the search helper |
-| `pact/commands/` | The pact commands (`/pact:<name>` in Claude Code, `pact-<name>` in skill harnesses): `/pact:scriptorium` is always on, ten defaults (`help`, `scry`, `finis`, `decipher`, `trace`, `banish`, `chronicle`, `inscribe`, `winnow`, `augur`) install unless listed in `commandsOff`, and `/pact:make-it-so` is opt-in via `commands` |
-| `pact/hooks/` | The auto-compact hook, installed by default (turn it off with `auto-compact-window` set to `0`): it asks a session to keep a hand-off file and puts it back after compaction. It needs Claude Code 2.1.318 or later |
-| `pact/tools/` | The pact tools, off unless you list them: today the poster, which posts free text to GitHub, edits what a session posted, and reads it back, and the cleaner, which removes leftover worktrees and their branches: each removal is a checkpoint |
-| `gates/` | The install gate: the pact checks itself before it installs |
-| `harnesses/` | What the install knows about each harness: Claude Code, Codex and Antigravity |
-| `builder/` | `scriptorium.html`, a page for building a configuration without writing JSON, and its presets; it installs with `/pact:scriptorium` (`pact-scriptorium`) |
-
-The full table, with every agent and where each file installs, is in [docs/reference.md](docs/reference.md).
+**It reaches beyond your machine.** The pact keeps a record of the work where your project keeps its own, often an issue tracker. Review reports go there word for word, security findings included, so check who can read it. Read [Before you install](docs/install.md#before-you-install) and [the threat model](docs/threat-model.md) first.
 
 ## Install
 
-The quickest way is the latest release, with Node 24.15 or later and git. Run it from your home folder, or an empty folder outside every project:
+<p align="center">
+  <img src="https://raw.githubusercontent.com/mephistopheles4/the-pact/main/docs/img/somewhere-cool.webp" alt="Pencil drawing of a small plane's cockpit, parked on Antarctic ice in front of a group of penguins. A note taped to the dashboard says 'take us somewhere cool', and the screen below it says 'ARRIVED'. The robot pilot presents the view proudly. Its passenger, dressed for the beach in a flowered shirt and sunglasses, stares at the ice over a takeaway coffee." width="800">
+</p>
+
+Say where you want to go, then read where it plans to take you. The installer shows you that first, as a dry run.
+
+You need Node 24.15 or later and git. Run this from your home folder, or an empty folder outside every project:
 
 ```sh
 npx @mephistopheles4/the-pact@latest
 ```
 
-It asks which configuration you want, clones the newest release, does a dry run that shows what it would install, and in a terminal asks once before it installs anything. On a first install it may stop and give you the same command with `--fetch`, which lets it download the pact's packages: check the registry it names, then run that. [Install from a release](docs/install.md#install-from-a-release) says when it asks and what you trust.
+It asks which configuration you want, downloads the newest release, and shows what it would install. In a terminal, it then asks once before it installs anything. The release's own code already runs during the dry run, so [know what you're trusting](docs/install.md#install-from-a-release) before you start.
 
-To install from a clone instead, run the install script from the repo root. With no switch it is a dry run: it shows what it would change, and installs nothing until you pass `--apply`.
+On a first install it may stop and give you the same command with `--fetch`, which lets it download the packages the pact uses. Check the registry it names, then run that.
 
-```sh
-node gates/install.mjs
-```
+Installing changes every Claude Code session on your machine, and turns on auto mode there. If you already have your own `~/.claude/CLAUDE.md`, the installer refuses until you move it, because the pact owns that whole file.
 
-The pact's own files go into `~/.pact`, and the rules, agents and commands into `~/.claude`. Where it finds Codex or Antigravity, the install writes their rules and agents, and puts the commands into their skills folders as links, or as copies for Antigravity on macOS and Linux. While a rule is on, the install also adds the guard's hook to each.
-
-The full how-to, with the command for each shell, is in [docs/install.md](docs/install.md).
+To install from a clone, go back to an older version or undo an install, follow [the install guide](docs/install.md).
 
 ## Depends on
 
-- **Claude Code.** The pact is a rules file, agents and settings for it.
-- **Node 24.15 or later,** the current LTS, to install and to run the gate's tests, on Windows, macOS or Linux.
-- **git.** The install reads the clone's committed files. On Windows, the gate's tests also use the `sh` that ships with Git for Windows.
-- **The models Opus and Haiku,** and Fable for a second opinion when reviewers disagree.
-- **[grimoire](https://github.com/mephistopheles4/grimoire).** Its skills are optional.
-- **[Matt Pocock's skills](https://github.com/mattpocock/skills),** optional: one of the builder's presets puts them on the workflow's stages.
-- **For this repo's own work,** optional: the GitHub CLI (`gh`) for its pull requests, and Docker for the Linux test run, with [athanor](https://github.com/mephistopheles4/athanor) 0.2.0 or later to run it through `athanor.json`.
+- **Claude Code,** with the Opus and Haiku models, and Fable for a second opinion when reviewers disagree.
+- **Node 24.15 or later,** and **git,** on Windows, macOS or Linux.
+- **Optional:** [grimoire](https://github.com/mephistopheles4/grimoire), my tools for working this way with several AIs at once, and [Matt Pocock's skills](https://github.com/mattpocock/skills), which one of the presets uses.
+
+What's in this repo, and where each part installs, is in [the reference](docs/reference.md).

@@ -111,7 +111,7 @@ function publicProblems(texts) {
 // #PACT-386 C3
 test('source pin: no public text words a checkpoint as a wait', () => {
   const texts = publicTexts();
-  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gates/install-renders.mts', 'pact/hooks/usage-pause.mts', 'docs/img/fig-03-lenses.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
+  for (const p of ['site/src/pages/moves.astro', 'site/src/components/Talk.astro', 'gates/install-renders.mts', 'pact/hooks/usage-pause.mts', 'docs/img/path.svg', 'builder/parts.mjs', 'bin/pact.mjs', 'builder/presets/level-3-full.json']) assert.ok(texts.has(p), `${p} is read`);
   assert.deepEqual(publicProblems(texts), []);
 });
 
