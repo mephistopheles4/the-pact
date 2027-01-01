@@ -62,18 +62,31 @@ bare machine is the crash this prevents.
 ## The reminder
 
 A session can still forget. While the tool is on, a hook reads each shell call
-before it runs, in Claude Code, Codex and Antigravity. In a repo with athanor
-set up, it refuses a call that starts one of the repo's athanor commands, or
-`node --test` on files of the repo or with nothing named, and says how to run it through athanor. When one
-of those commands is an `sh -c`, that means each step in it that runs a script,
-and the last step unless it is a helper such as `echo`. It holds `npm test`,
-`npm run <script>` and the same calls through pnpm, yarn and `bun run` too, when a
-step of that script in the nearest `package.json` starts one of those commands.
-It says nothing about any other call.
+before it runs, in Claude Code, Codex and Antigravity. **It holds calls only in a repo
+with athanor settings.** In any other repo it says nothing, and tests run on the
+machine as before, whether Docker is up or not. Where athanor is set up, it refuses
+these, and says how to run them through athanor:
+
+- **One of the repo's athanor commands.** When one is an `sh -c`, that means each step
+  in it that runs a script, and the last step unless it is a helper such as `echo`.
+- **A test runner started straight:** `node --test`, vitest, jest, mocha,
+  `playwright test`, pytest, `bun test` or `deno test`, also through npx, `npm exec`,
+  pnpm, yarn, bunx, `uv run`, `poetry run` or `python -m`.
+- **A `package.json` script that is or starts one of those,** called as `npm test`,
+  `npm run <script>`, or through pnpm, yarn or `bun run`. It reads the nearest
+  `package.json`.
+
+It says nothing about any other call, or one that only prints, such as
+`vitest --version`.
+
+**One test file** is a call that names exactly one test file that exists, to a runner or
+after a script: `npx vitest run src/a.test.ts`, `npm test -- src/a.test.ts`. Outside
+`node --test`, its path must hold `test` or `spec`. Several
+files, a folder, a glob, or a name filter with no file count as a whole suite.
 
 - **Docker off, hanging or not installed:** it still refuses, and says how to start
   or install Docker. A session that can't tells its lead or you, and leaves whole
-  suites to CI. One test file, a single `node --test <file>`, goes ahead with a
+  suites to CI. One test file goes ahead with a
   reason, as below. Nothing else does until Docker is back.
 - **How it says to start Docker:** on Windows, through Windows' own process service
   (WMI), because a plain `docker desktop start` can tie Docker to the app that ran it,
@@ -89,10 +102,13 @@ It says nothing about any other call.
   script with fewer or other arguments goes ahead.
 - **A flag that names another package,** such as `npm test -w web`, lets the call
   go ahead.
-- **It doesn't see a run started by a loop, `xargs` or `find -exec`.**
+- **It doesn't see a run started by a loop, `xargs` or `find -exec`,** or by a test
+  runner that isn't in the list above, unless it is one of the repo's athanor commands.
+- **It trusts a script to pass a file on.** After `npm test -- <file>`, a script that
+  ignores the name runs everything.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
   in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
-  repo has the same command. After a `cd` in the same command, a `node --test` also
+  repo has the same command. After a `cd` in the same command, a test runner also
   goes ahead when it names nothing, or a file as seen from the new folder.
 - **Codex** runs it only after you trust `pact-athanor` in `/hooks`.
 

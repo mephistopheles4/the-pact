@@ -2,7 +2,7 @@
 
 The pact's own athanor hook ([athanor.md](../athanor.md#the-reminder)) refuses a host run of the gate's tests on a machine where the pact's athanor tool is installed, and says how to run them through athanor instead. This repo tracks no hook of its own. It enforces [ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md).
 
-- **What it refuses:** the commands in `athanor.json`, which are `gates/tests/run.mjs` at `fast`, `full` or `changed`, with any flags after them, `--list` included; and a `node --test` that names files of the repo, or names nothing.
+- **What it refuses:** the commands in `athanor.json`, which are `gates/tests/run.mjs` at `fast`, `full` or `changed`, with any flags after them, `--list` included; and a `node --test` that names files of the repo, or names nothing. It holds other test runners the same way ([ADR 0245](0245-with-docker-down-no-whole-suite-runs-on-the-machine.md)).
 - **The way through:** ` # host-fallback: <why>` at the end of the command, or `--host-fallback=<reason>`, for what athanor's container can't do. With Docker down, a reason frees one test file only ([ADR 0245](0245-with-docker-down-no-whole-suite-runs-on-the-machine.md)). On `fast` and `full` the runner checks and prints the flag's reason. `changed` has no fallback, since `athanor run changed` runs it; the runner refuses the flag there, and the hook doesn't check the comment.
 
 ## Why

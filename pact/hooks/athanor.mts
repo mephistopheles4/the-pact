@@ -36,7 +36,7 @@ export const START: Partial<Record<NodeJS.Platform, string>> & { linux: string }
   darwin: '`open -a Docker`',
   linux: '`systemctl --user start docker-desktop` (Docker Desktop) or `sudo systemctl start docker`',
 };
-const WITHOUT_DOCKER = `Leave whole suites to CI. Meanwhile one test file may run here: a single \`node --test <file>\` ${WAY_OUT_TEXT} A reason frees nothing more while Docker is down.`;
+const WITHOUT_DOCKER = `Leave whole suites to CI. Meanwhile one test file may run here: the repo's own test command with that one file named, such as \`node --test <file>\` or \`npx vitest run <file>\`, ${WAY_OUT_TEXT} A reason frees nothing more while Docker is down.`;
 const DOCKER_DOWN = `Docker isn't answering, so athanor can't run this, and your command was not run. NEXT: start Docker with ${START[process.platform] ?? START.linux}, wait until \`docker version\` answers, then run it through athanor: ${ROUTE} If Docker won't start, tell your lead or the owner. ${WITHOUT_DOCKER}`;
 const DOCKER_MISSING = `There is no \`docker\` program here, so athanor can't run this, and your command was not run. NEXT: tell your lead or the owner, who can install Docker, or untick athanor in Scriptorium and install the pact again. ${WITHOUT_DOCKER}`;
 
@@ -58,13 +58,13 @@ function settingsFrom(from: string): { root: string, commands: any } | null {
   }
 }
 
-/** A package.json's scripts, from the nearest one at `from` or above it, up to the folder that holds `.git`; null for none, or one it can't read. */
-function scriptsFrom(from: string): any {
+/** A package.json's scripts and its folder, from the nearest one at `from` or above it, up to the folder that holds `.git`; null for none, or one it can't read. */
+function scriptsFrom(from: string): { dir: string, scripts: any } | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
     const file = join(dir, 'package.json');
     if (lstatSync(file, { throwIfNoEntry: false }) !== undefined) {
       try {
-        return JSON.parse(readRegular(file, SETTINGS_MAX)?.toString('utf8').replace(/^\uFEFF/, '') ?? 'null')?.scripts;
+        return { dir, scripts: JSON.parse(readRegular(file, SETTINGS_MAX)?.toString('utf8').replace(/^\uFEFF/, '') ?? 'null')?.scripts };
       } catch {
         return null;
       }
@@ -76,16 +76,18 @@ function scriptsFrom(from: string): any {
 // A flag that runs the script of another package.
 const ELSEWHERE = /^(?:-[CFrw]|-ws|--(?:cwd|dir|filter|prefix|recursive|workspaces?)(?:=.*)?)$/;
 
-/** The package.json script a package manager's call runs, such as `npm test` or `yarn run lint`; null for any other call, or one aimed at another package. A flag with a value before the script isn't read. */
-function scriptName(words: string[]): string | null {
+/** The package.json script a package manager's call runs, such as `npm test` or `yarn run lint`, and the words after it; null for any other call, or one aimed at another package. A flag with a value before the script isn't read. */
+function scriptCall(words: string[]): { name: string, args: string[] } | null {
   const manager = /^(?:.*\/)?(npm|pnpm|yarn|bun)(?:\.(?:cmd|exe|ps1))?$/i.exec(words[0] ?? '')?.[1].toLowerCase();
   const own = words.includes('--') ? words.slice(0, words.indexOf('--')) : words;
   if (manager === undefined || own.some(w => ELSEWHERE.test(w))) return null;
-  const [verb, name] = words.slice(1).filter(w => !/^-[^=]*$/.test(w));
-  if (/^run(?:-script)?$/.test(verb)) return name ?? null;
-  if (/npm$/.test(manager) && /^te?st$|^t$/.test(verb)) return 'test';
+  const [verbAt = -1, nameAt = -1] = words.flatMap((w, i) => (i === 0 || /^-[^=]*$/.test(w) ? [] : [i]));
+  const verb = words[verbAt] ?? '';
+  const call = (name: string | undefined, at: number) => (name === undefined ? null : { name, args: words.slice(at + 1).filter(w => w !== '--') });
+  if (/^run(?:-script)?$/.test(verb)) return call(words[nameAt], nameAt);
+  if (/npm$/.test(manager) && /^te?st$|^t$/.test(verb)) return call('test', verbAt);
   // pnpm and yarn run a script by its bare name; `bun test` is Bun's own runner.
-  return /^(?:pnpm|yarn)$/.test(manager) ? verb ?? null : null;
+  return /^(?:pnpm|yarn)$/.test(manager) ? call(words[verbAt], verbAt) : null;
 }
 
 /** A command's words from its program on: wrappers off, forward slashes, and Node by its bare name. */
@@ -125,33 +127,116 @@ type Held = 'file' | 'more';
 // A step that changes folder, in either shell.
 const MOVES = /^(?:cd|chdir|pushd|sl|set-location|push-location)$/i;
 
+/** Where a step runs: its folder, the repo's root, and whether an earlier step changed folder. */
+type Place = { cwd: string, root: string, moved: boolean };
+
+/** The words that are no option, no option's value and no redirection. */
+function plainWords(words: string[], isValued: (w: string) => boolean): string[] {
+  const plain: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    // A redirection names no test; a bare `>` takes the next word with it.
+    if (/^[\d&*]?[<>]/.test(words[i])) i += /^[\d&*]?(?:>>?|<)$/.test(words[i]) ? 1 : 0;
+    else if (isValued(words[i])) i++;
+    else if (!words[i].startsWith('-')) plain.push(words[i]);
+  }
+  return plain;
+}
+
+const isGlob = (w: string) => /[*?{]/.test(w);
+const isInside = (w: string, { cwd, root }: Place) => {
+  const rel = relative(root, resolve(cwd, w));
+  return rel !== '..' && !/^\.\.[\\/]/.test(rel) && !isAbsolute(rel);
+};
+const isThere = (w: string, at: Place) => isInside(w, at) && (isGlob(w) || existsSync(resolve(at.cwd, w)));
+const isOneFile = (named: string[], at: Place) => named.length === 1 && !isGlob(named[0]) && isThere(named[0], at) && statSync(resolve(at.cwd, named[0])).isFile();
+
 /**
  * Node's own `--test`, before any script, with a file, folder or glob inside the repo, or with none named, which runs
- * every test below its folder; null for any other call. After a change of folder (`moved`), one that names none is let
- * through, since where it runs isn't known.
+ * every test below its folder; null for any other call. After a change of folder, one that names none is let through,
+ * since where it runs isn't known.
  */
-function nodeTest(words: string[], cwd: string, root: string, moved: boolean): Held | null {
-  if (words[0]?.replace(/@.*/, '') !== 'node') return null;
-  const isGlob = (w: string) => /[*?{]/.test(w);
-  const inRepo = (w: string) => {
-    const rel = relative(root, resolve(cwd, w));
-    return rel !== '..' && !/^\.\.[\\/]/.test(rel) && !isAbsolute(rel) && (isGlob(w) || existsSync(resolve(cwd, w)));
-  };
-  let test = false;
-  const named: string[] = [];
-  for (let i = 1; i < words.length; i++) {
-    if (words[i] === '--test') test = true;
-    // A redirection names no test; a bare `>` takes the next word with it.
-    else if (/^[\d&*]?[<>]/.test(words[i])) i += /^[\d&*]?(?:>>?|<)$/.test(words[i]) ? 1 : 0;
-    else if (VALUED.test(words[i])) i++;
-    else if (!words[i].startsWith('-')) {
-      if (!test) return null;
-      named.push(words[i]);
-    }
+function nodeTest(words: string[], at: Place): Held | null {
+  const flag = words.indexOf('--test');
+  const isValued = (w: string) => VALUED.test(w);
+  if (words[0]?.replace(/@.*/, '') !== 'node' || flag < 0 || plainWords(words.slice(1, flag), isValued).length > 0) return null;
+  const named = plainWords(words.slice(flag + 1), isValued);
+  if (named.length === 0) return at.moved ? null : 'more';
+  if (!named.some(w => isThere(w, at))) return null;
+  return isOneFile(named, at) ? 'file' : 'more';
+}
+
+// The test runners held when a call starts one: the word each needs first, if any, and its short options that take a
+// value. A runner that isn't here is held only as one of the repo's athanor commands.
+const RUNNERS: Record<string, { verb?: string, short: string }> = {
+  vitest: { short: 'crt' },
+  jest: { short: 'ctw' },
+  mocha: { short: 'fgjRrstu' },
+  playwright: { verb: 'test', short: 'cgj' },
+  pytest: { short: 'ckmnopW' },
+  bun: { verb: 'test', short: 'rt' },
+  deno: { verb: 'test', short: 'cL' },
+};
+const LONG_VALUED = /^--(?:config|coverageDirectory|cov-config|cov-report|dir|env|environment|fgrep|filter|grep|grep-invert|import|junitxml|mode|output|outputFile|pool|preload|projects?|reporters?|require|root|rootDir|rootdir|shard|tb|test-name-pattern|testNamePattern)$/;
+// Options that only print something.
+const PRINTS = /^(?:-h|--(?:help|version|list|listTests|collect-only|co|showConfig|clearCache))$/;
+
+// Programs that start another one by its name: the words that may, or must, come between.
+const LAUNCHERS: Record<string, { words: RegExp, needed: boolean }> = {
+  bun: { words: /^(?:x|run)$/, needed: true },
+  bunx: { words: /^$/, needed: false },
+  npm: { words: /^(?:exec|x)$/, needed: true },
+  pnpm: { words: /^(?:exec|dlx|run)$/, needed: false },
+  yarn: { words: /^(?:exec|dlx|run)$/, needed: false },
+  uv: { words: /^run$/, needed: true },
+  poetry: { words: /^run$/, needed: true },
+};
+const baseName = (w = '') => w.replace(/^.*\//, '').replace(/(?<=.)@.*$/, '').replace(/\.(?:cmd|exe|ps1)$/i, '').toLowerCase();
+
+/** The words from a test runner on, past what launches it; null when the call starts none. */
+function runnerWords(words: string[]): string[] | null {
+  for (let rest = words; rest.length > 0;) {
+    const name = baseName(rest[0]);
+    const plain = rest.findIndex((w, i) => i > 0 && !w.startsWith('-'));
+    if (Object.hasOwn(RUNNERS, name) && (RUNNERS[name].verb === undefined || rest[plain] === RUNNERS[name].verb)) return [name, ...rest.slice(1)];
+    if (/^python[\d.]*$|^py$/.test(name) && rest[1] === '-m') rest = rest.slice(2);
+    else if (Object.hasOwn(LAUNCHERS, name)) {
+      let i = 1;
+      let launched = !LAUNCHERS[name].needed;
+      // A flag that names another package may take the next word with it.
+      for (; i < rest.length && (rest[i].startsWith('-') || (!launched || i === plain) && LAUNCHERS[name].words.test(rest[i])); i++) {
+        if (/^(?:-[CF]|--(?:cwd|dir|filter|prefix))$/.test(rest[i])) i++;
+        else if (!rest[i].startsWith('-')) launched = true;
+      }
+      if (!launched) return null;
+      rest = rest.slice(i);
+    } else return null;
   }
-  if (test && named.length === 0) return moved ? null : 'more';
-  if (!named.some(inRepo)) return null;
-  return named.length === 1 && !isGlob(named[0]) && statSync(resolve(cwd, named[0])).isFile() ? 'file' : 'more';
+  return null;
+}
+
+/** One of the test runners above, started whole or on something in the repo; null for any other call. */
+function runnerTest(words: string[], at: Place): Held | null {
+  const [name, ...rest] = runnerWords(words) ?? [];
+  if (name === undefined || rest.some(w => PRINTS.test(w))) return null;
+  const { verb, short } = RUNNERS[name];
+  const named = plainWords(rest, w => LONG_VALUED.test(w) || (/^-[A-Za-z]$/.test(w) && short.includes(w[1])));
+  if (verb !== undefined) named.shift();
+  if (name === 'vitest') {
+    if (/^(?:init|list)$/.test(named[0])) return null;
+    if (named[0] === 'related') return 'more';
+    if (/^(?:bench|dev|run|watch)$/.test(named[0])) named.shift();
+  }
+  if (rest.includes('--findRelatedTests')) return 'more';
+  return namedTests(named, at);
+}
+
+/** What a runner's or a script's arguments come to. A word that is no file in the repo is a name filter, which can match many. */
+function namedTests(words: string[], at: Place): Held | null {
+  // A number is an option's value. A place inside a file, as in `a.spec.ts:12` or `test_a.py::test_b`, is that file.
+  const named = words.filter(w => !/^\d+$/.test(w)).map(w => w.replace(/::.*$|(?::\d+){1,2}$/, ''));
+  if (at.moved && !named.some(w => isThere(w, at))) return null;
+  if (named.length > 0 && named.every(w => !isInside(w, at))) return null;
+  return isOneFile(named, at) && /test|spec/i.test(relative(at.root, resolve(at.cwd, named[0]))) ? 'file' : 'more';
 }
 
 /** The shell command, its folder and whether Antigravity asks; null for a call this hook doesn't read. */
@@ -176,16 +261,28 @@ export function hook(input: any): { out: any } | null {
   const found = settingsFrom(call.cwd);
   if (found === null) return null;
   const starts = heldStarts(found.commands);
+  if (starts.length === 0) return null;
   const startsHeld = (words: string[]) => starts.some(s => s.every((w, i) => words[i] === w));
-  const heldAs = (tokens: string[], at: number, steps: string[][]): Held | null => {
+  const testRun = (words: string[], at: Place): Held | null => nodeTest(words, at) ?? runnerTest(words, at);
+  const heldAs = (tokens: string[], i: number, steps: string[][]): Held | null => {
     const words = wordsOf(tokens);
-    const tests = nodeTest(words, call.cwd, found.root, steps.slice(0, at).some(s => MOVES.test(wordsOf(s)[0] ?? '')));
-    if (tests !== null) return tests;
-    if (startsHeld(words)) return 'more';
-    // One lookup: a script that calls another script isn't followed.
-    const name = scriptName(words);
-    const script = name === null ? null : scriptsFrom(call.cwd)?.[name];
-    return typeof script === 'string' && segmentsOf(script, true).some((step: string[]) => startsHeld(wordsOf(step))) ? 'more' : null;
+    const at = { cwd: call.cwd, root: found.root, moved: steps.slice(0, i).some(s => MOVES.test(wordsOf(s)[0] ?? '')) };
+    return testRun(words, at) ?? scriptRun(words) ?? (startsHeld(words) ? 'more' : null);
+  };
+  /** A package.json script that starts a test run or an athanor command, or is one. One lookup: a script that calls another script isn't followed. */
+  const scriptRun = (words: string[]): Held | null => {
+    const run = scriptCall(words);
+    const pkg = run && scriptsFrom(call.cwd);
+    const script = run && pkg?.scripts?.[run.name];
+    if (!run || !pkg || typeof script !== 'string') return null;
+    const at = { cwd: pkg.dir, root: found.root, moved: false };
+    const steps = segmentsOf(script, true).map(wordsOf);
+    const holds = (step: string[]) => testRun(step, at) !== null || startsHeld(step);
+    if (!startsHeld(words) && !steps.some(holds)) return null;
+    // The call's arguments go to the last step alone.
+    const last = steps.at(-1) ?? [];
+    if (steps.slice(0, -1).some(holds)) return 'more';
+    return testRun([...last, ...run.args], at) ?? namedTests(plainWords(run.args, w => LONG_VALUED.test(w)), at) ?? 'more';
   };
   // On Windows a call may be either shell's, since Codex names both Bash: read as both there.
   const readings = (call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true])
