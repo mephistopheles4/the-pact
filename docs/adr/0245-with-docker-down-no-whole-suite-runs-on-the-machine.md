@@ -7,6 +7,7 @@ PACT-516. The athanor hook ([athanor.md](../athanor.md#the-reminder)) used to le
 - **Docker's state picks the text, not whether a call is held.** A hang past 5 seconds counts as down. With no `docker` program, the text says to install it or untick athanor.
 - **While Docker is down, a reason frees one test file and nothing more:** a call holding exactly one `node --test` that names one file.
 - **While Docker is up, a reason frees any held call.** The hook holds every command in a repo's athanor settings, and some must run on the machine itself, such as a Windows-only check.
+- **A `node --test` that names nothing is held too, as a whole suite,** Docker up or down. At a repo's root it runs every test. After a `cd` in the same command it goes ahead, since the hook can't tell where it runs.
 - **On Windows the text starts Docker through WMI,** `Win32_Process.Create`, and not with a plain `docker desktop start`. The rules line gives the same commands, because a session that goes straight to athanor never sees the hook's text.
 
 ## Why
@@ -19,7 +20,7 @@ PACT-516. The athanor hook ([athanor.md](../athanor.md#the-reminder)) used to le
 
 - While Docker is down, a command that must run on the machine waits too, unless it is one test file.
 - A machine too busy for Docker to answer in 5 seconds reads as Docker being down.
-- Docker being down doesn't widen what the hook recognizes: a bare `node --test`, or a suite started by `bash -c`, a loop or `xargs`, still goes ahead.
+- Docker being down doesn't widen what the hook recognizes: a suite started by `bash -c`, a loop or `xargs` still goes ahead.
 - The start commands for macOS and Linux were not tried.
 
 ## Not taken

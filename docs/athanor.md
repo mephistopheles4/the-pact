@@ -64,7 +64,7 @@ bare machine is the crash this prevents.
 A session can still forget. While the tool is on, a hook reads each shell call
 before it runs, in Claude Code, Codex and Antigravity. In a repo with athanor
 set up, it refuses a call that starts one of the repo's athanor commands, or
-`node --test` on files of the repo, and says how to run it through athanor. When one
+`node --test` on files of the repo or with nothing named, and says how to run it through athanor. When one
 of those commands is an `sh -c`, that means each step in it that runs a script,
 and the last step unless it is a helper such as `echo`. It holds `npm test`,
 `npm run <script>` and the same calls through pnpm, yarn and `bun run` too, when a
@@ -90,6 +90,9 @@ It says nothing about any other call.
   script with fewer or other arguments goes ahead.
 - **A flag that names another package,** such as `npm test -w web`, lets the call
   go ahead.
+- **It doesn't see a run started by a loop, `xargs` or `find -exec`.**
+- **After a `cd` in the same command,** a `node --test` that names nothing goes ahead,
+  since the hook can't tell where it runs.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
   in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
   repo has the same command.

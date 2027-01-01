@@ -169,7 +169,7 @@ has none of its own.
 - **What it refuses here:** a run on the host of a command in
   [`athanor.json`](../../athanor.json), which is `fast`, `full` or `changed`,
   with any flags after it, and a `node --test` that names a file, a folder or a
-  glob in the repo. `node gates/tests/run.mjs changed --list` is refused too:
+  glob in the repo, or names nothing. `node gates/tests/run.mjs changed --list` is refused too:
   use `athanor run changed "--" --list`.
 - **What gets past it:** it matches a command as `athanor.json` writes it, so
   another spelling of the path, or a flag before the tier, goes ahead. So does a

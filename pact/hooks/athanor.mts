@@ -119,8 +119,15 @@ const VALUED = /^(?:-r|-C|--(?:import|require|loader|experimental-loader|env-fil
 /** What a held step runs: one test file, or anything more. */
 type Held = 'file' | 'more';
 
-/** Node's own `--test`, before any script, with a file, folder or glob inside the repo; null for any other call. A bare `node --test` is let through. */
-function nodeTest(words: string[], cwd: string, root: string): Held | null {
+// A step that changes folder, in either shell.
+const MOVES = /^(?:cd|chdir|pushd|sl|set-location|push-location)$/i;
+
+/**
+ * Node's own `--test`, before any script, with a file, folder or glob inside the repo, or with none named, which runs
+ * every test below its folder; null for any other call. After a change of folder (`moved`), one that names none is let
+ * through, since where it runs isn't known.
+ */
+function nodeTest(words: string[], cwd: string, root: string, moved: boolean): Held | null {
   if (words[0]?.replace(/@.*/, '') !== 'node') return null;
   const isGlob = (w: string) => /[*?{]/.test(w);
   const inRepo = (w: string) => {
@@ -139,6 +146,7 @@ function nodeTest(words: string[], cwd: string, root: string): Held | null {
       named.push(words[i]);
     }
   }
+  if (test && named.length === 0) return moved ? null : 'more';
   if (!named.some(inRepo)) return null;
   return named.length === 1 && !isGlob(named[0]) && statSync(resolve(cwd, named[0])).isFile() ? 'file' : 'more';
 }
@@ -166,9 +174,9 @@ export function hook(input: any): { out: any } | null {
   if (found === null) return null;
   const starts = heldStarts(found.commands);
   const startsHeld = (words: string[]) => starts.some(s => s.every((w, i) => words[i] === w));
-  const heldAs = (tokens: string[]): Held | null => {
+  const heldAs = (tokens: string[], at: number, steps: string[][]): Held | null => {
     const words = wordsOf(tokens);
-    const tests = nodeTest(words, call.cwd, found.root);
+    const tests = nodeTest(words, call.cwd, found.root, steps.slice(0, at).some(s => MOVES.test(wordsOf(s)[0] ?? '')));
     if (tests !== null) return tests;
     if (startsHeld(words)) return 'more';
     // One lookup: a script that calls another script isn't followed.

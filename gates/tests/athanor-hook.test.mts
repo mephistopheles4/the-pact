@@ -77,10 +77,11 @@ test("a call that starts one of the repo's test commands is held, any other is n
     'node tools/run.mjs fast', 'env -u NODE_OPTIONS node tools/run.mjs fast --list', 'mise x -- node tools/run.mjs fast', 'cd sub; node tools/run.mjs changed',
     'npm run lint', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
     'node --test tests/a.test.mjs', 'node --test tests', 'node --test "tests/*.mjs"', 'node --import ./x.mjs --test tests/a.test.mjs', 'timeout 60 node --test tests',
+    'node --test', 'node --test --test-name-pattern "a*"', 'node --test 2>&1 | tail -40', 'git status && node --test', 'node --test && cd sub',
   ];
   const free = [
     'git status', 'git add -A', 'test -f package.json', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
-    'node --test', 'node --test --test-name-pattern "a*"', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
+    'cd sub && node --test', 'pushd sub; node --test', 'Set-Location sub; node --test', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
     'node ~/.pact/tools/athanor.mjs run fast', 'node ~/.pact/tools/athanor.mjs run "--" node --test tests', 'echo "node tools/run.mjs fast"',
     'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
   ];
@@ -92,6 +93,8 @@ test("a call that starts one of the repo's test commands is held, any other is n
     assert.equal(hook(claude(message, dir, 'PowerShell')), null, 'a test command inside a commit message');
     assert.ok(refused(hook(claude('node tools/run.mjs fast # host-fallback:', dir))), 'a way out with no reason frees nothing');
     assert.ok(refused(hook(claude('npx vitest', join(dir, 'sub'), 'PowerShell'))), 'the settings are found from a folder below');
+    assert.ok(refused(hook(claude('node --test', join(dir, 'sub')))), 'a run that names nothing, from a folder below');
+    assert.equal(hook(claude('node --test', repo(t, {}))), null, 'a run that names nothing, in a repo with no settings');
     assert.equal(hook({ ...claude('npx vitest', dir), tool_name: 'Read' }), null);
     assert.equal(hook({ toolCall: { name: 'manage_task', args: { CommandLine: 'npx vitest', Cwd: dir } } }), null);
   });
@@ -239,7 +242,7 @@ test('with Docker down a reason frees one test file and nothing more; with it up
   const more = [
     'node tools/run.mjs fast', 'npx vitest', 'npm test', 'node --test tests', 'node --test "tests/*.mjs"', 'node --test tests/a.test.mjs tests/b.test.mjs', 'node --test tests/a.test.mjs tests/none.mjs',
     'node --test tests/a.test.mjs tests/b.test.mjs > out.txt',
-    'node --test tests/a.test.mjs && node --test tests/b.test.mjs', 'node --test tests/a.test.mjs; npx vitest',
+    'node --test tests/a.test.mjs && node --test tests/b.test.mjs', 'node --test tests/a.test.mjs; npx vitest', 'node --test', 'node --test tests/a.test.mjs; node --test',
   ];
   const why = ' # host-fallback: runs only on Windows';
   for (const does of ['answers', 'fails', 'missing'] as const) {

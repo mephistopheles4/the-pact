@@ -2,7 +2,7 @@
 
 The pact's own athanor hook ([athanor.md](../athanor.md#the-reminder)) refuses a host run of the gate's tests on a machine where the pact's athanor tool is installed, and says how to run them through athanor instead. This repo tracks no hook of its own. It enforces [ADR 0099](0099-local-gate-runs-go-through-athanor-by-default.md).
 
-- **What it refuses:** the commands in `athanor.json`, which are `gates/tests/run.mjs` at `fast`, `full` or `changed`, with any flags after them, `--list` included; and a `node --test` that names files of the repo.
+- **What it refuses:** the commands in `athanor.json`, which are `gates/tests/run.mjs` at `fast`, `full` or `changed`, with any flags after them, `--list` included; and a `node --test` that names files of the repo, or names nothing.
 - **The way through:** ` # host-fallback: <why>` at the end of the command, or `--host-fallback=<reason>`, for what athanor's container can't do. With Docker down, a reason frees one test file only ([ADR 0245](0245-with-docker-down-no-whole-suite-runs-on-the-machine.md)). On `fast` and `full` the runner checks and prints the flag's reason. `changed` has no fallback, since `athanor run changed` runs it; the runner refuses the flag there, and the hook doesn't check the comment.
 
 ## Why
@@ -22,7 +22,7 @@ The pact's own athanor hook ([athanor.md](../athanor.md#the-reminder)) refuses a
 
 - It matches a command as `athanor.json` writes it, so another spelling of the path, or a flag before the tier, goes ahead. So does a run inside a script or `bash -c`.
 - It doesn't read text typed into a running program.
-- A bare `node --test` passes, and runs without the runner's cap ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)).
+- A `node --test` that names nothing passes after a `cd` in the same command, and runs without the runner's cap ([ADR 0029](0029-the-gate-suite-runs-capped-on-the-current-node-lts.md)).
 - It adds a Node start, about a tenth of a second on the Windows host, to every shell call.
 
 ## How this was decided
