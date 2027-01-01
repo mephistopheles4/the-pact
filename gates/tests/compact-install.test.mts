@@ -8,18 +8,18 @@ import { isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { EVENTS, config, files, live, oldGroups, pactGroup, runScript, script, usageScript, windowCfg, writeLive } from './compact-harness.mts';
 import { installedBytes } from './gate-files.mts';
-import { applyBound, applyBoundInProcess, home, install, installInProcess, sharedRepo } from './install-harness.mts';
+import { applyBoundInProcess, home, installInProcess, sharedRepo } from './install-harness.mts';
 
 const passed = r => assert.equal(r.code, 0, r.out);
 
 // C1
-test('#482 C1: with no configuration, or one that leaves the key unset, the install writes the default window, the five groups and the script', t => {
+test('#482 C1: with no configuration, or one that leaves the key unset, the install writes the default window, the five groups and the script', async t => {
   const repo = sharedRepo();
   const a = home(t);
   const b = home(t);
   config(b, {});
   for (const h of [a, b]) {
-    const r = applyBound(repo, h);
+    const r = await applyBoundInProcess(repo, h);
     assert.equal(r.code, 0, r.out);
     const s = live(h);
     assert.equal(s.autoCompactWindow, 400000);
@@ -35,7 +35,7 @@ test('#482 C1: with no configuration, or one that leaves the key unset, the inst
 });
 
 // C2
-test('#482 C2: a set window reaches autoCompactWindow and every hook argument; the owner\'s hooks survive in place; a second install updates in place', t => {
+test('#482 C2: a set window reaches autoCompactWindow and every hook argument; the owner\'s hooks survive in place; a second install updates in place', async t => {
   const repo = sharedRepo();
   const h = home(t);
   const ownerBefore = { hooks: [{ type: 'command', command: 'echo', args: ['before'] }] };
@@ -43,7 +43,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   const ownerOther = { hooks: [{ type: 'command', command: 'echo', args: ['other'] }] };
   // An owner's node hook with the pact's whole shape (type, timeout, a window) on another script of the same name: it differs only in its path.
   const ownerNode = { hooks: [{ type: 'command', command: 'node', args: [join(h, 'elsewhere', 'compact-handoff.mjs'), '400000'], timeout: 15 }] };
-  assert.equal(applyBound(repo, h).code, 0);
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
   const first = live(h);
   first.hooks.PostToolBatch = [ownerBefore, ...first.hooks.PostToolBatch, ownerAfter];
   first.hooks.Stop = [ownerNode, ...first.hooks.Stop];
@@ -74,7 +74,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   first.hooks.Elsewhere = lookalikes;
   writeLive(h, first);
   config(h, windowCfg(600000));
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^auto-compact-window: on, 600000 tokens$/m, dry.out);
   assert.match(dry.stdout, /^ {2}hook PostToolBatch: updated$/m, dry.out);
@@ -83,7 +83,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   assert.match(dry.stdout, /did not install: Wx{39}\.\.\.\r?$/m, 'a live event name is cut at 40 characters');
   assert.doesNotMatch(dry.stdout, /\u001b/, 'and cleaned');
   assert.doesNotMatch(dry.stdout, /did not install: SessionStart/, dry.out);
-  assert.equal(applyBound(repo, h).code, 0);
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
   const s = live(h);
   assert.equal(s.autoCompactWindow, 600000);
   assert.deepEqual(s.hooks.PostToolBatch, [ownerBefore, pactGroup(h, 600000, 'PostToolBatch'), ownerAfter]);
@@ -96,11 +96,11 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
   assert.deepEqual(s.hooks[weird], [ownerOther]);
   for (const e of EVENTS.filter(x => !['PostToolBatch', 'Stop', 'PreCompact', 'UserPromptSubmit'].includes(x))) assert.deepEqual(s.hooks[e], [pactGroup(h, 600000, e)], e);
   // A second install changes nothing.
-  const again = install(repo, h);
+  const again = await installInProcess(repo, h);
   assert.match(again.stdout, /^settings\.json: unchanged$/m, again.out);
   // Off takes only the pact's hooks: the owner's commands in shared groups, the look-alikes and every owner group stay, in order.
   config(h, windowCfg(0));
-  assert.equal(applyBound(repo, h).code, 0);
+  assert.equal((await applyBoundInProcess(repo, h)).code, 0);
   const off = live(h);
   assert.equal(Object.hasOwn(off, 'autoCompactWindow'), false);
   assert.deepEqual(off.hooks, { PostToolBatch: [ownerBefore, ownerAfter], Stop: [ownerNode], PreCompact: [{ hooks: [ownerInner] }], UserPromptSubmit: [{ hooks: [ownerInner2] }], Notification: [ownerOther], Elsewhere: lookalikes, [weird]: [ownerOther] });
@@ -110,7 +110,7 @@ test('#482 C2: a set window reaches autoCompactWindow and every hook argument; t
 test('PACT-361: an install over the two old entries leaves one, in place, beside the owner\'s hooks; each switch then takes its own part out', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const mine = { hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] };
   const doc = live(h);
   doc.hooks = Object.fromEntries(EVENTS.map(e => [e, [...oldGroups(h, 400000, e), mine]]));
@@ -145,7 +145,7 @@ test('PACT-361: an install over the two old entries leaves one, in place, beside
 test('PACT-509: an install over a PostToolUse entry moves it to PostToolBatch, leaves the owner\'s PostToolUse hook, and names the Claude Code it needs', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const mine = { hooks: [{ type: 'command', command: 'echo', args: ['mine'] }] };
   const doc = live(h);
   const { PostToolBatch: [entry], ...rest } = doc.hooks;
@@ -168,7 +168,7 @@ test('PACT-509: an install over a PostToolUse entry moves it to PostToolBatch, l
 test('PACT-361 C6: a recorded Node that is gone draws a WARN and a NEXT line, and an apply writes the one in use', async t => {
   const repo = sharedRepo();
   const h = home(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const good = live(h);
   const quiet = await installInProcess(repo, h);
   assert.doesNotMatch(quiet.stdout, /which is gone/, quiet.out);
