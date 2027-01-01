@@ -245,8 +245,6 @@ export const showThen = (f, s, argv = ['show']) => {
 /** One stranded branch's lines in show's output, or null. */
 export const stranded = (out, branch) => new RegExp(`^stranded branch ${branch} at [0-9a-f]{7}: its worktree is gone.*\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`)?.[0] ?? null;
 
-export const HELD = 'another worktree, a rebase or a bisect uses it';
-
 /** The helpers that make or run a repository, over `spawnSync`, or what stands in for it. */
 export function cleanerFixture(spawnSync: any) {
   /**

@@ -11,7 +11,7 @@ import * as cleaner from '../../pact/tools/cleaner.mts';
 import { clean, esc, findGit, realOf } from '../../pact/tools/cleaner.mts';
 import { gitStandIn } from './git-stand-in.mts';
 import { tempDir } from './tree.mts';
-import { cleanerFixture, cp, LINK_KEEP, GIT_KEEP, linkKind, tagsOf, block, worktrees, branches, noPath, plantLink, fakeIo, RULE_LINE, HOW_TO_LINES, dirOf, overwrite, sessionLock, lockOf, otagOf, ytagOf, calls, undoArgs, full, busy, sessionsOf, plantSession, finished, yesOf, pkgLink, ignoreModules, pnpm, J1, withJob, showThen, stranded, HELD } from './cleaner-fixture.mts';
+import { cleanerFixture, cp, LINK_KEEP, GIT_KEEP, linkKind, tagsOf, block, worktrees, branches, noPath, plantLink, fakeIo, RULE_LINE, HOW_TO_LINES, dirOf, overwrite, sessionLock, lockOf, otagOf, ytagOf, calls, undoArgs, full, busy, sessionsOf, plantSession, finished, yesOf, pkgLink, ignoreModules, pnpm, J1, withJob, showThen, stranded } from './cleaner-fixture.mts';
 
 const { makeRepo, recording, realGitOld, recorded, cleanStatus, stopIo, sessionIo, subRepo, behind } = cleanerFixture(spawnSync);
 
@@ -1642,6 +1642,8 @@ const fromOrigin = (f, name, branch = `worktree-${name}`) => f.add(name, '--no-t
 
 const removeTagged = (f, over?) => f.run(['remove', '--yes', tagsOf(f.run(['show'], over).out).join(',')], over);
 
+const HELD = 'another worktree, a rebase or a bisect uses it';
+
 // PACT-267 C1
 test('PACT-267 C1: with local main behind, a worktree whose tip is on origin/main goes with its branch and the branch\'s config; the report gives the tip', t => {
   const f = makeRepo(t);
@@ -1708,6 +1710,50 @@ test('PACT-267 C3: when git refuses, the branch stays if it moved, if anything e
     assert.equal(r.code, 0, `${name}: ${r.out}`);
     assert.ok(branches(f).includes('worktree-x'), name);
   }
+});
+
+// PACT-267 C4, C8
+test('PACT-267 C4, C8: show offers a stranded branch a remote holds, by tag, and remove deletes it; one that moved reads as changed; one on no remote is kept with no tag', t => {
+  const f = makeRepo(t);
+  const tip = behind(f);
+  for (const b of ['worktree-a', 'worktree-b', 'worktree-a+b', 'other']) f.git(f.root, 'branch', '--no-track', b, 'refs/remotes/origin/main');
+  f.git(f.root, 'branch', 'worktree-mine', 'main');
+  const own = f.add('tmp', '--detach');
+  f.git(own, 'commit', '-q', '--allow-empty', '-m', 'only here');
+  f.git(own, 'branch', '-f', 'worktree-mine', 'HEAD');
+  f.git(f.root, 'worktree', 'remove', own);
+  const s = f.run(['show']);
+  const b = stranded(s.out, 'worktree-a');
+  assert.match(b, /^stranded branch worktree-a at [0-9a-f]{7}: its worktree is gone, every commit is on a remote\n {2}tag [0-9a-f]{10}\n$/, s.out);
+  assert.ok(stranded(s.out, 'worktree-a\\+b'), s.out);
+  assert.match(stranded(s.out, 'worktree-mine'), /^stranded branch worktree-mine at [0-9a-f]{7}: its worktree is gone\n {2}kept: it holds commits on no remote\n$/, s.out);
+  assert.doesNotMatch(s.out, /branch other/, 'a branch not named worktree-* is not listed');
+  assert.equal(tagsOf(s.out).length, 3, s.out);
+  assert.equal(tagsOf(f.run(['show', '--worktree', 'a']).out).length, 1, '--worktree narrows to the folder name');
+
+  f.git(f.root, 'update-ref', 'refs/heads/worktree-b', 'main');
+  const rec = recording();
+  const r = f.run(['remove', '--yes', tagsOf(s.out).join(',')], { spawn: rec.spawn });
+  assert.match(r.out, new RegExp(`^stranded branch worktree-a: deleted; it was at ${tip}$`, 'm'), r.out);
+  assert.equal(r.lines.at(-1), 'RESULT: removed 2 left 0 changed 1', r.out);
+  assert.deepEqual(branches(f).sort(), ['main', 'other', 'worktree-b', 'worktree-mine']);
+  for (const c of rec.calls) for (const bad of ['-D', '--delete', '--force', '-f']) assert.ok(!c.args.includes(bad), c.args.join(' '));
+  noPath(f, s.out + r.out);
+
+  // One another session checks out after remove's read is left, with the reason.
+  const tag = tagsOf(f.run(['show', '--worktree', 'b']).out);
+  let held = false;
+  const late = recording((file, args) => {
+    if (!held && args.includes('-d')) {
+      held = true;
+      f.add('late', 'worktree-b');
+    }
+    return null;
+  });
+  const l = f.run(['remove', '--yes', tag.join(',')], { spawn: late.spawn });
+  assert.match(l.out, new RegExp(`^stranded branch worktree-b: left: ${HELD}$`, 'm'), l.out);
+  assert.equal(l.lines.at(-1), 'RESULT: removed 0 left 1 changed 0', l.out);
+  assert.equal(l.code, 1);
 });
 
 // PACT-267 C5
