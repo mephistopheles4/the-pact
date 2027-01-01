@@ -8,7 +8,7 @@
 // Node 24.15 or later, ESM.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync, lstatSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { programAt, readRegular, segmentsOf } from '../guard/guard.mts';
@@ -19,14 +19,25 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const PROGRAM = join(HERE, '..', 'deps', 'node_modules', '@mephistopheles4', 'athanor', 'bin', 'athanor.mjs');
 
 const REFUSAL = [
-  'Run this through athanor, so test runs queue instead of crashing the machine: `node ~/.pact/tools/athanor.mjs run <command>`, with its name in the repo\'s athanor settings, or `run "--" <the same command>` for a single file. For `npm test` or another package.json script, that is the name of the athanor command the script runs.',
+  'This would run straight on the machine, where several test runs at once can crash it. NEXT: run it through athanor, so test runs queue: `node ~/.pact/tools/athanor.mjs run <command>`, with its name in the repo\'s athanor settings, or `run "--" <the same command>` for a single file. For `npm test` or another package.json script, that is the name of the athanor command the script runs.',
   'In Codex, ask to run it outside the sandbox.',
   "If it ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo's athanor settings, and say so.",
-  "If this isn't a test run, or athanor can't run it (exit 125), run your command again with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end, and say so in your report.",
+  'If athanor itself fails (exit 125), do what its message says.',
+  "If this isn't a test run, or it needs something athanor's Linux container can't do, run your command again with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end, and say so in your report. That is not for a whole suite athanor could run.",
 ].join(' ');
-const DOCKER_OFF = "athanor: Docker isn't answering here, so this test run goes ahead on the machine itself.";
 
-// Read from the raw text, since the parser drops comments. Any reason frees the call.
+// Each start leaves Docker outside the app that asks for it. On Windows, a plain
+// `docker desktop start` can put it in the app's job, and it then ends with the app.
+const START: Partial<Record<NodeJS.Platform, string>> = {
+  win32: '`powershell -NoProfile -Command "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=\'docker desktop start\'}"`',
+  darwin: '`open -a Docker`',
+};
+const START_LINUX = '`systemctl --user start docker-desktop` for Docker Desktop, or `sudo systemctl start docker`, which may need the owner';
+const WITHOUT_DOCKER = "If you can't, tell your lead or the owner, and leave whole suites to CI. Meanwhile one test file may run here: a single `node --test <file>` with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end. A reason frees nothing more while Docker is down.";
+const DOCKER_DOWN = `Docker isn't answering, so athanor can't run this, and it doesn't run on the machine itself instead. NEXT: start Docker with ${START[process.platform] ?? START_LINUX}, wait until \`docker version\` answers, then run this through athanor: \`node ~/.pact/tools/athanor.mjs run <command>\`. ${WITHOUT_DOCKER}`;
+const DOCKER_MISSING = `There is no \`docker\` program here, so athanor can't run this, and it doesn't run on the machine itself instead. NEXT: ask the owner to install Docker, or to untick athanor in Scriptorium and install the pact again. ${WITHOUT_DOCKER}`;
+
+// Read from the raw text, since the parser drops comments. Any reason will do.
 const WAY_OUT = /#\s*host-fallback:\s*\S|--host-fallback=["']?[^\s"']/;
 
 const isObject = (v: any) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -105,23 +116,29 @@ function heldStarts(commands: any): string[][] {
 // Node's options that take the next word as their value.
 const VALUED = /^(?:-r|-C|--(?:import|require|loader|experimental-loader|env-file|conditions|test-(?!only$|force-exit$|update-snapshots$)[a-z-]+))$/;
 
-/** Node's own `--test`, before any script, with a file, folder or glob inside the repo. A bare `node --test` is let through. */
-function runsNodeTest(words: string[], cwd: string, root: string): boolean {
-  if (words[0]?.replace(/@.*/, '') !== 'node') return false;
+/** What a held step runs: one test file, or anything more. */
+type Held = 'file' | 'more';
+
+/** Node's own `--test`, before any script, with a file, folder or glob inside the repo; null for any other call. A bare `node --test` is let through. */
+function nodeTest(words: string[], cwd: string, root: string): Held | null {
+  if (words[0]?.replace(/@.*/, '') !== 'node') return null;
+  const isGlob = (w: string) => /[*?{]/.test(w);
   const inRepo = (w: string) => {
     const rel = relative(root, resolve(cwd, w));
-    return rel !== '..' && !/^\.\.[\\/]/.test(rel) && !isAbsolute(rel) && (/[*?{]/.test(w) || existsSync(resolve(cwd, w)));
+    return rel !== '..' && !/^\.\.[\\/]/.test(rel) && !isAbsolute(rel) && (isGlob(w) || existsSync(resolve(cwd, w)));
   };
   let test = false;
+  const named: string[] = [];
   for (let i = 1; i < words.length; i++) {
     if (words[i] === '--test') test = true;
     else if (VALUED.test(words[i])) i++;
     else if (!words[i].startsWith('-')) {
-      if (!test) return false;
-      if (inRepo(words[i])) return true;
+      if (!test) return null;
+      named.push(words[i]);
     }
   }
-  return false;
+  if (!named.some(inRepo)) return null;
+  return named.length === 1 && !isGlob(named[0]) && statSync(resolve(cwd, named[0])).isFile() ? 'file' : 'more';
 }
 
 /** The shell command, its folder and whether Antigravity asks; null for a call this hook doesn't read. */
@@ -133,28 +150,39 @@ function callOf(input: any) {
 }
 
 /** Whether Docker's engine answers. Started from this script's own folder, since Windows looks for a program in the current one first. */
-const dockerAnswers = () => spawnSync('docker', ['version'], { cwd: HERE, stdio: 'ignore', timeout: DOCKER_MS, killSignal: 'SIGKILL', windowsHide: true }).status === 0;
+function dockerState(): 'up' | 'down' | 'missing' {
+  const r = spawnSync('docker', ['version'], { cwd: HERE, stdio: 'ignore', timeout: DOCKER_MS, killSignal: 'SIGKILL', windowsHide: true });
+  if (r.status === 0) return 'up';
+  return (r.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT' ? 'missing' : 'down';
+}
 
 /** The hook's answer to one shell call, or null to say nothing. */
 export function hook(input: any): { out: any } | null {
   const call = callOf(input);
-  if (call === null || WAY_OUT.test(call.command)) return null;
+  if (call === null) return null;
   const found = settingsFrom(call.cwd);
   if (found === null) return null;
   const starts = heldStarts(found.commands);
-  // On Windows a call may be either shell's, since Codex names both Bash: read as both there.
-  const readings = call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true];
   const startsHeld = (words: string[]) => starts.some(s => s.every((w, i) => words[i] === w));
-  const held = readings.some(bash => segmentsOf(call.command, bash).some((tokens: string[]) => {
+  const heldAs = (tokens: string[]): Held | null => {
     const words = wordsOf(tokens);
-    if (startsHeld(words) || runsNodeTest(words, call.cwd, found.root)) return true;
+    if (startsHeld(words)) return 'more';
+    const tests = nodeTest(words, call.cwd, found.root);
+    if (tests !== null) return tests;
     // One lookup: a script that calls another script isn't followed.
     const name = scriptName(words);
     const script = name === null ? null : scriptsFrom(call.cwd)?.[name];
-    return typeof script === 'string' && segmentsOf(script, true).some((step: string[]) => startsHeld(wordsOf(step)));
-  }));
-  if (!held || !existsSync(PROGRAM)) return null;
-  const up = dockerAnswers();
-  if (call.agy) return { out: up ? { decision: 'deny', reason: REFUSAL } : { decision: 'allow', reason: DOCKER_OFF } };
-  return { out: { hookSpecificOutput: { hookEventName: 'PreToolUse', ...(up ? { permissionDecision: 'deny', permissionDecisionReason: REFUSAL } : { additionalContext: DOCKER_OFF }) } } };
+    return typeof script === 'string' && segmentsOf(script, true).some((step: string[]) => startsHeld(wordsOf(step))) ? 'more' : null;
+  };
+  // On Windows a call may be either shell's, since Codex names both Bash: read as both there.
+  const readings = (call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true])
+    .map(bash => segmentsOf(call.command, bash).map(heldAs).filter(h => h !== null)).filter(held => held.length > 0);
+  if (readings.length === 0 || !existsSync(PROGRAM)) return null;
+  const hasReason = WAY_OUT.test(call.command);
+  if (hasReason && readings.every(held => held.length === 1 && held[0] === 'file')) return null;
+  const state = dockerState();
+  if (hasReason && state === 'up') return null;
+  const reason = { up: REFUSAL, down: DOCKER_DOWN, missing: DOCKER_MISSING }[state];
+  if (call.agy) return { out: { decision: 'deny', reason } };
+  return { out: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } };
 }

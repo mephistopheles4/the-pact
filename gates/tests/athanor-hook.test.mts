@@ -1,6 +1,7 @@
-// PACT-497 C6 to C8: the athanor hook, called with each app's input beside a
-// stand-in `docker`. What it matches and what frees a call run in this process;
-// what an app reads back runs through run.mts, as the installed entries do.
+// PACT-497 C6 to C8, PACT-516 C1 to C5: the athanor hook, called with each app's
+// input beside a stand-in `docker` that answers or is down. What it matches and what
+// frees a call run in this process; what an app reads back runs through run.mts, as
+// the installed entries do.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, linkSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -202,7 +203,7 @@ test('settings that are missing, broken, linked or too big hold nothing, and the
 });
 
 // C6, C7: what each app reads back.
-test('through run.mjs, each app gets a refusal with Docker answering, and one line and no refusal with it missing, failing or hanging', t => {
+test('through run.mjs, each app gets a refusal: how to use athanor with Docker answering, and how to get Docker back with it missing, failing or hanging', t => {
   const dir = repo(t);
   const run = (input, env) => {
     const r = spawnSync(process.execPath, [RUN, '--athanor'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8', env, timeout: 60_000 });
@@ -212,13 +213,37 @@ test('through run.mjs, each app gets a refusal with Docker answering, and one li
   const up = docker(t, 'answers');
   const said = run(claude('npx vitest', dir), up).hookSpecificOutput;
   assert.deepEqual({ ...said, permissionDecisionReason: '' }, { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: '' });
-  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', '# host-fallback: <why']) assert.ok(said.permissionDecisionReason.includes(part), part);
+  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', 'NEXT: ', '# host-fallback: <why', "isn't a test run", "athanor's Linux container can't do", 'not for a whole suite']) assert.ok(said.permissionDecisionReason.includes(part), part);
   assert.deepEqual(run(agy('npx vitest', dir), up), { decision: 'deny', reason: said.permissionDecisionReason });
   for (const input of [claude('git status', dir), agy('git status', dir), claude('npx vitest', repo(t, { 'athanor.json': '{' })), 'not json', 'null', '']) assert.equal(run(input, up), null, JSON.stringify(input));
-  const line = "athanor: Docker isn't answering here, so this test run goes ahead on the machine itself.";
+  const starts = { win32: "Win32_Process -MethodName Create -Arguments @{CommandLine='docker desktop start'}", darwin: 'open -a Docker', linux: 'systemctl --user start docker-desktop' };
+  const mine = starts[process.platform as keyof typeof starts];
   for (const does of ['missing', 'fails', 'hangs'] as const) {
     const env = docker(t, does);
-    assert.deepEqual(run(claude('npx vitest', dir), env), { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: line } }, does);
-    if (does === 'missing') assert.deepEqual(run(agy('npx vitest', dir), env), { decision: 'allow', reason: line });
+    const { permissionDecision, permissionDecisionReason: reason } = run(claude('npx vitest', dir), env).hookSpecificOutput;
+    assert.equal(permissionDecision, 'deny', does);
+    for (const part of ['NEXT: ', 'tell your lead or the owner', 'leave whole suites to CI', '# host-fallback: <why']) assert.ok(reason.includes(part), `${does}: ${part}`);
+    for (const start of Object.values(starts)) assert.equal(reason.includes(start), does !== 'missing' && start === mine, `${does}: ${start}`);
+    assert.equal(reason.includes('untick athanor'), does === 'missing', does);
+    if (does !== 'hangs') assert.deepEqual(run(agy('npx vitest', dir), env), { decision: 'deny', reason });
+  }
+});
+
+// PACT-516 C2, C3.
+test('with Docker down a reason frees one test file and nothing more; with it up, any held call', t => {
+  const dir = repo(t, { 'athanor.json': SETTINGS, 'tests/b.test.mjs': '', 'package.json': JSON.stringify({ scripts: { test: 'node tools/run.mjs fast' } }) });
+  const one = ['node --test tests/a.test.mjs', 'node --import ./x.mjs --test --test-name-pattern "a b" tests/a.test.mjs', 'cd . && node --test tests/a.test.mjs'];
+  const more = [
+    'node tools/run.mjs fast', 'npx vitest', 'npm test', 'node --test tests', 'node --test "tests/*.mjs"', 'node --test tests/a.test.mjs tests/b.test.mjs',
+    'node --test tests/a.test.mjs && node --test tests/b.test.mjs', 'node --test tests/a.test.mjs; npx vitest',
+  ];
+  const why = ' # host-fallback: runs only on Windows';
+  for (const does of ['answers', 'fails'] as const) {
+    beside(docker(t, does), () => {
+      for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `${does}, no reason: ${c}`);
+      for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `${does}: ${c}`);
+      for (const c of more) assert.equal(refused(hook(claude(c + why, dir))), does === 'fails', `${does}: ${c}`);
+      assert.equal(hook(claude('git status', dir)), null);
+    });
   }
 });

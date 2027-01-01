@@ -31,11 +31,12 @@ This section covers installing the pact itself, not other packages or tools.
   what your change can reach (`"--" --list` lists its pick). One test file:
   `athanor run "--" bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>`,
   with `MSYS_NO_PATHCONV=1` before it in Git Bash.
-- **When athanor can't run,** run `fast` or `full`, never `changed`, on the host
-  from the repo root, with ` # host-fallback: <why>` at the end, which the pact's
-  athanor hook asks for:
-  `$env:NODE_OPTIONS = $null; node gates/tests/run.mjs <tier>` in PowerShell,
-  or `env -u NODE_OPTIONS node gates/tests/run.mjs <tier>` in a POSIX shell.
+- **When athanor can't run,** never run `fast`, `full` or `changed` on the host:
+  push, and CI runs the suite. With Docker down, start it as the pact's athanor
+  hook says, or tell your lead or the owner. One test file may run on the host,
+  from the repo root, with ` # host-fallback: <why>` at the end:
+  `$env:NODE_OPTIONS = $null; node --test gates/tests/<file>` in PowerShell,
+  or `env -u NODE_OPTIONS node --test gates/tests/<file>` in a POSIX shell.
 - **The full suite runs** at Test, by CI's three jobs on the reviewed head; and
   locally after a rebase or merge that brought in other work, and after a
   final change set (through athanor). An install relies on CI's three jobs
@@ -55,7 +56,7 @@ This section covers installing the pact itself, not other packages or tools.
   output outside the repo.
 - **An athanor run** needs athanor 0.2.0 or later; an older copy exits 125:
   ask the owner to update it, and
-  run on the host meanwhile. It passes when athanor exits 0 and the runner's
+  leave the suite to CI meanwhile. It passes when athanor exits 0 and the runner's
   result line, the last but one, ends in `pass`. It is never Test evidence.
   [Athanor](docs/agents/gate-tests.md#athanor).
 - **The type check** runs after the suite in CI's `gate` job. After changing a script

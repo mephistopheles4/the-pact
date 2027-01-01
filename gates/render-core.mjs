@@ -395,7 +395,7 @@ export const TOOL_PARTS = new Map(/** @type {Array<[string, Readonly<{ mark: str
   })],
   ['athanor', Object.freeze({
     mark: 'tool-athanor',
-    template: Object.freeze(['- **Test runs through athanor.** In a repo that has athanor set up (an `athanor.json`, or an `athanor` key in `package.json`), run its tests with `node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node "$HOME/.pact/tools/athanor.mjs" run <command>`), not straight on this machine. If Docker is off or athanor can\'t run them (exit 125), run them on the machine and say so. If they ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo\'s athanor settings, and say so. In any other repo, run them as the repo says.']),
+    template: Object.freeze(['- **Test runs through athanor.** In a repo that has athanor set up (an `athanor.json`, or an `athanor` key in `package.json`), run its tests with `node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node "$HOME/.pact/tools/athanor.mjs" run <command>`), not straight on this machine. If Docker is off, start it as the refusal says; if you can\'t, tell your lead or me, run at most one test file on the machine, with a reason, and leave whole suites to CI. If athanor itself fails (exit 125), do what its message says. If they ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo\'s athanor settings, and say so. In any other repo, run them as the repo says.']),
   })],
 ]));
 

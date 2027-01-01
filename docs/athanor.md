@@ -20,10 +20,20 @@ It is a pact tool, off by default. Turn it on by ticking it under Pact tools in
 Scriptorium, or by listing `athanor` in the `tools` key of
 `~/.pact/config.json`, then [install](install.md).
 
+<!-- toc -->
+
+- [What you need](#what-you-need)
+- [Use](#use)
+- [The reminder](#the-reminder)
+- [An athanor you already have](#an-athanor-you-already-have)
+- [Turning it off](#turning-it-off)
+
+<!-- /toc -->
+
 ## What you need
 
-- **Docker,** running. With it off, a session runs the tests on the machine and
-  says so.
+- **Docker,** running. With it off, a session is told how to start it, and runs at most
+  one test file on the machine.
 - **Athanor set up in the repo,** once per repo: an `athanor.json` at its root,
   or an `athanor` key in its `package.json`. Athanor's own guide says how:
   [Set up a repo](https://github.com/mephistopheles4/athanor#set-up-a-repo).
@@ -42,7 +52,7 @@ same way, and the output and exit codes are athanor's own:
 
 | Exit code | What it means | What a session does |
 | --- | --- | --- |
-| 125 | Athanor couldn't run the tests, or couldn't copy their outputs back | Runs them on the machine, and says so |
+| 125 | Athanor couldn't run the tests, or couldn't copy their outputs back | Does what athanor's message says |
 | 124 | The run took too long | Runs a smaller part, or raises `timeoutMinutes` in the repo's athanor settings |
 | 137 | The run needed more memory than its limit | Runs a smaller part, or raises `memory` there |
 
@@ -61,10 +71,16 @@ and the last step unless it is a helper such as `echo`. It holds `npm test`,
 step of that script in the nearest `package.json` starts one of those commands.
 It says nothing about any other call.
 
-- **Docker off:** the call goes ahead, with one line that says so.
-- **Not a test run, or athanor can't run it:** the session adds
-  ` # host-fallback: <why>` to the end of the command, and it goes ahead. Any
-  reason will do.
+- **Docker off, hanging or not installed:** it still refuses, and says how to start
+  or install Docker. A session that can't tells its lead or you, and leaves whole
+  suites to CI. One test file, a single `node --test <file>`, goes ahead with a
+  reason, as below. Nothing else does until Docker is back.
+- **How it says to start Docker:** on Windows, through Windows' own process service
+  (WMI), because a plain `docker desktop start` can tie Docker to the app that ran it,
+  and then Docker ends with that app. On macOS, `open -a Docker`. On Linux, `systemctl`.
+- **Not a test run, or something athanor's Linux container can't do:** with Docker
+  up, the session adds ` # host-fallback: <why>` to the end of the command, and it
+  goes ahead. Any reason will do.
 - **Anything wrong with the hook or the settings, or no athanor package:** it
   says nothing, and the call goes ahead.
 - **It doesn't look inside script files,** or follow a `package.json` script that

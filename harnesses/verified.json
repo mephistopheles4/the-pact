@@ -84,7 +84,7 @@
         ".claude/settings.json: permissions.defaultMode: string",
         ".claude/settings.json: skipAutoPermissionPrompt: boolean"
       ] },
-      "athanor": { "status": "unproved", "claim": "The refusal showed in live sessions on Windows on 2026-12-27, after an install with the tool on. The line said when Docker is off was not tried. A call goes ahead whenever the hook says nothing.", "issue": "PACT-497", "form": [
+      "athanor": { "status": "unproved", "claim": "The refusal showed in live sessions on Windows on 2026-12-27, after an install with the tool on. The refusal said when Docker is off was not seen live. A call goes ahead whenever the hook says nothing.", "issue": "PACT-497", "form": [
         ".claude/settings.json: hooks.PreToolUse[].hooks[].args[]: string",
         ".claude/settings.json: hooks.PreToolUse[].hooks[].command: string",
         ".claude/settings.json: hooks.PreToolUse[].hooks[].timeout: number",

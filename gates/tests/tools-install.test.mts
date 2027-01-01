@@ -458,7 +458,7 @@ test('a configuration that still turns the coverage hint on installs in every ha
 test('athanor on: the apply adds its launcher, its hook and its rules line in every harness and nothing else; the launcher runs the locked copy; off takes them out and leaves the rest', async t => {
   const repo = sharedRepo();
   const RULES = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md'];
-  const LINE = /^- \*\*Test runs through athanor\.\*\* .*$/m;
+  const LINE = /^- \*\*Test runs through athanor\.\*\* .*If Docker is off, start it as the refusal says; .*leave whole suites to CI\. .*$/m;
   const config = (h, tools) => writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools, harnesses: { install: ['claude', 'codex', 'antigravity'] } })}\n`);
   const start = tools => {
     const h = homeWith(t, tools);
@@ -515,9 +515,9 @@ test('athanor on: the apply adds its launcher, its hook and its rules line in ev
   cpSync(join(REPO, 'pact', ...at), join(on, '.pact', ...at), { recursive: true });
   const locked = JSON.parse(readFileSync(join(REPO, 'pact', 'deps', 'package.json'), 'utf8')).dependencies['@mephistopheles4/athanor'];
   assert.deepEqual(run('--version'), { code: 0, out: `${locked}\n`, err: '' });
-  // With no Docker to find: the installed copies load each other, and the call goes ahead.
+  // With no Docker to find: the installed copies load each other, and the call is refused.
   const said = call();
-  assert.match(JSON.parse(said.stdout).hookSpecificOutput.additionalContext, /^athanor: Docker isn't answering here/, said.stderr);
+  assert.match(JSON.parse(said.stdout).hookSpecificOutput.permissionDecisionReason, /^There is no `docker` program here/, said.stderr);
   // A stand-in program: a real run needs Docker, and reads the athanor folder of whoever runs this test.
   writeFileSync(join(on, '.pact', ...at, 'bin', 'athanor.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));\nprocess.exitCode = 137;\n');
   const args = ['run', 'fast', '--', '--list', 'two words'];
