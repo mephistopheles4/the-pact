@@ -1,0 +1,54 @@
+# TRIAL for PACT-517, never for merging: the gate suite with and without keeping the converted scripts, on one machine per round.
+name: strip-trial
+on:
+  push:
+    branches: [pact-517-strip-trial]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+        order: [off-on, on-off]
+        exclude:
+          - { os: ubuntu-24.04, order: on-off }
+          - { os: macos-15, order: on-off }
+    name: ${{ matrix.os }} ${{ matrix.order }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Fetch the pact's packages
+        shell: bash
+        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
+      - name: Keyring for Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools
+      - name: Both forms
+        shell: bash
+        env:
+          PACT_KEYRING_TESTS: '1'
+          ORDER: ${{ matrix.order }}
+        run: |
+          mkdir -p "$HOME/.claude/agents"
+          skips=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$RUNNER_TEMP/pact-temp"
+            export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
+            skips=(--skips gates/tests/windows-skips.txt)
+          fi
+          if [ "$RUNNER_OS" = macOS ]; then skips=(--skips gates/tests/macos-skips.txt); fi
+          for form in ${ORDER/-/ }; do
+            echo "FORM $form starts"
+            from=$(date +%s)
+            off=0; [ "$form" = off ] && off=1
+            code=0; env -u NODE_OPTIONS PACT_TRIAL_OFF=$off node gates/tests/run.mjs full "${skips[@]}" || code=$?
+            echo "FORM $form ends, exit $code, $(( $(date +%s) - from )) s"
+          done

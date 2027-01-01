@@ -324,15 +324,27 @@ const strips = new Map<string, string>(); // options and text -> the answer
 let stripRuns = 0;
 /** How often Node has converted a script for an install in this process so far. */
 export const inProcessStrips = () => stripRuns;
-nodeModule.stripTypeScriptTypes = (code, options) => {
+let stripMs = 0;
+let stripCalls = 0;
+process.on('exit', () => process.stderr.write(`STRIP ${basename(process.argv[1] ?? '')} calls=${stripCalls} runs=${stripRuns} ms=${Math.round(stripMs)}\n`));
+const timed: any = (code, options) => {
   const key = `${JSON.stringify(options)}\n${code}`;
   let out = strips.get(key);
-  if (out === undefined) {
+  if (out === undefined || process.env.PACT_TRIAL_OFF === '1') {
     stripRuns += 1;
     out = strip(code, options);
     strips.set(key, out);
   }
   return out;
+};
+nodeModule.stripTypeScriptTypes = (code, options) => {
+  const from = performance.now();
+  stripCalls += 1;
+  try {
+    return timed(code, options);
+  } finally {
+    stripMs += performance.now() - from;
+  }
 };
 syncBuiltinESMExports();
 
