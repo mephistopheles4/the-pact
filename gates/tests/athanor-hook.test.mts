@@ -260,7 +260,9 @@ test('with Docker down a reason frees one test file and nothing more; with it up
 test('a whole suite and one test file are told apart with any common test runner, and after a package.json script', t => {
   const tree = { 'src/a.test.ts': '', 'src/b.test.ts': '', 'src/data.json': '', 'tests/test_a.py': '', 'e2e/a.spec.ts': '' };
   const shape = (commands: any, scripts: any) => repo(t, { ...tree, 'athanor.json': JSON.stringify({ commands }), 'package.json': JSON.stringify({ scripts }) });
-  const outside = repo(t, { 'a.test.ts': '' });
+  // Forward slashes, since Bash drops an unquoted backslash.
+  const slashed = (path: string) => path.replaceAll('\\', '/');
+  const outside = slashed(repo(t, { 'a.test.ts': '' }));
   const shapes: { dir: string, one: string[], more: string[], free: string[] }[] = [{
     // A script that starts the runner.
     dir: shape({ test: ['pnpm', 'test'], lint: ['pnpm', 'lint'] }, { test: 'vitest run', lint: 'oxlint', watch: 'vitest', two: 'vitest run && playwright test', dir: 'vitest run src' }),
@@ -277,7 +279,7 @@ test('a whole suite and one test file are told apart with any common test runner
       'bun x vitest run', 'npx vitest run /nowhere-here/',
     ],
     free: ['npx vitest --version', 'npx vitest list', 'pnpm vite build', 'pnpm add vitest', 'pnpm install', 'cd src && npx vitest run', 'grep -r vitest src', 'npx playwright install',
-      'npx vitest -v', 'npm exec --package vitest -- tsc', 'cd src && npx vitest run a.test.ts', `npx vitest run ${join(outside, 'a.test.ts')}`],
+      'npx vitest -v', 'npm exec --package vitest -- tsc', 'cd src && npx vitest run a.test.ts', `npx vitest run ${outside}/a.test.ts`],
   }, {
     // A script that starts a file of the repo, which starts the runner.
     dir: shape({ test: ['npm', 'test'] }, { test: 'node scripts/test.mjs' }),
@@ -308,7 +310,7 @@ test('a whole suite and one test file are told apart with any common test runner
     }
     // A script's file is looked up from its package.json's folder, wherever the call starts.
     assert.equal(hook(claude('npm test -- src/a.test.ts' + why, join(shapes[1].dir, 'src'))), null);
-    if (WIN) assert.ok(refused(hook(claude(`npx vitest run ${shapes[0].dir.replaceAll('\\', '/').replace(/^(\w):/, '/$1')}/src`, shapes[0].dir))), 'a Git Bash path');
+    if (WIN) assert.ok(refused(hook(claude(`npx vitest run ${slashed(shapes[0].dir).replace(/^(\w):/, '/$1')}/src`, shapes[0].dir))), 'a Git Bash path');
     const none = repo(t, { ...tree, 'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }) });
     for (const c of ['npm test', 'npx vitest run', 'pytest', 'node --test']) assert.equal(hook(claude(c, none)), null, `no athanor settings: ${c}`);
   });
