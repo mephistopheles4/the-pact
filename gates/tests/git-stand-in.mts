@@ -14,7 +14,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 type Entry = { mode: string; id: string };
 type Tree = Map<string, Entry>;
 type Index = Map<string, Entry & { tag: string }>;
-type Commit = { parents: string[]; tree: Tree; subject: string; at: number };
+type Commit = { parents: string[]; tree: Tree; subject: string };
 type Store = { common: string; commits: Map<string, Commit>; blobs: Map<string, Buffer>; refs: Map<string, string>; symrefs: Map<string, string>; stashes: { commit: string; subject: string }[]; indexes: Map<string, Index> };
 /** The repository a call runs in: its store, the worktree's top folder and the git folder of that worktree. */
 type Here = { store: Store; top: string; admin: string };
@@ -35,7 +35,7 @@ const sha = (...parts: (string | Buffer)[]) => parts.reduce((h, p) => h.update(p
 /** The settings the cleaner passes with -c that change no answer here, or only as the commands below say. */
 const PINS = /^(?:core\.(?:fsmonitor=false|hooksPath=.*|checkStat=default|trustctime=true)|log\.showSignature=false|status\.showUntrackedFiles=normal|safe\.bareRepository=explicit)$/;
 /** Settings in a repository's own config that change what status or a worktree is, and have no model here. */
-const UNREAD = /^(?:status\..*|core\.(?:worktree|excludesfile|ignorecase))$/;
+const UNREAD = /^(?:status\..*|core\.(?:worktree|excludesfile|ignorecase|autocrlf|eol|safecrlf|filemode|symlinks|attributesfile|sparsecheckout.*))$/;
 const slashes = (p: string) => p.replaceAll('\\', '/');
 const HEX = /^[0-9a-f]{40}$/;
 
@@ -138,6 +138,7 @@ export function gitStandIn(): any {
     const up = /^(.*)~1$/.exec(name);
     if (up) return h.store.commits.get(rev(h, up[1]))?.parents[0] ?? unknown(`${name} with no parent`);
     const id = name === 'HEAD' ? tipOf(h) : HEX.test(name) ? name : ['', 'refs/', 'refs/tags/', 'refs/heads/', 'refs/remotes/'].map(p => refId(h.store, p + name)).find(Boolean);
+    if (!id && /^(?:@|[0-9a-f]{4,})$/.test(name)) unknown(`the revision ${name}`);
     if (!id) throw new Refused(`fatal: Needed a single revision`);
     return id;
   }
@@ -153,9 +154,9 @@ export function gitStandIn(): any {
     return seen;
   }
   function makeCommit(s: Store, parents: string[], tree: Tree, subject: string) {
-    const at = (tick += 1);
-    const id = sha('commit', s.common, String(at), subject);
-    s.commits.set(id, { parents, tree: new Map(tree), subject, at });
+    tick += 1;
+    const id = sha('commit', s.common, String(tick), subject);
+    s.commits.set(id, { parents, tree: new Map(tree), subject });
     return id;
   }
   /** Moves what HEAD names, its branch or itself. */
@@ -217,15 +218,20 @@ export function gitStandIn(): any {
       if (i?.mode === '160000' || i?.mode === '120000') unknown('a submodule or a link in the index');
       const x = !i ? 'D' : !t ? 'A' : i.id !== t.id ? 'M' : ' ';
       const file = join(h.top, p);
+      if (present(file) && !lstatSync(file).isFile()) unknown('a tracked file replaced by a folder or a link');
       const y = !i || i.tag !== 'H' ? ' ' : !present(file) ? 'D' : sha('blob', readFileSync(file)) !== i.id ? 'M' : ' ';
       if (x !== ' ' || y !== ' ') out.push(`${x}${y} ${p}`);
     }
     const isIgnored = ignores(h);
+    const unmodelled = (rel: string, name: string) => {
+      if (name === '.gitattributes' || (rel && name === '.gitignore')) unknown(`${name} in ${rel || 'the top folder'}`);
+    };
     const untracked: string[] = [];
     const left: string[] = [];
     const tracked = (rel: string) => [...index.keys()].some(p => p.startsWith(`${rel}/`));
     /** Whether a folder holds an untracked file, and an ignored one. */
     const holds = (rel: string): [boolean, boolean] => readdirSync(join(h.top, rel), { withFileTypes: true }).reduce<[boolean, boolean]>(([u, g], e) => {
+      unmodelled(rel, e.name);
       if (isIgnored(e.name, e.isDirectory())) return [u, true];
       if (!e.isDirectory()) return [true, g];
       const [u2, g2] = holds(`${rel}/${e.name}`);
@@ -234,9 +240,9 @@ export function gitStandIn(): any {
     const walk = (rel: string) => {
       for (const e of readdirSync(join(h.top, rel), { withFileTypes: true })) {
         const p = rel ? `${rel}/${e.name}` : e.name;
+        unmodelled(rel, e.name);
         if (p === '.git' || index.has(p)) continue;
         if (e.name === '.git') unknown('a repository inside a worktree');
-        if (rel && e.name === '.gitignore') unknown('a .gitignore below the top folder');
         const dir = e.isDirectory();
         if (isIgnored(e.name, dir)) left.push(dir ? `${p}/` : p);
         else if (!dir) untracked.push(p);
@@ -324,6 +330,7 @@ export function gitStandIn(): any {
         if (made && s.refs.has(ref as string)) throw new Refused(`fatal: a branch named '${made}' already exists`, 255);
         if (ref && usedAt(s, ref)) throw new Refused(`fatal: '${start}' is already used by worktree at '${slashes(usedAt(s, ref) as string)}'`);
         if (existsSync(top) && readdirSync(top).length) unknown('git worktree add onto a folder that holds something');
+        if (linked(s).some(w => w.path === top)) unknown('git worktree add where a gone worktree was');
         const name = basename(top).replace(/[^\p{L}\p{M}\p{N}@+._-]+/gu, '-');
         let admin = join(s.common, 'worktrees', name);
         for (let n = 1; present(admin); n += 1) admin = join(s.common, 'worktrees', `${name}${n}`);
@@ -374,8 +381,10 @@ export function gitStandIn(): any {
       const { refs } = h.store;
       if ((on.has('-d') && rest.length > 1) || (value.has('--format') && (name || value.get('--format') !== '%(refname)'))) unknown(`git branch ${args.join(' ')}`);
       if (value.has('--format')) return [...refs.keys()].filter(r => r.startsWith('refs/heads/')).sort().map(r => `${r}\n`).join('');
+      if (!name) unknown(`git branch ${args.join(' ')}`);
       const ref = `refs/heads/${name}`;
       if (!on.has('-d')) {
+        if (on.has('-f') && usedAt(h.store, ref)) unknown('git branch -f on a branch that is checked out');
         if (start.includes('refs/remotes/') && !on.has('--no-track')) unknown('a branch that tracks another');
         if (refs.has(ref) && !on.has('-f')) throw new Refused(`fatal: a branch named '${name}' already exists`);
         refs.set(ref, rev(h, start));
@@ -427,6 +436,7 @@ export function gitStandIn(): any {
       }
       const { value, rest } = options('stash', args, ['-q'], ['-m'], 1);
       if (rest.length && rest.join() !== 'push') unknown(`git stash ${args.join(' ')}`);
+      if (!status(h, { all: false, ignored: false }).some(l => !l.startsWith('??'))) unknown('a stash with nothing to stash');
       const tip = tipOf(h) as string;
       const on = headOf(h.admin).ref?.replace('refs/heads/', '') ?? '(no branch)';
       const subject = value.has('-m') ? `On ${on}: ${value.get('-m')}` : `WIP on ${on}: ${tip.slice(0, 7)} ${h.store.commits.get(tip)?.subject}`;
@@ -436,6 +446,7 @@ export function gitStandIn(): any {
     tag(args, cwd) {
       const h = here(cwd);
       const [name, at = 'HEAD'] = options('tag', args, [], [], 2).rest;
+      if (!name || h.store.refs.has(`refs/tags/${name}`)) unknown(`git tag ${args.join(' ')}`);
       h.store.refs.set(`refs/tags/${name}`, rev(h, at));
       return '';
     },
@@ -462,6 +473,7 @@ export function gitStandIn(): any {
         if (a === '--not') not = !not;
         else if (a === '--end-of-options') continue;
         else if (a.startsWith('--max-count=')) max = Number(a.slice(12));
+        else if (/^--(?:exclude=.*\*|branches=[^*]*$)/.test(a)) unknown(`git rev-list ${a}`);
         else if (a.startsWith('--exclude=')) exclude = a.slice(10);
         else if (a === '--remotes') take('refs/remotes/');
         else if (a === '--branches') take('refs/heads/');
@@ -470,8 +482,8 @@ export function gitStandIn(): any {
         else (not ? less : want).push(rev(h, a));
       }
       const held = closure(h.store, less);
-      const at = (id: string) => (commits.get(id) as Commit).at;
-      return [...closure(h.store, want)].filter(id => !held.has(id)).sort((a, b) => at(b) - at(a)).slice(0, max).map(id => `${id}\n`).join('');
+      // In no order that stands for git's: the cleaner counts them.
+      return [...closure(h.store, want)].filter(id => !held.has(id)).slice(0, max).map(id => `${id}\n`).join('');
     },
     'for-each-ref'(args, cwd) {
       const { refs, symrefs } = here(cwd).store;
@@ -524,6 +536,7 @@ export function gitStandIn(): any {
       if (text === '--show-scope --list --name-only') {
         const local = readConfig(shared);
         if (local.some(([k]) => k.startsWith('include'))) unknown('a config that includes another');
+        if (local.some(([k, v]) => k === 'extensions.worktreeconfig' && v !== 'true')) unknown('extensions.worktreeConfig set to anything but true');
         const both: [string, [string, string][]][] = [['local', local], ['worktree', local.some(([k, v]) => k === 'extensions.worktreeconfig' && v === 'true') ? readConfig(own) : []]];
         return [...both.flatMap(([scope, list]) => list.map(([k]) => `${scope}\t${k}\n`)), ...pairs.map(p => `command\t${p.split('=')[0].toLowerCase()}\n`)].join('');
       }
@@ -545,7 +558,8 @@ export function gitStandIn(): any {
     try {
       if (!/^git(?:\.exe)?$/i.test(basename(file))) unknown(`the program ${basename(file)}`);
       if (opts.env?.GIT_CONFIG_SYSTEM && !opts.env.GIT_CONFIG_NOSYSTEM) unknown('a system config file');
-      for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) if (opts.env?.[k]) unknown(`${k} in the environment`);
+      for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS']) if (opts.env?.[k]) unknown(`${k} in the environment`);
+      if (opts.env?.GIT_CONFIG_GLOBAL) for (const [k] of readConfig(opts.env.GIT_CONFIG_GLOBAL)) if (!/^(?:maintenance|gc)\./.test(k)) unknown(`${k} in the global config`);
       const args = [...all];
       const pairs: string[] = [];
       let cwd = String(opts.cwd ?? process.cwd());

@@ -40,6 +40,8 @@ function answersOf(t, spawn: any) {
   write(ignoring, { '.env': 'e', 'build/b.bin': 'b' });
   for (const [name, how] of [['skipped', '--skip-worktree'], ['assumed', '--assume-unchanged']]) {
     const dir = f.add(name);
+    // One has a commit of its own too, which a plain show keeps for the hidden edit.
+    if (name === 'assumed') f.git(dir, 'commit', '-q', '--allow-empty', '-m', name);
     f.git(dir, 'update-index', how, 'a.txt');
     write(dir, { 'a.txt': 'hidden edit\n' });
   }
@@ -48,7 +50,19 @@ function answersOf(t, spawn: any) {
   git('branch', 'shared-copy', 'shared');
   const loose = f.add('loose', '--detach');
   f.git(loose, 'commit', '-q', '--allow-empty', '-m', 'loose');
-  f.add('at', '--detach');
+  const at = f.add('at', '--detach');
+  for (const how of [['push', '-q', '-m', 'one'], ['-q']]) {
+    write(at, { 'a.txt': 'stashed\n' });
+    f.git(at, 'stash', ...how);
+  }
+  const staged = f.add('staged');
+  write(staged, { 'a.txt': 'staged\n' });
+  f.git(staged, 'add', 'a.txt');
+  const dropped = f.add('dropped');
+  rmSync(join(dropped, 'a.txt'));
+  f.git(dropped, 'add', '.');
+  const outside = join(f.home, 'outside');
+  git('worktree', 'add', '-q', outside, '-b', 'outside');
   f.add('locked');
   git('worktree', 'lock', '--reason', 'by hand', f.wt('locked'));
   f.add('bare-lock');
@@ -98,6 +112,8 @@ function answersOf(t, spawn: any) {
   // Past five removable worktrees, show prints the rest, and every tag, in its list file alone.
   const list = readFileSync(join(f.home, /^LIST: ~\/(\S+)$/m.exec(shown)?.[1] ?? 'no list'), 'utf8');
   seen.push(['list', 0, plain(list)]);
+  assert.equal(block(shown, 'outside'), null, shown);
+  assert.match(block(shown, 'assumed'), /^ {2}kept: hides edits from git$/m, shown);
   assert.equal(block(shown, 'moved'), '  kept: the folder is a link\n', shown);
   const pairs = ['dirty', 'deleted', 'locked', 'bare-lock'].map(n => [n, otagOf(shown, n)]).filter(([, tag]) => tag).map(p => p.join('='));
   assert.equal(pairs.length, 4, shown);
@@ -117,7 +133,8 @@ function answersOf(t, spawn: any) {
   ]) note(['-C', '', ...args], spawn('git', args, { cwd: f.root, env: f.env, encoding: 'utf8' }));
   const removed = run('remove', '--yes', tagsOf(list).join(','), '--override', pairs.join(','));
   assert.match(removed, /^worktree plain: removed$/m, removed);
-  assert.match(removed, /^RESULT: removed 17 left 1 changed 0$/m, removed);
+  assert.match(removed, /^RESULT: removed 16 left 3 changed 0$/m, removed);
+  assert.ok(existsSync(outside));
   // Without the flag, show reads no config names: this one says whether a deleted branch left its section behind.
   run('show', '--recoverable');
   return seen;
@@ -262,6 +279,17 @@ test('remove with show\'s tags removes each worktree and its branch', t => {
   assert.equal(r.lines.at(-1), 'RESULT: removed 1 left 0 changed 0');
   assert.equal(worktrees(f), 1);
   assert.deepEqual(branches(f), ['main']);
+});
+
+// #438 C7: git deletes an ignored file without a word, so the tag is what keeps one written after show.
+test('an ignored file written after show leaves the worktree', t => {
+  const f = makeRepo(t);
+  const w = f.add('ign');
+  const tags = tagsOf(f.run(['show']).out);
+  writeFileSync(join(w, '.env'), 'x');
+  const rm = f.run(['remove', '--yes', tags.join(',')]);
+  assert.equal(rm.lines.at(-1), 'RESULT: removed 0 left 0 changed 1', rm.out);
+  assert.ok(existsSync(join(w, '.env')));
 });
 
 // #438 C5
@@ -433,8 +461,20 @@ test('--recoverable: a system-scope LFS filter keeps nothing; a local showUntrac
 });
 
 // #446 C4 (Test round 1, adversarial-lens F1 to F5 and F9)
-test('--recoverable also keeps on a submodule path through a link, a submodule folder holding files, or a read that fails', t => {
+test('--recoverable also keeps on a local lfs. or hook. key, a submodule path through a link, a submodule folder holding files, or a read that fails', t => {
   const kept = reason => new RegExp(`^ {2}kept: ${reason}$`, 'm');
+  // A local LFS extension beside a system-scope LFS filter (F1), and a config-set hook (F2): no status runs.
+  // git 2.54 and later refuse every command while a hook's event has no command, so the hook case sets both.
+  for (const [key, value, ...more] of [['lfs.extension.x.clean', 'x'], ['hook.x.event', 'reference-transaction', 'hook.x.command', 'true']]) {
+    const f = makeRepo(t);
+    f.git(f.root, 'config', key, value);
+    if (more.length) f.git(f.root, 'config', ...more);
+    const path = f.add('w');
+    const rec = recorded();
+    const r = f.run(['show', '--recoverable'], { spawn: rec.spawn });
+    assert.match(block(r.out, 'w'), kept('a filter program could run'), `${key}: ${r.out}`);
+    assert.ok(!rec.calls.some(c => c.args.includes('status') && dirOf(c) === path), `${key}: no status call`);
+  }
   // Submodule paths: through a link (F3), a folder holding files with no .git (F5), a file where the folder goes (F9).
   const s = makeRepo(t);
   const sub = makeRepo(t);
