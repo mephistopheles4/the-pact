@@ -10,11 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-        order: [off-on, on-off]
-        exclude:
-          - { os: ubuntu-24.04, order: on-off }
-          - { os: macos-15, order: on-off }
+        os: [ubuntu-24.04]
+        order: [main-with-main, with-main-with]
     name: ${{ matrix.os }} ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
@@ -22,6 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -45,10 +43,12 @@ jobs:
             skips=(--skips gates/tests/windows-skips.txt)
           fi
           if [ "$RUNNER_OS" = macOS ]; then skips=(--skips gates/tests/macos-skips.txt); fi
-          for form in ${ORDER/-/ }; do
+          lscpu | grep -E "Model name|^CPU\(s\)|MHz|L3" || true
+          for form in ${ORDER//-/ }; do
+            sha=4bf2f20e; [ "$form" = with ] && sha=b0e54c0b
+            git checkout -q "$sha" -- gates/tests/install-harness.mts gates/tests/install-in-process.test.mts
             echo "FORM $form starts"
             from=$(date +%s)
-            off=0; [ "$form" = off ] && off=1
-            code=0; env -u NODE_OPTIONS PACT_TRIAL_OFF=$off node gates/tests/run.mjs full "${skips[@]}" || code=$?
+            code=0; env -u NODE_OPTIONS node gates/tests/run.mjs full "${skips[@]}" || code=$?
             echo "FORM $form ends, exit $code, $(( $(date +%s) - from )) s"
           done
