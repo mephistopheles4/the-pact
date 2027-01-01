@@ -103,3 +103,9 @@ async function watchFile(file: string) {
 // Only in a test file's own process: node loads the preload into the runner too, and a test may load it into a script.
 const script = basename(process.argv[1] ?? '');
 if (/\.test\.m[jt]s$/.test(script)) await watchFile(script);
+
+// TRIAL, never for merging: each test file's start and end, written outside the repo.
+const { appendFileSync } = createRequire(import.meta.url)('node:fs');
+const note = what => appendFileSync(new URL('../../../hang-files.log', import.meta.url), `${new Date().toISOString()} ${what} ${process.pid} ${basename(process.argv[1] ?? 'runner')}\n`);
+note('start');
+process.on('exit', () => note('end'));

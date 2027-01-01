@@ -1,0 +1,44 @@
+# TRIAL for PACT-517, never for merging: which test file a Windows suite run stands on when it never ends.
+name: hang-trial
+on:
+  push:
+    branches: [pact-517-hang-trial]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Fetch the pact's packages
+        shell: bash
+        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
+      - name: Suite, with each file's start and end written down
+        shell: bash
+        env:
+          PACT_KEYRING_TESTS: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/pact-temp" "$HOME/.claude/agents"
+          export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
+          env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt > "$RUNNER_TEMP/suite.log" 2>&1 < /dev/null &
+          pid=$!
+          for i in $(seq 1 150); do kill -0 $pid 2>/dev/null || break; sleep 10; done
+          hung=0; kill -0 $pid 2>/dev/null && hung=1
+          echo "HUNG $hung after ${SECONDS} s"
+          echo "FILES NOT ENDED"; awk '$2=="start"{s[$3" "$4]=$1} $2=="end"{delete s[$3" "$4]} END{for(k in s)print s[k],k}' ../hang-files.log
+          echo "LAST FILES"; tail -8 ../hang-files.log
+          if [ $hung = 1 ]; then
+            echo "PROGRAMS"; powershell -NoProfile -Command 'Get-CimInstance Win32_Process | Where-Object { $_.Name -match "node|git|bash|sh.exe|powershell|pwsh|cmd|python|clef" } | Sort-Object CreationDate | ForEach-Object { "{0} parent {1} {2:HH:mm:ss} {3}" -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate, $_.CommandLine }' | cut -c1-400
+          fi
+          echo "SUITE'S LAST LINES"; tail -40 "$RUNNER_TEMP/suite.log"
+          exit $hung
