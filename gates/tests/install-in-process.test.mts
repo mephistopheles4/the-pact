@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, git, home, inProcessGitStarts, install, installInProcess, makeRepo, passed, sharedRepo, starts } from './install-harness.mts';
+import { BOOT_AGAIN, BOOT_KEEP, BOOT_NPM_KEEP, BOOT_PARTIAL, BOOT_REFRESH_DROP, BOOT_REFRESH_RE, BOOT_STAGED, applyBound, applyBoundInProcess, bootStaged, git, home, inProcessGitStarts, inProcessStrips, install, installInProcess, makeRepo, passed, refused, sharedRepo, starts } from './install-harness.mts';
 import { isStaged } from '../install-request.mts';
 import { REPO } from './text.mts';
 
@@ -110,6 +110,31 @@ test('C5: a staged commit\'s install, its tree unchanged, starts no git process 
   // The git count is the harness's own tally of its git calls; the node count is the starts the harness makes.
   assert.equal(inProcessGitStarts(), git);
   assert.equal(starts(), node);
+});
+
+// PACT-517: the harness keeps what Node made of each script, so a changed one must still be converted, and a bad one refused again.
+test('a script is converted once for all installs, a changed one again and as it is now, and one that can\'t be refuses each time', async t => {
+  const hook = ['pact', 'hooks', 'compact-handoff.mts'];
+  const adding = line => makeRepo(t, root => writeFileSync(join(root, ...hook), `${readFileSync(join(root, ...hook), 'utf8')}\n${line}\n`));
+  const placed = h => join(h, '.pact', 'hooks', 'compact-handoff.mjs');
+  const [one, two] = [home(t), home(t)];
+  passed(await applyBoundInProcess(sharedRepo(), one));
+  const first = inProcessStrips();
+  assert.ok(first > 0, 'the control: the first install converts');
+  const copy = readFileSync(placed(one), 'utf8');
+  writeFileSync(placed(one), '// changed in its home\n');
+  passed(await applyBoundInProcess(sharedRepo(), two));
+  assert.equal(inProcessStrips(), first);
+  assert.equal(readFileSync(placed(two), 'utf8'), copy, 'the first home\'s edit stays there');
+  const h = home(t);
+  passed(await applyBoundInProcess(adding('export const planted = (a: string) => a;'), h));
+  assert.equal(inProcessStrips(), first + 1, 'the one script that changed');
+  assert.match(readFileSync(placed(h), 'utf8'), /^export const planted = \(a {8}\) => a;$/m);
+  const bad = adding('enum Planted { A }');
+  for (const n of [2, 3]) {
+    refused(await installInProcess(bad, home(t)), /^REFUSED: the types in the commit's pact\/hooks\/compact-handoff\.mts could not be taken out\./m);
+    assert.equal(inProcessStrips(), first + n);
+  }
 });
 
 test('C4: the harness\'s copy of the bootstrap\'s lists, filter and next steps matches gates/install.mjs', () => {

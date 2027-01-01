@@ -90,6 +90,8 @@ const HOT = 80;
 const REFRESH_MARK = 'PACT_USAGE_REFRESH';
 // A refresh stops itself before this many seconds, however many copies it tries.
 const REFRESH_LIMIT = 50;
+// The milliseconds of them that looking up the running session's program may take while another copy is there to ask.
+const LOOKUP_LIMIT = 10000;
 const TAIL = 256 * 1024;
 const CODEX_WINDOWS = { 300: 'five_hour', 10080: 'weekly' } as const;
 const WRAP_RE = /^[A-Za-z0-9_-]{1,8192}$/;
@@ -300,9 +302,9 @@ function programs(harness: string, folders: string[]) {
 /** The Claude Code process this hook runs for: the desktop app and the IDE extension bring a program of their own, in no fixed place. */
 const claudePid = () => (/^[1-9][0-9]{0,9}$/.test(process.env.CLAUDE_PID ?? '') ? Number(process.env.CLAUDE_PID) : null);
 
-/** The full path of the program a process runs; null when the system doesn't say. */
-export function programOf(pid: number): string | null {
-  const ask = (exe: string, args: string[]) => spawnSync(exe, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, killSignal: 'SIGKILL', windowsHide: true }).stdout ?? '';
+/** The full path of the program a process runs; null when the system doesn't say within `limit` milliseconds. */
+export function programOf(pid: number, limit: number): string | null {
+  const ask = (exe: string, args: string[]) => spawnSync(exe, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limit, killSignal: 'SIGKILL', windowsHide: true }).stdout ?? '';
   try {
     let path;
     if (process.platform === 'linux') path = realpathSync(`/proc/${pid}/exe`);
@@ -312,6 +314,15 @@ export function programOf(pid: number): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The copies a check asks, in turn: the running session's own, then the others. With no other copy, a look-up that is
+ * given up leaves no figures at all, so it may then take all the time the check has left: a busy Windows can need over 10 s.
+ */
+export function copiesToAsk(pid: number | null, others: string[], left: number, find = programOf): string[] {
+  const running = pid === null ? null : find(pid, others.length === 0 ? left : Math.min(left, LOOKUP_LIMIT));
+  return [...new Set([...(running === null ? [] : [running]), ...others])];
 }
 
 /**
@@ -341,9 +352,7 @@ function refresh(harness: string | undefined, asked: string[]) {
   const end = Date.now() + REFRESH_LIMIT * 1000;
   // Without what ties a program to the Claude Code session around it; how the user signs in stays.
   const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE_CODE_(CHILD|MESSAGING|SESSION|SDK|EMIT)/.test(k))), [REFRESH_MARK]: '1' };
-  const pid = harness === 'claude' ? claudePid() : null;
-  const running = pid === null ? null : programOf(pid);
-  for (const exe of new Set([...(running === null ? [] : [running]), ...asked])) {
+  for (const exe of copiesToAsk(harness === 'claude' ? claudePid() : null, asked, end - Date.now())) {
     const ask = (a: string[]) => {
       const left = end - Date.now();
       if (left <= 0) return '';

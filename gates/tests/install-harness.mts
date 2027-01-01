@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import nodeModule, { syncBuiltinESMExports } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -314,6 +315,26 @@ const stages = new Map(); // commit -> { dir, tree, reachable }
 let gitStarts = 0;
 /** The git processes installInProcess has started in this process so far. */
 export const inProcessGitStarts = () => gitStarts;
+
+// PACT-517: each install turns the commit's scripts into plain JavaScript, nearly always the same scripts. Node's own
+// function for it depends on its text and options alone, so its answers are kept here. The install's code runs as it
+// ships, and a text it can't convert throws every time. What the real bootstrap starts keeps nothing.
+const strip = nodeModule.stripTypeScriptTypes;
+const strips = new Map<string, string>(); // options and text -> the answer
+let stripRuns = 0;
+/** How often Node has converted a script for an install in this process so far. */
+export const inProcessStrips = () => stripRuns;
+nodeModule.stripTypeScriptTypes = (code, options) => {
+  const key = `${JSON.stringify(options)}\n${code}`;
+  let out = strips.get(key);
+  if (out === undefined) {
+    stripRuns += 1;
+    out = strip(code, options);
+    strips.set(key, out);
+  }
+  return out;
+};
+syncBuiltinESMExports();
 
 // PACT-326: headState's answer, kept per repo with a fingerprint of every file in it, .git's HEAD, refs and index
 // included: each file's path, size and change time. While the fingerprint is the same, nothing git reads has changed,
