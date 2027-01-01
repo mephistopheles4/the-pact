@@ -242,9 +242,6 @@ export const showThen = (f, s, argv = ['show']) => {
   return { shown, r: f.run(['remove', '--yes', tagsOf(shown.out).join(',')], s.over) };
 };
 
-/** A worktree at origin/main, on a branch named as Claude Code names one, with no upstream. */
-export const fromOrigin = (f, name, branch = `worktree-${name}`) => f.add(name, '--no-track', '-b', branch, 'refs/remotes/origin/main');
-
 /** One stranded branch's lines in show's output, or null. */
 export const stranded = (out, branch) => new RegExp(`^stranded branch ${branch} at [0-9a-f]{7}: its worktree is gone.*\\n((?: {2}.*\\n?)*)`, 'm').exec(`${out}\n`)?.[0] ?? null;
 

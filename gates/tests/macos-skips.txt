@@ -5,7 +5,7 @@
 # macOS CI checks. Each line names its reason in the record of the change
 # that adds it.
 antigravity-sandbox.test.mts an apply whose Windows ACL grant runs out of time says to run the install again, and that run grants with the real icacls and leaves none to grant
-cleaner.test.mts on Windows an ignored junction to an empty folder keeps its worktree in both modes, and the files behind a junction are never named
+cleaner-git.test.mts on Windows an ignored junction to an empty folder keeps its worktree in both modes, and the files behind a junction are never named
 cleaner.test.mts PACT-293 C2: findClaude takes npm claude.cmd on Windows, after a claude.exe on any absolute entry
 cleaner.test.mts PACT-293 C2: with only npm claude.cmd on PATH, remove stops a finished session through it
 clef-run.test.mts a supervisor that is killed outright leaves no server behind

@@ -11,7 +11,7 @@ import * as cleaner from '../../pact/tools/cleaner.mts';
 import { clean, esc, findClaude, findGit, walkTree } from '../../pact/tools/cleaner.mts';
 import { gitStandIn } from './git-stand-in.mts';
 import { tempDir } from './tree.mts';
-import { cleanerFixture, cp, LINK_KEEP, GIT_KEEP, linkKind, tagsOf, block, worktrees, branches, noPath, plantLink, fakeIo, HOW_TO_FIRST, RULE_LINE, HOW_TO_LINES, dirOf, overwrite, sessionLock, lockOf, otagOf, ytagOf, calls, undoArgs, full, busy, JOB, sessionsOf, plantSession, finished, yesOf, ignoreModules, pnpm, jobsOf, J1, plantJob, withJob, showThen, fromOrigin, stranded, HELD } from './cleaner-fixture.mts';
+import { cleanerFixture, cp, LINK_KEEP, GIT_KEEP, linkKind, tagsOf, block, worktrees, branches, noPath, plantLink, fakeIo, HOW_TO_FIRST, RULE_LINE, HOW_TO_LINES, dirOf, overwrite, sessionLock, lockOf, otagOf, ytagOf, calls, undoArgs, full, busy, JOB, sessionsOf, plantSession, finished, yesOf, ignoreModules, pnpm, jobsOf, J1, plantJob, withJob, showThen, stranded, HELD } from './cleaner-fixture.mts';
 
 const spawnSync = gitStandIn();
 const { makeRepo, recording, realGitOld, recorded, cleanStatus, assertNoBanned, stopIo, overrideSetup, sessionIo, behind } = cleanerFixture(spawnSync);
@@ -1994,50 +1994,6 @@ test('PACT-267 C4, C8: show offers a stranded branch a remote holds, by tag, and
   assert.match(l.out, new RegExp(`^stranded branch worktree-b: left: ${HELD}$`, 'm'), l.out);
   assert.equal(l.lines.at(-1), 'RESULT: removed 0 left 1 changed 0', l.out);
   assert.equal(l.code, 1);
-});
-
-// PACT-268 C1, C2, C3
-test('PACT-268: a branch checked out under another letter case is in use where the file system folds case: not offered, and not deleted; elsewhere the two stay two branches', t => {
-  const f = makeRepo(t);
-  behind(f);
-  const make = (g, b) => g.git(g.root, 'branch', '--no-track', b, 'refs/remotes/origin/main');
-  const elsewhere = () => join(tempDir(t, 'pact-cleaner-case-'), 'e');
-  const folds = existsSync(join(f.root, '.GIT'));
-  make(f, 'worktree-foo');
-  if (!folds) make(f, 'worktree-FOO');
-  f.git(f.root, 'worktree', 'add', '-q', elsewhere(), 'worktree-FOO');
-  const s = f.run(['show']);
-  assert.equal(stranded(s.out, 'worktree-foo') === null, folds, s.out);
-  // The file system decides, not the platform's name: a Linux folder that tells case apart does so under any platform.
-  if (!folds) {
-    const git = cleaner.makeGit({ git: findGit(f.env) ?? 'git', env: f.env, cwd: tempDir(t, 'pact-cleaner-cwd-'), hooks: tempDir(t, 'pact-cleaner-hooks-'), spawn: spawnSync });
-    const items = cleaner.readAll(git, { repo: f.root, worktrees: [], home: f.home, cwd: f.root, platform: 'win32' });
-    assert.ok(items.some(i => i.stranded && i.name === 'worktree-foo'));
-  }
-
-  // The checkout lands after the read. Git's own `branch -d` would take the branch when main holds it, and refuse when not.
-  for (const merged of [false, true]) {
-    const g = makeRepo(t);
-    const tip = behind(g);
-    if (merged) g.git(g.root, 'reset', '-q', '--hard', tip);
-    fromOrigin(g, 'x');
-    if (!folds) make(g, 'worktree-X');
-    const tags = tagsOf(g.run(['show', '--worktree', 'x']).out);
-    const at = elsewhere();
-    let done = false;
-    const { spawn } = recording((file, args, opts) => {
-      if (done || !args.includes('worktree') || !args.includes('remove')) return null;
-      done = true;
-      const r = spawnSync(file, args, opts);
-      g.git(g.root, 'worktree', 'add', '-q', at, 'worktree-X');
-      return r;
-    });
-    const r = g.run(['remove', '--worktree', 'x', '--yes', tags.join(',')], { spawn });
-    assert.ok(done, r.out);
-    assert.equal(branches(g).includes('worktree-x'), folds, r.out);
-    if (folds) assert.match(r.out, new RegExp(`^worktree x: removed; branch worktree-x kept: ${HELD}$`, 'm'), r.out);
-    assert.equal(g.git(at, 'rev-parse', 'HEAD'), tip, `merged ${merged}: the other worktree still has its commits`);
-  }
 });
 
 // PACT-270 C5
