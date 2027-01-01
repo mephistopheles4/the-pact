@@ -1,15 +1,14 @@
-// The renderer (#53, slice 2): the no-configuration path. It is driven through
-// its command line, as the install script runs it, and judged on what it
-// prints and the file it writes. The expected render comes from the tests'
+// The renderer (#53, slice 2): the no-configuration path. Its check
+// runs in this process, and is judged on its lines and the file it writes. The expected render comes from the tests'
 // own withoutOpenMarks, never from the renderer.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { runCore } from './gate-run.mts';
 import { stage } from './payload.mts';
-import { GATE, OPEN_MARKS, RENDER, REPO, lastLine, withoutOpenMarks } from './text.mts';
+import { GATE, OPEN_MARKS, REPO, lastLine, withoutOpenMarks } from './text.mts';
 import { read, tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'rules.md');
@@ -19,11 +18,9 @@ const sha256 = b => createHash('sha256').update(b).digest('hex');
 /** Run the renderer on `src` into a fresh output folder (or `out`), against an empty home folder (or `home`). */
 function render(t, src, { out, args, home }: { out?: any; args?: any; home?: any } = {}) {
   const dir = out ?? tempDir(t, 'pact-render-out-');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, ...(args ?? [src, dir, home ?? tempDir(t, 'pact-render-home-')])], { encoding: 'utf8', env });
+  const r = runCore('render', args ?? [src, dir, home ?? tempDir(t, 'pact-render-home-')]);
   const file = join(dir, 'CLAUDE.md');
-  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, stderr: r.stderr, dir, file, bytes: existsSync(file) ? readFileSync(file) : null };
+  return { code: r.code, stdout: r.stdout, out: r.out, stderr: r.stderr, dir, file, bytes: existsSync(file) ? readFileSync(file) : null };
 }
 
 /** A source file holding `content` (text or bytes). */
