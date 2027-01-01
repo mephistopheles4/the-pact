@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { descendants, type Row } from './process-tree.mts';
+import { descendants, rowsOf, type Row } from './process-tree.mts';
 
 const row = (pid: number, parent: number, started: number, command: string): Row => ({ pid, parent, started, command });
 const names = (rows: Row[]) => rows.map(r => r.command);
@@ -10,8 +10,10 @@ const names = (rows: Row[]) => rows.map(r => r.command);
 /** A test file with a child, two grandchildren and the program that lists them. */
 const FILE = [row(720, 500, 100, 'test file'), row(804, 720, 110, 'child'), row(812, 804, 120, 'grandchild'), row(816, 804, 120, 'grandchild 2'), row(820, 720, 130, 'lister')];
 
-test('PACT-525: the walk finds the children and grandchildren, parents first, and leaves out the program that made the list', () => {
-  assert.deepEqual(names(descendants(FILE, 720, 820)), ['child', 'grandchild', 'grandchild 2']);
+test('PACT-525: each line of the system\'s list gives a row: on Windows with its start, -1 when it has none, and on Unix with 0', () => {
+  const windows = rowsOf('0 0 -1 \r\n720 500 134116128000000000 "C:\\node.exe" 7 a.test.mts\r\n\r\n', true);
+  assert.deepEqual(windows, [row(0, 0, -1, ''), row(720, 500, 134116128000000000, '"C:\\node.exe" 7 a.test.mts')]);
+  assert.deepEqual(rowsOf('  720   500 7 a.test.mts\n', false), [row(720, 500, 0, '7 a.test.mts')]);
 });
 
 // The chain on a windows-2025 runner: wininit's parent, 720, ended at boot, and the runner hangs below wininit.
@@ -20,8 +22,8 @@ test('PACT-525: a process that started before the one holding its parent id is a
   assert.deepEqual(names(descendants([...runner, ...FILE], 720, 820)), ['child', 'grandchild', 'grandchild 2']);
 });
 
-test('PACT-525: a stranger below a child, not the test file itself, is left alone too', () => {
-  assert.deepEqual(names(descendants([...FILE, row(40, 804, 1, 'stranger'), row(44, 40, 2, 'below it')], 720, 820)), ['child', 'grandchild', 'grandchild 2']);
+test('PACT-525: a stranger below a child is left alone too, though it started after the test file', () => {
+  assert.deepEqual(names(descendants([...FILE, row(40, 804, 105, 'stranger'), row(44, 40, 106, 'below it')], 720, 820)), ['child', 'grandchild', 'grandchild 2']);
 });
 
 test('PACT-525: a process with no start time is left alone, and one that started in the same instant as its parent is found', () => {

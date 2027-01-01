@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { writeSync } from 'node:fs';
 import { workerData } from 'node:worker_threads';
-import { descendants, type Row } from './process-tree.mts';
+import { descendants, rowsOf, WINDOWS_LIST, type Row } from './process-tree.mts';
 import { untilStill } from './wait.mts';
 
 const { shared, file, quietMs } = workerData as { shared: SharedArrayBuffer; file: string; quietMs: number };
@@ -26,13 +26,9 @@ function ask(cmd: string, args: string[]) {
 /** Every process under this file's own, parents first, but the one that lists them: process-tree.mts says what counts. */
 function children(): Row[] {
   const { pid: lister, text } = WINDOWS
-    ? ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { $at = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { -1 }; "$($_.ProcessId) $($_.ParentProcessId) $at $($_.CommandLine)" }'])
+    ? ask('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_LIST])
     : ask('ps', ['-Ao', 'pid=,ppid=,args=']);
-  const rows = text.split('\n').flatMap(line => {
-    const m = (WINDOWS ? /^\s*(\d+)\s+(\d+)\s+(-?\d+)\s*(.*?)\s*$/ : /^\s*(\d+)\s+(\d+)()\s*(.*?)\s*$/).exec(line);
-    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), started: Number(m[3]), command: m[4] }] : [];
-  });
-  return descendants(rows, process.pid, lister);
+  return descendants(rowsOf(text, WINDOWS), process.pid, lister);
 }
 
 untilStill(ticks, quietMs);

@@ -4,6 +4,17 @@
 /** One process. `started` counts up with time, in any unit: -1 when the system gave none, and 0 for all on Unix. */
 export type Row = { pid: number; parent: number; started: number; command: string };
 
+/** What PowerShell runs to list the processes, one to a line: id, parent id, start and command line. The start is -1 when Windows gives none. */
+export const WINDOWS_LIST = 'Get-CimInstance Win32_Process | ForEach-Object { $at = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { -1 }; "$($_.ProcessId) $($_.ParentProcessId) $at $($_.CommandLine)" }';
+
+/** The rows in a list's text: WINDOWS_LIST's, or with no start, as `ps -Ao pid=,ppid=,args=` prints them. */
+export function rowsOf(text: string, windows: boolean): Row[] {
+  return text.split('\n').flatMap(line => {
+    const m = (windows ? /^\s*(\d+)\s+(\d+)\s+(-?\d+)\s*(.*?)\s*$/ : /^\s*(\d+)\s+(\d+)()\s*(.*?)\s*$/).exec(line);
+    return m ? [{ pid: Number(m[1]), parent: Number(m[2]), started: Number(m[3]), command: m[4] }] : [];
+  });
+}
+
 /**
  * Every process under `root`, parents first, but `lister`, the one that made the list. A process whose parent has ended is not
  * found.
