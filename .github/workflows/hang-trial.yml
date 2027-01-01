@@ -1,5 +1,4 @@
-# TRIAL for PACT-525, never for merging: gate.yml's gate-windows, word for word but for the lines marked TRIAL, the matrix, the ref
-# and one step limit, on three machines with pull request #1170's merge and three with main.
+# TRIAL for PACT-525, never for merging: does taskkill /T compare start times? Stand-in programs on a throwaway machine only.
 name: hang-trial
 on:
   push:
@@ -8,114 +7,41 @@ permissions:
   contents: read
 jobs:
   trial:
-    name: ${{ matrix.code.name }} ${{ matrix.copy }}
-    strategy:
-      fail-fast: false
-      matrix:
-        copy: [1]
-        code:
-          - { name: proof, ref: 1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32 }
+    name: taskkill
     runs-on: windows-2025
-    # Only ends a stuck job; the comment at the top says how it is set.
-    timeout-minutes: 60
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ matrix.code.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Fetch the pact's packages
-        shell: bash
-        run: env -u NODE_OPTIONS npm ci --prefix pact/deps --ignore-scripts --no-bin-links --no-audit --no-fund
-      - name: Install dry run against an empty home folder
+      - name: TRIAL taskkill
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/pact-temp"
-          export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
-          env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
-          mkdir -p "$RUNNER_TEMP/pact-home/.claude"
-          mkdir -p "$HOME/.claude/agents"
-          env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
-      - name: TRIAL write the watcher
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force D:\a\watch | Out-Null
-          @'
-          $from = Get-Date
-          $mine = @($PID)
-          function Programs { Get-CimInstance Win32_Process | Sort-Object CreationDate }
-          function Line($p) { "{0} parent {1} {2:HH:mm:ss} {3} {4}" -f $p.ProcessId, $p.ParentProcessId, $p.CreationDate.ToUniversalTime(), $p.Name, $p.CommandLine }
-          while ($true) {
-            $all = @(Programs)
-            $os = Get-CimInstance Win32_OperatingSystem
-            $files = @($all | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'gates[\\/]tests[\\/]([\w.-]+\.test\.m[jt]s)"?\s*$' } | ForEach-Object { $null = $_.CommandLine -match 'gates[\\/]tests[\\/]([\w.-]+\.test\.m[jt]s)"?\s*$'; $Matches[1] })
-            "{0:HH:mm:ss} free {1}MB commit-free {2}MB D-free {3}GB C-free {4}GB programs {5} node {6} Listener {8} Worker {9} boot-id {10} running {7}" -f (Get-Date).ToUniversalTime(), [int]($os.FreePhysicalMemory / 1KB), [int]($os.FreeVirtualMemory / 1KB), [int]((Get-PSDrive D).Free / 1GB), [int]((Get-PSDrive C).Free / 1GB), $all.Count, @($all | Where-Object Name -eq 'node.exe').Count, ($files -join ' '), [bool]@($all | Where-Object Name -like 'Runner.Listener*').Count, [bool]@($all | Where-Object Name -like 'Runner.Worker*').Count, $(& { $b = ($all | Where-Object Name -eq 'wininit.exe' | Select-Object -First 1).ParentProcessId; $h = $all | Where-Object ProcessId -eq $b; "$b=$(if ($h) { $h.Name } else { 'free' })" }) | Add-Content D:\a\watch\load.txt
-            if (((Get-Date) - $from).TotalMinutes -ge [double]$env:WATCH_MINUTES) {
-              $all | ForEach-Object { Line $_ } | Set-Content D:\a\watch\programs.txt
-              "test files that had not ended:" | Set-Content D:\a\watch\open.txt
-              $files | Add-Content D:\a\watch\open.txt
-              # Everything the suite started, and what it left behind, ends here, so that the step ends.
-              $run = $all | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'run\.mjs full' } | Select-Object -First 1
-              if ($run) {
-                "stopped at $env:WATCH_MINUTES minutes" | Add-Content D:\a\watch\open.txt
-                $since = $run.CreationDate
-                Programs | Where-Object { $_.CreationDate -ge $since -and $_.ProcessId -ne $PID -and $_.Name -match '^(node|git|git-.*|bash|sh|cmd|powershell|pwsh|python|claude|agy|docker|gh|conhost)\.exe$' } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; "stopped " + (Line $_) } catch { "not stopped " + (Line $_) } } | Set-Content D:\a\watch\stopped.txt
-              } else { "the suite had ended by itself" | Add-Content D:\a\watch\open.txt }
-              break
-            }
-            Start-Sleep -Seconds 30
-          }
-          '@ | Set-Content D:\a\watch\watch.ps1
-      - name: Gate suite, full tier
-        timeout-minutes: 22
-        shell: bash
-        env:
-          PACT_KEYRING_TESTS: '1'
-          WATCH_MINUTES: '2'
-        run: |
-          mkdir -p "$RUNNER_TEMP/pact-temp"
-          export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
-          env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
-          mkdir -p "$RUNNER_TEMP/proof/gates/tests" && cd "$RUNNER_TEMP/proof"
-          echo 'setInterval(() => {}, 1000)' > gates/tests/stuck.test.mts
-          echo 'import { spawn } from "node:child_process"; spawn(process.execPath, ["gates/tests/stuck.test.mts"], { stdio: "inherit" }); setInterval(() => {}, 1000)' > gates/tests/run.mjs
-          cat > ids.mjs <<'IDS'
-          // Which ids new programs get: 6 at a time for 75 s, each a program that ends at once. Stops nothing.
+          cat > t.mjs <<'T'
           import { spawn, spawnSync } from 'node:child_process';
-          const ps = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/).map(l => l.split(' '));
-          const boot = Number(ps.find(r => r[2] === 'wininit.exe')[1]);
-          const n = new Map(); const order = []; const end = Date.now() + 75_000;
-          const lane = async () => { while (Date.now() < end) await new Promise(r => { const c = spawn('C:\\Windows\\System32\\where.exe', ['/?'], { stdio: 'ignore', windowsHide: true }); n.set(c.pid, (n.get(c.pid) ?? 0) + 1); order.push(c.pid); c.on('exit', r); c.on('error', r); }); };
-          await Promise.all(Array.from({ length: 6 }, lane));
-          const top = [...n].sort((a, b) => b[1] - a[1]);
-          console.log(`IDS starts ${order.length} different ${n.size} lowest ${Math.min(...n.keys())} highest ${Math.max(...n.keys())} boot-id ${boot} given ${n.get(boot) ?? 0} times, first at start ${order.indexOf(boot)}`);
-          console.log(`IDS most given ${top.slice(0, 12).map(x => x.join('x')).join(' ')}`);
-          console.log(`IDS first 60 ${order.slice(0, 60).join(' ')}`);
-          IDS
-          env -u NODE_OPTIONS node ids.mjs &
-          # TRIAL: the watcher lives inside this step, and the suite's exit code is kept.
-          pwsh -NoProfile -File 'D:\a\watch\watch.ps1' </dev/null >/d/a/watch/out.txt 2>/d/a/watch/err.txt &
-          watcher=$!
-          code=0
-          env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt || code=$?
-          if [ -f /d/a/watch/open.txt ]; then wait $watcher || true; else kill $watcher 2>/dev/null || true; fi
-          exit $code
-      - name: TRIAL what the watcher saw
-        if: always()
-        shell: bash
-        run: |
-          cd /d/a/watch
-          for f in err open stopped; do echo "== $f"; { cat $f.txt 2>/dev/null || true; } | cut -c1-400; done
-          echo "== load"; cut -c1-300 load.txt
-      - name: TRIAL keep the files
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: watch-${{ matrix.code.name }}-${{ matrix.copy }}
-          path: D:\a\watch\*.txt
-          retention-days: 14
-      - name: Package signatures and provenance
-        shell: bash
-        run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
+          const PING = 'C:\\Windows\\System32\\ping.exe', KILL = 'C:\\Windows\\System32\\taskkill.exe', ARGS = ['-n', '300', '127.0.0.1'];
+          const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+          const pause = ms => new Promise(r => setTimeout(r, ms));
+          const table = pids => spawnSync('powershell.exe', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { ${pids.map(p => `$_.ProcessId -eq ${p}`).join(' -or ')} } | ForEach-Object { "   $($_.ProcessId) parent $($_.ParentProcessId) $($_.CreationDate.ToString('HH:mm:ss.fff')) $($_.Name)" }`], { encoding: 'utf8' }).stdout.trimEnd();
+          // A node that starts one long ping, prints its id and ends at once (or stays, for the control).
+          const parent = stay => spawn(process.execPath, ['-e', `const c = require('child_process').spawn(${JSON.stringify(PING)}, ${JSON.stringify(ARGS)}, { detached: true, stdio: 'ignore' }); c.unref(); console.log(c.pid); ${stay ? 'setInterval(() => {}, 1000)' : ''}`], { stdio: ['ignore', 'pipe', 'inherit'] });
+          const childOf = p => new Promise(r => p.stdout.once('data', d => r(Number(String(d)))));
+          const kill = pid => { const r = spawnSync(KILL, ['/T', '/F', '/PID', String(pid)], { encoding: 'utf8' }); return `${r.status} ${(r.stdout + r.stderr).trim().replace(/\r?\n/g, ' | ')}`; };
+          {
+            const p = parent(true); const c = await childOf(p);
+            console.log(`CONTROL real child ${c} of ${p.pid}\n${table([p.pid, c])}\n   taskkill: ${kill(p.pid)}`); await pause(1000);
+            console.log(`CONTROL RESULT the real child is ${alive(c) ? 'ALIVE' : 'ended'}`);
+          }
+          const until = Date.now() + 300_000;
+          for (let round = 1; round <= 5 && Date.now() < until; round++) {
+            const p = parent(false); const gone = new Promise(r => p.once('close', r)); const stranger = await childOf(p); await gone;
+            let holder = null, tries = 0;
+            const lane = async () => { while (!holder && Date.now() < until) { const c = spawn(PING, ARGS, { stdio: 'ignore' }); tries++; if (c.pid === p.pid) { holder = c; return; } const e = new Promise(r => c.once('exit', r)); c.kill(); await e; } };
+            await Promise.all(Array.from({ length: 6 }, lane));
+            if (!holder) { console.log(`ROUND ${round} id ${p.pid} never came back in ${tries} starts`); spawnSync(KILL, ['/F', '/PID', String(stranger)]); continue; }
+            console.log(`ROUND ${round} id ${p.pid} came back after ${tries} starts; the stranger is ${stranger}\n${table([holder.pid, stranger])}\n   taskkill: ${kill(holder.pid)}`); await pause(1000);
+            console.log(`ROUND ${round} RESULT the holder is ${alive(holder.pid) ? 'ALIVE' : 'ended'}, the stranger is ${alive(stranger) ? 'ALIVE: start times are compared' : 'ENDED: start times are not compared'}`);
+            if (alive(stranger)) spawnSync(KILL, ['/F', '/PID', String(stranger)]);
+          }
+          T
+          env -u NODE_OPTIONS node t.mjs
