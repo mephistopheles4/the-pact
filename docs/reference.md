@@ -49,7 +49,7 @@ follow [install.md](install.md).
 | `site/` | The pact's website: Astro pages with npm packages of their own, and Vellum copied in. [Its README](../site/README.md) says how to build it. The type check leaves this folder out | Never installed |
 | `evals/` | The eval generator, a tool the owner runs on request: `gen.mts` writes each case in `cases/` with the pact's rules text, and any files its `with.txt` names, as the appended system prompt and without, prints the `claude plugin eval` commands, and `check`s a first run; its README gives the limits | Never installed |
 | `docs/rule-reasons.md` | Why each rule is in the rules file: one row per rule, naming the gap no other guardrail covers. | Never installed |
-| `docs/img/` | The README's figures, and `build.mts`, which renders them from their sources in `docs/img/src/` | Never installed |
+| `docs/img/` | The README's two pictures and its two figures, each figure in a wide and a phone file, and `build.mts`, which draws the figures from their sources in `docs/img/src/`. The sources hold the figures' letters as outlines, in `letters.json`, with the fonts' licences beside it ([ADR 0043](adr/0043-the-readme-figures-are-generated-svg-kept-current-by-a-test.md)). `hero.jpg` and the three `fig-0*.svg` files are kept only because the npm page of 1.5.0 loads them; PACT-519 deletes them | Never installed |
 
 ## Pact commands
 
