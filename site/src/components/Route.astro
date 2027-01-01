@@ -5,11 +5,11 @@ import { art } from '../drawings.js';
 const { upright = false } = Astro.props;
 const stops = [
   ['you', 'You ask', ['In plain words.'], ['In plain words.']],
-  ['plan', 'It plans', ['It writes a short plan,', 'and picks how much', 'checking it needs.'], ['It writes a short', 'plan, and picks how', 'much checking it', 'needs.']],
+  ['plan', 'It plans', ['It sizes the work, logs', 'its picks and carries on.'], ['It sizes the work,', 'logs its picks', 'and carries on.']],
   ['build', 'It builds', ['A test first, then the', 'code.'], ['A test first, then', 'the code.']],
   ['test', 'It checks', ['A fresh agent, called a', 'lens, reads the result.'], ['A fresh agent,', 'called a lens,', 'reads the result.']],
-  ['gate', 'It waits', ['Nothing ships itself.'], ['Nothing ships', 'itself.']],
-  ['done', 'It’s done', ['Because you said so.'], ['Because you said', 'so.']],
+  ['gate', 'It waits', ['Only for an answer,', 'or a step you kept.'], ['Only for an', 'answer, or a step', 'you kept.']],
+  ['done', 'It’s done', ['Once you’ve checked it.'], ['Once you’ve', 'checked it.']],
 ];
 const at = upright ? [130, 300, 470, 640, 810, 980] : [100, 300, 500, 705, 910, 1110];
 // Where the point stops for the gate.
@@ -27,7 +27,7 @@ const anchor = upright ? undefined : 'middle';
   class:list={['route', upright ? 'vt' : 'hz']}
   viewBox={upright ? '0 0 360 1040' : '0 84 1200 266'}
   role="img"
-  aria-label="A task drawn as a route. You ask, the agent draws up a plan, builds it, and checks with a lens. It stops at a gate until you accept the work."
+  aria-label="A task drawn as a route. You ask. The agent sizes the work, logs its picks and carries on. It builds, then checks with a lens. It waits at a gate, only for an answer, or a step you kept. It’s done once you’ve checked it."
 >
   <path class="bed" d={line(at[0], at[5])}></path>
   {[0, 1, 2, 3].map(i => <path class={`leg leg${i + 1}`} pathLength="1" d={line(at[i], i === 3 ? halt : at[i + 1])} />)}
