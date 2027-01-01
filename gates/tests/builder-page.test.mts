@@ -2941,14 +2941,14 @@ test('bad case: the builder kit with no packages in ~/.pact/deps refuses with th
   assert.match(out.at(-2) ?? '', /^REFUSE the pact's npm packages are not installed/, r.stdout);
   assert.equal(out.at(-1), NEXT_FOR.deps);
   assert.equal(r.stderr, '');
-  // The kit's renderer, run alone, names the rule `deps`, never `internal`, and the same NEXT line.
+  // The renderer's check as the kit's builder loads it, run alone, names the rule `deps`, never `internal`, and the same NEXT line.
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.NODE_OPTIONS;
   const kit = join(home, '.pact', 'builder');
   // A config file, so the reader needs jsonc-parser; the output folder exists and is empty.
   writeFileSync(join(home, '.pact', 'config.json'), readFileSync(join(REPO, 'examples', 'pact-config', 'config.json')));
   const outDir = tempDir(t, 'pact-own-out-');
-  const rr = spawnSync(process.execPath, [join(kit, 'gates', 'render.mjs'), join(kit, KIT_RULES_REL), outDir, home], { encoding: 'utf8', env });
+  const rr = spawnSync(process.execPath, ['--input-type=module', '-e', 'const { check } = await import(process.argv[1]); console.log(check(process.argv.slice(2)).lines.join("\\n"));', pathToFileURL(join(kit, 'gates', 'render-core.mjs')).href, join(kit, KIT_RULES_REL), outDir, home], { encoding: 'utf8', env });
   const rout = rr.stdout.trim().split(/\r?\n/);
   assert.match(rout.at(-3) ?? '', /^FAIL deps: the pact's npm packages are not installed/, rr.stdout + rr.stderr);
   assert.deepEqual(rout.slice(-2), [NEXT_FOR.deps, 'RESULT: fail']);
