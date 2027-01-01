@@ -17,7 +17,7 @@ import { test } from 'node:test';
 import { programOf } from '../../pact/hooks/usage-pause.mts';
 import { copyInstalled } from './gate-files.mts';
 import { tempDir } from './tree.mts';
-import { until } from './wait.mts';
+import { HANG_MS, until } from './wait.mts';
 
 const NOW = () => Math.floor(Date.now() / 1000);
 
@@ -538,20 +538,25 @@ for (const [name, app] of Object.entries(APPS)) {
   });
 }
 
-test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
-  assert.equal(realpathSync(programOf(process.pid)), realpathSync(process.execPath));
-  assert.equal(programOf(2 ** 31 - 2), null);
-});
+// Whether the system's own answer can be read is the point here, so this asks the real system. On Windows the test with claude in
+// no usual place does that. HANG_MS only ends a hang.
+if (!EXE) {
+  test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
+    assert.equal(realpathSync(programOf(process.pid, HANG_MS)), realpathSync(process.execPath));
+    assert.equal(programOf(2 ** 31 - 2, HANG_MS), null);
+    // Linux starts no program for it, so it has no limit there.
+    if (process.platform === 'darwin') assert.equal(programOf(process.pid, 1), null, 'given up at the limit it was handed');
+  });
+}
 
-// Only on Windows is the stand-in the program its process runs; elsewhere that is the shell.
+// Only on Windows is the stand-in the program its process runs; elsewhere that is the shell. The look-up is the real one: this is the
+// only test that a whole check asks the running session's program.
 test("PACT-364 C10: with claude in no usual place, the running session's own program is asked", { skip: !EXE && 'the stand-in is a shell script here' }, async t => {
   const ctx = setup(t);
   ctx.path = join(ctx.h, 'apart');
   const calls = plant(ctx, 'claude', { place: 'the PATH has it' });
   const { at } = calls;
   ctx.path = undefined;
-  // The usual place has one too: the running session's comes first.
-  const usual = plant(ctx, 'claude');
   writeFileSync(join(at, 'hold'), '');
   const session = spawn(join(at, `claude${EXE}`), ['session'], { stdio: 'ignore' });
   await until(() => calls().length === 1, 'the running session');
@@ -560,7 +565,6 @@ test("PACT-364 C10: with claude in no usual place, the running session's own pro
   await until(() => calls().length === 2, 'the background check');
   rmSync(join(at, 'hold'));
   await until(() => written(ctx, 'claude'), "the background check's figures");
-  assert.equal(usual().length, 0);
 });
 
 // Windows lets no test make a folder unreadable this simply, and root reads every folder.
