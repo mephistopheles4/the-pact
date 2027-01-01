@@ -14,7 +14,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { copiesToAsk, programOf } from '../../pact/hooks/usage-pause.mts';
+import { programOf } from '../../pact/hooks/usage-pause.mts';
 import { copyInstalled } from './gate-files.mts';
 import { tempDir } from './tree.mts';
 import { HANG_MS, until } from './wait.mts';
@@ -538,25 +538,19 @@ for (const [name, app] of Object.entries(APPS)) {
   });
 }
 
-// The system's own answer is the point here, so this asks the real one. HANG_MS only ends a hang.
-test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
-  assert.equal(realpathSync(programOf(process.pid, HANG_MS)), realpathSync(process.execPath));
-  assert.equal(programOf(2 ** 31 - 2, HANG_MS), null);
-});
+// Whether the system's own answer can be read is the point here, so this asks the real system. On Windows the test with claude in
+// no usual place does that. HANG_MS only ends a hang.
+if (!EXE) {
+  test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
+    assert.equal(realpathSync(programOf(process.pid, HANG_MS)), realpathSync(process.execPath));
+    assert.equal(programOf(2 ** 31 - 2, HANG_MS), null);
+    // Linux starts no program for it, so it has no limit there.
+    if (process.platform === 'darwin') assert.equal(programOf(process.pid, 1), null, 'given up at the limit it was handed');
+  });
+}
 
-test("PACT-523: a slow look-up of the running session's program costs the check its figures only when another copy can give them", () => {
-  const left = 50_000;
-  /** A system that takes `ms` to name the program, and is stopped at the limit it is given. */
-  const takes = ms => (pid, limit) => (pid === 7 && ms <= limit ? 'own' : null);
-  assert.deepEqual(copiesToAsk(7, [], left, takes(12_000)), ['own']);
-  assert.deepEqual(copiesToAsk(7, [], left, takes(60_000)), []);
-  assert.deepEqual(copiesToAsk(7, ['usual', 'own'], left, takes(12_000)), ['usual', 'own']);
-  assert.deepEqual(copiesToAsk(7, ['usual', 'own'], left, takes(1_000)), ['own', 'usual'], "the running session's comes first, and once");
-  assert.deepEqual(copiesToAsk(7, ['usual'], 500, takes(1_000)), ['usual'], 'no longer than the check has left');
-  assert.deepEqual(copiesToAsk(null, ['usual'], left, () => assert.fail('looked up with no session')), ['usual']);
-});
-
-// Only on Windows is the stand-in the program its process runs; elsewhere that is the shell.
+// Only on Windows is the stand-in the program its process runs; elsewhere that is the shell. The look-up is the real one: this is the
+// only test that a whole check asks the running session's program.
 test("PACT-364 C10: with claude in no usual place, the running session's own program is asked", { skip: !EXE && 'the stand-in is a shell script here' }, async t => {
   const ctx = setup(t);
   ctx.path = join(ctx.h, 'apart');
