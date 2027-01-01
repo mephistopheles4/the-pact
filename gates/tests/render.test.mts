@@ -1,6 +1,6 @@
-// The renderer (#53, slice 2): the no-configuration path. It is driven through
-// its command line, as the install script runs it, and judged on what it
-// prints and the file it writes. The expected render comes from the tests'
+// The renderer (#53, slice 2): the no-configuration path. Its check
+// runs in this process, but for one test of the command itself, and is judged
+// on its lines and the file it writes. The expected render comes from the tests'
 // own withoutOpenMarks, never from the renderer.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFil
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { childEnv, runCore } from './gate-run.mts';
 import { stage } from './payload.mts';
 import { GATE, OPEN_MARKS, RENDER, REPO, lastLine, withoutOpenMarks } from './text.mts';
 import { read, tempDir } from './tree.mts';
@@ -19,11 +20,9 @@ const sha256 = b => createHash('sha256').update(b).digest('hex');
 /** Run the renderer on `src` into a fresh output folder (or `out`), against an empty home folder (or `home`). */
 function render(t, src, { out, args, home }: { out?: any; args?: any; home?: any } = {}) {
   const dir = out ?? tempDir(t, 'pact-render-out-');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, ...(args ?? [src, dir, home ?? tempDir(t, 'pact-render-home-')])], { encoding: 'utf8', env });
+  const r = runCore('render', args ?? [src, dir, home ?? tempDir(t, 'pact-render-home-')]);
   const file = join(dir, 'CLAUDE.md');
-  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, stderr: r.stderr, dir, file, bytes: existsSync(file) ? readFileSync(file) : null };
+  return { code: r.code, stdout: r.stdout, out: r.out, stderr: r.stderr, dir, file, bytes: existsSync(file) ? readFileSync(file) : null };
 }
 
 /** A source file holding `content` (text or bytes). */
@@ -50,6 +49,20 @@ function treeState(root) {
     .sort()
     .join('\n');
 }
+
+// ------------------------------------------------------------ the command line
+
+// PACT-517: every other test here calls the renderer's check in this process, so this one holds the command to it.
+test("the command prints the check's lines and exits 0 on a pass, 1 on a refusal", t => {
+  const missing = join(tempDir(t, 'pact-render-src-'), 'none.md');
+  for (const [src, code] of [[SOURCE, 0], [missing, 1]] as const) {
+    const home = tempDir(t, 'pact-render-home-');
+    const real = spawnSync(process.execPath, [RENDER, src, tempDir(t, 'pact-render-out-'), home], { encoding: 'utf8', env: childEnv() });
+    const here = render(t, src, { home });
+    assert.deepEqual([real.status, real.stdout, real.stderr], [code, here.stdout, '']);
+    assert.equal(here.code, code);
+  }
+});
 
 // ------------------------------------------------------------ the no-file render
 

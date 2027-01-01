@@ -1,17 +1,17 @@
 // Agent settings (#97): a user file sets any pact lens's model and effort.
-// The renderer is driven through its command line, as the install script runs
-// it. Never touches ~/.claude. Expected agent bytes are built here from the
+// The renderer's check runs in this process, or as a program when a copy is
+// planted. Never touches ~/.claude. Expected agent bytes are built here from the
 // repo's copy, never taken from the renderer. The install script end to end is
 // in agent-settings-install.test.mts.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { AGENT_EFFORTS, AGENT_NAMES } from '../shared.mts';
 import { copyGate, plantModule } from './gate-files.mts';
-import { type Row, GATE, RENDER, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
+import { runCore, runGate } from './gate-run.mts';
+import { type Row, GATE, REPO, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const WIN = process.platform === 'win32';
@@ -29,9 +29,10 @@ const PACT_AGENTS = readdirSync(AGENTS_DIR).filter(f => f.endsWith('.md')).map(f
  * Run the renderer on a staged-like source folder: pact/rules.md, every
  * repo agent file, and pact/agents/<name>.md (integrity-lens by default)
  * holding `agent` (or none when null), with a user file holding `config`.
- * `renderer` defaults to the repo's.
+ * It runs in this process; `renderer` names a planted copy to run as a
+ * program instead.
  */
-function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = RENDER, noConfig = false, source = SOURCE }: { agent?: string | ((path: string) => void); name?: string; renderer?: string; noConfig?: boolean; source?: string | Buffer } = {}) {
+function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = null, noConfig = false, source = SOURCE }: { agent?: string | ((path: string) => void); name?: string; renderer?: string | null; noConfig?: boolean; source?: string | Buffer } = {}) {
   const stage = tempDir(t, 'pact-agents-stage-');
   mkdirSync(join(stage, 'pact', 'agents'), { recursive: true });
   writeFileSync(join(stage, 'pact', 'rules.md'), source);
@@ -46,12 +47,11 @@ function render(t, config, { agent = AGENT, name = 'integrity-lens', renderer = 
     writeFileSync(join(h, '.pact', 'config.json'), typeof config === 'string' ? config : `${JSON.stringify(config)}\n`);
   }
   const out = tempDir(t, 'pact-agents-out-');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [renderer, join(stage, 'pact', 'rules.md'), out, h], { encoding: 'utf8', env });
+  const args = [join(stage, 'pact', 'rules.md'), out, h];
+  const r = renderer === null ? runCore('render', args) : runGate(renderer, args);
   const outFiles = readdirSync(out).sort();
   const agentOut = join(out, `agent-${name}.md`);
-  return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: r.stdout + r.stderr, outFiles, agentBytes: existsSync(agentOut) ? readFileSync(agentOut) : null, rules: existsSync(join(out, 'CLAUDE.md')) ? readFileSync(join(out, 'CLAUDE.md'), 'utf8') : null };
+  return { code: r.code, stdout: r.stdout, stderr: r.stderr, out: r.out, outFiles, agentBytes: existsSync(agentOut) ? readFileSync(agentOut) : null, rules: existsSync(join(out, 'CLAUDE.md')) ? readFileSync(join(out, 'CLAUDE.md'), 'utf8') : null };
 }
 
 function refusedWith(r, rule, reason) {
@@ -119,7 +119,7 @@ const setTo = v => () => ({ config: agentsKey({ 'integrity-lens': v }) });
 
 {
   const base = () => ({ config: agentsKey({ 'integrity-lens': { model: 'sonnet' } }) });
-  const run = ({ config }, t, renderer = RENDER) => {
+  const run = ({ config }, t, renderer: string | null = null) => {
     const r = render(t, config, { renderer });
     const planted = Object.values(JSON.parse(config).agents ?? {}).flatMap(e => (e && typeof e === 'object' ? Object.values(e) : [])).filter(v => typeof v === 'string' && v.length >= 6);
     return { ...moduleResult(r.code, r.stdout, r.stderr), outFiles: r.outFiles, planted };

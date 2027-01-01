@@ -9,12 +9,13 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData } from '../../builder/build.mts';
+import { EXAMPLE_BUILDER_REL, PAGE_REL, machineData, overviewData } from '../../builder/build.mts';
 import { agentOf } from '../../builder/save-core.mts';
 import { renderHarnesses } from '../harness-render.mts';
 import { chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../harnesses.mts';
+import { runCore } from './gate-run.mts';
 import { savedBuilder, savedConfig, writePageFiles } from './page-save.mts';
-import { RENDER, REPO } from './text.mts';
+import { REPO } from './text.mts';
 import { tempDir, writeTree } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
@@ -182,10 +183,8 @@ function installerRenders(t, state) {
   const out = tempDir(t, 'pact-harness-out-');
   const files = L.buildFiles(state);
   writePageFiles(home, files);
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), out, home, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const r = runCore('render', [join(REPO, 'pact', 'rules.md'), out, home, join(REPO, 'builder', 'default-config')]);
+  assert.equal(r.code, 0, r.out);
   const texts = dir => new Map(readdirSync(join(REPO, 'pact', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(REPO, 'pact', dir, f), 'utf8')]));
   const agents = texts('agents');
   for (const name of agents.keys()) {
@@ -637,6 +636,14 @@ for (const [name, place, says] of [
     assert.equal(existsSync(out) ? readFileSync(out, 'utf8') : null, was);
   });
 }
+
+// PACT-111 C10: a configuration the installer's renderer refuses gives its lines and no table.
+test('bad --overview: a configuration the renderer refuses gives its refusal, and no columns', t => {
+  const { home } = machine(t, { '.pact/config.json': '{ "schema": 2 }\n' });
+  const got: any = overviewData(REPO, home);
+  assert.match(got.refusals.join('\n'), /^FAIL config-/);
+  assert.equal(got.columns, undefined);
+});
 
 // PACT-111 C10.
 test('bad --overview: it takes no other flag', t => {

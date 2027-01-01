@@ -51,7 +51,6 @@ linear-app.test.mts
 neutral-home.test.mts
 old-scripts.test.mts
 package.test.mts
-pact-marks.test.mts
 plain-copy-install.test.mts
 poster-app.test.mts
 poster.test.mts
@@ -65,7 +64,6 @@ render-edits.test.mts
 render-project.test.mts
 render.test.mts
 retired-agent-install.test.mts
-retired-agent.test.mts
 review.test.mts
 save.test.mts
 seam-a.test.mts

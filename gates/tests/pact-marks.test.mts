@@ -1,13 +1,12 @@
 // The open marks in the pact source (#53, slice 2), placed as the spec's
 // "Marks" section says, and the no-configuration render of the real source.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { runSeamA } from './gate-run.mts';
+import { runCore, runSeamA } from './gate-run.mts';
 import { stage } from './payload.mts';
-import { OPEN_MARKS, RENDER, REPO, SEAM_A, lastLine, withoutOpenMarks } from './text.mts';
+import { OPEN_MARKS, REPO, SEAM_A, lastLine, withoutOpenMarks } from './text.mts';
 import { read, tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'rules.md');
@@ -25,11 +24,9 @@ function marks(lines) {
 
 test('with no configuration, the installed pact is its source with the open-mark lines removed', t => {
   const out = tempDir(t, 'pact-render-out-');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
   // An empty home folder: no configuration.
-  const r = spawnSync(process.execPath, [RENDER, SOURCE, out, tempDir(t, 'pact-render-home-')], { encoding: 'utf8', env });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const r = runCore('render', [SOURCE, out, tempDir(t, 'pact-render-home-')]);
+  assert.equal(r.code, 0, r.out);
   const want = withoutOpenMarks(read(SOURCE));
   assert.notEqual(want, read(SOURCE), 'the source carries no open marks, so this test would pass for the wrong reason');
   assert.equal(readFileSync(join(out, 'CLAUDE.md'), 'utf8'), want);

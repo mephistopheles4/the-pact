@@ -55,7 +55,6 @@
 // own renderer, so a part the install would refuse never reaches a page.
 // The page's own checks are for usability only; the installer stays the
 // authority on what the page saves.
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -64,7 +63,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CLEANER_ASK, CLEANER_DENY, CONFIG_REL, DEFAULT_CONFIG_DIR, RECORD_REL, Refusal, parseRecord } from '../gates/install-core.mts';
 import { KNOWN_REL, chooseHarnesses, configHarnesses, parseKnown, resolveHarnesses } from '../gates/harnesses.mts';
 import { renderHarnesses, tierRows } from '../gates/harness-render.mts';
-import { EDITABLE, IDENTITY_PART, MANAGER_LABELS, MARK_ALIASES, OPEN_MARKS, SESSION_TEMPLATE, SETTINGS, TOOL_PARTS, USAGE_TEMPLATE } from '../gates/render-core.mjs';
+import { EDITABLE, IDENTITY_PART, MANAGER_LABELS, MARK_ALIASES, OPEN_MARKS, SESSION_TEMPLATE, SETTINGS, TOOL_PARTS, USAGE_TEMPLATE, check as render } from '../gates/render-core.mjs';
 import { AGENT_EFFORTS, AGENT_NAMES, DEFAULT_COMMANDS, NODE_FLOOR, nodeTooOld, PACT_COMMANDS, PINNED, Refused, Report, RETIRED_AGENTS, RETIRED_SETTINGS, scanText } from '../gates/shared.mts';
 import { readStrictJson } from '../gates/strict-json.mts';
 import { holdsRefusedChar } from './save-core.mts';
@@ -87,7 +86,6 @@ export function isKit(root) {
 
 /** The ending of a moved script under `root`: a clone's is TypeScript, and the installed kit holds the plain copy the install writes. */
 const ending = (root: string) => (isKit(root) ? '.mjs' : '.mts');
-const gateScript = (root: string, name: string) => join(root, 'gates', `${name}${ending(root)}`);
 
 /** The rules source under `root`; refused when it holds both or neither. */
 export function rulesPath(root) {
@@ -821,11 +819,12 @@ export function changedPlaybooks(root, parts) {
     .map(b => ({ id: b.id, file: `workflow-${b.id}.md`, text: b.text }));
 }
 
+/** The lines that say what the renderer refused, from its report. */
+const failLines = (r: { lines: string[] }) => r.lines.filter(l => l.startsWith('FAIL '));
+
 function renderThrough(root, items, makeCase, kindLabel) {
   if (!items.length) return [];
   const out = [];
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
   for (const item of items) {
     const home = mkdtempSync(join(tmpdir(), 'scriptorium-check-'));
     const dest = mkdtempSync(join(tmpdir(), 'scriptorium-out-'));
@@ -834,11 +833,8 @@ function renderThrough(root, items, makeCase, kindLabel) {
       const { cfg, blocks } = makeCase(item);
       writeFileSync(join(home, '.pact', 'config.json'), `${JSON.stringify(cfg)}\n`);
       for (const [name, content] of blocks) writeFileSync(join(home, '.pact', 'blocks', name), content);
-      const r = spawnSync(process.execPath, [gateScript(root, 'render'), rulesPath(root), dest, home], { encoding: 'utf8', env });
-      if (r.status !== 0) {
-        const fails = (r.stdout || '').split('\n').filter(l => l.startsWith('FAIL '));
-        out.push(`${item.id}: the installer's renderer refuses the compiled ${kindLabel}${fails.length ? ` (${fails.join('; ')})` : ''}`);
-      }
+      const r = render([rulesPath(root), dest, home]);
+      if (r.failed) out.push(`${item.id}: the installer's renderer refuses the compiled ${kindLabel} (${failLines(r).join('; ')})`);
     } finally {
       rmSync(home, { recursive: true, force: true });
       rmSync(dest, { recursive: true, force: true });
@@ -854,18 +850,16 @@ function renderThrough(root, items, makeCase, kindLabel) {
  */
 function agentClassesThroughRenderer(root, agents) {
   if (!agents.length) return {};
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
   const home = mkdtempSync(join(tmpdir(), 'scriptorium-agents-'));
   const dest = mkdtempSync(join(tmpdir(), 'scriptorium-out-'));
   try {
     mkdirSync(join(home, '.pact'), { recursive: true });
     const set = Object.fromEntries(agents.map(a => [a.name, { model: a.model === 'opus' ? 'sonnet' : 'opus' }]));
     writeFileSync(join(home, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, agents: set })}\n`);
-    const r = spawnSync(process.execPath, [gateScript(root, 'render'), rulesPath(root), dest, home], { encoding: 'utf8', env });
-    if (r.status !== 0) fail(`the installer's renderer refuses to set the configurable agents (${(r.stdout || '').split('\n').filter(l => l.startsWith('FAIL ')).join('; ')})`);
+    const r = render([rulesPath(root), dest, home]);
+    if (r.failed) fail(`the installer's renderer refuses to set the configurable agents (${failLines(r).join('; ')})`);
     const out = {};
-    for (const m of (r.stdout || '').matchAll(/^AGENT ([a-z-]+) \S+ \S+ [0-9a-f]{64} (plain|security-set) override (local|egress)$/gm)) out[m[1]] = { security: m[2] === 'security-set', egress: m[3] === 'egress' };
+    for (const m of r.lines.join('\n').matchAll(/^AGENT ([a-z-]+) \S+ \S+ [0-9a-f]{64} (plain|security-set) override (local|egress)$/gm)) out[m[1]] = { security: m[2] === 'security-set', egress: m[3] === 'egress' };
     for (const a of agents) if (!out[a.name]) fail(`the installer's renderer did not report ${a.name}'s class`);
     return out;
   } finally {
@@ -1022,15 +1016,10 @@ const escapeHtml = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').repla
  * installer's own renderer, or { refusals }, its lines.
  */
 export function overviewData(root, home = homedir()) {
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
   const out = mkdtempSync(join(tmpdir(), 'scriptorium-overview-'));
   try {
-    const r = spawnSync(process.execPath, [gateScript(root, 'render'), rulesPath(root), out, home, join(root, ...DEFAULT_CONFIG_DIR.split('/'))], { encoding: 'utf8', env });
-    if (r.status !== 0) {
-      const fails = (r.stdout || '').split('\n').filter(l => l.startsWith('FAIL '));
-      return { refusals: fails.length ? fails : ["the installer's renderer could not run"] };
-    }
+    const r = render([rulesPath(root), out, home, join(root, ...DEFAULT_CONFIG_DIR.split('/'))]);
+    if (r.failed) return { refusals: failLines(r) };
     const texts = dir => new Map(readdirSync(join(root, 'pact', dir)).filter(f => f.endsWith('.md')).sort().map(f => [f.slice(0, -3), readFileSync(join(root, 'pact', dir, f), 'utf8')]));
     const agents = texts('agents');
     // An agent the configuration sets is the renderer's own file.

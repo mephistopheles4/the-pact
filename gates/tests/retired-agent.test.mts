@@ -2,27 +2,19 @@
 // names the retired lens is refused. #302 C3: an edit block or a project
 // qualities list that names it draws a fixed warning line, and the render
 // passes. #302 C10: the lens is in no list of the install's agent names.
-// Driven through the renderer's command line, as the install script runs it,
-// because each case plants its own home. Every fixture is invented text (#302
-// C7). The install's side is in an install-tier file of its own.
+// Each case plants its own home. Every fixture is invented text (#302 C7). The install's side is in an install-tier file of its own.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { RENDER, REPO, lastLine } from './text.mts';
+import { runCore } from './gate-run.mts';
+import { REPO, lastLine } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'rules.md');
 const LENS = 'good-enough-lens';
 const MODEL = 'zz-distinctive-model-9';
 const SENTINEL = 'ZZSENTINELWORD';
-
-const env = () => {
-  const e = { ...process.env };
-  delete e.NODE_OPTIONS;
-  return e;
-};
 
 function readAll(dir) {
   return readdirSync(dir, { recursive: true }).map(String).map(f => {
@@ -45,8 +37,8 @@ function render(t, config, blocks = {}) {
     writeFileSync(p, text);
   }
   const out = tempDir(t, 'pact-retired-out-');
-  const r = spawnSync(process.execPath, [RENDER, SOURCE, out, h], { encoding: 'utf8', env: env() });
-  return { code: r.status, stdout: r.stdout, all: `${r.stdout}${r.stderr}`, files: readAll(out) };
+  const r = runCore('render', [SOURCE, out, h]);
+  return { code: r.code, stdout: r.stdout, all: r.out, files: readAll(out) };
 }
 
 function renderProject(t, project) {
@@ -55,8 +47,8 @@ function renderProject(t, project) {
   mkdirSync(join(p, '.claude'));
   writeFileSync(join(p, '.claude', 'pact-config.json'), `${JSON.stringify(project)}\n`);
   const out = tempDir(t, 'pact-retired-out-');
-  const r = spawnSync(process.execPath, [RENDER, 'project', out, h, p], { encoding: 'utf8', env: env() });
-  return { code: r.status, stdout: r.stdout, all: `${r.stdout}${r.stderr}`, files: readAll(out) };
+  const r = runCore('render', ['project', out, h, p]);
+  return { code: r.code, stdout: r.stdout, all: r.out, files: readAll(out) };
 }
 
 const edit = (mark, file) => ({ schema: 1, edits: [{ mark, op: 'replace', file }] });
