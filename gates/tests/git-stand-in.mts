@@ -509,6 +509,7 @@ export function gitStandIn(): any {
       if (text === '--is-shallow-repository' && present(join(admin, 'HEAD'))) return `${present(join(admin, 'shallow'))}\n`;
       if (text === '--verify HEAD' && !stores.has(admin) && present(join(admin, 'HEAD')) && lstatSync(admin).isDirectory()) {
         const { ref, id } = headOf(admin);
+        if (id && !HEX.test(id)) unknown(`a HEAD file that holds ${id}`);
         return `${id ?? firstLine(join(admin, ref as string))}\n`;
       }
       const { value, rest: [name] } = options('rev-parse', args, ['--verify', '--end-of-options'], ['--short'], 1);
