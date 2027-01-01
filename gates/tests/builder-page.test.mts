@@ -1908,6 +1908,7 @@ test('--texts prints each part a builder file changes, as the page saves it, and
   assert.equal(cli(['--builder', f, '--texts', '--check']).status, 2);
 });
 
+// A session runs this command on a person's builder file, so its exit code and the paths it refuses to write to are held here.
 test('the command line writes a page from a builder file, and refuses to write over the shipped page or without a builder', t => {
   const f = builderFile(t, GOOD, GOOD_BLOCKS);
   const env = { ...process.env };
@@ -2270,9 +2271,12 @@ test('no shipped preset carries tools, and a builder file holding tools is refus
   for (const f of readdirSync(join(REPO, 'builder', 'presets'))) assert.equal(Object.hasOwn(JSON.parse(readFileSync(join(REPO, 'builder', 'presets', f), 'utf8')), 'tools'), false, f);
   const doc = { schema: 1, moves: L.PACT.parts.defaults.moves, tools: ['poster'] };
   assert.match(L.presetFromText(JSON.stringify(doc)).refuse, /a builder file never turns a tool on/);
-  const r = checkBuilder(REPO, builderFile(t, doc));
-  assert.equal(r.builder, null);
-  assert.ok(r.refusals.some(m => m.startsWith('a top-level key that is not schema, title, yours, ')), r.refusals.join('; '));
+  // A real run: a session reads this command's exit code to learn whether a builder file is good.
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  const r = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), '--builder', builderFile(t, doc), '--check'], { encoding: 'utf8', env });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /^REFUSE a top-level key that is not schema, title, yours, /m);
 });
 
 // #280 C5: a shared file holding tools leaves the page's own tools list as it was.
@@ -2681,6 +2685,8 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(join(repo, 'deep'));
   const dotClaude = join(tempDir(t, 'pact-kit-dot-'), '.claude');
   mkdirSync(dotClaude);
+  const dotPact = join(tempDir(t, 'pact-kit-dot-'), '.pact');
+  mkdirSync(dotPact);
   // The child's environment names the Claude home, so that refusal is a real run; the others go by the path alone.
   const inClaude = cli(['--builder', f, '--out', join(claudeHome, 'mine.html')]);
   assert.equal(inClaude.status, 1, inClaude.stdout);
@@ -2689,6 +2695,7 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
     [join(kit, 'mine.html'), /outside the builder kit/],
     [join(home, '.pact', 'mine.html'), /any \.claude or \.pact folder/],
     [join(dotClaude, 'mine.html'), /any \.claude or \.pact folder/],
+    [join(dotPact, 'mine.html'), /any \.claude or \.pact folder/],
     [join(repo, 'deep', 'mine.html'), /outside any git work tree/],
     [wrote, /outside the Claude home folder/],
     [existing, /must be a new file/],

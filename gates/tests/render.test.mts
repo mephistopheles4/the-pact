@@ -1,16 +1,14 @@
 // The renderer (#53, slice 2): the no-configuration path. Its check
-// runs in this process, but for one test of the command itself, and is judged
-// on its lines and the file it writes. The expected render comes from the tests'
+// runs in this process, and is judged on its lines and the file it writes. The expected render comes from the tests'
 // own withoutOpenMarks, never from the renderer.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { childEnv, runCore } from './gate-run.mts';
+import { runCore } from './gate-run.mts';
 import { stage } from './payload.mts';
-import { GATE, OPEN_MARKS, RENDER, REPO, lastLine, withoutOpenMarks } from './text.mts';
+import { GATE, OPEN_MARKS, REPO, lastLine, withoutOpenMarks } from './text.mts';
 import { read, tempDir } from './tree.mts';
 
 const SOURCE = join(REPO, 'pact', 'rules.md');
@@ -49,20 +47,6 @@ function treeState(root) {
     .sort()
     .join('\n');
 }
-
-// ------------------------------------------------------------ the command line
-
-// PACT-517: every other test here calls the renderer's check in this process, so this one holds the command to it.
-test("the command prints the check's lines and exits 0 on a pass, 1 on a refusal", t => {
-  const missing = join(tempDir(t, 'pact-render-src-'), 'none.md');
-  for (const [src, code] of [[SOURCE, 0], [missing, 1]] as const) {
-    const home = tempDir(t, 'pact-render-home-');
-    const real = spawnSync(process.execPath, [RENDER, src, tempDir(t, 'pact-render-out-'), home], { encoding: 'utf8', env: childEnv() });
-    const here = render(t, src, { home });
-    assert.deepEqual([real.status, real.stdout, real.stderr], [code, here.stdout, '']);
-    assert.equal(here.code, code);
-  }
-});
 
 // ------------------------------------------------------------ the no-file render
 

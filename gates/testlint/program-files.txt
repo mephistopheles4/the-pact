@@ -59,10 +59,10 @@ program-starts.test.mts
 program.test.mts
 refusal-next.test.mts
 release-install.test.mts
+render-command.test.mts
 render-config.test.mts
 render-edits.test.mts
 render-project.test.mts
-render.test.mts
 retired-agent-install.test.mts
 review.test.mts
 save.test.mts
@@ -75,7 +75,6 @@ skill-links.test.mts
 taught-commands.test.mts
 testlint.test.mts
 tools-install.test.mts
-tools.test.mts
 tracker-authors-app.test.mts
 tracker-authors.test.mts
 tree-check.test.mts

@@ -638,7 +638,7 @@ for (const [name, place, says] of [
 }
 
 // PACT-111 C10: a configuration the installer's renderer refuses gives its lines and no table.
-test('bad --overview: a configuration the renderer refuses gives its refusal, and no columns', t => {
+test("overviewData: a configuration the renderer refuses gives the renderer's lines, and no columns", t => {
   const { home } = machine(t, { '.pact/config.json': '{ "schema": 2 }\n' });
   const got: any = overviewData(REPO, home);
   assert.match(got.refusals.join('\n'), /^FAIL config-/);

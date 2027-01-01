@@ -6,7 +6,7 @@
 // under a test preload; childSeamA starts seam A's.
 //
 // The test helpers' gate-module runners live here too (#151): renderStage,
-// runSeamA and childSeamA.
+// runSeamA and childSeamA; runGate runs any other gate script as a program.
 //
 // Importing this file loads the four cores, which do nothing when imported
 // (#155); it touches no file and starts no process. Ordinary test code
@@ -79,7 +79,7 @@ export function childEnv(env = process.env) {
   return out;
 }
 
-/** A gate script, such as a planted copy, started as a program: what runCheck gives. */
+/** A gate script, such as a planted copy, started as a program: its exit code, stdout and stderr, and both joined as `out`. */
 export function runGate(script: string, args: string[]) {
   const r = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: childEnv() });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: r.stdout + r.stderr };
