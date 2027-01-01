@@ -140,13 +140,14 @@ function answersOf(t, spawn: any) {
   run('show', '--recoverable');
   // The release bootstrap's questions (PACT-517): what a remote lists, a clone of a tag, of main and of a branch with a tag's
   // name, and each clone's head, after it is moved as the bootstrap moves it.
+  const url = pathToFileURL(f.root).href;
+  const ask = (cwd, ...args) => note(args, spawn('git', args, { cwd, env: f.env, encoding: 'utf8' }));
+  ask(f.home, 'ls-remote', '--tags', url);
   git('tag', 'light', 'main');
   git('tag', '-a', '-m', 'x', 'heavy', 'main');
   git('tag', 'taken', 'main');
   git('branch', 'taken', 'ahead');
   git('branch', 'a/refs/heads/main', 'ahead');
-  const url = pathToFileURL(f.root).href;
-  const ask = (cwd, ...args) => note(args, spawn('git', args, { cwd, env: f.env, encoding: 'utf8' }));
   for (const args of [['--tags', url], [url, 'refs/heads/main'], [url, 'refs/heads/nowhere'], ['--tags', pathToFileURL(join(f.home, 'nowhere')).href]]) ask(f.home, 'ls-remote', ...args);
   for (const [name, ...how] of [['light', '--depth', '1'], ['heavy', '--depth', '1'], ['taken', '--depth', '1'], ['main', '--single-branch'], ['nowhere', '--single-branch']]) {
     const part = join(f.home, `${name}.part`);
@@ -155,6 +156,10 @@ function answersOf(t, spawn: any) {
     for (const q of [['--verify', 'HEAD'], ['--is-shallow-repository']]) ask(f.home, '--git-dir', join(dest, '.git'), 'rev-parse', ...q);
     seen.push([name, 0, existsSync(part), existsSync(dest) && [readdirSync(dest).sort().join(), readFileSync(join(dest, 'a.txt'), 'utf8'), existsSync(join(dest, '.git', 'shallow'))].join()]);
   }
+  // A head changed by hand, to a commit that isn't there.
+  const moved = join(f.home, 'light-clone', '.git');
+  writeFileSync(join(moved, 'HEAD'), `${'e'.repeat(40)}\n`);
+  ask(f.home, '--git-dir', moved, 'rev-parse', '--verify', 'HEAD');
   for (const cwd of [f.root, tempDir(t, 'pact-cleaner-plain-')]) ask(cwd, 'rev-parse', '--is-inside-work-tree');
   return seen;
 }

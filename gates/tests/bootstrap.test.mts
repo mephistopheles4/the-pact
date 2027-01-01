@@ -203,6 +203,7 @@ test('bootstrap: --fetch is passed to the dry run only, never to apply, and refu
   }
 });
 
+// A clone left from an earlier run is checked again before anything in it runs.
 test('bootstrap: refuses a clone whose head is not the tag\'s commit, and deletes it', async t => {
   const r = standIn(t);
   const sha = r.release('v1.1.0');
@@ -216,6 +217,7 @@ test('bootstrap: refuses a clone whose head is not the tag\'s commit, and delete
   assert.equal(existsSync(clone), false);
 });
 
+// git clones a branch before a tag of the same name, so a branch could stand in for a release.
 for (const [how, repo] of [['real git', remote], ['the stand-in', standIn]] as const) test(`bootstrap: with ${how}, a branch that takes a release tag's name is refused, and its clone deleted`, async t => {
   const r = repo(t);
   r.release('v1.1.0');
@@ -234,6 +236,7 @@ test('bootstrap: with no terminal and neither flag it refuses before it fetches 
   assert.equal(existsSync(join(got.home, '.pact')), false);
 });
 
+// Only a plain 1 installs the default; any other answer runs nothing.
 test('bootstrap: on a terminal with neither flag it asks, and runs the dry run on the default answer only', async t => {
   const r = standIn(t);
   r.release('v1.1.0');
@@ -276,14 +279,17 @@ test('bootstrap: the builder choice passes --fetch on, and refuses a release tha
   assert.match(main.out, /^REFUSED: main does not hold .*\[release-builder\]$/m);
 });
 
+// A next step after a failure would send a person to a page that isn't there.
 test('bootstrap: a builder that fails ends the run as a failure, with no next step offered', async t => {
   const r = standIn(t);
   r.release('v1.1.0');
   const got = await run(t, r, { argv: ['--builder'], env: { ...process.env, STUB_EXIT: '1' } });
+  assert.ok(got.built, got.out);
   assert.equal(got.code, 1, got.out);
   assert.doesNotMatch(got.out, /Nothing is installed yet/);
 });
 
+// A person's own configuration outlives a second run.
 test('bootstrap: --default leaves an existing configuration as it is', async t => {
   const r = standIn(t);
   r.release('v1.1.0');
@@ -295,6 +301,7 @@ test('bootstrap: --default leaves an existing configuration as it is', async t =
   assert.equal(readFileSync(join(home, '.pact', 'config.json'), 'utf8'), '{"mine": 1}\n');
 });
 
+// Clones don't pile up, and a folder the bootstrap did not make is not its to delete.
 test('bootstrap: keeps the last three clones it made, and no other folder is deleted', async t => {
   const r = standIn(t);
   const home = tempDir(t, 'pact-home-');
@@ -309,6 +316,7 @@ test('bootstrap: keeps the last three clones it made, and no other folder is del
   assert.deepEqual(clones(home), [...made.slice(2), other].sort());
 });
 
+// A home inside a repository would put the clone into that repository.
 test('bootstrap: refuses a home folder inside a git work tree, or one that is not a full path', async t => {
   const inside = remote(t);
   inside.release('v1.1.0');
@@ -318,6 +326,7 @@ test('bootstrap: refuses a home folder inside a git work tree, or one that is no
   assert.match((await run(t, inside, { home: 'relative' })).out, /\[home-path\]/);
 });
 
+// A program planted in the folder it runs from would run as the person.
 test('bootstrap: a git planted in the folder it runs from, or on a package-folder PATH entry, never runs', async t => {
   const r = remote(t);
   r.release('v1.1.0');
@@ -466,6 +475,7 @@ test('bootstrap: --main names the folder its apply line runs from, unless there 
   assert.equal(declined.runs.length, 1);
   assert.equal(declined.out.split('\n').at(-1), folderLine(declined.home));
   const nothing = await run(t, r, { argv: ['--default', '--main'], env: { ...env, STUB_DRY_OUT: dryOutput(null, head, { extra: ['Nothing to do.'] }) } });
+  assert.equal(nothing.code, 0, nothing.out);
   assert.doesNotMatch(nothing.out, /The apply line above/);
   const skip = dryOutput(null, head, { promptLine: 'Prompt: skip (behind; warnings: 1, security-defaults: no, identity: no)' });
   const unasked = await run(t, r, { argv: ['--default', '--main'], tty: true, env: { ...env, STUB_DRY_OUT: skip } });
