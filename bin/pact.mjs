@@ -295,7 +295,7 @@ function relayStdout(stdout, say) {
 
 /**
  * One run. Returns the exit code. The options are the command's own; a test hands in the rest.
- * @param {{ argv?: string[], env?: NodeJS.ProcessEnv, url?: string, tty?: boolean, ask?: (prompt: string) => Promise<string>, say?: (line: string) => void, stdio?: import('node:child_process').StdioOptions }} [opts]
+ * @param {{ argv?: string[], env?: NodeJS.ProcessEnv, url?: string, tty?: boolean, ask?: (prompt: string) => Promise<string>, say?: (line: string) => void, stdio?: import('node:child_process').StdioOptions, startGit?: typeof spawnSync }} [opts]
  */
 export async function main({
   argv = process.argv.slice(2),
@@ -305,6 +305,7 @@ export async function main({
   ask = prompt => askTerminal(prompt, process.stdin, process.stdout),
   say = line => process.stdout.write(`${line}\n`),
   stdio = 'inherit',
+  startGit = spawnSync,
 } = {}) {
   const promptUser = ask;
   try {
@@ -316,7 +317,7 @@ export async function main({
     if (!existsSync(home) || !statSync(home).isDirectory()) refuse('home-path', 'the home folder does not exist.');
     const run = childEnv(env);
     const gitPath = findGit(run.PATH);
-    const git = args => spawnSync(gitPath, ['-c', 'core.fsmonitor=false', ...args], { cwd: home, env: { ...run, GIT_TERMINAL_PROMPT: '0' }, encoding: 'utf8', timeout: LIMIT_MS, maxBuffer: 1 << 26, windowsHide: true, shell: false });
+    const git = args => startGit(gitPath, ['-c', 'core.fsmonitor=false', ...args], { cwd: home, env: { ...run, GIT_TERMINAL_PROMPT: '0' }, encoding: 'utf8', timeout: LIMIT_MS, maxBuffer: 1 << 26, windowsHide: true, shell: false });
     if (opts.home !== null && git(['rev-parse', '--is-inside-work-tree']).stdout?.trim() === 'true') refuse('home-work-tree', '--home is inside a git work tree; give a folder outside any repository.');
     let release;
     if (opts.main) {
