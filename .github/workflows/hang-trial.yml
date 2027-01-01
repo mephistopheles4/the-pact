@@ -1,5 +1,5 @@
-# TRIAL for PACT-525, never for merging: gate-windows as it is, with its output in the job's own log, and beside it a watcher that
-# writes down memory, load and the programs still running. An artifact carries the files, as a lost job keeps no log.
+# TRIAL for PACT-525, never for merging: gate.yml's gate-windows, word for word but for the lines marked TRIAL, the matrix, the ref
+# and one step limit, on two machines with pull request #1170's merge and two with main.
 name: hang-trial
 on:
   push:
@@ -8,16 +8,22 @@ permissions:
   contents: read
 jobs:
   trial:
+    name: ${{ matrix.code.name }} ${{ matrix.copy }}
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3]
+        copy: [1, 2]
+        code:
+          - { name: pr-1170, ref: 16b67c1f4309672969dca97bc51dcc5ae1d062d7 }
+          - { name: main, ref: 1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32 }
     runs-on: windows-2025
-    timeout-minutes: 45
+    # Only ends a stuck job; the comment at the top says how it is set.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ matrix.code.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -33,30 +39,39 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pact-home/.claude"
           mkdir -p "$HOME/.claude/agents"
           env -u NODE_OPTIONS node gates/install.mjs --home "$RUNNER_TEMP/pact-home"
-      - name: Start the watcher
+      - name: TRIAL start the watcher
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force D:\a\watch | Out-Null
           @'
-          $from = Get-Date; $listed = $false
+          $from = Get-Date
+          $mine = @($PID)
+          function Programs { Get-CimInstance Win32_Process | Sort-Object CreationDate }
+          function Line($p) { "{0} parent {1} {2:HH:mm:ss} {3} {4}" -f $p.ProcessId, $p.ParentProcessId, $p.CreationDate.ToUniversalTime(), $p.Name, $p.CommandLine }
           while ($true) {
-            $min = ((Get-Date) - $from).TotalMinutes
+            $all = @(Programs)
             $os = Get-CimInstance Win32_OperatingSystem
-            $all = Get-Process
-            $top = ($all | Sort-Object WorkingSet64 -Descending | Select-Object -First 3 | ForEach-Object { "$($_.Name):$([int]($_.WorkingSet64 / 1MB))MB" }) -join ' '
-            $load = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
-            $disk = [int]((Get-PSDrive D).Free / 1GB)
-            "{0:HH:mm:ss} free {1}MB commit-free {2}MB load {3}% programs {4} node {5} D-free {6}GB top {7}" -f (Get-Date).ToUniversalTime(), [int]($os.FreePhysicalMemory / 1KB), [int]($os.FreeVirtualMemory / 1KB), $load, $all.Count, @($all | Where-Object Name -eq node).Count, $disk, $top | Add-Content D:\a\watch\load.txt
-            if ($min -ge 20 -and -not $listed) {
-              $listed = $true
-              Get-CimInstance Win32_Process | Sort-Object CreationDate | ForEach-Object { "{0} parent {1} {2:HH:mm:ss} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, $_.CreationDate, $_.Name, $_.CommandLine } | Set-Content D:\a\watch\programs.txt
+            $files = @($all | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'gates[\\/]tests[\\/]([\w.-]+\.test\.m[jt]s)"?\s*$' } | ForEach-Object { $null = $_.CommandLine -match 'gates[\\/]tests[\\/]([\w.-]+\.test\.m[jt]s)"?\s*$'; $Matches[1] })
+            "{0:HH:mm:ss} free {1}MB commit-free {2}MB D-free {3}GB C-free {4}GB programs {5} node {6} running {7}" -f (Get-Date).ToUniversalTime(), [int]($os.FreePhysicalMemory / 1KB), [int]($os.FreeVirtualMemory / 1KB), [int]((Get-PSDrive D).Free / 1GB), [int]((Get-PSDrive C).Free / 1GB), $all.Count, @($all | Where-Object Name -eq 'node.exe').Count, ($files -join ' ') | Add-Content D:\a\watch\load.txt
+            if (((Get-Date) - $from).TotalMinutes -ge 18) {
+              $all | ForEach-Object { Line $_ } | Set-Content D:\a\watch\programs.txt
+              "test files that had not ended:" | Set-Content D:\a\watch\open.txt
+              $files | Add-Content D:\a\watch\open.txt
+              # Everything the suite started, and what it left behind, ends here, so that the step ends.
+              $run = $all | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'run\.mjs full' } | Select-Object -First 1
+              if ($run) {
+                "stopped at 18 minutes" | Add-Content D:\a\watch\open.txt
+                $since = $run.CreationDate
+                Programs | Where-Object { $_.CreationDate -ge $since -and $_.ProcessId -ne $PID -and $_.Name -match '^(node|git|git-.*|bash|sh|cmd|powershell|pwsh|python|claude|agy|docker|gh|conhost)\.exe$' } | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; "stopped " + (Line $_) } catch { "not stopped " + (Line $_) } } | Set-Content D:\a\watch\stopped.txt
+              } else { "the suite had ended by itself" | Add-Content D:\a\watch\open.txt }
+              break
             }
-            Start-Sleep -Seconds 10
+            Start-Sleep -Seconds 30
           }
           '@ | Set-Content D:\a\watch\watch.ps1
           Start-Process pwsh -ArgumentList '-NoProfile', '-File', 'D:\a\watch\watch.ps1' -WindowStyle Hidden -RedirectStandardOutput D:\a\watch\out.txt -RedirectStandardError D:\a\watch\err.txt
       - name: Gate suite, full tier
-        timeout-minutes: 25
+        timeout-minutes: 22
         shell: bash
         env:
           PACT_KEYRING_TESTS: '1'
@@ -65,18 +80,20 @@ jobs:
           export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
           env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
           env -u NODE_OPTIONS node gates/tests/run.mjs full --skips gates/tests/windows-skips.txt
-      - name: What was still open
+      - name: TRIAL what the watcher saw
         if: always()
         shell: bash
         run: |
-          cp ../hang-files.log /d/a/watch/files.txt
-          echo "FILES NOT ENDED"; awk '$2=="start"{s[$3" "$4]=$1} $2=="end"{delete s[$3" "$4]} END{for(k in s)print s[k],k}' ../hang-files.log
-          echo "LAST FILES"; tail -8 ../hang-files.log
-          echo "LOAD"; cat /d/a/watch/err.txt; awk 'NR%6==1' /d/a/watch/load.txt | cut -c1-200
-      - name: Keep the files
+          cd /d/a/watch
+          for f in err open stopped; do echo "== $f"; cat $f.txt 2>/dev/null | cut -c1-400; done
+          echo "== load"; cut -c1-300 load.txt
+      - name: TRIAL keep the files
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: watch-${{ matrix.copy }}
+          name: watch-${{ matrix.code.name }}-${{ matrix.copy }}
           path: D:\a\watch\*.txt
           retention-days: 14
+      - name: Package signatures and provenance
+        shell: bash
+        run: env -u NODE_OPTIONS npm audit signatures --prefix pact/deps
