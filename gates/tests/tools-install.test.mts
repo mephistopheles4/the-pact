@@ -13,6 +13,7 @@ import { CLEANER_ASK, CLEANER_DENY, SWITCH_DENY, TERMINAL_ASK } from '../install
 import { guardRules, guardTableText } from '../install-guard.mts';
 import { plainFile } from '../plain-copy.mts';
 import { applyBound, applyBoundInProcess, home, install, installInProcess, listTree, makeRepo, passed, refused, sharedRepo, total } from './install-harness.mts';
+import { START } from '../../pact/hooks/athanor.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -458,7 +459,7 @@ test('a configuration that still turns the coverage hint on installs in every ha
 test('athanor on: the apply adds its launcher, its hook and its rules line in every harness and nothing else; the launcher runs the locked copy; off takes them out and leaves the rest', async t => {
   const repo = sharedRepo();
   const RULES = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/AGENTS.md'];
-  const LINE = /^- \*\*Test runs through athanor\.\*\* .*If Docker is off, start it as the refusal says; .*leave whole suites to CI\. .*$/m;
+  const LINE = /^- \*\*Test runs through athanor\.\*\* .*If Docker is off, start it .*at most one test file on the machine, with a reason, and leave whole suites to CI\. .*$/m;
   const config = (h, tools) => writeFileSync(join(h, '.pact', 'config.json'), `${JSON.stringify({ schema: 1, tools, harnesses: { install: ['claude', 'codex', 'antigravity'] } })}\n`);
   const start = tools => {
     const h = homeWith(t, tools);
@@ -486,7 +487,10 @@ test('athanor on: the apply adds its launcher, its hook and its rules line in ev
   assert.deepEqual(Object.keys(filesOf(on)).filter(f => !(f in filesOf(off))), ['.athanor/config.json', '.pact/guard/env-glob.mjs', '.pact/guard/github-commands.mjs', '.pact/guard/guard.mjs', '.pact/hooks/athanor.mjs', '.pact/tools/athanor.mjs']);
   const HOOKS = ['.claude/settings.json', '.codex/hooks.json', '.gemini/config/hooks.json'];
   assert.deepEqual(naming(on).sort(), [...RULES, ...HOOKS].sort());
-  for (const f of RULES) assert.match(readFileSync(join(on, f), 'utf8'), LINE, f);
+  for (const f of RULES) {
+    const [line] = LINE.exec(readFileSync(join(on, f), 'utf8')) ?? assert.fail(f);
+    for (const start of Object.values(START)) assert.ok(line.includes(start), `${f}: the start command the hook gives`);
+  }
 
   const json = f => JSON.parse(readFileSync(join(on, f), 'utf8'));
   const [, entry] = json(HOOKS[0]).hooks.PreToolUse;

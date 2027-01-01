@@ -28,7 +28,7 @@ const REFUSAL = [
 
 // Each start leaves Docker outside the app that asks for it. On Windows, a plain
 // `docker desktop start` can put it in the app's job, and it then ends with the app.
-const START: Partial<Record<NodeJS.Platform, string>> = {
+export const START: Partial<Record<NodeJS.Platform, string>> = {
   win32: '`powershell -NoProfile -Command "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=\'docker desktop start\'}"`',
   darwin: '`open -a Docker`',
 };
@@ -131,6 +131,8 @@ function nodeTest(words: string[], cwd: string, root: string): Held | null {
   const named: string[] = [];
   for (let i = 1; i < words.length; i++) {
     if (words[i] === '--test') test = true;
+    // A redirection names no test; a bare `>` takes the next word with it.
+    else if (/^[\d&*]?[<>]/.test(words[i])) i += /^[\d&*]?(?:>>?|<)$/.test(words[i]) ? 1 : 0;
     else if (VALUED.test(words[i])) i++;
     else if (!words[i].startsWith('-')) {
       if (!test) return null;
@@ -166,9 +168,9 @@ export function hook(input: any): { out: any } | null {
   const startsHeld = (words: string[]) => starts.some(s => s.every((w, i) => words[i] === w));
   const heldAs = (tokens: string[]): Held | null => {
     const words = wordsOf(tokens);
-    if (startsHeld(words)) return 'more';
     const tests = nodeTest(words, call.cwd, found.root);
     if (tests !== null) return tests;
+    if (startsHeld(words)) return 'more';
     // One lookup: a script that calls another script isn't followed.
     const name = scriptName(words);
     const script = name === null ? null : scriptsFrom(call.cwd)?.[name];

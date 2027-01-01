@@ -231,18 +231,22 @@ test('through run.mjs, each app gets a refusal: how to use athanor with Docker a
 
 // PACT-516 C2, C3.
 test('with Docker down a reason frees one test file and nothing more; with it up, any held call', t => {
-  const dir = repo(t, { 'athanor.json': SETTINGS, 'tests/b.test.mjs': '', 'package.json': JSON.stringify({ scripts: { test: 'node tools/run.mjs fast' } }) });
-  const one = ['node --test tests/a.test.mjs', 'node --import ./x.mjs --test --test-name-pattern "a b" tests/a.test.mjs', 'cd . && node --test tests/a.test.mjs'];
+  const commands = { ...COMMANDS, only: ['node', '--test', 'tests/only.test.mjs'] };
+  const dir = repo(t, { 'athanor.json': JSON.stringify({ commands }), 'tests/b.test.mjs': '', 'tests/only.test.mjs': '', 'package.json': JSON.stringify({ scripts: { test: 'node tools/run.mjs fast' } }) });
+  const one = ['node --test tests/a.test.mjs', 'node --import ./x.mjs --test --test-name-pattern "a b" tests/a.test.mjs', 'cd . && node --test tests/a.test.mjs',
+    'node --test tests/a.test.mjs 2>&1 | tail -40', 'node --test tests/a.test.mjs > out.txt', 'node --test tests/a.test.mjs 2>/dev/null', 'node --test tests/only.test.mjs',
+  ];
   const more = [
-    'node tools/run.mjs fast', 'npx vitest', 'npm test', 'node --test tests', 'node --test "tests/*.mjs"', 'node --test tests/a.test.mjs tests/b.test.mjs',
+    'node tools/run.mjs fast', 'npx vitest', 'npm test', 'node --test tests', 'node --test "tests/*.mjs"', 'node --test tests/a.test.mjs tests/b.test.mjs', 'node --test tests/a.test.mjs tests/none.mjs',
+    'node --test tests/a.test.mjs tests/b.test.mjs > out.txt',
     'node --test tests/a.test.mjs && node --test tests/b.test.mjs', 'node --test tests/a.test.mjs; npx vitest',
   ];
   const why = ' # host-fallback: runs only on Windows';
-  for (const does of ['answers', 'fails'] as const) {
+  for (const does of ['answers', 'fails', 'missing'] as const) {
     beside(docker(t, does), () => {
       for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `${does}, no reason: ${c}`);
       for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `${does}: ${c}`);
-      for (const c of more) assert.equal(refused(hook(claude(c + why, dir))), does === 'fails', `${does}: ${c}`);
+      for (const c of more) assert.equal(refused(hook(claude(c + why, dir))), does !== 'answers', `${does}: ${c}`);
       assert.equal(hook(claude('git status', dir)), null);
     });
   }
