@@ -17,7 +17,7 @@ builder-harnesses.test.mts
 builder-install.test.mts
 builder-kit-install.test.mts
 builder-page.test.mts
-cleaner.test.mts
+cleaner-git.test.mts
 clef-run.test.mts
 clef-smoke.test.mts
 clef.test.mts macos
