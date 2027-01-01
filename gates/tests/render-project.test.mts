@@ -1,16 +1,16 @@
 // The renderer's project mode (#53, slice 5): the project rules file, from the
-// user's effective values and the project's tighter ones. Driven through its
-// command line, as the install script runs it, and judged on what it prints
-// and the file it writes. The expected file and digest are built here, never
+// user's effective values and the project's tighter ones. Its check runs in
+// this process, or as a program when a copy is planted, and is judged on its
+// lines and the file it writes. The expected file and digest are built here, never
 // taken from the renderer.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { copyGate, plantModule } from './gate-files.mts';
-import { type Row, RENDER, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
+import { runCore, runGate } from './gate-run.mts';
+import { type Row, assertFails, assertPasses, lastLine, moduleResult } from './text.mts';
 import { tempDir } from './tree.mts';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -49,16 +49,16 @@ function project(t, content?) {
   return p;
 }
 
-function render(t, home, proj, script = RENDER) {
+/** Run the project render in this process, or a planted copy of the renderer, `script`, as a program. */
+function render(t, home, proj, script: string | null = null) {
   const dir = tempDir(t, 'pact-render-out-');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [script, 'project', dir, home, proj], { encoding: 'utf8', env });
+  const args = ['project', dir, home, proj];
+  const r = script === null ? runCore('render', args) : runGate(script, args);
   let bytes = null;
   try {
     bytes = readFileSync(join(dir, OUTPUT));
   } catch {}
-  return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: r.stdout + r.stderr, dir, bytes };
+  return { code: r.code, stdout: r.stdout, stderr: r.stderr, out: r.out, dir, bytes };
 }
 
 function refusedWith(r, rule, reason?) {
@@ -417,7 +417,7 @@ test('the fixed text a project\'s Cost limits render under is the home part\'s, 
 // #288 C3, C4, C5, C6, C9: each shape or reference refusal, with its rule id, and nothing written.
 {
   const base = () => ({ project: cFile(C_ROWS) });
-  const run = (tree, t, script = RENDER) => {
+  const run = (tree, t, script: string | null = null) => {
     const r = render(t, userHome(t), project(t, tree.project), script);
     return { ...moduleResult(r.code, r.stdout, r.stderr), files: readdirSync(r.dir) };
   };

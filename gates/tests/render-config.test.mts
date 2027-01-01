@@ -1,6 +1,6 @@
-// The renderer with a user configuration file (#53, slice 3). Driven through
-// its command line, as the install script runs it, and judged on what it
-// prints and the file it writes. The expected render, the notice and the
+// The renderer with a user configuration file (#53, slice 3). Its
+// check runs in this process, or as a program under a fault, and is judged on
+// its lines and the file it writes. The expected render, the notice and the
 // digest are built here, never taken from the renderer.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -34,16 +34,14 @@ function homeWith(t, content) {
 /** Run the renderer on `src` against the home folder `home`. */
 function render(t, home, src = SOURCE) {
   const dir = tempDir(t, 'pact-render-out-');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, src, dir, home], { encoding: 'utf8', env });
+  const r = runCore('render', [src, dir, home]);
   let bytes = null;
   let diff = null;
   try {
     bytes = readFileSync(join(dir, 'CLAUDE.md'));
     diff = readFileSync(join(dir, 'config.diff'));
   } catch {}
-  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, dir, bytes, diff };
+  return { code: r.code, stdout: r.stdout, out: r.out, dir, bytes, diff };
 }
 
 function sourceFile(t, content) {

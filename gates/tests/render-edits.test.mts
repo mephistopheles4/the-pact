@@ -1,6 +1,6 @@
 // Edits to open parts (#53, slice 4): the renderer as a module (seam 3), and
-// seam A on a rendered stage (seam 2). Driven through the renderer's command
-// line, as the install script runs it, and judged on what it prints and the
+// seam A on a rendered stage (seam 2). The renderer's check runs in this
+// process, or as a program under a fault, and is judged on the lines and the
 // files it writes. The expected render, digest and diff checks are built here,
 // never taken from the renderer.
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import { stage } from './payload.mts';
 import { GATE, RENDER, REPO, applyDiff, assertFails, assertPasses, editPart, failRules, lastLine, moduleResult, plainAgent, withoutOpenMarks } from './text.mts';
 import { read, tempDir, writeTree } from './tree.mts';
-import { renderStage, runCore, runSeamA } from './gate-run.mts';
+import { childEnv, renderStage, runCore, runSeamA } from './gate-run.mts';
 import { fillSensitive } from '../shared.mts';
 
 const WIN = process.platform === 'win32';
@@ -46,17 +46,18 @@ function exampleBlocks() {
 
 const cfg = (edits, settings?) => ({ schema: 1, ...(settings ? { settings } : {}), edits });
 
+/** The renderer started under the test-only fault preload. */
+function renderFault(args: string[], faults: Record<string, string>) {
+  const preload = pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mts')).href;
+  const r = spawnSync(process.execPath, ['--import', preload, RENDER, ...args], { encoding: 'utf8', env: { ...childEnv(), ...faults }, timeout: 60_000 });
+  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr };
+}
+
 function render(t, home, src = SOURCE, { fault, faultFile }: { fault?: any; faultFile?: any } = {}) {
   const dir = tempDir(t, 'pact-render-out-');
   const log = join(tempDir(t), 'faults.log');
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const pre = [];
-  if (fault) {
-    Object.assign(env, { PACT_FAULT: fault, PACT_FAULT_LOG: log, PACT_FAULT_FILE: faultFile ?? 'block' });
-    pre.push('--import', pathToFileURL(join(REPO, 'gates', 'tests', 'fixtures', 'render-faults.mts')).href);
-  }
-  const r = spawnSync(process.execPath, [...pre, RENDER, src, dir, home], { encoding: 'utf8', env, timeout: 60_000 });
+  // A fault is a preload that wraps node:fs, so it needs a process of its own.
+  const r = fault ? renderFault([src, dir, home], { PACT_FAULT: fault, PACT_FAULT_LOG: log, PACT_FAULT_FILE: faultFile ?? 'block' }) : runCore('render', [src, dir, home]);
   const get = n => {
     try {
       return readFileSync(join(dir, n));
@@ -68,7 +69,7 @@ function render(t, home, src = SOURCE, { fault, faultFile }: { fault?: any; faul
   try {
     seen = readFileSync(log, 'utf8').split('\n').filter(Boolean);
   } catch {}
-  return { code: r.status, stdout: r.stdout, out: r.stdout + r.stderr, dir, bytes: get('CLAUDE.md'), diff: get('config.diff'), seen };
+  return { code: r.code, stdout: r.stdout, out: r.out, dir, bytes: get('CLAUDE.md'), diff: get('config.diff'), seen };
 }
 
 function refusedWith(r, rule, reason) {

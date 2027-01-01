@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, loadBuilder, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
+import { VELLUM_PIN, EXAMPLE_BUILDER_REL, NEXT_FOR, PAGE_REL, PageRefused, buildPage, checkBuilder, loadBuilder, outProblem, pactData, partsThroughRenderer, personalPresets, personalPresetsDir, shippedPresets } from '../../builder/build.mts';
 import { DEFAULT_PARTS, agentModelOf, installedPlaybook, modelChoiceOk, PART_MARKS, compileParts, compilePlaybook, compilePlaybooks, compileWorkflowGraph, copyParts, moveSkill, partsProblems, partsTexts, upgradeParts, wireSkill } from '../../builder/parts.mjs';
 import { CLEANER_ASK, CLEANER_DENY, KIT_RULES_REL } from '../install-core.mts';
 import { expectedCopySet } from '../install-files.mts';
@@ -20,8 +20,9 @@ import { isStaged } from '../install-request.mts';
 import { BUILDER_KIT, PACT_COMMANDS, PACT_TOOLS } from '../shared.mts';
 import { copyInstalled } from './gate-files.mts';
 import { gateCode } from './gate-files.mts';
+import { runCore } from './gate-run.mts';
 import { savedBuilder, savedConfig, saveSetup, writePageFiles } from './page-save.mts';
-import { RENDER, REPO, lastLine } from './text.mts';
+import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 import { timersNow, until } from './wait.mts';
 
@@ -433,7 +434,7 @@ test('the page carries what builder/build.mts builds from the repo now: the part
 function buildRoot(t, mutate) {
   const root = tempDir(t, 'pact-builder-root-');
   for (const d of ['pact', 'examples', 'harnesses', join('docs', 'brand'), 'builder']) cpSync(join(REPO, d), join(root, d), { recursive: true });
-  // The renderer and what it reads: build.mjs runs it for the agents' classes.
+  // The gate modules the page's script takes in.
   cpSync(join(REPO, 'gates'), join(root, 'gates'), { recursive: true, filter: gateCode });
   mutate(root);
   return root;
@@ -1636,9 +1637,10 @@ test('stub page: an invalid command shows its rule under the field, linked by ar
   // The field's help must not cover its error: no help note sits on the box or on anything that holds the box or the message, and none holds the rule.
   const helped = P.find(P.ids.wf, n => n.attrs['data-vl-help'] !== undefined);
   assert.ok(helped.some(n => /command of the skill/.test(n.attrs['data-vl-help'])), 'the field still has its help');
+  const fieldAndNote = [box(), note()];
   for (const n of helped) {
     assert.doesNotMatch(n.attrs['data-vl-help'], /Lowercase letters/);
-    assert.deepEqual(P.find(n, x => x === box() || x === note()), [], `the help on "${n.attrs['data-vl-help'].slice(0, 30)}" holds neither the box nor its message`);
+    assert.deepEqual(P.find(n, x => fieldAndNote.includes(x)), [], `the help on "${n.attrs['data-vl-help'].slice(0, 30)}" holds neither the box nor its message`);
   }
   assert.equal(note().hidden, true, 'a valid command shows no message');
   typeInto(box(), 'Bad cmd');
@@ -1906,6 +1908,7 @@ test('--texts prints each part a builder file changes, as the page saves it, and
   assert.equal(cli(['--builder', f, '--texts', '--check']).status, 2);
 });
 
+// A session runs this command on a person's builder file, so its exit code and the paths it refuses to write to are held here.
 test('the command line writes a page from a builder file, and refuses to write over the shipped page or without a builder', t => {
   const f = builderFile(t, GOOD, GOOD_BLOCKS);
   const env = { ...process.env };
@@ -1923,15 +1926,14 @@ test('the command line writes a page from a builder file, and refuses to write o
   assert.match(over.stdout, /must be outside this clone/);
   // Any spelling of a path inside the clone, or of the builder file, is refused.
   for (const spelt of [join(REPO, 'builder', PAGE_NAME.toUpperCase()), join(REPO, 'builder', 'mine.html'), WIN ? REPO.charAt(0).toLowerCase() + REPO.slice(1) + '\\builder\\mine.html' : join(REPO, 'builder', 'mine.html')]) {
-    const r = cli(['--builder', f, '--out', spelt]);
-    assert.equal(r.status, 1, `${spelt}: ${r.stdout}`);
-    assert.match(r.stdout, /must be outside this clone/);
+    assert.match(String(outProblem(REPO, spelt, f)), /must be outside this clone/, spelt);
   }
   const before = readFileSync(f);
-  for (const spelt of [f, WIN ? f.charAt(0).toLowerCase() + f.slice(1) : f, WIN ? f.toUpperCase() : f]) {
-    const r = cli(['--builder', f, '--out', spelt]);
-    assert.equal(r.status, 1, `${spelt}: ${r.stdout}`);
-    assert.match(r.stdout, /must not be the builder file/);
+  const itself = cli(['--builder', f, '--out', f]);
+  assert.equal(itself.status, 1, itself.stdout);
+  assert.match(itself.stdout, /must not be the builder file/);
+  for (const spelt of [WIN ? f.charAt(0).toLowerCase() + f.slice(1) : f, WIN ? f.toUpperCase() : f]) {
+    assert.match(String(outProblem(REPO, spelt, f)), /must not be the builder file/, spelt);
   }
   assert.deepEqual(readFileSync(f), before, 'the builder file was written over');
   assert.equal(readFileSync(join(REPO, PAGE_REL), 'utf8'), PAGE, 'the shipped page was written over');
@@ -2269,10 +2271,10 @@ test('no shipped preset carries tools, and a builder file holding tools is refus
   for (const f of readdirSync(join(REPO, 'builder', 'presets'))) assert.equal(Object.hasOwn(JSON.parse(readFileSync(join(REPO, 'builder', 'presets', f), 'utf8')), 'tools'), false, f);
   const doc = { schema: 1, moves: L.PACT.parts.defaults.moves, tools: ['poster'] };
   assert.match(L.presetFromText(JSON.stringify(doc)).refuse, /a builder file never turns a tool on/);
+  // A real run: a session reads this command's exit code to learn whether a builder file is good.
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
-  const cli = args => spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), ...args], { encoding: 'utf8', env });
-  const r = cli(['--builder', builderFile(t, doc), '--check']);
+  const r = spawnSync(process.execPath, [join(REPO, 'builder', 'build.mts'), '--builder', builderFile(t, doc), '--check'], { encoding: 'utf8', env });
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /^REFUSE a top-level key that is not schema, title, yours, /m);
 });
@@ -2581,26 +2583,25 @@ test('the page shows each pact agent with its model and effort, as its file sets
 });
 // ------------------------------------------------------------ the page's checks against the renderer's
 
+/** Run the renderer's own check on the real pact, with `home`'s configuration, in this process. */
+function render(t, home) {
+  return runCore('render', [join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), home, join(REPO, 'builder', 'default-config')]);
+}
+
 /** Render the real pact with a user file whose one edit adds `block` after the moves; true when the renderer refuses. */
 function rendererRefuses(t, block) {
   const h = tempDir(t, 'pact-builder-home-');
   mkdirSync(join(h, '.pact', 'blocks'), { recursive: true });
   writeFileSync(join(h, '.pact', 'config.json'), '{ "schema": 1, "edits": [ { "mark": "moves", "op": "add-after", "file": "b.md" } ] }\n');
   writeFileSync(join(h, '.pact', 'blocks', 'b.md'), block);
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  const r = spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
-  assert.match(lastLine(r.stdout), /^RESULT: (pass|fail)$/, r.stdout + r.stderr);
-  return r.status !== 0;
+  return render(t, h).failed;
 }
 
-/** Render the real pact with the page's files for `state` in a throwaway home, each where the page says it goes; the renderer's exit code and output. */
+/** Render the real pact with the page's files for `state` in a throwaway home, each where the page says it goes; the renderer's report. */
 function renderSaved(t, state) {
   const h = tempDir(t, 'pact-builder-home-');
   writePageFiles(h, L.buildFiles(state));
-  const env = { ...process.env };
-  delete env.NODE_OPTIONS;
-  return spawnSync(process.execPath, [RENDER, join(REPO, 'pact', 'rules.md'), tempDir(t, 'pact-builder-out-'), h, join(REPO, 'builder', 'default-config')], { encoding: 'utf8', env });
+  return render(t, h);
 }
 
 // #262: the page's saved files for an edited move and an added one render through the renderer.
@@ -2610,7 +2611,7 @@ test('an edited and an added move render through the renderer', t => {
   s.parts.moves.push({ lead: 'Leave it better', text: 'I leave the code a little better than I found it.' });
   assert.deepEqual(L.problems(s), []);
   const r = renderSaved(t, s);
-  assert.equal(r.status, 0, r.stdout);
+  assert.equal(r.failed, false, r.stdout);
 });
 
 const BLOCKS = [
@@ -2684,18 +2685,22 @@ test('the builder kit builds a page from a builder file, refuses to rebuild itse
   mkdirSync(join(repo, 'deep'));
   const dotClaude = join(tempDir(t, 'pact-kit-dot-'), '.claude');
   mkdirSync(dotClaude);
+  const dotPact = join(tempDir(t, 'pact-kit-dot-'), '.pact');
+  mkdirSync(dotPact);
+  // The child's environment names the Claude home, so that refusal is a real run; the others go by the path alone.
+  const inClaude = cli(['--builder', f, '--out', join(claudeHome, 'mine.html')]);
+  assert.equal(inClaude.status, 1, inClaude.stdout);
+  assert.match(inClaude.stdout, /outside the Claude home folder/);
   for (const [out, why] of [
     [join(kit, 'mine.html'), /outside the builder kit/],
     [join(home, '.pact', 'mine.html'), /any \.claude or \.pact folder/],
-    [join(claudeHome, 'mine.html'), /outside the Claude home folder/],
     [join(dotClaude, 'mine.html'), /any \.claude or \.pact folder/],
+    [join(dotPact, 'mine.html'), /any \.claude or \.pact folder/],
     [join(repo, 'deep', 'mine.html'), /outside any git work tree/],
     [wrote, /outside the Claude home folder/],
     [existing, /must be a new file/],
   ] satisfies [string, RegExp][]) {
-    const r = cli(['--builder', f, '--out', out]);
-    assert.equal(r.status, 1, `${out}: ${r.stdout}`);
-    assert.match(r.stdout, why);
+    assert.match(String(outProblem(kit, out, f)), why, out);
   }
   cpSync(join(REPO, 'pact', 'rules.md'), join(kit, 'pact', 'rules.md'));
   const both = cli(['--builder', f, '--check']);
