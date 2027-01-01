@@ -41,11 +41,30 @@ if (file !== null) {
     if (ended) refuse(refusal(file, program));
     throw new Error(refusal(file, program));
   };
+  // MEASUREMENT, out before review: how long this file's own process spends in each call.
+  const spent: Record<string, [number, number]> = {};
+  const timed = (name: string, fn: () => unknown) => {
+    const from = performance.now();
+    try {
+      return fn();
+    } finally {
+      const at = (spent[name] ??= [0, 0]);
+      at[0] += 1;
+      at[1] += performance.now() - from;
+    }
+  };
+  const nodeFs = createRequire(import.meta.url)('node:fs');
+  for (const name of ['fsyncSync', 'cpSync', 'rmSync', 'writeFileSync', 'copyFileSync', 'readFileSync', 'renameSync', 'mkdirSync', 'openSync']) {
+    const real = nodeFs[name];
+    nodeFs[name] = function (this: unknown, ...args: unknown[]) {
+      return timed(name, () => real.apply(this, args));
+    };
+  }
   for (const name of CALLS) {
     const real = childProcess[name];
     const held = function (this: unknown, ...args: unknown[]) {
       note(args[0]);
-      return real.apply(this, args);
+      return timed(name, () => real.apply(this, args));
     };
     const props = Object.getOwnPropertyDescriptors(real);
     // exec and execFile carry a promise form of their own, which calls the real one.
@@ -58,6 +77,7 @@ if (file !== null) {
   const full = process.env.PACT_TEST_FULL === '1';
   process.on('exit', () => {
     ended = true;
+    if (full) writeSync(2, `SPENT ${file} ${Math.round(performance.now())} ${Object.entries(spent).map(([k, [n, ms]]) => `${k}:${n}:${Math.round(ms)}`).join(' ')}\n`);
     if (full && allowed) writeSync(2, `STARTS ${file} ${started.length}\n`);
     for (const problem of allProblems({ list, file, platform, full, started })) refuse(problem);
   });
