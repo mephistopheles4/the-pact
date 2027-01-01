@@ -12,7 +12,7 @@ import vm from 'node:vm';
 import { PAGE_REL } from '../../builder/build.mts';
 import { writePageFiles } from './page-save.mts';
 import { REPO } from './text.mts';
-import { applyBoundInProcess, home, install, installInProcess, listTree, refused, sharedRepo } from './install-harness.mts';
+import { applyBoundInProcess, home, installInProcess, listTree, refused, sharedRepo } from './install-harness.mts';
 import { tempDir } from './tree.mts';
 
 const PAGE = readFileSync(join(REPO, PAGE_REL), 'utf8');
@@ -61,7 +61,7 @@ async function installSaved(t, state) {
   const dry = await installInProcess(repo, h);
   assert.equal(dry.code, 0, dry.out);
   assert.match(dry.stdout, /^seam-a\| RESULT: pass\r?$/m, dry.out);
-  const r = install(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
+  const r = await installInProcess(repo, h, { apply: true, extra: ['--rendered-hash', dryRunHash(dry)] });
   assert.equal(r.code, 0, r.out);
   assert.match(r.stdout, /^Installed commit [0-9a-f]{40} with configuration [0-9a-f]{12}; all files verified\.\r?$/m, r.out);
   const rules = readFileSync(join(h, '.claude', 'CLAUDE.md'), 'utf8');

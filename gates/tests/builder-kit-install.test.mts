@@ -10,7 +10,7 @@ import { webcrypto } from 'node:crypto';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import { SHELLS, runAbout } from './page-save.mts';
-import { applyBound, home, install, listTree, makeRepo, passed, refused } from './install-harness.mts';
+import { applyBoundInProcess, home, installInProcess, listTree, makeRepo, passed, refused } from './install-harness.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -31,10 +31,10 @@ function repoWithKit(t, more?) {
 test('the builder kit installs with no commands list, holds the unrendered rules and no CLAUDE.md, and its builder writes a page outside any repo', async t => {
   const repo = repoWithKit(t);
   const h = home(t);
-  const dry = install(repo, h);
+  const dry = await installInProcess(repo, h);
   passed(dry);
   assert.match(dry.stdout, /^ {2}\/pact:scriptorium: on, always: part of the pact, with the builder kit under \.pact\/builder\/\r?$/m, dry.out);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const kit = join(h, '.pact', 'builder');
   assert.equal(readFileSync(join(h, '.claude', 'commands', 'pact', 'scriptorium.md'), 'utf8'), SCRIPTORIUM);
   assert.equal(readFileSync(join(kit, 'pact', 'rules.source.md'), 'utf8'), readFileSync(join(repo, 'pact', 'rules.md'), 'utf8'), 'the kit holds the unrendered rules');
@@ -81,10 +81,10 @@ test('the builder kit installs with no commands list, holds the unrendered rules
 });
 
 // #464 T8 C5, C6: the kit holds the text the page shows, and the live install is what it was.
-test('the kit holds review.md, every command and the overlay, and none of them goes live any new way', t => {
+test('the kit holds review.md, every command and the overlay, and none of them goes live any new way', async t => {
   const repo = repoWithKit(t);
   const h = home(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   const kit = join(h, '.pact', 'builder');
   const fromRepo = rel => readFileSync(join(repo, ...rel.split('/')), 'utf8');
   const commands = readdirSync(join(repo, 'pact', 'commands')).sort();
@@ -104,29 +104,29 @@ test('the kit holds review.md, every command and the overlay, and none of them g
 });
 
 // rules-source-in-tree: the rules source is the install's own copy, never a file a commit brings.
-test('bad case: a commit holding pact/rules.source.md refuses, and changes nothing', t => {
+test('bad case: a commit holding pact/rules.source.md refuses, and changes nothing', async t => {
   const repo = repoWithKit(t, root => writeFileSync(join(root, 'pact', 'rules.source.md'), 'not the rules\n'));
   const h = home(t);
   const before = listTree(h);
-  refused(install(repo, h, { apply: true }), /^REFUSED: the commit holds pact\/rules\.source\.md, a file only the install makes/m);
+  refused(await installInProcess(repo, h, { apply: true }), /^REFUSED: the commit holds pact\/rules\.source\.md, a file only the install makes/m);
   assert.deepEqual(listTree(h), before);
 });
 
 // kit-incomplete: /scriptorium never installs half a kit.
-test('bad case: a commit with /scriptorium but without a kit file refuses, and changes nothing', t => {
+test('bad case: a commit with /scriptorium but without a kit file refuses, and changes nothing', async t => {
   const repo = repoWithKit(t, root => rmSync(join(root, 'builder', 'parts.mjs')));
   const h = home(t);
   const before = listTree(h);
-  const r = install(repo, h, { apply: true });
+  const r = await installInProcess(repo, h, { apply: true });
   refused(r, /^REFUSED: the commit holds \/scriptorium but not all of its builder kit: builder\/parts\.mjs\./m);
   assert.deepEqual(listTree(h), before);
 });
 
 // #PACT-147 C5, C6: upgrading deletes legacy kit files and emptied directories while keeping user files, supports kitless upgrades, and re-upgrades cleanly over leftover rollback folders.
-test('C5, C6: upgrading removes legacy kit tree while preserving user files, works with kit off, and re-upgrades over leftover empty folders', t => {
+test('C5, C6: upgrading removes legacy kit tree while preserving user files, works with kit off, and re-upgrades over leftover empty folders', async t => {
   const repo = repoWithKit(t);
   const h = home(t);
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
 
   const recPath = join(h, '.pact', 'install.json');
   const seedLegacyKit = () => {
@@ -141,7 +141,7 @@ test('C5, C6: upgrading removes legacy kit tree while preserving user files, wor
   writeFileSync(userNote, 'keep me\n');
   // Simulate leftover empty directories from an older rollback installer before re-upgrading.
   mkdirSync(join(h, '.pact', 'builder', 'pact', 'commands'), { recursive: true });
-  passed(applyBound(repo, h));
+  passed(await applyBoundInProcess(repo, h));
   assert.equal(existsSync(join(h, '.pact', 'builder', 'claude', 'rules.source.md')), false);
   assert.equal(existsSync(join(h, '.pact', 'builder', 'claude', 'commands')), false);
   assert.equal(readFileSync(userNote, 'utf8'), 'keep me\n');
@@ -151,7 +151,7 @@ test('C5, C6: upgrading removes legacy kit tree while preserving user files, wor
   rmSync(join(h, '.pact', 'builder', 'claude'), { recursive: true, force: true });
   seedLegacyKit();
   const kitless = makeRepo(t, root => rmSync(join(root, 'pact', 'commands', 'scriptorium.md')));
-  passed(applyBound(kitless, h));
+  passed(await applyBoundInProcess(kitless, h));
   assert.equal(existsSync(join(h, '.pact', 'builder', 'claude')), false);
   assert.equal(existsSync(join(h, '.pact', 'builder', 'pact')), false);
   assert.equal(existsSync(join(h, '.claude', 'CLAUDE.md')), true);
