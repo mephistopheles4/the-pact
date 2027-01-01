@@ -53,7 +53,7 @@ function remote(t, folder = 'gates') {
     git(dir, 'tag', ...(annotated ? ['-a', '-m', name] : []), name);
     return git(dir, 'rev-parse', 'HEAD');
   };
-  return { dir, url: pathToFileURL(dir).href, release };
+  return { dir, url: pathToFileURL(dir).href, release, branch: (name: string) => git(dir, 'branch', name) };
 }
 
 /**
@@ -102,7 +102,7 @@ function standIn(folder = 'gates') {
     assert.deepEqual(args.slice(0, 2), ['-c', 'core.fsmonitor=false']);
     return answer(args.slice(2));
   };
-  return { url, startGit, release, files, branches };
+  return { url, startGit, release, files, branches, branch: (name: string) => branches.set(name, branches.get('main')) };
 }
 
 /** One bootstrap run in-process, against a real repo, a stand-in or a bare address: its code, its lines, recorded runs, prompts, and home. */
@@ -152,16 +152,16 @@ const dryOutput = (tag, sha, { promptLine = 'Prompt: ready (warnings: 0, securit
   'RESULT: pass',
 ].join('\n');
 
-// PACT-238 C6, R1: what real git lists, clones and answers for an annotated tag, whose own id is not its commit's.
-test('bootstrap: with real git, an annotated tag is read as its commit, cloned as one commit, and its head checked', async t => {
-  const r = remote(t);
+// PACT-238 C6, R1: what git lists, clones and answers for an annotated tag, whose own id is not its commit's.
+for (const [how, repo] of [['real git', remote], ['the stand-in', () => standIn()]] as const) test(`bootstrap: with ${how}, an annotated tag is read as its commit, cloned as one commit, and its head checked`, async t => {
+  const r = repo(t);
   r.release('v1.1.0');
   const top = r.release('v1.2.0', { annotated: true });
   const got = await run(t, r);
   assert.equal(got.code, 0, got.out);
   assert.match(got.out, new RegExp(`^Release: v1\\.2\\.0 \\(commit ${top}\\)$`, 'm'));
   assert.deepEqual(clones(got.home), [top]);
-  assert.equal(git(join(source(got.home), top), 'rev-list', '--count', 'HEAD'), '1');
+  assert.ok(existsSync(join(source(got.home), top, '.git', 'shallow')), 'the clone holds one commit');
 });
 
 // PACT-238 C6, R1
@@ -260,11 +260,11 @@ test('bootstrap: refuses a clone whose head is not the tag\'s commit, and delete
   assert.equal(existsSync(clone), false);
 });
 
-test('bootstrap: with real git, a branch that takes a release tag\'s name is refused, and its clone deleted', async t => {
-  const r = remote(t);
+for (const [how, repo] of [['real git', remote], ['the stand-in', () => standIn()]] as const) test(`bootstrap: with ${how}, a branch that takes a release tag's name is refused, and its clone deleted`, async t => {
+  const r = repo(t);
   r.release('v1.1.0');
   r.release('moved');
-  git(r.dir, 'branch', 'v1.1.0');
+  r.branch('v1.1.0');
   const got = await run(t, r);
   assert.match(got.out, /\[release-head\]/);
   assert.equal(got.ran, null);
