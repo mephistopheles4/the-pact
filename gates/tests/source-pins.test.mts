@@ -93,6 +93,7 @@ function publicTexts() {
 /**
  * What is wrong in the public texts: a checkpoint worded as a wait outside RIGHT_USES, and a right use no text holds.
  * Each text is read as written, then without its tags, so an `alt` and a phrase split by markup both count.
+ * A figure's words are labels on drawn letters, one per line, so the labels stay when the tags go.
  */
 function publicProblems(texts) {
   const problems = [];
@@ -102,7 +103,7 @@ function publicProblems(texts) {
     if (!text.includes(words)) problems.push(`${path} no longer says "${words}": take it out of RIGHT_USES`);
     left.set(path, text.replace(words, ''));
   }
-  const bare = new Map([...left].map(([p, text]) => [p, text.replace(/<\/?[a-z][^<>]*>/gi, '')]));
+  const bare = new Map([...left].map(([p, text]) => [p, text.replace(/<path aria-label="([^"]*)"[^<>]*>/g, '$1').replace(/<\/?[a-z][^<>]*>/gi, '')]));
   const waits = [...waitProblems(left, PUBLIC_WAITS), ...waitProblems(bare, PUBLIC_WAITS)].map(p => `${p}; ${ADD}`);
   return [...new Set([...problems, ...waits])];
 }
@@ -127,6 +128,7 @@ test('bad case: each old sentence put back in its public text is named, with the
     ['site/src/pages/tools.astro', 'it doesn’t <em>wait</em> for you', 'doesn’t wait for you'],
     ['site/src/pages/tiers.astro', 'A match never forces the route. You take it or not.', 'You take it or not'],
     ['site/src/pages/moves.astro', 'Checkpoints do not wait', 'Checkpoints do not wait'],
+    ['docs/img/path.svg', '<path aria-label="It waits for" d="M0 0Z"/>\n<path aria-label="your yes." d="M1 1Z"/>', 'waits for your'],
     ['builder/scriptorium.mjs', String.raw`it doesn\'t wait for you`, String.raw`doesn\'t wait for you`],
   ];
   for (const [path, sentence, phrase] of old) {

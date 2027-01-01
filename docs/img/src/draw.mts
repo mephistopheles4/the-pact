@@ -11,7 +11,8 @@
 //   group   { x, y, s?, els }     els moved to x, y and scaled by s
 //   words   { x, y, size, lines, max, face?, color?, anchor?, lh? }
 // Colours are token names from tokens.mts. The y of words is the baseline of
-// their first line, and `max` the width their box gives them.
+// their first line, `max` the width their box gives them, and `lh` the step from
+// line to line, needed as soon as there are two.
 import { readFileSync } from 'node:fs';
 
 // Vellum's letters as outlines, in thousandths of an em. ADR 0043 names the
@@ -28,7 +29,7 @@ export function drawn(line: string, size: number, face = 'prose') {
   let d = '';
   const all = [...line];
   all.forEach((c, i) => {
-    if (!glyphs[c]) throw new Error(`no drawn letter for "${c}" in ${face}`);
+    if (!glyphs[c]) throw new Error(`no drawn letter for "${c}" in ${face}\nNEXT: reword the line with the letters in letters.json, or add the letter from the fonts ADR 0043 names.`);
     const [advance, outline] = glyphs[c];
     const left = at;
     d += outline.replace(/([MLQC])([^MLQCZ]+)/g, (_: string, op: string, nums: string) =>

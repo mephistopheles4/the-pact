@@ -16,7 +16,7 @@ The README's two figures, one task's path and the four moves, are light SVG file
 - **Exports can't be regenerated or reviewed.** A PNG exported from a design canvas changes as a binary blob. A source in the repo changes as text, renders the same on every run, and anyone with Node can rebuild it.
 - **A test is cheaper than discipline, for staleness.** A fast test catches a source edited without a rebuild, which costs nothing to check.
 - **A content test would be too brittle for words.** The figures' words are a summary of `pact/rules.md`. A test that matched them against the rules would fail on every rewording of either, and pass a figure that is wrong in a way no pattern names.
-- **A row is unreadable on a phone.** GitHub shows a figure about 340 px wide there, where a row's words come out near 6 px.
+- **The wide file is unreadable on a phone.** GitHub shows a figure about 340 px wide there, where its words come out near 6 px.
 
 ## Accepted limits
 

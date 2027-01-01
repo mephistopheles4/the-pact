@@ -87,7 +87,7 @@ It asks which configuration you want, downloads the newest release, and shows wh
 
 On a first install it may stop and give you the same command with `--fetch`, which lets it download the packages the pact uses. Check the registry it names, then run that.
 
-Installing changes every Claude Code session on your machine, and turns on auto mode there. If you already have your own `~/.claude/CLAUDE.md`, the installer refuses until you move it, because the pact owns that whole file.
+Installing changes every Claude Code session on your machine, and turns on auto mode there. If you already have your own `~/.claude/CLAUDE.md`, the installer refuses until you move it, because the pact owns that whole file. If you have Codex or Antigravity, their sessions change too, and the same goes for their rules files.
 
 To install from a clone, go back to an older version or undo an install, follow [the install guide](docs/install.md).
 
