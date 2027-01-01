@@ -247,6 +247,11 @@ CI's `gate` job runs [`gates/testlint/check.mts`](../../gates/testlint/check.mts
   ```
 
   The first line is the same fetch as the type check's: skip it if you have run it in this worktree. The lint passes when it exits 0 and its last line is `testlint: pass`.
+- **Programs.** A test file that is not on [`program-files.txt`](../../gates/testlint/program-files.txt) may not import `node:child_process`. The lint sees only the text, so the runner's preload holds the rest: in such a file every call that starts a program throws, one our own code makes too, and the file fails at its end even if that code caught the error ([`program-starts.mts`](../../gates/tests/program-starts.mts)).
+  - **A line** is a test file's name, with `windows` or `macos` after it when the file starts a program only there. A new line needs its reason in the pull request.
+  - **The list shrinks.** On a full run a listed file that started nothing fails until its line goes: on Linux, or on the system its line names.
+  - **The counts.** A full run prints `STARTS <file> <count>` for each listed file. `exec` counts twice, as Node runs it through `execFile`.
+  - **What it doesn't see:** what a started program starts in turn, a test file run without the runner, and a new test in a file already on the list. Review reads for the last.
 - **No comment lifts a rule.** Oxlint obeys an `oxlint-disable` comment and has no setting against it. So the check itself refuses any line that holds `oxlint-disable`, `eslint-disable` or their `-enable` forms, and any block comment that sets ESLint. A string with those words is refused too: split it. An `oxlint-suppressions.json` at the repo root, which Oxlint would obey, stops the check.
 - **Types hide nothing.** To a selector a cast is a node of its own, so `(globalThis as any).setTimeout` is no member of `globalThis`. The config's `at` and `down` look through up to two casts. Use them in a new selector, and plant its cast case in the canary.
 - **The canary.** The same run reads `gates/testlint/canary/`. The check refuses unless every rule catches its planted case, as it stands in `bad.test.mts` and behind a type in `cast.mts`. The clean cases, the shared wait and the pins file must report nothing.
@@ -302,6 +307,7 @@ CI's `audit` job runs [`gates/audit.mts`](../../gates/audit.mts): `npm audit` ov
   preload. A test file or helper never imports a fault fixture, the contained
   driver, or any other code under `gates/tests/fixtures/`;
   hand a fixture to a child as its `--import` or main script.
+- **A test of our own decision starts no program.** Hand the code a stand-in for git, node or the install, in the test's own process; the stand-in throws on a call it doesn't know, and a few cases run against it and the real program both. A test that is about the program itself is a real run, and goes in a file on [the list](#the-test-hygiene-lint), apart from the tests of decisions.
 - **A case runs the install** only when the install script itself decides it,
   or for a happy path.
 - **Each test file holds one layer:** install cases, or cases that never

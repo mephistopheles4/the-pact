@@ -19,6 +19,8 @@
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename } from 'node:path';
 import { Worker } from 'node:worker_threads';
+// First, so that the limits below wrap its functions: it refuses a program a test file may not start (PACT-517).
+import './program-starts.mts';
 import { awaitOwnEnd } from './wait.mts';
 
 /**

@@ -133,8 +133,8 @@ const PINS = ['@types/node', 'markdownlint-cli2', 'oxlint', 'oxlint-plugin-eslin
 const FILES = [
   ...['canary/bad.markdown', 'canary/fixable.markdown', 'canary/off.markdown', 'check.mts', 'markdownlint-cli2.d.ts'].map(f => `mdlint/${f}`),
   'package-lock.json', 'package.json',
-  ...['bad.test.mts', 'cast.mts', 'clean.mts', 'source-pins.test.mts', 'wait.mts'].map(f => `testlint/canary/gates/tests/${f}`),
-  ...['check.mts', 'oxlint.config.mts'].map(f => `testlint/${f}`),
+  ...['bad.test.mts', 'cast.mts', 'clean.mts', 'hang-limits.test.mts', 'source-pins.test.mts', 'wait.mts'].map(f => `testlint/canary/gates/tests/${f}`),
+  ...['check.mts', 'oxlint.config.mts', 'program-files.mts', 'program-files.txt'].map(f => `testlint/${f}`),
   ...['baseline.json', 'check.mts', 'tsconfig.page.json'].map(f => `typecheck/${f}`),
 ];
 test("checks: the lock file takes each package from npm's registry, by hash", () => {

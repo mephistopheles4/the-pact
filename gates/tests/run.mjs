@@ -52,7 +52,7 @@ export const CAP = 4;
  * A change that makes a test slower than half this measures it on CI and moves the limit with it.
  */
 export const TEST_TIMEOUT_MS = 300_000;
-/** Loaded before every test file: a synchronous child that its caller gave no timeout gets one (hang-limits.mts). */
+/** Loaded before every test file: a synchronous child that its caller gave no timeout gets one (hang-limits.mts), and a file off gates/testlint/program-files.txt starts no program (program-starts.mts). */
 const HANG_LIMITS = new URL('./hang-limits.mts', import.meta.url).href;
 /** What node is given to run the picked test files: the preload, the per-test limit and the cap, then the reporters and files. */
 export const nodeArgs = (files, reporters = []) => [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gates/tests/${f}`)];
@@ -671,7 +671,7 @@ export async function main(argv) {
   const outcome = await new Promise(done => {
     let child;
     try {
-      child = spawn(process.execPath, args, { cwd: REPO, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      child = spawn(process.execPath, args, { cwd: REPO, env: { ...cleanEnv(), PACT_TEST_FULL: tier === 'full' ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     } catch (e) {
       done({ error: e.code ?? 'spawn failed' });
       return;

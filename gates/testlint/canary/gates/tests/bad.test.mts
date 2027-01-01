@@ -22,3 +22,7 @@ await import('node:timers');
 assert.match(readFileSync(join(REPO, 'gates', 'install.mjs'), 'utf8'), /walk/);
 /*
  global setTimeout */
+import { spawnSync } from 'node:child_process';
+const cp = require('child_process');
+const fork = (await import('node:child_process')).fork;
+(process as any).getBuiltinModule('node:child_process');
