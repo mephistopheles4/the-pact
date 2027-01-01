@@ -12,10 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3]
+        copy: [1]
         code:
-          - { name: pr-1170, ref: 16b67c1f4309672969dca97bc51dcc5ae1d062d7 }
-          - { name: main, ref: 1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32 }
+          - { name: proof, ref: 1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32 }
     runs-on: windows-2025
     # Only ends a stuck job; the comment at the top says how it is set.
     timeout-minutes: 60
@@ -52,7 +51,7 @@ jobs:
             $all = @(Programs)
             $os = Get-CimInstance Win32_OperatingSystem
             $files = @($all | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'gates[\\/]tests[\\/]([\w.-]+\.test\.m[jt]s)"?\s*$' } | ForEach-Object { $null = $_.CommandLine -match 'gates[\\/]tests[\\/]([\w.-]+\.test\.m[jt]s)"?\s*$'; $Matches[1] })
-            "{0:HH:mm:ss} free {1}MB commit-free {2}MB D-free {3}GB C-free {4}GB programs {5} node {6} running {7}" -f (Get-Date).ToUniversalTime(), [int]($os.FreePhysicalMemory / 1KB), [int]($os.FreeVirtualMemory / 1KB), [int]((Get-PSDrive D).Free / 1GB), [int]((Get-PSDrive C).Free / 1GB), $all.Count, @($all | Where-Object Name -eq 'node.exe').Count, ($files -join ' ') | Add-Content D:\a\watch\load.txt
+            "{0:HH:mm:ss} free {1}MB commit-free {2}MB D-free {3}GB C-free {4}GB programs {5} node {6} Listener {8} Worker {9} boot-id {10} running {7}" -f (Get-Date).ToUniversalTime(), [int]($os.FreePhysicalMemory / 1KB), [int]($os.FreeVirtualMemory / 1KB), [int]((Get-PSDrive D).Free / 1GB), [int]((Get-PSDrive C).Free / 1GB), $all.Count, @($all | Where-Object Name -eq 'node.exe').Count, ($files -join ' '), [bool]@($all | Where-Object Name -like 'Runner.Listener*').Count, [bool]@($all | Where-Object Name -like 'Runner.Worker*').Count, $(& { $b = ($all | Where-Object Name -eq 'wininit.exe' | Select-Object -First 1).ParentProcessId; $h = $all | Where-Object ProcessId -eq $b; "$b=$(if ($h) { $h.Name } else { 'free' })" }) | Add-Content D:\a\watch\load.txt
             if (((Get-Date) - $from).TotalMinutes -ge [double]$env:WATCH_MINUTES) {
               $all | ForEach-Object { Line $_ } | Set-Content D:\a\watch\programs.txt
               "test files that had not ended:" | Set-Content D:\a\watch\open.txt
@@ -66,7 +65,7 @@ jobs:
               } else { "the suite had ended by itself" | Add-Content D:\a\watch\open.txt }
               break
             }
-            Start-Sleep -Seconds 15
+            Start-Sleep -Seconds 30
           }
           '@ | Set-Content D:\a\watch\watch.ps1
       - name: Gate suite, full tier
@@ -74,11 +73,28 @@ jobs:
         shell: bash
         env:
           PACT_KEYRING_TESTS: '1'
-          WATCH_MINUTES: '18'
+          WATCH_MINUTES: '2'
         run: |
           mkdir -p "$RUNNER_TEMP/pact-temp"
           export TEMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")" TMP="$(cygpath -w "$RUNNER_TEMP/pact-temp")"
           env -u NODE_OPTIONS node -p "'temp folder: ' + os.tmpdir()"
+          mkdir -p "$RUNNER_TEMP/proof/gates/tests" && cd "$RUNNER_TEMP/proof"
+          echo 'setInterval(() => {}, 1000)' > gates/tests/stuck.test.mts
+          echo 'import { spawn } from "node:child_process"; spawn(process.execPath, ["gates/tests/stuck.test.mts"], { stdio: "inherit" }); setInterval(() => {}, 1000)' > gates/tests/run.mjs
+          cat > ids.mjs <<'IDS'
+          // Which ids new programs get: 6 at a time for 75 s, each a program that ends at once. Stops nothing.
+          import { spawn, spawnSync } from 'node:child_process';
+          const ps = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.Name)" }'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/).map(l => l.split(' '));
+          const boot = Number(ps.find(r => r[2] === 'wininit.exe')[1]);
+          const n = new Map(); const order = []; const end = Date.now() + 75_000;
+          const lane = async () => { while (Date.now() < end) await new Promise(r => { const c = spawn('C:\\Windows\\System32\\where.exe', ['/?'], { stdio: 'ignore', windowsHide: true }); n.set(c.pid, (n.get(c.pid) ?? 0) + 1); order.push(c.pid); c.on('exit', r); c.on('error', r); }); };
+          await Promise.all(Array.from({ length: 6 }, lane));
+          const top = [...n].sort((a, b) => b[1] - a[1]);
+          console.log(`IDS starts ${order.length} different ${n.size} lowest ${Math.min(...n.keys())} highest ${Math.max(...n.keys())} boot-id ${boot} given ${n.get(boot) ?? 0} times, first at start ${order.indexOf(boot)}`);
+          console.log(`IDS most given ${top.slice(0, 12).map(x => x.join('x')).join(' ')}`);
+          console.log(`IDS first 60 ${order.slice(0, 60).join(' ')}`);
+          IDS
+          env -u NODE_OPTIONS node ids.mjs &
           # TRIAL: the watcher lives inside this step, and the suite's exit code is kept.
           pwsh -NoProfile -File 'D:\a\watch\watch.ps1' </dev/null >/d/a/watch/out.txt 2>/d/a/watch/err.txt &
           watcher=$!
