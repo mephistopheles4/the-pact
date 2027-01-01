@@ -14,10 +14,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { programOf } from '../../pact/hooks/usage-pause.mts';
+import { copiesToAsk, programOf } from '../../pact/hooks/usage-pause.mts';
 import { copyInstalled } from './gate-files.mts';
 import { tempDir } from './tree.mts';
-import { until } from './wait.mts';
+import { HANG_MS, until } from './wait.mts';
 
 const NOW = () => Math.floor(Date.now() / 1000);
 
@@ -538,9 +538,22 @@ for (const [name, app] of Object.entries(APPS)) {
   });
 }
 
+// The system's own answer is the point here, so this asks the real one. HANG_MS only ends a hang.
 test("PACT-364 C10: a process's own program is found from its id, and none for an id nothing has", () => {
-  assert.equal(realpathSync(programOf(process.pid)), realpathSync(process.execPath));
-  assert.equal(programOf(2 ** 31 - 2), null);
+  assert.equal(realpathSync(programOf(process.pid, HANG_MS)), realpathSync(process.execPath));
+  assert.equal(programOf(2 ** 31 - 2, HANG_MS), null);
+});
+
+test("PACT-523: a slow look-up of the running session's program costs the check its figures only when another copy can give them", () => {
+  const left = 50_000;
+  /** A system that takes `ms` to name the program, and is stopped at the limit it is given. */
+  const takes = ms => (pid, limit) => (pid === 7 && ms <= limit ? 'own' : null);
+  assert.deepEqual(copiesToAsk(7, [], left, takes(12_000)), ['own']);
+  assert.deepEqual(copiesToAsk(7, [], left, takes(60_000)), []);
+  assert.deepEqual(copiesToAsk(7, ['usual', 'own'], left, takes(12_000)), ['usual', 'own']);
+  assert.deepEqual(copiesToAsk(7, ['usual', 'own'], left, takes(1_000)), ['own', 'usual'], "the running session's comes first, and once");
+  assert.deepEqual(copiesToAsk(7, ['usual'], 500, takes(1_000)), ['usual'], 'no longer than the check has left');
+  assert.deepEqual(copiesToAsk(null, ['usual'], left, () => assert.fail('looked up with no session')), ['usual']);
 });
 
 // Only on Windows is the stand-in the program its process runs; elsewhere that is the shell.
@@ -550,8 +563,6 @@ test("PACT-364 C10: with claude in no usual place, the running session's own pro
   const calls = plant(ctx, 'claude', { place: 'the PATH has it' });
   const { at } = calls;
   ctx.path = undefined;
-  // The usual place has one too: the running session's comes first.
-  const usual = plant(ctx, 'claude');
   writeFileSync(join(at, 'hold'), '');
   const session = spawn(join(at, `claude${EXE}`), ['session'], { stdio: 'ignore' });
   await until(() => calls().length === 1, 'the running session');
@@ -560,7 +571,6 @@ test("PACT-364 C10: with claude in no usual place, the running session's own pro
   await until(() => calls().length === 2, 'the background check');
   rmSync(join(at, 'hold'));
   await until(() => written(ctx, 'claude'), "the background check's figures");
-  assert.equal(usual().length, 0);
 });
 
 // Windows lets no test make a folder unreadable this simply, and root reads every folder.
