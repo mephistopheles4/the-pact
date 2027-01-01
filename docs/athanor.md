@@ -84,18 +84,16 @@ It says nothing about any other call.
 - **Anything wrong with the hook or the settings, or no athanor package:** it
   says nothing, and the call goes ahead.
 - **It doesn't look inside script files,** or follow a `package.json` script that
-  calls another. A test run started that way or by `bash -c` goes ahead, and so
-  does `node --test` on a file named from a folder the same command changed to.
+  calls another. A test run started that way or by `bash -c` goes ahead.
 - **It matches a command as the settings write it,** arguments included. The same
   script with fewer or other arguments goes ahead.
 - **A flag that names another package,** such as `npm test -w web`, lets the call
   go ahead.
 - **It doesn't see a run started by a loop, `xargs` or `find -exec`.**
-- **After a `cd` in the same command,** a `node --test` that names nothing goes ahead,
-  since the hook can't tell where it runs.
 - **It doesn't follow a `cd`.** It reads the settings of the repo the call starts
   in, so `cd ../other-repo && node scripts/check.mjs` goes ahead, unless this
-  repo has the same command.
+  repo has the same command. After a `cd` in the same command, a `node --test` also
+  goes ahead when it names nothing, or a file as seen from the new folder.
 - **Codex** runs it only after you trust `pact-athanor` in `/hooks`.
 
 It adds one start of Node to each shell call, about a tenth of a second on

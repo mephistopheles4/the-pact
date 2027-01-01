@@ -32,7 +32,7 @@ This section covers installing the pact itself, not other packages or tools.
   `athanor run "--" bash /usr/local/bin/pact-with-deps node --test gates/tests/<file>`,
   with `MSYS_NO_PATHCONV=1` before it in Git Bash.
 - **When athanor can't run,** never run `fast`, `full` or `changed` on the host:
-  push, and CI runs the suite. With Docker down, start it as the pact's athanor
+  push and open a draft PR, and CI runs the suite. With Docker down, start it as the pact's athanor
   hook says, or tell your lead or the owner. One test file may run on the host,
   from the repo root, with ` # host-fallback: <why>` at the end:
   `$env:NODE_OPTIONS = $null; node --test gates/tests/<file>` in PowerShell,

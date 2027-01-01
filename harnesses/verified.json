@@ -176,7 +176,7 @@
         ".codex/config.toml: shell_environment_policy.set.<name>: string"
       ] },
       "auto-mode": { "status": "missing", "claim": "The install sets no approval mode for Codex. Codex could take one: approval_policy with approvals_reviewer.", "issue": "PACT-422" },
-      "athanor": { "status": "unproved", "claim": "The entry is written and its script is tested. Whether Codex shows the refusal, and additionalContext at this event, was not tried. A call goes ahead whenever the hook says nothing.", "issue": "PACT-497", "form": [
+      "athanor": { "status": "unproved", "claim": "The entry is written and its script is tested. Whether Codex shows the refusal, with Docker up or off, was not tried. A call goes ahead whenever the hook says nothing.", "issue": "PACT-497", "form": [
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].command: string",
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].statusMessage: string",
         ".codex/hooks.json: hooks.PreToolUse[].hooks[].timeout: number",
@@ -254,7 +254,7 @@
       ] },
       "github-app": { "status": "missing", "claim": "Not needed: gh and git run as the app through the guard's two exact forms, and the guard denies their plain forms. On Windows a live session committed, pushed and opened a pull request as the app. Nobody has tried it on macOS or Linux.", "issue": "PACT-459" },
       "auto-mode": { "status": "missing", "claim": "The install sets no mode for Antigravity: a fresh home starts in auto. What the pact's tools can do in auto mode's sandbox on an installed machine is unproved: docs/log/2026-12-21-antigravity-auto-sandbox.md.", "issue": "PACT-351" },
-      "athanor": { "status": "unproved", "claim": "The entry is written and its script is tested. Whether Antigravity shows the refusal, and the reason of an allow, was not tried. A call goes ahead whenever the hook says nothing.", "issue": "PACT-497", "form": [
+      "athanor": { "status": "unproved", "claim": "The entry is written and its script is tested. Whether Antigravity shows the refusal, with Docker up or off, was not tried. A call goes ahead whenever the hook says nothing.", "issue": "PACT-497", "form": [
         ".gemini/config/hooks.json: pact-athanor.PreToolUse[].hooks[].command: string",
         ".gemini/config/hooks.json: pact-athanor.PreToolUse[].hooks[].timeout: number",
         ".gemini/config/hooks.json: pact-athanor.PreToolUse[].hooks[].type: string",

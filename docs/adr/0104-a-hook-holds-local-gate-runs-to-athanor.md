@@ -28,7 +28,7 @@ The pact's own athanor hook ([athanor.md](../athanor.md#the-reminder)) refuses a
 ## How this was decided
 
 - **2026-10-24.** #383, with the limits on the reason and the close read coming from the security pair's read at Test.
-- **2027-01-01.** PACT-516: Docker being down no longer lets a run through.
 - **PACT-146** wired Antigravity to the same script.
 - **2026-12-23.** PACT-403: the page adds `changed` and `node --test` to what is refused. It drops the host `full` run before an install, which [ADR 0141](0141-an-install-relies-on-ci-not-a-host-full-run.md) ended, and a push's wait for the security pair.
 - **2026-12-27.** PACT-497: this repo's copy is deleted, since the pact now installs a hook for every repo with athanor settings, Codex included. Three things go with it: the check on text typed into a running program in Antigravity, any reminder on a machine without the athanor tool, and the match on other spellings of a run, such as a flag before the tier. `changed --list` on the host is now refused.
+- **2027-01-01.** PACT-516: Docker being down no longer lets a run through.

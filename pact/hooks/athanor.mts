@@ -18,24 +18,27 @@ const DOCKER_MS = 5000;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROGRAM = join(HERE, '..', 'deps', 'node_modules', '@mephistopheles4', 'athanor', 'bin', 'athanor.mjs');
 
+const ROUTE = '`node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node "$HOME/.pact/tools/athanor.mjs" run <command>`), where <command> is its name in the repo\'s athanor settings, or `"--" <the same command>` for a single file. For `npm test` or another package.json script, that is the name of the athanor command the script runs.';
+const WAY_OUT_TEXT = 'with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end, and say so in your report.';
 const REFUSAL = [
-  'This would run straight on the machine, where several test runs at once can crash it. NEXT: run it through athanor, so test runs queue: `node ~/.pact/tools/athanor.mjs run <command>`, with its name in the repo\'s athanor settings, or `run "--" <the same command>` for a single file. For `npm test` or another package.json script, that is the name of the athanor command the script runs.',
+  `This would run straight on the machine, where several test runs at once can crash it. NEXT: run it through athanor, so test runs queue: ${ROUTE}`,
   'In Codex, ask to run it outside the sandbox.',
   "If it ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo's athanor settings, and say so.",
   'If athanor itself fails (exit 125), do what its message says.',
-  "If this isn't a test run, or it needs something athanor's Linux container can't do, run your command again with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end, and say so in your report. That is not for a whole suite athanor could run.",
+  `If this isn't a test run, or it needs something athanor's Linux container can't do, run your command again ${WAY_OUT_TEXT} That is not for a whole suite athanor could run.`,
 ].join(' ');
 
 // Each start leaves Docker outside the app that asks for it. On Windows, a plain
 // `docker desktop start` can put it in the app's job, and it then ends with the app.
-export const START: Partial<Record<NodeJS.Platform, string>> = {
+// The rules line in gates/render-core.mjs gives the same commands.
+export const START: Partial<Record<NodeJS.Platform, string>> & { linux: string } = {
   win32: '`powershell -NoProfile -Command "Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=\'docker desktop start\'}"`',
   darwin: '`open -a Docker`',
+  linux: '`systemctl --user start docker-desktop` (Docker Desktop) or `sudo systemctl start docker`',
 };
-const START_LINUX = '`systemctl --user start docker-desktop` for Docker Desktop, or `sudo systemctl start docker`, which may need the owner';
-const WITHOUT_DOCKER = "If you can't, tell your lead or the owner, and leave whole suites to CI. Meanwhile one test file may run here: a single `node --test <file>` with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end. A reason frees nothing more while Docker is down.";
-const DOCKER_DOWN = `Docker isn't answering, so athanor can't run this, and it doesn't run on the machine itself instead. NEXT: start Docker with ${START[process.platform] ?? START_LINUX}, wait until \`docker version\` answers, then run this through athanor: \`node ~/.pact/tools/athanor.mjs run <command>\`. ${WITHOUT_DOCKER}`;
-const DOCKER_MISSING = `There is no \`docker\` program here, so athanor can't run this, and it doesn't run on the machine itself instead. NEXT: ask the owner to install Docker, or to untick athanor in Scriptorium and install the pact again. ${WITHOUT_DOCKER}`;
+const WITHOUT_DOCKER = `Leave whole suites to CI. Meanwhile one test file may run here: a single \`node --test <file>\` ${WAY_OUT_TEXT} A reason frees nothing more while Docker is down.`;
+const DOCKER_DOWN = `Docker isn't answering, so athanor can't run this, and your command was not run. NEXT: start Docker with ${START[process.platform] ?? START.linux}, wait until \`docker version\` answers, then run it through athanor: ${ROUTE} If Docker won't start, tell your lead or the owner. ${WITHOUT_DOCKER}`;
+const DOCKER_MISSING = `There is no \`docker\` program here, so athanor can't run this, and your command was not run. NEXT: tell your lead or the owner, who can install Docker, or untick athanor in Scriptorium and install the pact again. ${WITHOUT_DOCKER}`;
 
 // Read from the raw text, since the parser drops comments. Any reason will do.
 const WAY_OUT = /#\s*host-fallback:\s*\S|--host-fallback=["']?[^\s"']/;

@@ -53,8 +53,8 @@ Read this before you pick a tier beyond what `AGENTS.md` gives, wait on CI, chan
   [`gates/tests/fixtures/linux/`](../../gates/tests/fixtures/linux/) and runs
   `full` on Node 24. CI's `gate-node26` runs the dry run and `full` on
   Node 26, on Linux; it is not one of the three jobs Test evidence names.
-- **`changed` runs through athanor.** The hook refuses a host run
-  while athanor works, because host runs slow the owner's machine and CI's three
+- **`changed` runs through athanor.** The hook refuses a host run,
+  because host runs slow the owner's machine and CI's three
   jobs cover all three platforms. Run it as `athanor run changed`
   ([Athanor](#athanor)). When athanor can't run, CI
   runs the suite.
@@ -183,7 +183,7 @@ has none of its own.
   Docker down it frees one test file and nothing more. Give a short reason in your own plain
   words, with no path, token or pasted error text, and say in your report that
   you used it. The runner also takes `--host-fallback='<reason>'` on `fast` and
-  `full`, which it prints and `--record` keeps.
+  `full`, which it prints and `--record` keeps, but no rule here calls for it.
 - **The runner checks the reason in its flag.** Quote it, in either shell:
   unquoted, PowerShell splits it into separate arguments and the runner
   refuses them. It takes at most 80

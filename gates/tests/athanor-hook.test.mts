@@ -225,7 +225,7 @@ test('through run.mjs, each app gets a refusal: how to use athanor with Docker a
     const env = docker(t, does);
     const { permissionDecision, permissionDecisionReason: reason } = run(claude('npx vitest', dir), env).hookSpecificOutput;
     assert.equal(permissionDecision, 'deny', does);
-    for (const part of ['NEXT: ', 'tell your lead or the owner', 'leave whole suites to CI', '# host-fallback: <why']) assert.ok(reason.includes(part), `${does}: ${part}`);
+    for (const part of ['NEXT: ', 'tell your lead or the owner', 'Leave whole suites to CI', 'say so in your report', '# host-fallback: <why']) assert.ok(reason.includes(part), `${does}: ${part}`);
     for (const start of Object.values(starts)) assert.equal(reason.includes(start), does !== 'missing' && start === mine, `${does}: ${start}`);
     assert.equal(reason.includes('untick athanor'), does === 'missing', does);
     if (does !== 'hangs') assert.deepEqual(run(agy('npx vitest', dir), env), { decision: 'deny', reason });
