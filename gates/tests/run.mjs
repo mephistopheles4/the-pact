@@ -471,7 +471,7 @@ export function parseArgs(argv) {
       if (opts.tier !== null) return { error: `a second tier ${word}` };
       opts.tier = word;
     } else if (t.name === 'host-fallback') {
-      // The = form only (#383): the athanor hook frees a host run by that one token.
+      // The = form only (#383), so the reason is never read as a tier.
       if (!t.inline) return { error: '--host-fallback takes its reason after =' };
       const reason = String(t.value).trim();
       if (reason === '') return { error: '--host-fallback needs a reason' };

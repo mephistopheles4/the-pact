@@ -106,7 +106,8 @@ run everything else: put the file first.
 - **It matches a command as the settings write it,** arguments included. The same
   script with fewer or other arguments goes ahead. One with more is held: with `pnpm lint` in
   the settings, so is `pnpm lint --fix`, whose fixes a container run doesn't bring back. Call
-  the linter itself for those.
+  the linter itself for those. A test run that updates snapshots or opens a window is
+  refused too, and is yours to run.
 - **A flag that names another package,** such as `npm test -w web`, lets a package
   script go ahead. A runner started straight is held with or without one.
 - **It doesn't see a run started by a loop, `xargs` or `find -exec`,** behind a

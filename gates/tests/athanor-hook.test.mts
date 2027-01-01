@@ -78,7 +78,7 @@ test("a call that starts one of the repo's test commands is held, a stated reaso
     'npm run lint', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
     'node --test tests/a.test.mjs', 'node --test tests', 'node --test "tests/*.mjs"', 'node --import ./x.mjs --test tests/a.test.mjs', 'timeout 60 node --test tests',
     'node --test', 'node --test --test-name-pattern "a*"', 'node --test 2>&1 | tail -40', 'git status && node --test', 'node --test && cd sub',
-    'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
+    'node tools/run.mjs fast --host-fallback=docker',
   ];
   const free = [
     'git status', 'git add -A', 'test -f package.json', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
@@ -134,7 +134,6 @@ test('a package.json script that starts an athanor command is held however it is
   const held = [
     'npm test', 'npm t', 'npm tst', 'npm run test', 'npm run-script test', 'npm run types', 'npm -s test', 'npm run --silent test', 'npm test -- --list', 'npm test -- -w', 'npm.cmd test',
     'pnpm test', 'pnpm t', 'pnpm run test', 'pnpm types', 'yarn test', 'yarn run test', 'yarn types', 'bun run test', 'CI=1 npm test', 'git status && npm test',
-    'npm test # host-fallback: athanor ends 125',
   ];
   const free = [
     'npm run list', 'npm run again', 'npm run none', 'npm run toString', 'npm run valueOf', 'npm run', 'npm', 'npm types', 'npm --prefix web test', 'npm test --prefix=web', 'npm test -w web', 'npm run test --workspaces', 'pnpm -r test',
@@ -216,7 +215,7 @@ test('through run.mjs, each app gets a refusal: how to use athanor with Docker a
   const up = docker(t, 'answers');
   const said = run(claude('npx vitest', dir), up).hookSpecificOutput;
   assert.deepEqual({ ...said, permissionDecisionReason: '' }, { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: '' });
-  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', 'NEXT: ', '`"--" node --test <file>`', "the repo's AGENTS.md", 'only one operating system can show', 'goes to CI', 'tell your lead or the owner']) assert.ok(said.permissionDecisionReason.includes(part), part);
+  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', 'NEXT: ', '`"--" node --test <file>`', 'another repo or folder', 'goes to CI', 'tell your lead or the owner']) assert.ok(said.permissionDecisionReason.includes(part), part);
   assert.ok(!said.permissionDecisionReason.includes('host-fallback'), 'it offers no way onto the machine');
   assert.deepEqual(run(agy('npx vitest', dir), up), { decision: 'deny', reason: said.permissionDecisionReason });
   for (const input of [claude('git status', dir), agy('git status', dir), claude('npx vitest', repo(t, { 'athanor.json': '{' })), 'not json', 'null', '']) assert.equal(run(input, up), null, JSON.stringify(input));
@@ -249,10 +248,12 @@ test('with Docker down a reason frees one test file and nothing more; with it up
   for (const does of ['answers', 'fails', 'missing'] as const) {
     beside(docker(t, does), () => {
       for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `${does}, no reason: ${c}`);
-      for (const c of one) assert.equal(refused(hook(claude(c + why, dir))), does === 'answers', `${does}: ${c}`);
+      const freedWhenDown = (input, what) => (does === 'answers' ? assert.match(JSON.stringify(hook(input)), /"deny"/, what) : assert.equal(hook(input), null, what));
+      for (const c of one) freedWhenDown(claude(c + why, dir), `${does}: ${c}`);
+      freedWhenDown(claude(`${one[0]} --host-fallback=docker`, dir), `${does}: the flag form`);
+      freedWhenDown(agy(one[0] + why, dir), `${does}: Antigravity`);
       for (const c of more) assert.ok(refused(hook(claude(c + why, dir))), `${does}: ${c}`);
       assert.ok(refused(hook(claude(`${one[0]} # host-fallback:`, dir))), `${does}: a way out with no reason`);
-      assert.equal(hook(agy(one[0] + why, dir))?.out.decision, does === 'answers' ? 'deny' : undefined, `${does}: Antigravity`);
       assert.equal(hook(claude('git status', dir)), null);
     });
   }

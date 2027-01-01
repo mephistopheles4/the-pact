@@ -24,9 +24,10 @@ PACT-516. The athanor hook ([athanor.md](../athanor.md#the-reminder)) used to le
 - A machine too busy for Docker to answer in 5 seconds reads as Docker being down, and one test file then goes ahead with a reason.
 - Each call is judged alone, so while Docker is down a session can run many files one by one.
 - While Docker is up, a fix for a case that only Windows or macOS can show takes a CI round each time, and a run athanor can't finish goes to CI.
-- A longer form of a listed command is held too: with `pnpm lint` listed, `pnpm lint --fix` is refused, and a container run doesn't bring its fixes back. Calling the linter itself isn't held.
+- A longer form of a listed command is held too: with `pnpm lint` listed, `pnpm lint --fix` is refused, and a container run doesn't bring its fixes back. Calling the linter itself isn't held. A runner that updates snapshots or opens a window (`-u`, `--ui`, `--headed`) has no such way round: that is for the lead or the owner.
 - Docker being down doesn't widen what the hook recognizes: a suite started by `bash -c`, a loop, `xargs` or a runner that isn't listed still goes ahead.
 - A script that ignores the file named after it runs everything, and the hook can't tell.
+- A call the hook misreads has no reason to fall back on while Docker is up, such as `cd ../other && npm test` where this repo's `test` script is held. The refusal says to start it from the other folder.
 - In a repo with no athanor settings nothing is held.
 - The start commands for macOS and Linux were not tried.
 
@@ -36,3 +37,8 @@ PACT-516. The athanor hook ([athanor.md](../athanor.md#the-reminder)) used to le
 - **Freeing a listed command that doesn't look like a test.** The hook would have to guess from a word such as `test`, and would let through a whole check named otherwise, such as `node scripts/check.mjs`.
 - **No test file on the machine with Docker down either.** It would stop all test work where Docker is missing, won't start, or can't be reached from a sandbox.
 - **Athanor starting Docker by itself.** It would reopen Docker after someone closed it on purpose, and the refusal is still needed for when the start fails.
+
+## How this was decided
+
+- **2027-01-01.** PACT-516: Docker being down no longer lets a call through.
+- **2027-01-01.** PACT-524: with Docker up, a reason no longer frees a held call, since sessions ran about fifty single test files on the machine that way.

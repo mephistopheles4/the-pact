@@ -22,6 +22,7 @@ const ROUTE = '`node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node
 const REFUSAL = [
   `This would run straight on the machine, where several test runs at once can crash it. No reason frees it while Docker answers. NEXT: run it through athanor, so test runs queue: ${ROUTE}`,
   'In Codex, ask to run it outside the sandbox.',
+  'If it is for another repo or folder, start it from there; if it only mentions a test command, put that text in a file.',
   "If it ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo's athanor settings, and say so.",
   'If athanor itself fails (exit 125), do what its message says.',
   "What athanor still can't run, or only one operating system can show, goes to CI: push your branch and open a draft pull request. If CI can't show it either, tell your lead or the owner.",
