@@ -74,9 +74,13 @@ const typeOnlySyntax = [
   { selector: `VariableDeclaration[declare=true] > VariableDeclarator > :matches(ObjectPattern, ArrayPattern).id Identifier[${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
   { selector: `:matches(ImportDeclaration[importKind='type'] > *, ImportSpecifier[importKind='type'])[local.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
 ];
-/** The modules that start a program. A repo whose tests drive a browser or a service in process adds it here. */
+/**
+ * The modules that start a program, each as a test writes it in its import, a path such as '../service/main.mts' too. A repo
+ * whose tests start a browser or a service through another module adds that module here, and its start calls to the hook,
+ * which counts child_process's alone.
+ */
 const STARTERS = ['child_process'];
-const STARTER_MODULE = `/^(node:)?(${STARTERS.join('|')})$/`;
+const STARTER_MODULE = `/^(node:)?(${STARTERS.map(s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})$/`;
 const starterImports = STARTERS.flatMap(name => [name, `node:${name}`]).map(name => ({ name, message: say('program', `the ${name} module`) }));
 const starterSyntax = [
   { selector: `CallExpression:matches(${at('callee', "name='require'")}, ${at('callee', "property.name='getBuiltinModule'")})${at('arguments.0', `value=${STARTER_MODULE}`)}`, message: say('program', 'a module that starts programs') },
@@ -113,15 +117,17 @@ const sourceSyntax = [
   { selector: down(TEXT_TAKER, SHIPPED_READ), message: say('source', 'shipped code read as text and matched') },
 ];
 
-// The shared wait (timers off) may name a timer, read the clock and write the wait; it keeps the timeout and source rules.
-const rules = ({ timers = true, source = true, programs = true } = {}) => ({
+// The shared wait (timers off) may name a timer, read the clock and write the wait; it keeps the timeout and source rules. The
+// program rule (programs on) is for test files: what a helper starts, the hook sees.
+const rules = ({ timers = true, source = true, programs = false } = {}) => ({
   'eslint-js/no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
-  'eslint-js/no-restricted-imports': ['error', { paths: [...(timers ? timerImports : []), ...(programs ? [] : starterImports)] }],
+  'eslint-js/no-restricted-imports': ['error', { paths: [...(timers ? timerImports : []), ...(programs ? starterImports : [])] }],
   'eslint-js/no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
-  'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...typeOnlySyntax, ...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : []), ...(programs ? [] : starterSyntax)],
+  'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...typeOnlySyntax, ...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : []), ...(programs ? starterSyntax : [])],
 });
 
-// Every rule holds in every file check.mts names. Each exemption is one file in gates/tests, and the canary's copy of it,
+// Every rule but the program one holds in every file check.mts names. That one holds in each test file that is not on
+// program-files.txt. Each other exemption is one file in gates/tests, and the canary's copy of it,
 // which sits under a gates/tests of its own so that these same patterns are the ones it tries.
 export default {
   plugins: [],
@@ -134,8 +140,8 @@ export default {
   rules: rules(),
   overrides: [
     { files: ['**/gates/tests/wait.mts'], rules: rules({ timers: false }) },
-    { files: ['**/gates/tests/*.test.{mts,mjs}'], rules: rules({ programs: false }) },
+    { files: ['**/gates/tests/*.test.{mts,mjs}'], rules: rules({ programs: true }) },
     { files: [...parseProgramFiles(readFileSync(join(import.meta.dirname, 'program-files.txt'), 'utf8')).keys()].map(f => `**/gates/tests/${f}`), rules: rules() },
-    { files: ['**/gates/tests/source-pins.test.mts'], rules: rules({ source: false, programs: false }) },
+    { files: ['**/gates/tests/source-pins.test.mts'], rules: rules({ source: false, programs: true }) },
   ],
 };

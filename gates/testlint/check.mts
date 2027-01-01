@@ -6,7 +6,8 @@
 //
 // It takes no argument. One Oxlint run reads the canary in gates/testlint/canary/ and every script in gates/tests/. The
 // check refuses unless each canary file reports exactly what CANARY expects: each rule's planted case caught, through a
-// cast too, and the clean cases, the shared wait and the pins file left alone. Then it refuses on any finding in gates/tests/.
+// cast too, and the clean cases, the shared wait, the pins file and the listed file left alone. Then it
+// refuses on any finding in gates/tests/.
 //
 // Oxlint obeys its own disable comments and a suppressions file, and has no setting against either. So this check
 // refuses the comments itself, by their words anywhere in a file, a string included, and refuses to run beside the file.
@@ -41,7 +42,7 @@ const NEXT = {
   suppressions: `NEXT: delete ${SUPPRESSIONS}, and fix each finding it held.`,
   scope: 'NEXT: make this check list gates/tests/ again, or move the nested file: a second gates/tests/ in a path would take an exemption.',
   failed: "NEXT: read what Oxlint said above. If a platform package is missing, fetch again without leaving out npm's optional packages; if a count or the exit is off, check the config and the pinned version.",
-  canary: `NEXT: a rule no longer reports what ${CANARY_DIR} expects (a package bump or a config edit changes rules). Read the canary lines above; change CANARY only for a change you mean.`,
+  canary: `NEXT: a rule no longer reports what ${CANARY_DIR} expects (a package bump, a config edit or a line gone from program-files.txt changes rules). Read the canary lines above; change CANARY only for a change you mean.`,
   findings: 'NEXT: fix each finding above as its own NEXT says; no comment lifts a rule.',
 };
 

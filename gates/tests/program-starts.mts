@@ -28,10 +28,18 @@ if (file !== null) {
   const { platform } = process;
   const allowed = mayStart(list, file, platform);
   const started: string[] = [];
+  let ended = false;
+  const refuse = (problem: string) => {
+    writeSync(2, `REFUSED: ${problem}\n`);
+    process.exitCode = 1;
+  };
   const note = (command: unknown) => {
     const program = basename(String(command));
     started.push(program);
-    if (!allowed) throw new Error(refusal(file, program));
+    if (allowed) return;
+    // An exit handler of the test's own runs after the check at the end, and may catch this error too.
+    if (ended) refuse(refusal(file, program));
+    throw new Error(refusal(file, program));
   };
   for (const name of CALLS) {
     const real = childProcess[name];
@@ -49,10 +57,8 @@ if (file !== null) {
 
   const full = process.env.PACT_TEST_FULL === '1';
   process.on('exit', () => {
+    ended = true;
     if (full && allowed) writeSync(2, `STARTS ${file} ${started.length}\n`);
-    for (const problem of allProblems({ list, file, platform, full, started })) {
-      writeSync(2, `REFUSED: ${problem}\n`);
-      process.exitCode = 1;
-    }
+    for (const problem of allProblems({ list, file, platform, full, started })) refuse(problem);
   });
 }

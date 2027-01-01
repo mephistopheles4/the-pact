@@ -56,6 +56,8 @@ export const TEST_TIMEOUT_MS = 300_000;
 const HANG_LIMITS = new URL('./hang-limits.mts', import.meta.url).href;
 /** What node is given to run the picked test files: the preload, the per-test limit and the cap, then the reporters and files. */
 export const nodeArgs = (files, reporters = []) => [`--import=${HANG_LIMITS}`, '--test', `--test-concurrency=${CAP}`, `--test-timeout=${TEST_TIMEOUT_MS}`, ...reporters, ...files.map(f => `gates/tests/${f}`)];
+/** The environment the test files get: the runner's own, cleaned, and whether this is a full run, the only one that judges an idle line of gates/testlint/program-files.txt. */
+export const testEnv = tier => ({ ...cleanEnv(), PACT_TEST_FULL: tier === 'full' ? '1' : '' });
 /** A top-level name that looks like a test file's: each one runs or refuses the run, so none is passed over in silence. */
 const TEST_LIKE = /^(?:.*[._-])?(?:test|spec)s?\.[cm]?[jt]sx?$|^test-.*\.[cm]?[jt]sx?$/i;
 /** A top-level test-file name the runner accepts; any other test-like name refuses the run. */
@@ -671,7 +673,7 @@ export async function main(argv) {
   const outcome = await new Promise(done => {
     let child;
     try {
-      child = spawn(process.execPath, args, { cwd: REPO, env: { ...cleanEnv(), PACT_TEST_FULL: tier === 'full' ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      child = spawn(process.execPath, args, { cwd: REPO, env: testEnv(tier), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     } catch (e) {
       done({ error: e.code ?? 'spawn failed' });
       return;

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { QUIET_MS, SPAWN_TIMEOUT_MS } from './hang-limits.mts';
-import { nodeArgs, TEST_TIMEOUT_MS } from './run.mjs';
+import { nodeArgs, testEnv, TEST_TIMEOUT_MS } from './run.mjs';
 import { tempDir } from './tree.mts';
 import { alive, HANG_MS, until } from './wait.mts';
 
@@ -30,6 +30,8 @@ test('the runner gives node the preload and a per-test limit twice the slowest C
   assert.ok(args.includes(`--test-timeout=${TEST_TIMEOUT_MS}`), args.join(' '));
   assert.ok(args.includes(`--import=${PRELOAD}`), args.join(' '));
   assert.ok(args.indexOf(`--import=${PRELOAD}`) < args.indexOf('--test'), 'the preload comes before the files are run');
+  // PACT-517 C4: only a full run judges an idle line of the list of files that may start a program.
+  assert.deepEqual(['full', 'fast', 'changed'].map(t => testEnv(t).PACT_TEST_FULL), ['1', '', '']);
   assert.equal(TEST_TIMEOUT_MS, 300_000);
   // This file runs with no PACT_TEST_SPAWN_TIMEOUT_MS of its own, so the preload holds its default.
   if (!process.env.PACT_TEST_SPAWN_TIMEOUT_MS) assert.equal(SPAWN_TIMEOUT_MS, 240_000);
