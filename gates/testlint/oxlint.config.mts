@@ -3,7 +3,13 @@
 // in docs/agents/gate-tests.md). gates/testlint/check.mts runs this after the suite in CI's gate job and never fixes a file.
 // Strings and comments are not code to a linter, so a program a test writes for a child process is not read.
 // gates/tests/wait.mts alone may name a timer and write the wait; gates/tests/source-pins.test.mts alone may read
-// shipped code as text, each test in it a pin with its reason above it, for the owner to approve.
+// shipped code as text, each test in it a pin with its reason above it, for the owner to approve. A test file that is not on
+// program-files.txt may not import a module that starts programs (PACT-517); what the text doesn't show, such as a
+// program our own code starts, gates/tests/program-starts.mts refuses as the test runs.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LIST, parseProgramFiles } from './program-files.mts';
+
 const NEXT = {
   timer: "wait for what you check with until from gates/tests/wait.mts; for the product's own times, a mocked clock (t.mock.timers), set before the code takes its timers.",
   stopwatch: 'count the work (entries read, calls, parses) instead of timing it, or wait for the event with until.',
@@ -11,6 +17,7 @@ const NEXT = {
   timeout: 'drop the timeout, or give one of at least 60 s that only ends a hang; to test a product limit, hand the product its own shorter setting and wait for its refusal.',
   copy: 'import until from gates/tests/wait.mts instead of writing a copy.',
   source: 'run the code and check what it does; a copy that must agree with its source, or a property no run can show, goes in gates/tests/source-pins.test.mts as a pin with its reason, for the owner to approve.',
+  program: `hand the code a stand-in for the program, in this process; a test that is about the program itself goes in a file that is on ${LIST}.`,
 };
 const say = (rule: keyof typeof NEXT, what: string) => `test-hygiene/${rule}: ${what}. NEXT: ${NEXT[rule]}`;
 
@@ -67,6 +74,18 @@ const typeOnlySyntax = [
   { selector: `VariableDeclaration[declare=true] > VariableDeclarator > :matches(ObjectPattern, ArrayPattern).id Identifier[${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
   { selector: `:matches(ImportDeclaration[importKind='type'] > *, ImportSpecifier[importKind='type'])[local.${TIMER_ID}]`, message: say('timer', "a type that takes a timer's name") },
 ];
+/**
+ * The modules that start a program, each as a test writes it in its import, a path such as '../service/main.mts' too. A repo
+ * whose tests start a browser or a service through another module adds that module here, and its start calls to the hook,
+ * which counts child_process's alone.
+ */
+const STARTERS = ['child_process'];
+const STARTER_MODULE = `/^(node:)?(${STARTERS.map(s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('|')})$/`;
+const starterImports = STARTERS.flatMap(name => [name, `node:${name}`]).map(name => ({ name, message: say('program', `the ${name} module`) }));
+const starterSyntax = [
+  { selector: `CallExpression:matches(${at('callee', "name='require'")}, ${at('callee', "property.name='getBuiltinModule'")})${at('arguments.0', `value=${STARTER_MODULE}`)}`, message: say('program', 'a module that starts programs') },
+  { selector: `ImportExpression${at('source', `value=${STARTER_MODULE}`)}`, message: say('program', 'a module that starts programs') },
+];
 const timerSyntax = [
   { selector: `CallExpression${at('callee', "name='require'")}${at('arguments.0', `value=${TIMERS_MODULE}`)}`, message: say('timer', 'the timers module') },
   { selector: `ImportExpression${at('source', `value=${TIMERS_MODULE}`)}`, message: say('timer', 'the timers module') },
@@ -98,15 +117,17 @@ const sourceSyntax = [
   { selector: down(TEXT_TAKER, SHIPPED_READ), message: say('source', 'shipped code read as text and matched') },
 ];
 
-// The shared wait (timers off) may name a timer, read the clock and write the wait; it keeps the timeout and source rules.
-const rules = ({ timers = true, source = true } = {}) => ({
+// The shared wait (timers off) may name a timer, read the clock and write the wait; it keeps the timeout and source rules. The
+// program rule (programs on) is for test files: what a helper starts, the hook sees.
+const rules = ({ timers = true, source = true, programs = false } = {}) => ({
   'eslint-js/no-restricted-globals': timers ? ['error', ...timerGlobals] : 'off',
-  'eslint-js/no-restricted-imports': timers ? ['error', { paths: timerImports }] : 'off',
+  'eslint-js/no-restricted-imports': ['error', { paths: [...(timers ? timerImports : []), ...(programs ? starterImports : [])] }],
   'eslint-js/no-restricted-properties': timers ? ['error', ...timerProps, ...stopwatchProps] : 'off',
-  'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...typeOnlySyntax, ...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : [])],
+  'eslint-js/no-restricted-syntax': ['error', ...(timers ? [...castSyntax, ...typeOnlySyntax, ...timerSyntax, ...copySyntax, ...stopwatchSyntax, ...limitSyntax] : []), ...timeoutSyntax, ...(source ? sourceSyntax : []), ...(programs ? starterSyntax : [])],
 });
 
-// Every rule holds in every file check.mts names. Each exemption is one file in gates/tests, and the canary's copy of it,
+// Every rule but the program one holds in every file check.mts names. That one holds in each test file that is not on
+// program-files.txt. Each other exemption is one file in gates/tests, and the canary's copy of it,
 // which sits under a gates/tests of its own so that these same patterns are the ones it tries.
 export default {
   plugins: [],
@@ -119,6 +140,8 @@ export default {
   rules: rules(),
   overrides: [
     { files: ['**/gates/tests/wait.mts'], rules: rules({ timers: false }) },
-    { files: ['**/gates/tests/source-pins.test.mts'], rules: rules({ source: false }) },
+    { files: ['**/gates/tests/*.test.{mts,mjs}'], rules: rules({ programs: true }) },
+    { files: [...parseProgramFiles(readFileSync(join(import.meta.dirname, 'program-files.txt'), 'utf8')).keys()].map(f => `**/gates/tests/${f}`), rules: rules() },
+    { files: ['**/gates/tests/source-pins.test.mts'], rules: rules({ source: false, programs: true }) },
   ],
 };

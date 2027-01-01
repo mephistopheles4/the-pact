@@ -91,6 +91,10 @@ This section covers installing the pact itself, not other packages or tools.
   `gates/tests/old-scripts.txt` lists the scripts still in the old format, and a
   new one fails unless it is added there with its reason in the pull request.
   [ADR 0234](docs/adr/0234-scripts-are-typescript-that-node-runs-as-it-is.md).
+- **A new test starts no program** unless its file is on
+  `gates/testlint/program-files.txt`: hand the code a stand-in
+  ([writing a gate test](docs/agents/gate-tests.md#writing-a-gate-test)). A new
+  line there needs its reason in the pull request.
 - After a change to the pact text, the builder or
   `builder/presets/level-3-full.json`, run `node builder/default-config.mts`
   to refresh [`builder/default-config/`](builder/default-config/), the

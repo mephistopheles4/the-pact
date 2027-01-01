@@ -1,0 +1,87 @@
+# The files in gates/tests/ that may start a program (PACT-517), one to a line: every other
+# test hands its code a stand-in, in its own process. The lint and the run-time
+# hook (gates/tests/program-starts.mts) read this. "windows" or "macos" after a name means
+# the file starts a program on that system alone. A listed file that starts none
+# fails on a full run, so the list shrinks as tests move to stand-ins. A new
+# line needs its reason in the pull request.
+adr.test.mts
+agent-settings-install.test.mts
+agent-settings.test.mts
+agents-panel.test.mts
+agents-yours-install.test.mts
+antigravity-sandbox.test.mts
+athanor-hook.test.mts
+audit.test.mts
+bootstrap.test.mts
+builder-harnesses.test.mts
+builder-install.test.mts
+builder-kit-install.test.mts
+builder-page.test.mts
+cleaner.test.mts
+clef-run.test.mts
+clef-smoke.test.mts
+clef.test.mts macos
+commands-install.test.mts
+compact-hook.test.mts
+compact-install.test.mts
+compact-off.test.mts
+config-install.test.mts
+default-config.test.mts
+deps-install.test.mts
+deps.test.mts
+evals.test.mts
+guard-install.test.mts
+guard.test.mts
+hang-limits.test.mts
+harness-parts.test.mts
+hook-run.test.mts
+install-backup.test.mts
+install-core.test.mts
+install-edits.test.mts
+install-identity.test.mts
+install-in-process.test.mts
+install-list.test.mts
+install-node.test.mts
+install-project.test.mts
+install-run-call.test.mts
+install-smoke.test.mts
+install.test.mts
+keystore.test.mts
+linear-app.test.mts
+neutral-home.test.mts
+old-scripts.test.mts
+package.test.mts
+pact-marks.test.mts
+plain-copy-install.test.mts
+poster-app.test.mts
+poster.test.mts
+preset-set.test.mts
+program-starts.test.mts
+program.test.mts
+refusal-next.test.mts
+release-install.test.mts
+render-config.test.mts
+render-edits.test.mts
+render-project.test.mts
+render.test.mts
+retired-agent-install.test.mts
+retired-agent.test.mts
+review.test.mts
+save.test.mts
+seam-a.test.mts
+search-mcp.test.mts
+settings-install.test.mts
+settings.test.mts
+signet.test.mts
+skill-links.test.mts
+taught-commands.test.mts
+testlint.test.mts
+tools-install.test.mts
+tools.test.mts
+tracker-authors-app.test.mts
+tracker-authors.test.mts
+tree-check.test.mts
+typecheck.test.mts
+usage-hook.test.mts
+usage-install.test.mts
+workflow.test.mts
