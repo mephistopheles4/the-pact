@@ -9,6 +9,7 @@ import { readFileSync, realpathSync, writeSync } from 'node:fs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import './diag.mts';
 import { allProblems, mayStart, parseProgramFiles, refusal } from '../testlint/program-files.mts';
 
 const CALLS = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'];

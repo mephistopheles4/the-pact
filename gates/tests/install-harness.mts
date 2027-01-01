@@ -450,14 +450,19 @@ export async function installInProcess(repo, home, { apply = false, path, env = 
   const s = stageFor(repo, state.commit);
   const work = mkdtempSync(join(tmpdir(), 'pact-install-'));
   try {
+    const t0 = performance.now();
     cpSync(s.dir, join(work, 'stage'), { recursive: true });
+    const t1 = performance.now();
     writeFileSync(join(work, 'tree'), s.tree);
     writeFileSync(join(work, 'reachable'), s.reachable);
     // The identity step runs as the test repo's planted stand-in for the bootstrap's stepRun; a stage without it takes install().
     if (!readFileSync(join(s.dir, 'gates', 'install.mjs'), 'utf8').includes(IDENTITY_STAND_IN)) return install(repo, home, { apply, path, env, extra, script, cwd });
     const { run } = await import(pathToFileURL(join(work, 'stage', 'gates', 'install-run.mts')).href);
+    const t2 = performance.now();
     let text = '';
     const code = await run({ argv: [work, state.commit, '0', '--', ...words], env: runnerEnv(envWith(path, env), cwd), write: t => { text += t; }, homedir });
+    const diag = (globalThis as any).__diag;
+    if (diag) { diag('inproc/copy', t1 - t0); diag('inproc/import', t2 - t1); diag(`inproc/run-${apply ? 'apply' : 'dry'}`, performance.now() - t2); }
     const lines = text.split('\n');
     if (lines.at(-1) === '') lines.pop();
     const r = relayed(lines, code);
