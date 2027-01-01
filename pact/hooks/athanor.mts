@@ -18,14 +18,13 @@ const DOCKER_MS = 5000;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROGRAM = join(HERE, '..', 'deps', 'node_modules', '@mephistopheles4', 'athanor', 'bin', 'athanor.mjs');
 
-const ROUTE = '`node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node "$HOME/.pact/tools/athanor.mjs" run <command>`), where <command> is its name in the repo\'s athanor settings, or `"--" <the same command>` for a single file. For `npm test` or another package.json script, that is the name of the athanor command the script runs.';
-const WAY_OUT_TEXT = 'with ` # host-fallback: <why, in a few plain words; no path, token or pasted error>` at the end, and say so in your report.';
+const ROUTE = '`node ~/.pact/tools/athanor.mjs run <command>` (PowerShell: `node "$HOME/.pact/tools/athanor.mjs" run <command>`), where <command> is its name in the repo\'s athanor settings. For one test file it is `"--" node --test <file>`, or `"--"` and the repo\'s own runner with that file; the repo\'s AGENTS.md may name words to put before the runner. For `npm test` or another package.json script, it is the name of the athanor command the script runs.';
 const REFUSAL = [
-  `This would run straight on the machine, where several test runs at once can crash it. NEXT: run it through athanor, so test runs queue: ${ROUTE}`,
+  `This would run straight on the machine, where several test runs at once can crash it. No reason frees it while Docker answers. NEXT: run it through athanor, so test runs queue: ${ROUTE}`,
   'In Codex, ask to run it outside the sandbox.',
   "If it ran too long (exit 124) or out of memory (exit 137), run a smaller part, or raise `timeoutMinutes` or `memory` in the repo's athanor settings, and say so.",
   'If athanor itself fails (exit 125), do what its message says.',
-  `If this isn't a test run, or it needs something athanor's Linux container can't do, run your command again ${WAY_OUT_TEXT} That is not for a whole suite athanor could run.`,
+  "What athanor still can't run, or only one operating system can show, goes to CI: push your branch and open a draft pull request. If CI can't show it either, tell your lead or the owner.",
 ].join(' ');
 
 // Each start leaves Docker outside the app that asks for it. On Windows, a plain
@@ -36,11 +35,11 @@ export const START: Partial<Record<NodeJS.Platform, string>> & { linux: string }
   darwin: '`open -a Docker`',
   linux: '`systemctl --user start docker-desktop` (Docker Desktop) or `sudo systemctl start docker`',
 };
-const WITHOUT_DOCKER = `Leave whole suites to CI. Meanwhile one test file may run here: the repo's own test command with that one file named, such as \`node --test <file>\` or \`npx vitest run <file>\`, ${WAY_OUT_TEXT} A reason frees nothing more while Docker is down.`;
+const WITHOUT_DOCKER = `Leave whole suites to CI. Meanwhile one test file may run here: the repo's own test command with that one file named, such as \`node --test <file>\` or \`npx vitest run <file>\`, with \` # host-fallback: <why, in a few plain words; no path, token or pasted error>\` at the end, and say so in your report. A reason frees nothing more while Docker is down.`;
 const DOCKER_DOWN = `Docker isn't answering, so athanor can't run this, and your command was not run. NEXT: start Docker with ${START[process.platform] ?? START.linux}, wait until \`docker version\` answers, then run it through athanor: ${ROUTE} If Docker won't start, tell your lead or the owner. ${WITHOUT_DOCKER}`;
 const DOCKER_MISSING = `There is no \`docker\` program here, so athanor can't run this, and your command was not run. NEXT: tell your lead or the owner, who can install Docker, or untick athanor in Scriptorium and install the pact again. ${WITHOUT_DOCKER}`;
 
-// Read from the raw text, since the parser drops comments. Any reason will do.
+// Read from the raw text, since the parser drops comments. Any reason will do, and only with Docker down.
 const WAY_OUT = /#\s*host-fallback:\s*\S|--host-fallback=["']?[^\s"']/;
 
 const isObject = (v: any) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -318,10 +317,8 @@ export function hook(input: any): { out: any } | null {
   const readings = (call.powershell ? [false] : process.platform === 'win32' ? [true, false] : [true])
     .map(bash => segmentsOf(call.command, bash).map(heldAs).filter(h => h !== null)).filter(held => held.length > 0);
   if (readings.length === 0 || !existsSync(PROGRAM)) return null;
-  const hasReason = WAY_OUT.test(call.command);
-  if (hasReason && readings.every(held => held.length === 1 && held[0] === 'file')) return null;
   const state = dockerState();
-  if (hasReason && state === 'up') return null;
+  if (state !== 'up' && WAY_OUT.test(call.command) && readings.every(held => held.length === 1 && held[0] === 'file')) return null;
   const reason = { up: REFUSAL, down: DOCKER_DOWN, missing: DOCKER_MISSING }[state];
   if (call.agy) return { out: { decision: 'deny', reason } };
   return { out: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } };

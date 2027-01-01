@@ -1,4 +1,4 @@
-// PACT-497 C6 to C8, PACT-516 C1 to C5: the athanor hook, called with each app's
+// PACT-497 C6 to C8, PACT-516 C1 to C5, PACT-524: the athanor hook, called with each app's
 // input beside a stand-in `docker` that answers or is down. What it matches and what
 // frees a call run in this process; what an app reads back runs through run.mts, as
 // the installed entries do.
@@ -70,20 +70,20 @@ function beside(env, body) {
   }
 }
 
-// C6, C8: the matching rules, and each way out.
-test("a call that starts one of the repo's test commands is held, any other is not, and a stated reason frees it", t => {
+// C6, C8: the matching rules.
+test("a call that starts one of the repo's test commands is held, a stated reason or not, and any other is not", t => {
   const dir = repo(t);
   const held = [
     'node tools/run.mjs fast', 'env -u NODE_OPTIONS node tools/run.mjs fast --list', 'mise x -- node tools/run.mjs fast', 'cd sub; node tools/run.mjs changed',
     'npm run lint', 'node scripts/check.mjs', 'pnpm --filter web test', 'uv run python -m pytest -k x', 'python -m pytest', 'npx vitest',
     'node --test tests/a.test.mjs', 'node --test tests', 'node --test "tests/*.mjs"', 'node --import ./x.mjs --test tests/a.test.mjs', 'timeout 60 node --test tests',
     'node --test', 'node --test --test-name-pattern "a*"', 'node --test 2>&1 | tail -40', 'git status && node --test', 'node --test && cd sub',
+    'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
   ];
   const free = [
     'git status', 'git add -A', 'test -f package.json', 'node tools/run.mjs --list', 'pnpm --filter web build', 'uv run python migrate.py', 'athanor run fast',
     'cd sub && node --test', 'pushd sub; node --test', 'Set-Location sub; node --test', 'node tools/x.mjs --test tests', 'node --test tests/none.mjs', 'node --test ../elsewhere/*.mjs',
-    'node ~/.pact/tools/athanor.mjs run fast', 'node ~/.pact/tools/athanor.mjs run "--" node --test tests', 'echo "node tools/run.mjs fast"',
-    'node tools/run.mjs fast # host-fallback: athanor ends 125', 'node tools/run.mjs fast --host-fallback=docker', 'node --test tests # host-fallback: not a test run',
+    'node ~/.pact/tools/athanor.mjs run fast', 'node ~/.pact/tools/athanor.mjs run "--" node --test tests', 'echo "node tools/run.mjs fast"', 'git status # host-fallback: not a test run',
   ];
   beside(docker(t, 'answers'), () => {
     for (const c of held) assert.ok(refused(hook(claude(c, dir))), c);
@@ -91,7 +91,6 @@ test("a call that starts one of the repo's test commands is held, any other is n
     assert.ok(refused(hook(claude('node tools\\run.mjs fast', dir, 'PowerShell'))));
     const message = "git commit -m @'\nfix: don't loop\n\nnpx vitest\n'@";
     assert.equal(hook(claude(message, dir, 'PowerShell')), null, 'a test command inside a commit message');
-    assert.ok(refused(hook(claude('node tools/run.mjs fast # host-fallback:', dir))), 'a way out with no reason frees nothing');
     assert.ok(refused(hook(claude('npx vitest', join(dir, 'sub'), 'PowerShell'))), 'the settings are found from a folder below');
     assert.ok(refused(hook(claude('node --test', join(dir, 'sub')))), 'a run that names nothing, from a folder below');
     assert.equal(hook(claude('node --test', repo(t, {}))), null, 'a run that names nothing, in a repo with no settings');
@@ -135,10 +134,11 @@ test('a package.json script that starts an athanor command is held however it is
   const held = [
     'npm test', 'npm t', 'npm tst', 'npm run test', 'npm run-script test', 'npm run types', 'npm -s test', 'npm run --silent test', 'npm test -- --list', 'npm test -- -w', 'npm.cmd test',
     'pnpm test', 'pnpm t', 'pnpm run test', 'pnpm types', 'yarn test', 'yarn run test', 'yarn types', 'bun run test', 'CI=1 npm test', 'git status && npm test',
+    'npm test # host-fallback: athanor ends 125',
   ];
   const free = [
     'npm run list', 'npm run again', 'npm run none', 'npm run toString', 'npm run valueOf', 'npm run', 'npm', 'npm types', 'npm --prefix web test', 'npm test --prefix=web', 'npm test -w web', 'npm run test --workspaces', 'pnpm -r test',
-    'yarn t', 'echo npm test', 'npm test # host-fallback: athanor ends 125',
+    'yarn t', 'echo npm test',
   ];
   beside(docker(t, 'answers'), () => {
     for (const c of held) assert.ok(refused(hook(claude(c, dir))), c);
@@ -216,7 +216,8 @@ test('through run.mjs, each app gets a refusal: how to use athanor with Docker a
   const up = docker(t, 'answers');
   const said = run(claude('npx vitest', dir), up).hookSpecificOutput;
   assert.deepEqual({ ...said, permissionDecisionReason: '' }, { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: '' });
-  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', 'NEXT: ', '# host-fallback: <why', "isn't a test run", "athanor's Linux container can't do", 'not for a whole suite']) assert.ok(said.permissionDecisionReason.includes(part), part);
+  for (const part of ['athanor.mjs run <command>', 'exit 124', 'exit 137', 'exit 125', 'NEXT: ', '`"--" node --test <file>`', "the repo's AGENTS.md", 'only one operating system can show', 'goes to CI', 'tell your lead or the owner']) assert.ok(said.permissionDecisionReason.includes(part), part);
+  assert.ok(!said.permissionDecisionReason.includes('host-fallback'), 'it offers no way onto the machine');
   assert.deepEqual(run(agy('npx vitest', dir), up), { decision: 'deny', reason: said.permissionDecisionReason });
   for (const input of [claude('git status', dir), agy('git status', dir), claude('npx vitest', repo(t, { 'athanor.json': '{' })), 'not json', 'null', '']) assert.equal(run(input, up), null, JSON.stringify(input));
   const starts = { win32: "Win32_Process -MethodName Create -Arguments @{CommandLine='docker desktop start'}", darwin: 'open -a Docker', linux: 'systemctl --user start docker-desktop' };
@@ -232,8 +233,8 @@ test('through run.mjs, each app gets a refusal: how to use athanor with Docker a
   }
 });
 
-// PACT-516 C2, C3.
-test('with Docker down a reason frees one test file and nothing more; with it up, any held call', t => {
+// PACT-516 C2, C3; PACT-524.
+test('with Docker down a reason frees one test file and nothing more; with it up, nothing at all', t => {
   const commands = { ...COMMANDS, only: ['node', '--test', 'tests/only.test.mjs'] };
   const dir = repo(t, { 'athanor.json': JSON.stringify({ commands }), 'tests/b.test.mjs': '', 'tests/only.test.mjs': '', 'package.json': JSON.stringify({ scripts: { test: 'node tools/run.mjs fast' } }) });
   const one = ['node --test tests/a.test.mjs', 'node --import ./x.mjs --test --test-name-pattern "a b" tests/a.test.mjs', 'cd . && node --test tests/a.test.mjs',
@@ -248,8 +249,10 @@ test('with Docker down a reason frees one test file and nothing more; with it up
   for (const does of ['answers', 'fails', 'missing'] as const) {
     beside(docker(t, does), () => {
       for (const c of [...one, ...more]) assert.ok(refused(hook(claude(c, dir))), `${does}, no reason: ${c}`);
-      for (const c of one) assert.equal(hook(claude(c + why, dir)), null, `${does}: ${c}`);
-      for (const c of more) assert.equal(refused(hook(claude(c + why, dir))), does !== 'answers', `${does}: ${c}`);
+      for (const c of one) assert.equal(refused(hook(claude(c + why, dir))), does === 'answers', `${does}: ${c}`);
+      for (const c of more) assert.ok(refused(hook(claude(c + why, dir))), `${does}: ${c}`);
+      assert.ok(refused(hook(claude(`${one[0]} # host-fallback:`, dir))), `${does}: a way out with no reason`);
+      assert.equal(hook(agy(one[0] + why, dir))?.out.decision, does === 'answers' ? 'deny' : undefined, `${does}: Antigravity`);
       assert.equal(hook(claude('git status', dir)), null);
     });
   }

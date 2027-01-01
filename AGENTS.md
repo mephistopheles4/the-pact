@@ -33,10 +33,11 @@ This section covers installing the pact itself, not other packages or tools.
   with `MSYS_NO_PATHCONV=1` before it in Git Bash.
 - **When athanor can't run,** never run `fast`, `full` or `changed` on the host:
   push and open a draft PR, and CI runs the suite. With Docker down, start it as the pact's athanor
-  hook says, or tell your lead or the owner. One test file may run on the host,
-  from the repo root, with ` # host-fallback: <why>` at the end:
+  hook says, or tell your lead or the owner. While Docker is down, one test file may run on
+  the host, from the repo root, with ` # host-fallback: <why>` at the end:
   `$env:NODE_OPTIONS = $null; node --test gates/tests/<file>` in PowerShell,
   or `env -u NODE_OPTIONS node --test gates/tests/<file>` in a POSIX shell.
+  A test that only Windows or macOS can show goes to CI.
 - **The full suite runs** at Test, by CI's three jobs on the reviewed head; and
   locally after a rebase or merge that brought in other work, and after a
   final change set (through athanor). An install relies on CI's three jobs

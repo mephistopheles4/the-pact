@@ -86,22 +86,27 @@ files, a folder, a glob, or a name filter with no file count as a whole suite. S
 file right after an option the hook doesn't know, as in `--skip src/a.test.ts`, which may
 run everything else: put the file first.
 
+- **Docker answering:** it refuses, and a reason after the command changes nothing. A repo
+  lists a command in its athanor settings because athanor can run it, so leave out one that
+  must run on the machine. A test that only one operating system can show goes to CI. Where
+  the repo has no CI for it, run it in your own terminal: the hook only reads a session's calls.
 - **Docker off, hanging or not installed:** it still refuses, and says how to start
   or install Docker. A session that can't tells its lead or you, and leaves whole
-  suites to CI. One test file goes ahead with a
-  reason, as below. Nothing else does until Docker is back.
+  suites to CI. One test file goes ahead with
+  ` # host-fallback: <why>` at the end of the command; any reason will do. Nothing else does
+  until Docker is back. Each call is judged alone, so a session can still run many files one
+  by one, and a machine too busy for Docker to answer in 5 seconds counts as Docker off.
 - **How it says to start Docker:** on Windows, through Windows' own process service
   (WMI), because a plain `docker desktop start` can tie Docker to the app that ran it,
   and then Docker ends with that app. On macOS, `open -a Docker`. On Linux, `systemctl`.
-- **Not a test run, or something athanor's Linux container can't do:** with Docker
-  up, the session adds ` # host-fallback: <why>` to the end of the command, and it
-  goes ahead. Any reason will do.
 - **Anything wrong with the hook or the settings, or no athanor package:** it
   says nothing, and the call goes ahead.
 - **It doesn't look inside script files,** or follow a `package.json` script that
   calls another. A test run started that way or by `bash -c` goes ahead.
 - **It matches a command as the settings write it,** arguments included. The same
-  script with fewer or other arguments goes ahead.
+  script with fewer or other arguments goes ahead. One with more is held: with `pnpm lint` in
+  the settings, so is `pnpm lint --fix`, whose fixes a container run doesn't bring back. Call
+  the linter itself for those.
 - **A flag that names another package,** such as `npm test -w web`, lets a package
   script go ahead. A runner started straight is held with or without one.
 - **It doesn't see a run started by a loop, `xargs` or `find -exec`,** behind a
