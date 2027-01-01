@@ -25,4 +25,4 @@ assert.match(readFileSync(join(REPO, 'gates', 'install.mjs'), 'utf8'), /walk/);
 import { spawnSync } from 'child_process';
 const cp = (require as any)('child_process');
 const fork = (await import('node:child_process')).fork;
-(process as any).getBuiltinModule('node:child_process');
+(process as any).getBuiltinModule('node:child_process' as string);
