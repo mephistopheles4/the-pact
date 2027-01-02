@@ -3,9 +3,10 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import * as cleaner from '../../pact/tools/cleaner.mts';
 import { clean, esc, findGit } from '../../pact/tools/cleaner.mts';
 import { gitStandIn } from './git-stand-in.mts';
@@ -137,11 +138,34 @@ function answersOf(t, spawn: any) {
   assert.ok(existsSync(outside));
   // Without the flag, show reads no config names: this one says whether a deleted branch left its section behind.
   run('show', '--recoverable');
+  // The release bootstrap's questions (PACT-517): what a remote lists, a clone of a tag, of main and of a branch with a tag's
+  // name, and each clone's head, after it is moved as the bootstrap moves it.
+  const url = pathToFileURL(f.root).href;
+  const ask = (cwd, ...args) => note(args, spawn('git', args, { cwd, env: f.env, encoding: 'utf8' }));
+  ask(f.home, 'ls-remote', '--tags', url);
+  git('tag', 'light', 'main');
+  git('tag', '-a', '-m', 'x', 'heavy', 'main');
+  git('tag', 'taken', 'main');
+  git('branch', 'taken', 'ahead');
+  git('branch', 'a/refs/heads/main', 'ahead');
+  for (const args of [['--tags', url], [url, 'refs/heads/main'], [url, 'refs/heads/nowhere'], ['--tags', pathToFileURL(join(f.home, 'nowhere')).href]]) ask(f.home, 'ls-remote', ...args);
+  for (const [name, ...how] of [['light', '--depth', '1'], ['heavy', '--depth', '1'], ['taken', '--depth', '1'], ['main', '--single-branch'], ['nowhere', '--single-branch']]) {
+    const part = join(f.home, `${name}.part`);
+    const dest = join(f.home, `${name}-clone`);
+    if (ask(f.home, 'clone', '--quiet', ...how, '--branch', name, '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '--', url, part).status === 0) renameSync(part, dest);
+    for (const q of [['--verify', 'HEAD'], ['--is-shallow-repository']]) ask(f.home, '--git-dir', join(dest, '.git'), 'rev-parse', ...q);
+    seen.push([name, 0, existsSync(part), existsSync(dest) && [readdirSync(dest).sort().join(), readFileSync(join(dest, 'a.txt'), 'utf8'), existsSync(join(dest, '.git', 'shallow'))].join()]);
+  }
+  // A head changed by hand, to a commit that isn't there.
+  const moved = join(f.home, 'light-clone', '.git');
+  writeFileSync(join(moved, 'HEAD'), `${'e'.repeat(40)}\n`);
+  ask(f.home, '--git-dir', moved, 'rev-parse', '--verify', 'HEAD');
+  for (const cwd of [f.root, tempDir(t, 'pact-cleaner-plain-')]) ask(cwd, 'rev-parse', '--is-inside-work-tree');
   return seen;
 }
 
-// PACT-517: what every stand-in test rests on. Each answer below is git's, for the states the cleaner reads and the removals it makes.
-test('the git stand-in answers each call as git does: the reads, the refusals and the removals', t => {
+// PACT-517: what every stand-in test rests on. Each answer below is git's, for the states the cleaner reads, the removals it makes and the bootstrap's clones.
+test('the git stand-in answers each call as git does: the reads, the refusals, the removals and the clones', t => {
   const real = answersOf(t, spawnSync);
   const stood = answersOf(t, gitStandIn());
   assert.ok(new Set(real.map(([call]) => call)).size > 50, 'positive control: the runs ask git for much');

@@ -1,12 +1,14 @@
-// PACT-105 C22, C25 and C28, and PACT-238 C6: the release bootstrap. A throwaway local repo
-// stands in for the pact's own, holding a stub install and a stub builder that
-// record how they were run; no test here runs the install or reaches the network.
+// PACT-105 C22, C25 and C28, and PACT-238 C6: the release bootstrap. A stand-in for the pact's
+// repo holds a stub install and a stub builder that record how they were run; no test here runs the
+// install or reaches the network. Most tests also hand the bootstrap a stand-in for git (PACT-517).
+// Real git, on a throwaway local repo, stays where its own answer is the point.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { gitStandIn } from './git-stand-in.mts';
 import { REPO } from './text.mts';
 import { tempDir } from './tree.mts';
 
@@ -29,34 +31,39 @@ const STUB = [
 
 const BUILDER_STUB = "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.env.STUB_OUT + '.builder', JSON.stringify({ argv: process.argv.slice(1), cwd: process.cwd(), path: process.env.PATH ?? process.env.Path, nodeOptions: process.env.NODE_OPTIONS ?? null, home: process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME }));\nprocess.exitCode = Number(process.env.STUB_EXIT ?? 0);\n";
 
-const git = (cwd, ...args) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+const gitBy = (spawn, cwd, args) => {
+  const r = spawn('git', args, { cwd, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim();
 };
+const git = (cwd, ...args) => gitBy(spawnSync, cwd, args);
 
-/** A repo whose commits each hold the stub install in `folder`, with `release(name)` committing and tagging one. */
-function remote(t, folder = 'gates') {
+/** A repo whose commits each hold the stub install in `folder`, with `release(name)` committing and tagging one. Real git makes it, or `startGit`. */
+function remote(t, { folder = 'gates', startGit = spawnSync as any } = {}) {
   const dir = tempDir(t, 'pact-remote-');
-  git(dir, 'init', '-q', '-b', 'main');
-  for (const [k, v] of [['user.email', 'test@example.invalid'], ['user.name', 'gate test'], ['commit.gpgsign', 'false'], ['tag.gpgsign', 'false']]) git(dir, 'config', k, v);
+  const own = (...args: string[]) => gitBy(startGit, dir, args);
+  own('init', '-q', '-b', 'main');
+  for (const [k, v] of [['user.email', 'test@example.invalid'], ['user.name', 'gate test'], ['commit.gpgsign', 'false'], ['tag.gpgsign', 'false']]) own('config', k, v);
   mkdirSync(join(dir, folder));
   writeFileSync(join(dir, folder, 'install.mjs'), STUB);
   writeFileSync(join(dir, folder, 'launch-builder.mjs'), BUILDER_STUB);
   let n = 0;
   const release = (name, { annotated = false } = {}) => {
     writeFileSync(join(dir, 'n'), `${(n += 1)}\n`);
-    git(dir, 'add', '-A');
-    git(dir, 'commit', '-q', '-m', name);
-    git(dir, 'tag', ...(annotated ? ['-a', '-m', name] : []), name);
-    return git(dir, 'rev-parse', 'HEAD');
+    own('add', '.');
+    own('commit', '-q', '-m', name);
+    own('tag', ...(annotated ? ['-a', '-m', name] : []), name);
+    return own('rev-parse', 'HEAD');
   };
-  return { dir, url: pathToFileURL(dir).href, release };
+  return { dir, url: pathToFileURL(dir).href, startGit, git: own, release };
 }
+/** The same repo in the stand-in for git, for the tests where git's own answer isn't the point. */
+const standIn = (t, folder = 'gates') => remote(t, { folder, startGit: gitStandIn() });
 
-/** One bootstrap run in-process: its code, its lines, recorded runs, prompts, and home. */
-async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers }: { argv?: string[]; home?: string; env?: any; tty?: boolean; answer?: any; answers?: any } = {}) {
+/** One bootstrap run in-process, against a real repo, a stand-in or a bare address: its code, its lines, recorded runs, prompts, and home. */
+async function run(t, from: string | { url: string; startGit?: any }, { argv = ['--default'], home = tempDir(t, 'pact-home-'), env, tty = false, answer, answers }: { argv?: string[]; home?: string; env?: any; tty?: boolean; answer?: any; answers?: any } = {}) {
   const { main } = await boot();
+  const { url, startGit } = typeof from === 'string' ? { url: from, startGit: undefined } : from;
   const stubOut = join(tempDir(t, 'pact-stub-'), 'ran.jsonl');
   const lines = [];
   const prompts = [];
@@ -65,6 +72,7 @@ async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-
     argv: [...argv, '--home', home],
     env: { ...(env ?? process.env), STUB_OUT: stubOut },
     url,
+    startGit,
     tty,
     ask: async prompt => {
       prompts.push(prompt);
@@ -79,6 +87,7 @@ async function run(t, url, { argv = ['--default'], home = tempDir(t, 'pact-home-
         .filter(Boolean)
         .map(l => JSON.parse(l))
     : [];
+  if (startGit?.lost) throw startGit.lost;
   const built = existsSync(`${stubOut}.builder`) ? JSON.parse(readFileSync(`${stubOut}.builder`, 'utf8')) : null;
   return { code, out: lines.join('\n'), ran: runs[0] ?? null, runs, built, prompts, home };
 }
@@ -99,21 +108,32 @@ const dryOutput = (tag, sha, { promptLine = 'Prompt: ready (warnings: 0, securit
   'RESULT: pass',
 ].join('\n');
 
+// PACT-238 C6, R1: what git lists, clones and answers for an annotated tag, whose own id is not its commit's.
+for (const [how, repo] of [['real git', remote], ['the stand-in', standIn]] as const) test(`bootstrap: with ${how}, an annotated tag is read as its commit, cloned as one commit, and its head checked`, async t => {
+  const r = repo(t);
+  r.release('v1.1.0');
+  const top = r.release('v1.2.0', { annotated: true });
+  const got = await run(t, r);
+  assert.equal(got.code, 0, got.out);
+  assert.match(got.out, new RegExp(`^Release: v1\\.2\\.0 \\(commit ${top}\\)$`, 'm'));
+  assert.deepEqual(clones(got.home), [top]);
+  assert.ok(existsSync(join(source(got.home), top, '.git', 'shallow')), 'the clone holds one commit');
+});
+
 // PACT-238 C6, R1
 test('bootstrap: takes the highest stable tag by number and refuses a 0-tag repo cleanly', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   r.release('v2.10.0');
   const top = r.release('v2.10.1', { annotated: true });
   r.release('v2.9.0');
   r.release('v1.10.0');
   r.release('v3.0.0-beta.1');
-  const got = await run(t, r.url);
+  const got = await run(t, r);
   assert.equal(got.code, 0, got.out);
   assert.match(got.out, new RegExp(`^Release: v2\\.10\\.1 \\(commit ${top}\\)$`, 'm'));
   assert.deepEqual(clones(got.home), [top]);
 
-  const empty = remote(t);
-  const none = await run(t, empty.url);
+  const none = await run(t, standIn(t));
   assert.equal(none.code, 1, none.out);
   assert.match(none.out, /\[release-none\]/);
   assert.equal(existsSync(join(none.home, '.pact')), false);
@@ -132,14 +152,14 @@ test('bootstrap: the installer here takes the arguments the published launcher s
 
 // PACT-238 C6
 test('bootstrap: runs the clone\'s install by its full path as a dry run, from the home folder, and refuses --channel/--apply/--yes/-y', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const sha = r.release('v1.1.0');
-  const got = await run(t, r.url, { env: { ...process.env, NODE_OPTIONS: '--no-warnings' } });
+  const got = await run(t, r, { env: { ...process.env, NODE_OPTIONS: '--no-warnings' } });
   assert.equal(got.ran.nodeOptions, null);
   assert.deepEqual(got.ran.argv, [join(source(got.home), sha, 'gates', 'install.mjs'), '--release', 'v1.1.0', '--home', got.home]);
   assert.equal(realpathSync.native(got.ran.cwd), realpathSync.native(got.home));
   for (const argv of [['--default', '--channel', 'beta'], ['--default', '--channel', 'stable'], ['--default', '--apply'], ['--default', '--yes'], ['--default', '-y']]) {
-    const refused = await run(t, r.url, { argv });
+    const refused = await run(t, r, { argv });
     assert.equal(refused.code, 1, argv.join(' '));
     assert.match(refused.out, /\[bootstrap-args\]/, argv.join(' '));
     assert.equal(refused.ran, null);
@@ -148,13 +168,13 @@ test('bootstrap: runs the clone\'s install by its full path as a dry run, from t
 
 // PACT-395: releases up to 1.1.0 hold their install in gate/.
 test('bootstrap: a release from before gates/ runs, dry run and apply, from gate/', async t => {
-  const r = remote(t, 'gate');
+  const r = standIn(t, 'gate');
   const sha = r.release('v1.1.0');
-  const got = await run(t, r.url, { tty: true, answer: 'yes', env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' } });
+  const got = await run(t, r, { tty: true, answer: 'yes', env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' } });
   assert.equal(got.code, 0, got.out);
   assert.deepEqual(got.runs.map(x => x.argv[0]), Array(2).fill(join(source(got.home), sha, 'gate', 'install.mjs')));
   // No published release holds gate/launch-builder.mjs, so the launcher never looks there.
-  const builder = await run(t, r.url, { argv: ['--builder'] });
+  const builder = await run(t, r, { argv: ['--builder'] });
   assert.equal(builder.code, 1, builder.out);
   assert.match(builder.out, /^REFUSED: v1\.1\.0 does not hold .*\[release-builder\]\nNEXT: .*--default/m);
   assert.equal(builder.built, null);
@@ -162,9 +182,9 @@ test('bootstrap: a release from before gates/ runs, dry run and apply, from gate
 
 // PACT-302, PACT-238 C6
 test('bootstrap: --fetch is passed to the dry run only, never to apply, and refused twice or with --apply', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const sha = r.release('v1.1.0');
-  const got = await run(t, r.url, {
+  const got = await run(t, r, {
     argv: ['--default', '--fetch'],
     tty: true,
     answer: 'yes',
@@ -177,31 +197,36 @@ test('bootstrap: --fetch is passed to the dry run only, never to apply, and refu
   assert.equal(got.runs[1].argv.includes('--apply'), true);
   assert.equal(got.runs[1].argv.includes('--rendered-hash'), true);
   for (const argv of [['--default', '--fetch', '--fetch'], ['--default', '--fetch', '--apply']]) {
-    const bad = await run(t, r.url, { argv });
+    const bad = await run(t, r, { argv });
     assert.match(bad.out, /\[bootstrap-args\]/, argv.join(' '));
     assert.equal(bad.ran, null);
   }
 });
 
+// A clone left from an earlier run is checked again before anything in it runs.
 test('bootstrap: refuses a clone whose head is not the tag\'s commit, and deletes it', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const sha = r.release('v1.1.0');
-  const first = await run(t, r.url);
+  const first = await run(t, r);
   const clone = join(source(first.home), sha);
-  git(clone, '-c', 'user.email=test@example.invalid', '-c', 'user.name=gate test', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'moved');
-  const got = await run(t, r.url, { home: first.home });
+  writeFileSync(join(clone, '.git', 'HEAD'), `${'e'.repeat(40)}\n`);
+  const got = await run(t, r, { home: first.home });
   assert.equal(got.code, 1, got.out);
   assert.match(got.out, /\[release-head\]/);
   assert.equal(got.ran, null);
   assert.equal(existsSync(clone), false);
-  writeFileSync(join(r.dir, 'moved'), 'moved\n');
-  git(r.dir, 'add', '-A');
-  git(r.dir, 'commit', '-q', '-m', 'moved');
-  git(r.dir, 'branch', 'v1.1.0');
-  const fresh = await run(t, r.url);
-  assert.match(fresh.out, /\[release-head\]/);
-  assert.equal(fresh.ran, null);
-  assert.deepEqual(clones(fresh.home), []);
+});
+
+// git clones a branch before a tag of the same name, so a branch could stand in for a release.
+for (const [how, repo] of [['real git', remote], ['the stand-in', standIn]] as const) test(`bootstrap: with ${how}, a branch that takes a release tag's name is refused, and its clone deleted`, async t => {
+  const r = repo(t);
+  r.release('v1.1.0');
+  r.release('moved');
+  r.git('branch', 'v1.1.0');
+  const got = await run(t, r);
+  assert.match(got.out, /\[release-head\]/);
+  assert.equal(got.ran, null);
+  assert.deepEqual(clones(got.home), []);
 });
 
 test('bootstrap: with no terminal and neither flag it refuses before it fetches or writes anything', async t => {
@@ -211,12 +236,13 @@ test('bootstrap: with no terminal and neither flag it refuses before it fetches 
   assert.equal(existsSync(join(got.home, '.pact')), false);
 });
 
+// Only a plain 1 installs the default; any other answer runs nothing.
 test('bootstrap: on a terminal with neither flag it asks, and runs the dry run on the default answer only', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   r.release('v1.1.0');
-  assert.notEqual((await run(t, r.url, { argv: [], tty: true, answers: ['1', 'no'] })).ran, null);
+  assert.notEqual((await run(t, r, { argv: [], tty: true, answers: ['1', 'no'] })).ran, null);
   for (const answer of ['', 'yes', '3']) {
-    const got = await run(t, r.url, { argv: [], tty: true, answer });
+    const got = await run(t, r, { argv: [], tty: true, answer });
     assert.match(got.out, /\[bootstrap-choice\]/, answer);
     assert.equal(got.ran, null, answer);
   }
@@ -224,10 +250,10 @@ test('bootstrap: on a terminal with neither flag it asks, and runs the dry run o
 
 // PACT-105 C25, PACT-238 C6: the builder choice runs the clone's builder and never prompts to apply.
 test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder and never prompts to apply', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const sha = r.release('v1.1.0');
   for (const how of [{ argv: [], tty: true, answer: '2' }, { argv: ['--builder'], tty: true, answer: 'yes' }, { argv: ['--builder', '--main'], tty: true, answer: 'yes' }]) {
-    const got = await run(t, r.url, how);
+    const got = await run(t, r, how);
     assert.equal(got.code, 0, got.out);
     const clone = join(source(got.home), sha);
     assert.equal(got.ran, null, 'no install ran');
@@ -240,40 +266,44 @@ test('bootstrap: the builder choice, asked or flagged, runs the clone\'s builder
 
 // PACT-396: --fetch reaches the builder, and a release from before gates/launch-builder.mjs refuses with a way out.
 test('bootstrap: the builder choice passes --fetch on, and refuses a release that holds no gates/launch-builder.mjs', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   r.release('v1.2.0');
-  const got = await run(t, r.url, { argv: ['--builder', '--fetch'] });
+  const got = await run(t, r, { argv: ['--builder', '--fetch'] });
   assert.deepEqual(got.built.argv.slice(1), ['--fetch', '--home', got.home]);
-  git(r.dir, 'rm', '-q', 'gates/launch-builder.mjs');
+  rmSync(join(r.dir, 'gates', 'launch-builder.mjs'));
   r.release('v1.3.0');
-  const old = await run(t, r.url, { argv: ['--builder'] });
+  const old = await run(t, r, { argv: ['--builder'] });
   assert.equal(old.code, 1, old.out);
   assert.match(old.out, /^REFUSED: .*\[release-builder\]\nNEXT: .*--default/m);
-  const main = await run(t, r.url, { argv: ['--builder', '--main'] });
+  const main = await run(t, r, { argv: ['--builder', '--main'] });
   assert.match(main.out, /^REFUSED: main does not hold .*\[release-builder\]$/m);
 });
 
+// A next step after a failure would send a person to a page that isn't there.
 test('bootstrap: a builder that fails ends the run as a failure, with no next step offered', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   r.release('v1.1.0');
-  const got = await run(t, r.url, { argv: ['--builder'], env: { ...process.env, STUB_EXIT: '1' } });
+  const got = await run(t, r, { argv: ['--builder'], env: { ...process.env, STUB_EXIT: '1' } });
+  assert.ok(got.built, got.out);
   assert.equal(got.code, 1, got.out);
   assert.doesNotMatch(got.out, /Nothing is installed yet/);
 });
 
+// A person's own configuration outlives a second run.
 test('bootstrap: --default leaves an existing configuration as it is', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   r.release('v1.1.0');
   const home = tempDir(t, 'pact-home-');
   mkdirSync(join(home, '.pact'));
   writeFileSync(join(home, '.pact', 'config.json'), '{"mine": 1}\n');
-  const got = await run(t, r.url, { home });
+  const got = await run(t, r, { home });
   assert.equal(got.code, 0, got.out);
   assert.equal(readFileSync(join(home, '.pact', 'config.json'), 'utf8'), '{"mine": 1}\n');
 });
 
+// Clones don't pile up, and a folder the bootstrap did not make is not its to delete.
 test('bootstrap: keeps the last three clones it made, and no other folder is deleted', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const home = tempDir(t, 'pact-home-');
   const other = 'f'.repeat(40);
   mkdirSync(join(source(home), other), { recursive: true });
@@ -281,20 +311,22 @@ test('bootstrap: keeps the last three clones it made, and no other folder is del
   for (const n of [1, 2, 3, 4, 5]) {
     const tag = `v1.${n}.0`;
     made.push(r.release(tag));
-    assert.equal((await run(t, r.url, { home })).code, 0);
+    assert.equal((await run(t, r, { home })).code, 0);
   }
   assert.deepEqual(clones(home), [...made.slice(2), other].sort());
 });
 
+// A home inside a repository would put the clone into that repository.
 test('bootstrap: refuses a home folder inside a git work tree, or one that is not a full path', async t => {
   const inside = remote(t);
   inside.release('v1.1.0');
-  const got = await run(t, inside.url, { home: inside.dir });
+  const got = await run(t, inside, { home: inside.dir });
   assert.match(got.out, /\[home-work-tree\]/);
   assert.equal(existsSync(join(inside.dir, '.pact')), false);
-  assert.match((await run(t, inside.url, { home: 'relative' })).out, /\[home-path\]/);
+  assert.match((await run(t, inside, { home: 'relative' })).out, /\[home-path\]/);
 });
 
+// A program planted in the folder it runs from would run as the person.
 test('bootstrap: a git planted in the folder it runs from, or on a package-folder PATH entry, never runs', async t => {
   const r = remote(t);
   r.release('v1.1.0');
@@ -315,7 +347,7 @@ test('bootstrap: a git planted in the folder it runs from, or on a package-folde
   process.chdir(cwd);
   let got;
   try {
-    got = await run(t, r.url, { env: { ...env, PATH: path } });
+    got = await run(t, r, { env: { ...env, PATH: path } });
   } finally {
     process.chdir(was);
   }
@@ -336,15 +368,15 @@ test('bootstrap: run through a link to it, as a package\'s bin is, it still runs
 
 // PACT-238 C6: --release takes only stable semver tags vX.Y.Z with major >= 1.
 test('bootstrap: --release installs exactly the stable semver tag named and refuses beta/rc/malformed tags', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const old = r.release('v1.2.1');
   r.release('v1.4.0');
-  const exact = await run(t, r.url, { argv: ['--default', '--release', 'v1.2.1'] });
+  const exact = await run(t, r, { argv: ['--default', '--release', 'v1.2.1'] });
   assert.equal(tagOf(exact.out), 'v1.2.1');
   assert.deepEqual(exact.ran.argv.slice(1, 3), ['--release', 'v1.2.1']);
   assert.deepEqual(clones(exact.home), [old]);
 
-  const missing = await run(t, r.url, { argv: ['--default', '--release', 'v2.0.0'] });
+  const missing = await run(t, r, { argv: ['--default', '--release', 'v2.0.0'] });
   assert.equal(missing.code, 1);
   assert.match(missing.out, /\[release-none\]/);
 
@@ -410,7 +442,7 @@ test('planInteractiveApply: accepts exact ready tail and fails closed on every s
 });
 
 // PACT-393 C3: --main takes main's newest commit, past the newest tag, and installs it as a checkout.
-test('bootstrap: --main clones main\'s head past the newest tag, says it is untested, asks once and applies that commit with no --release', async t => {
+test('bootstrap: with real git, --main clones main\'s head past the newest tag, says it is untested, asks once and applies that commit with no --release', async t => {
   const r = remote(t);
   r.release('v1.1.0');
   const head = r.release('ahead');
@@ -418,7 +450,7 @@ test('bootstrap: --main clones main\'s head past the newest tag, says it is unte
   // A branch whose name only ends like main's, which ls-remote lists first.
   git(r.dir, 'branch', 'a/refs/heads/main', 'v1.1.0');
   const env = { ...process.env, STUB_DRY_OUT: dryOutput(null, head), STUB_APPLY_OUT: 'RESULT: pass' };
-  const got = await run(t, r.url, { argv: ['--default', '--main', '--fetch'], tty: true, answer: 'yes', env });
+  const got = await run(t, r, { argv: ['--default', '--main', '--fetch'], tty: true, answer: 'yes', env });
   assert.equal(got.code, 0, got.out);
   assert.equal(got.out.split('\n')[0], `Main: commit ${head}. This is untested main, not a release: its checks may have failed or still be running.`);
   assert.deepEqual(clones(got.home), [head]);
@@ -430,14 +462,23 @@ test('bootstrap: --main clones main\'s head past the newest tag, says it is unte
     [script, '--apply', '--commit', head, '--rendered-hash', HASH, '--home', got.home],
   ]);
 
+  assert.equal(git(join(source(got.home), head), 'rev-parse', '--is-shallow-repository'), 'false');
+});
+
+// PACT-393 C3
+test('bootstrap: --main names the folder its apply line runs from, unless there is nothing to do', async t => {
+  const r = standIn(t);
+  const head = r.release('v1.1.0');
+  const env = { ...process.env, STUB_DRY_OUT: dryOutput(null, head) };
   const folderLine = home => `The apply line above runs from this folder: ${join(source(home), head)}`;
-  const declined = await run(t, r.url, { argv: ['--default', '--main'], tty: true, answer: 'no', env });
+  const declined = await run(t, r, { argv: ['--default', '--main'], tty: true, answer: 'no', env });
   assert.equal(declined.runs.length, 1);
   assert.equal(declined.out.split('\n').at(-1), folderLine(declined.home));
-  const nothing = await run(t, r.url, { argv: ['--default', '--main'], env: { ...env, STUB_DRY_OUT: dryOutput(null, head, { extra: ['Nothing to do.'] }) } });
+  const nothing = await run(t, r, { argv: ['--default', '--main'], env: { ...env, STUB_DRY_OUT: dryOutput(null, head, { extra: ['Nothing to do.'] }) } });
+  assert.equal(nothing.code, 0, nothing.out);
   assert.doesNotMatch(nothing.out, /The apply line above/);
   const skip = dryOutput(null, head, { promptLine: 'Prompt: skip (behind; warnings: 1, security-defaults: no, identity: no)' });
-  const unasked = await run(t, r.url, { argv: ['--default', '--main'], tty: true, env: { ...env, STUB_DRY_OUT: skip } });
+  const unasked = await run(t, r, { argv: ['--default', '--main'], tty: true, env: { ...env, STUB_DRY_OUT: skip } });
   assert.equal(unasked.code, 0, unasked.out);
   assert.equal(unasked.prompts.length, 0);
   assert.equal(unasked.out.split('\n').at(-1), folderLine(unasked.home));
@@ -445,19 +486,18 @@ test('bootstrap: --main clones main\'s head past the newest tag, says it is unte
 
 // PACT-393 C3: a main that can't be read is refused, with a way out.
 test('bootstrap: --main refuses a repository with no main branch', async t => {
-  const r = remote(t);
-  r.release('v1.1.0');
-  git(r.dir, 'branch', '-m', 'main', 'trunk');
-  const got = await run(t, r.url, { argv: ['--default', '--main'] });
+  const r = standIn(t);
+  r.git('update-ref', '-d', 'refs/heads/main', r.release('v1.1.0'));
+  const got = await run(t, r, { argv: ['--default', '--main'] });
   assert.equal(got.code, 1, got.out);
   assert.match(got.out, /main branch could not be read\. \[release-list\]\nNEXT: /);
 });
 
 // PACT-238 C6: interactive prompt wording, y/yes gate (case-insensitive, trimmed), and non-TTY/skip fallbacks.
 test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-identity; applies on y or yes in any case', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const sha = r.release('v1.1.0');
-  const warnRun = await run(t, r.url, {
+  const warnRun = await run(t, r, {
     tty: true,
     answer: 'yes',
     env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/tmp/bus', STUB_DRY_OUT: dryOutput('v1.1.0', sha, { promptLine: 'Prompt: ready (warnings: 2, security-defaults: yes, identity: yes)' }), STUB_APPLY_OUT: 'RESULT: pass' },
@@ -470,7 +510,7 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
   assert.equal(warnRun.runs.length, 2);
 
   for (const ans of ['y', 'Y', 'YES', ' yes ']) {
-    const accepted = await run(t, r.url, {
+    const accepted = await run(t, r, {
       tty: true,
       answer: ans,
       env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' },
@@ -480,7 +520,7 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
   }
 
   for (const ans of ['', 'no', 'n', 'yeah', 'yes please']) {
-    const declined = await run(t, r.url, {
+    const declined = await run(t, r, {
       tty: true,
       answer: ans,
       env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'RESULT: pass' },
@@ -490,7 +530,7 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
     assert.match(declined.out, /Dry run only\. Nothing was changed\./);
   }
 
-  const nonTty = await run(t, r.url, {
+  const nonTty = await run(t, r, {
     tty: false,
     answer: 'yes',
     env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha) },
@@ -499,7 +539,7 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
   assert.equal(nonTty.prompts.length, 0);
   assert.equal(nonTty.runs.length, 1);
 
-  const skipped = await run(t, r.url, {
+  const skipped = await run(t, r, {
     tty: true,
     answer: 'yes',
     env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha, { promptLine: 'Prompt: skip (behind; warnings: 1, security-defaults: no, identity: no)' }) },
@@ -512,9 +552,9 @@ test('bootstrap: prompts once naming warnings, SECURITY DEFAULTS, and agent-iden
 
 // PACT-238 C6: interrupted apply prints bootstrap-apply-interrupted on all OSes; RESULT: refused stays as printed.
 test('bootstrap: an interrupted apply prints bootstrap-apply-interrupted and exits 1, while RESULT: refused is kept', async t => {
-  const r = remote(t);
+  const r = standIn(t);
   const sha = r.release('v1.1.0');
-  const killed = await run(t, r.url, {
+  const killed = await run(t, r, {
     tty: true,
     answer: 'yes',
     env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_KILL_APPLY: 'SIGTERM' },
@@ -523,7 +563,7 @@ test('bootstrap: an interrupted apply prints bootstrap-apply-interrupted and exi
   assert.match(killed.out, /\[bootstrap-apply-interrupted\]/);
   assert.match(killed.out, /^NEXT: /m);
 
-  const refused = await run(t, r.url, {
+  const refused = await run(t, r, {
     tty: true,
     answer: 'yes',
     env: { ...process.env, STUB_DRY_OUT: dryOutput('v1.1.0', sha), STUB_APPLY_OUT: 'REFUSED: drift\nNEXT: fix drift\nRESULT: refused', STUB_APPLY_EXIT: '1' },

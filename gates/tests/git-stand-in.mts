@@ -1,4 +1,4 @@
-// git, as the cleaner's tests need it, in the test's own process (PACT-517): a stand-in for the process call that starts no
+// git, as the cleaner's and the release bootstrap's tests need it, in the test's own process (PACT-517): a stand-in for the process call that starts no
 // program. A call, an option, a setting or a state it has no model of throws, so a test never passes on an answer it made up.
 // The cleaner takes a throw for a failed read, so the stand-in keeps it in `lost`, and the fixture throws it again after the run.
 // cleaner-git.test.mts runs the same commands through this and through git, and compares the answers.
@@ -10,12 +10,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 type Entry = { mode: string; id: string };
 type Tree = Map<string, Entry>;
 type Index = Map<string, Entry & { tag: string }>;
 type Commit = { parents: string[]; tree: Tree; subject: string };
-type Store = { common: string; commits: Map<string, Commit>; blobs: Map<string, Buffer>; refs: Map<string, string>; symrefs: Map<string, string>; stashes: { commit: string; subject: string }[]; indexes: Map<string, Index> };
+type Store = { common: string; commits: Map<string, Commit>; blobs: Map<string, Buffer>; refs: Map<string, string>; tags: Map<string, string>; symrefs: Map<string, string>; stashes: { commit: string; subject: string }[]; indexes: Map<string, Index> };
+// `tags` holds the commit each annotated tag's own id names.
 /** The repository a call runs in: its store, the worktree's top folder and the git folder of that worktree. */
 type Here = { store: Store; top: string; admin: string };
 
@@ -115,7 +117,8 @@ export function gitStandIn(): any {
         const admin = lstatSync(dot).isDirectory() ? dot : resolve(top, firstLine(dot).replace(/^gitdir: /, ''));
         const common = present(join(admin, 'commondir')) ? resolve(admin, firstLine(join(admin, 'commondir'))) : admin;
         const store = stores.get(common);
-        if (!store || !present(join(admin, 'HEAD'))) throw new Refused(`fatal: not a git repository: ${slashes(admin)}`);
+        if (!present(join(admin, 'HEAD'))) throw new Refused(`fatal: not a git repository: ${slashes(admin)}`);
+        if (!store) return unknown(`a command in ${admin}, a clone or a repository it did not make`);
         return { store, top, admin };
       }
       if (dirname(top) === top) throw new Refused('fatal: not a git repository (or any of the parent directories): .git');
@@ -140,7 +143,16 @@ export function gitStandIn(): any {
     const id = name === 'HEAD' ? tipOf(h) : HEX.test(name) ? name : ['', 'refs/', 'refs/tags/', 'refs/heads/', 'refs/remotes/'].map(p => refId(h.store, p + name)).find(Boolean);
     if (!id && /^(?:@|[0-9a-f]{4,})$/.test(name)) unknown(`the revision ${name}`);
     if (!id) throw new Refused(`fatal: Needed a single revision`);
+    if (h.store.tags.has(id)) unknown(`the annotated tag ${name} as a revision`);
     return id;
+  }
+  /** Each ref with its id, a symbolic one with its target's, in git's order. */
+  const everyRef = ({ refs, symrefs }: Store) => [...refs, ...[...symrefs].flatMap(([from, to]): [string, string][] => (refs.has(to) ? [[from, refs.get(to) as string]] : []))].sort(([a], [b]) => (a < b ? -1 : 1));
+  /** The store a file: address names. */
+  function remoteAt(url: string): Store {
+    if (!url?.startsWith('file:')) unknown(`the address ${url}`);
+    const dir = fileURLToPath(url);
+    return stores.get(join(dir, '.git')) ?? (() => { throw new Refused(`fatal: '${slashes(dir)}' does not appear to be a git repository`); })();
   }
   function closure(s: Store, ids: Iterable<string>) {
     const seen = new Set<string>();
@@ -274,7 +286,7 @@ export function gitStandIn(): any {
       writeFileSync(join(common, 'HEAD'), `ref: refs/heads/${value.get('-b')}\n`);
       writeFileSync(join(common, 'config'), '[core]\n\trepositoryformatversion = 0\n\tbare = false\n');
       writeFileSync(join(common, 'info', 'exclude'), '');
-      stores.set(common, { common, commits: new Map(), blobs: new Map(), refs: new Map(), symrefs: new Map(), stashes: [], indexes: new Map([[common, new Map()]]) });
+      stores.set(common, { common, commits: new Map(), blobs: new Map(), refs: new Map(), tags: new Map(), symrefs: new Map(), stashes: [], indexes: new Map([[common, new Map()]]) });
       return '';
     },
     add(args, cwd) {
@@ -445,12 +457,61 @@ export function gitStandIn(): any {
     },
     tag(args, cwd) {
       const h = here(cwd);
-      const [name, at = 'HEAD'] = options('tag', args, [], [], 2).rest;
-      if (!name || h.store.refs.has(`refs/tags/${name}`)) unknown(`git tag ${args.join(' ')}`);
-      h.store.refs.set(`refs/tags/${name}`, rev(h, at));
+      const { on, value, rest: [name, at = 'HEAD'] } = options('tag', args, ['-a'], ['-m'], 2);
+      if (!name || h.store.refs.has(`refs/tags/${name}`) || on.has('-a') !== value.has('-m')) unknown(`git tag ${args.join(' ')}`);
+      const commit = rev(h, at);
+      const id = on.has('-a') ? sha('tag', h.store.common, name) : commit;
+      if (on.has('-a')) h.store.tags.set(id, commit);
+      h.store.refs.set(`refs/tags/${name}`, id);
+      return '';
+    },
+    'ls-remote'(args) {
+      const { on, rest: [url, ref] } = options('ls-remote', args, ['--tags'], [], 2);
+      if (on.has('--tags') ? ref : !/^refs\/[\w./-]+$/.test(ref ?? '')) unknown(`git ls-remote ${args.join(' ')}`);
+      const s = remoteAt(url);
+      // A ref is matched by its end, so refs/heads/main names refs/heads/a/refs/heads/main too.
+      return everyRef(s).filter(([r]) => (on.has('--tags') ? r.startsWith('refs/tags/') : r === ref || r.endsWith(`/${ref}`)))
+        .map(([r, id]) => `${id}\t${r}\n${on.has('--tags') && s.tags.has(id) ? `${s.tags.get(id)}\t${r}^{}\n` : ''}`).join('');
+    },
+    /** A clone is on disk alone, its head included, so it can be moved. rev-parse is the one command that reads it. */
+    clone(args, cwd) {
+      const { on, value, rest: [url, path] } = options('clone', args, ['--quiet', '--single-branch', '--'], ['--depth', '--branch', '-c'], 2);
+      const settings = args.filter((_, i) => args[i - 1] === '-c');
+      if (!path || !value.has('--branch') || on.has('--single-branch') === value.has('--depth') || ![undefined, '1'].includes(value.get('--depth')) || settings.join() !== 'core.autocrlf=false,core.eol=lf') unknown(`git clone ${args.join(' ')}`);
+      const s = remoteAt(url);
+      const name = value.get('--branch') as string;
+      const top = resolve(cwd, path);
+      if (present(top)) unknown('git clone onto a path that is there');
+      // A branch wins over a tag of the same name.
+      const branch = s.refs.get(`refs/heads/${name}`);
+      const tag = s.refs.get(`refs/tags/${name}`);
+      const id = branch ?? s.tags.get(tag ?? '') ?? tag;
+      if (!id) throw new Refused(`fatal: Remote branch ${name} not found in upstream origin`);
+      const admin = join(top, '.git');
+      for (const [p, e] of (s.commits.get(id) as Commit).tree) {
+        mkdirSync(dirname(join(top, p)), { recursive: true });
+        writeFileSync(join(top, p), s.blobs.get(e.id) as Buffer);
+      }
+      mkdirSync(dirname(join(admin, 'refs', 'heads', name)), { recursive: true });
+      if (branch) writeFileSync(join(admin, 'refs', 'heads', name), `${id}\n`);
+      writeFileSync(join(admin, 'HEAD'), branch ? `ref: refs/heads/${name}\n` : `${id}\n`);
+      if (value.has('--depth')) writeFileSync(join(admin, 'shallow'), `${id}\n`);
       return '';
     },
     'rev-parse'(args, cwd) {
+      const admin = join(cwd, '.git');
+      const text = args.join(' ');
+      if (text === '--is-inside-work-tree') {
+        if (/[\\/]\.git(?:[\\/]|$)/.test(resolve(cwd))) unknown(`git rev-parse ${text} in a git folder`);
+        here(cwd);
+        return 'true\n';
+      }
+      if (text === '--is-shallow-repository' && present(join(admin, 'HEAD'))) return `${present(join(admin, 'shallow'))}\n`;
+      if (text === '--verify HEAD' && !stores.has(admin) && present(join(admin, 'HEAD')) && lstatSync(admin).isDirectory()) {
+        const { ref, id } = headOf(admin);
+        if (id && !HEX.test(id)) unknown(`a HEAD file that holds ${id}`);
+        return `${id ?? firstLine(join(admin, ref as string))}\n`;
+      }
       const { value, rest: [name] } = options('rev-parse', args, ['--verify', '--end-of-options'], ['--short'], 1);
       if (!name) unknown(`git rev-parse ${args.join(' ')}`);
       const id = rev(here(cwd), name);
@@ -486,13 +547,12 @@ export function gitStandIn(): any {
       return [...closure(h.store, want)].filter(id => !held.has(id)).slice(0, max).map(id => `${id}\n`).join('');
     },
     'for-each-ref'(args, cwd) {
-      const { refs, symrefs } = here(cwd).store;
+      const { store } = here(cwd);
       const { value, rest: [pattern] } = options('for-each-ref', args, [], ['--format'], 1);
       const format = value.get('--format') ?? '';
       if (!pattern || !format || /%(?!\((?:refname|objectname|symref)\))/.test(format)) unknown(`git for-each-ref ${args.join(' ')}`);
       const re = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '[^/]*')}(?:/|$)`);
-      const ids = new Map([...refs, ...[...symrefs].flatMap(([from, to]): [string, string][] => (refs.has(to) ? [[from, refs.get(to) as string]] : []))]);
-      return [...ids.keys()].filter(r => re.test(r)).sort().map(r => `${format.replace('%(refname)', r).replace('%(objectname)', ids.get(r) as string).replace('%(symref)', symrefs.get(r) ?? '')}\n`).join('');
+      return everyRef(store).filter(([r]) => re.test(r)).map(([r, id]) => `${format.replace('%(refname)', r).replace('%(objectname)', id).replace('%(symref)', store.symrefs.get(r) ?? '')}\n`).join('');
     },
     'update-ref'(args, cwd) {
       const h = here(cwd);
@@ -567,6 +627,12 @@ export function gitStandIn(): any {
         if (args[0] === '--no-optional-locks') args.shift();
         else if (args[0] === '-c') pairs.push(args.splice(0, 2)[1]);
         else if (args[0] === '-C') cwd = resolve(cwd, args.splice(0, 2)[1]);
+        else if (args[0] === '--git-dir') {
+          const admin = resolve(cwd, args.splice(0, 2)[1]);
+          if (basename(admin) !== '.git' || args.at(0) !== 'rev-parse') unknown(`git --git-dir ${admin} ${args.join(' ')}`);
+          if (!present(join(admin, 'HEAD'))) throw new Refused(`fatal: not a git repository: '${slashes(admin)}'`);
+          cwd = dirname(admin);
+        }
         else break;
       }
       for (const p of pairs) if (!PINS.test(p)) unknown(`git -c ${p}`);
