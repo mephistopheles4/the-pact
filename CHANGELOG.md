@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.5.1](https://github.com/mephistopheles4/the-pact/compare/v1.5.0...v1.5.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **PACT-516:** with Docker down, the athanor hook refuses and says how to start Docker ([#1157](https://github.com/mephistopheles4/the-pact/issues/1157)) ([3667377](https://github.com/mephistopheles4/the-pact/commit/3667377dc4d57cb2dcb73f4b0deb96afa3a13cb9))
+* **PACT-520:** the site's front page says what the README's figure says ([#1163](https://github.com/mephistopheles4/the-pact/issues/1163)) ([3c91b84](https://github.com/mephistopheles4/the-pact/commit/3c91b84133533106a79a123d64b1c1252f507852))
+* **PACT-523:** a slow look-up of the running session's program no longer loses the usage figures ([#1172](https://github.com/mephistopheles4/the-pact/issues/1172)) ([1a6b534](https://github.com/mephistopheles4/the-pact/commit/1a6b53475ad29e2eafbdcd2020b5f8d93ebf7e32))
+* **PACT-524:** with Docker up, no reason frees a test run on the machine ([#1170](https://github.com/mephistopheles4/the-pact/issues/1170)) ([842d62c](https://github.com/mephistopheles4/the-pact/commit/842d62c8fd9830d2cf51ef5b1aaf89ab0c30f269))
+
 ## [1.5.0](https://github.com/mephistopheles4/the-pact/compare/v1.4.0...v1.5.0) (2026-12-31)
 
 
